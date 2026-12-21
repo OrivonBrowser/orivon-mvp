@@ -87,6 +87,14 @@ describe('checkDevGrantAbsent', () => {
     expect(result.offenders).toEqual(['out/preload/app.js'])
   })
 
+  it('scans the payload the main build wrote as JSON beside its code', () => {
+    const root = withOutput({
+      'out/main/index.js': 'fine\n',
+      'out/main/embedded/builtin-agent.json': JSON.stringify({ files: { '/host.js': DEV_GRANT_MARKER } })
+    })
+    expect(checkDevGrantAbsent(root, { build: () => {} }).offenders).toEqual(['out/main/embedded/builtin-agent.json'])
+  })
+
   it('ignores non-JS files even if they happen to contain the marker text', () => {
     const root = withOutput({
       'out/main/index.js.map': `{"sourcesContent":["... ${DEV_GRANT_MARKER} ..."]}`,

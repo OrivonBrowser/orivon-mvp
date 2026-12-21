@@ -1,5 +1,10 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { builtinEnv, seedBuiltins } from '../../integrations/seed-builtins.js'
+import { cryptoDeclaration, installed, profile } from '../../integrations/tests/support.js'
 import type { ChangeResult, IntegrationsService, RegistryChange } from '../../integrations/integrations-service.js'
 import type { ExtensionFacts } from '../extensions-view.js'
 import type { InstalledExtension } from '../registry.js'
@@ -169,5 +174,25 @@ describe('the rows put back after a start', () => {
     const service = fakeService()
     await restoreExtensionEntries(createExtensionEntries(() => service), [installed(ID, true)], async () => ({ resolvedName: 'registry name', resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined }))
     expect(service.rows()).toMatchObject([{ id: PRINCIPAL, name: 'registry name', uses: [] }])
+  })
+})
+
+describe('the registry files and the rows of extensions', () => {
+  it('are not written for the rows of the extensions a start puts back: neither file holds anything of them', () => {
+    const userData = profile()
+    const open = (): IntegrationsService => createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    const first = open()
+    seedBuiltins(first, builtinEnv(first))
+    expect(first.install(installed(cryptoDeclaration('x'), 'XMR_0_1')).ok).toBe(true)
+    const second = open()
+    seedBuiltins(second, builtinEnv(second))
+    const files = ['builtins.json', 'installed.json'].map((name) => join(userData, 'integrations', name))
+    for (const file of files) writeFileSync(file, 'marker')
+    const entries = createExtensionEntries(() => second)
+    entries.record({ id: ID, name: 'One', installedAt: 1, codes: [] })
+    entries.record({ id: OTHER, name: 'Two', installedAt: 1, codes: [] })
+    entries.setEnabled(OTHER, false)
+    expect(second.entries().filter((row) => row.type === 'extension')).toHaveLength(2)
+    expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(['marker', 'marker'])
   })
 })

@@ -161,7 +161,7 @@ export function pageBufferPackage (): Plugin {
 /** The built-in integration whose files the main build embeds, in the one file that carries them (`embed-bundle-plugin.ts`), and the pre-installed sites, whose files it writes to the packet store and whose names and hashes it embeds. */
 function builtinBundles (): Plugin[] {
   return [
-    embedBundle(root, { name: 'builtin-agent', placeholder: '__ORIVON_BUILTIN_AGENT_BUNDLE__', file: 'src/main/builtin-agent/embedded.ts', sources: [BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE], declarationId: AGENT_DECLARATION_ID, make: builtinAgentBundle }),
+    embedBundle(root, { name: 'builtin-agent', placeholder: '__ORIVON_BUILTIN_AGENT_BUNDLE__', hashPlaceholder: '__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', file: 'src/main/builtin-agent/embedded.ts', sources: [BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE], declarationId: AGENT_DECLARATION_ID, make: builtinAgentBundle }),
     embedPreinstalled(root)
   ]
 }

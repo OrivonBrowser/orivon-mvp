@@ -85,7 +85,7 @@ export function checkDevGrantAbsent (root, opts = {}) {
   return { ok: offenders.length === 0, offenders, preExisting, rebuilt }
 }
 
-/** Every .js file under `dir` carrying ANY marker in DEV_MARKERS, root-relative and sorted. */
+/** Every .js file under `dir`, and .json ones (the main build writes a long payload, code included, as JSON: `out/main/embedded/`), carrying ANY marker in DEV_MARKERS, root-relative and sorted. */
 function scanFor (root, dir) {
   return collectJsFiles(dir)
     .filter((file) => {
@@ -112,7 +112,7 @@ function collectJsFiles (dir) {
   for (const entry of entries) {
     const full = join(dir, entry.name)
     if (entry.isDirectory()) files.push(...collectJsFiles(full))
-    else if (/\.(js|mjs|cjs)$/.test(entry.name)) files.push(full)
+    else if (/\.(js|mjs|cjs|json)$/.test(entry.name)) files.push(full)
   }
   return files
 }

@@ -1,5 +1,8 @@
 // What the integration the browser ships as its own is made of and what its host is started from, written out once for the built-in agent, and the way a build
 // leaves a payload in the browser's code for it and for the pre-installed sites. A change to how they are assembled, embedded or started has to leave every object here as it is.
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
@@ -17,6 +20,7 @@ import { builtinEnv } from '../../integrations/seed-builtins.js'
 import { ORIGIN, builtIn, nodeDeclaration, seeded } from '../../integrations/tests/support.js'
 import { assembleShipped } from '../assemble.js'
 
+const HASH_APART = `sha256:${'e'.repeat(64)}`
 const SOURCE: HostSource = { storage: {} as unknown as LoaderStorage, bundleHash: `sha256:${'a'.repeat(64)}` }
 
 const rowsOf = (id: string): readonly IntegrationEntry[] => seeded(...describeBuiltins(builtinEnv()).filter((row) => row.id === id))
@@ -74,6 +78,9 @@ describe('the way a build leaves a payload in the browser\'s code', () => {
     expect(embeddedBundleHash()).toBeUndefined()
     const made = await assembleBundle({ host: 'HOST', panel: 'PANEL', worker: 'WORKER' })
     vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE__', JSON.stringify(made))
+    // A bundle with no hash carried apart has nothing to be served under.
+    expect(() => embeddedBundle()).toThrow(new Error('this build carries no files for the built-in agent'))
+    vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', made.bundleHash)
     expect(embeddedBundle()).toEqual(made)
     expect(embeddedBundleHash()).toBe(made.bundleHash)
   })
@@ -100,11 +107,64 @@ describe('the way a build leaves a payload in the browser\'s code', () => {
     expect(embeddedPackets().map((each) => [each.declarations, each.info])).toEqual([[[], undefined], [[], undefined], [[feed], { summary: 'Acme.' }], [[], undefined]])
   })
 
+  it('knows the hash without reading the bundle: the row of a start is described with no parse of it', async () => {
+    const read = vi.fn(() => { throw new Error('the payload was read') })
+    vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', HASH_APART)
+    Object.defineProperty(globalThis, '__ORIVON_BUILTIN_AGENT_BUNDLE__', { configurable: true, get: read })
+    try {
+      const { describeBuiltins: describeRows } = await import('../../integrations/builtins/index.js')
+      const { builtinEnv: envOf } = await import('../../integrations/seed-builtins.js')
+      expect(describeRows(envOf()).find((row) => row.id === AGENT_ROW_ID)?.hosted?.bundleHash).toBe(HASH_APART)
+      expect(read).not.toHaveBeenCalled()
+    } finally {
+      delete (globalThis as Record<string, unknown>)['__ORIVON_BUILTIN_AGENT_BUNDLE__']
+    }
+  })
+
+  it('refuses, where the bundle is served, files that do not hash to the hash carried apart', async () => {
+    const agent = await import('../../builtin-agent/host-spec.js')
+    const { createHostHandler } = await import('../../integration-host/host-handler.js')
+    const made = await assembleBundle({ host: 'HOST', panel: 'PANEL', worker: 'WORKER' })
+    const other = await assembleBundle({ host: 'OTHER', panel: 'PANEL', worker: 'WORKER' })
+    vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE__', JSON.stringify(made))
+    vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', other.bundleHash)
+    const handler = await createHostHandler(agent.builtinHostSource(), AGENT_ORIGIN)
+    const response = await handler(new Request(`${AGENT_ORIGIN}/index.html`))
+    expect(response.status).toBe(404)
+    expect(await response.text()).toContain('not the ones that were accepted')
+  })
+
+  it('reads a bundle the build left in a file when it is first asked for, and refuses a file that is missing or changed, noting it once', async () => {
+    const { embeddedBundleReader } = await import('../embedded.js')
+    const { EMBEDDED_DIR, storedPayload } = await import('../stored-payload.js')
+    const made = await assembleBundle({ host: 'HOST', panel: 'PANEL', worker: 'WORKER' })
+    const json = JSON.stringify(made)
+    const dir = await mkdtemp(join(tmpdir(), 'orivon-embedded-'))
+    const path = `${EMBEDDED_DIR}/builtin-agent.json`
+    const reader = embeddedBundleReader(() => storedPayload(path, json), () => made.bundleHash, 'no files', dir)
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(reader.hash()).toBe(made.bundleHash)
+      expect(() => reader.bundle()).toThrow(new Error('no files'))
+      expect(warned).toHaveBeenCalledTimes(1)
+      await mkdir(join(dir, EMBEDDED_DIR))
+      await writeFile(join(dir, path), json)
+      expect(reader.bundle()).toEqual(made)
+      await writeFile(join(dir, path), json.replace('HOST', 'HOSt'))
+      expect(() => reader.bundle()).toThrow(new Error('no files'))
+      expect(warned).toHaveBeenCalledTimes(1)
+    } finally {
+      warned.mockRestore()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('serves the files of the shipped integration from its embedded bundle, read once, and throws while the build carries none', async () => {
     const agent = await import('../../builtin-agent/host-spec.js')
     expect(() => agent.builtinHostSource()).toThrow(new Error('this build carries no files for the built-in agent'))
     const madeAgent = await assembleBundle({ host: 'HOST', panel: 'PANEL', worker: 'WORKER' })
     vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE__', JSON.stringify(madeAgent))
+    vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', madeAgent.bundleHash)
     const firstAgent = agent.builtinHostSource()
     expect(firstAgent.bundleHash).toBe(madeAgent.bundleHash)
     expect(agent.builtinHostSource()).toBe(firstAgent)

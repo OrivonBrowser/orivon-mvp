@@ -1,7 +1,7 @@
 # `src/main/builtin-agent/`: how the browser carries and starts its own AI agent
 
 **What lives here.** Everything the browser does so that the agent in [`../../builtin-agent/`](../../builtin-agent/) runs the way an
-installed agent does. The files are embedded in the browser when it is built, pinned by their hash; the host session serves them
+installed agent does. The files are made and pinned by their hash when the browser is built, and carried with it; the host session serves them
 through the loader's own path (the pin is read back and the whole tree re-verified before a byte is served); the agent's principal
 is an integration principal at an origin no site can hold; and nothing is granted until the person answers the question an install
 asks. Where this folder differs from an installed agent's path, it is in the three places the agent could cheat: where the files
@@ -10,7 +10,7 @@ come from, who it is, and what it was granted.
 | File | Job |
 |---|---|
 | `assemble.ts` | Names the agent's files (the pages, the host script, the panel script and the build worker's script) and hands them to the assembly every shipped integration goes through ([`../shipped-bundle/`](../shipped-bundle/)), which makes the manifest, the bundle hash and the pin; the build runs it once |
-| `embedded.ts` | The one place the build leaves the bundle, read by the shipped-bundle reader: `embeddedBundle`, which throws when the build left none, and `embeddedBundleHash` |
+| `embedded.ts` | The one place the build leaves the bundle's hash and the name of its file, read by the shipped-bundle reader: `embeddedBundle`, which reads and checks the file and throws when there is none to use, and `embeddedBundleHash`, which reads no file |
 | `host-spec.ts` | `AGENT_PRINCIPAL`, `builtinHostSource` and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's, by the shipped-bundle host spec configured for this row |
 | `first-run.ts` | The question the person is asked the first time the panel opens, with only the rows that read switched on, and the record of the answer |
 | `grant-seam.ts` | Draws that question in the window whose panel is opening |
@@ -32,10 +32,10 @@ under plain vitest.
 
 ## Design notes
 
-**The files are embedded in the main chunk, not shipped beside it.** A file beside the browser's code can be replaced after the
-build by anything that can write to the install folder, and the pin that checks it would travel with it. Embedded in the code,
-the bundle shares the code's own integrity (a package's signature, the fuses): changing the agent means changing the browser.
-`embedded.ts` names a placeholder that `electron.vite.config.ts` replaces once and fails the build when it cannot.
+**The files are in one file beside the browser's code, and what names them is in the code.** The bundle is too long to sit in the main chunk, which every start reads and compiles whole, so the build writes it to
+`out/main/embedded/builtin-agent.json`. A file beside the code can be changed after the build by anything that can write to the install folder, so the code holds its digest and the bundle's hash: the file is checked against
+the digest before anything of it is parsed, and the files are served under the hash in the code, so changing the agent still means changing the browser. A missing or changed file leaves the agent with no files to run, says
+so once in the log and in a report, and stops no start. `embedded.ts` names two placeholders that `electron.vite.config.ts` replaces once each, and the build fails when it cannot.
 
 **The pin is checked on every start, by the code that checks every pin.** `embeddedStorage` (`../shipped-bundle/storage.ts`) hands the loader a pin and the files, and
 `createHostHandler` refuses the whole bundle when any file's digest, the tree's root, or the hash the host was told to run differs.

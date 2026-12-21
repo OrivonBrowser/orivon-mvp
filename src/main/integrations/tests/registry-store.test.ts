@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { choiceOf } from '../entry-codec.js'
+import { choiceOf, serializeInstalled } from '../entry-codec.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { Integration } from '../../../contracts/index.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
@@ -59,6 +59,35 @@ describe('the registry files', () => {
     expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).toBe('marker')
     store.save(choices, entries.slice(0, 2))
     expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).not.toBe('marker')
+  })
+
+  it('keep an older form of a file until a change to what it holds, which writes the present form', () => {
+    const userData = profile()
+    const { entries, choices } = entriesFor()
+    new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
+    const path = join(userData, 'integrations', 'installed.json')
+    const older = JSON.stringify(JSON.parse(readFileSync(path, 'utf8')), null, 2)
+    writeFileSync(path, older)
+    const store = new RegistryStore(userData, { writable: true, log: quiet })
+    const loaded = store.load()
+    store.save(loaded.choices, loaded.installed)
+    expect(readFileSync(path, 'utf8')).toBe(older)
+    store.save(loaded.choices, loaded.installed.slice(0, 1))
+    expect(readFileSync(path, 'utf8')).toBe(serializeInstalled(loaded.installed.slice(0, 1)))
+  })
+
+  it('are written by the next save after a write that failed, and end with the last of two changes', () => {
+    const userData = profile()
+    const { entries, choices } = entriesFor()
+    const store = new RegistryStore(userData, { writable: true, log: quiet })
+    store.load()
+    writeFileSync(join(userData, 'integrations'), 'in the way')
+    expect(() => { store.save(choices, entries) }).toThrow(RegistryStoreError)
+    rmSync(join(userData, 'integrations'))
+    store.save(choices, entries)
+    expect(readInstalledEntries(userData)).toHaveLength(2)
+    store.save(choices, entries.slice(0, 2))
+    expect(readInstalledEntries(userData)).toHaveLength(1)
   })
 
   it('write nothing, not even a folder, when they are empty and were never there', () => {

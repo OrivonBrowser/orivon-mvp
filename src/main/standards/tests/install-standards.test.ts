@@ -384,3 +384,18 @@ describe('installing the standards', () => {
     })
   })
 })
+
+describe('the files of the built-in agent at a start', () => {
+  it('are read by neither of the two that describe the built-in rows: seeding the registry and installing the standards', () => {
+    const read = vi.fn(() => { throw new Error('the payload was read') })
+    Object.defineProperty(globalThis, '__ORIVON_BUILTIN_AGENT_BUNDLE__', { configurable: true, get: read })
+    vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', `sha256:${'e'.repeat(64)}`)
+    try {
+      setup(undefined, undefined, true)
+      expect(read).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      delete (globalThis as Record<string, unknown>)['__ORIVON_BUILTIN_AGENT_BUNDLE__']
+    }
+  })
+})

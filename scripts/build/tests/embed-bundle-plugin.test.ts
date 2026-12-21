@@ -9,22 +9,27 @@ import { declarationHashOf } from '../../../src/loader/manifest/integrations.js'
 import { identityOfEntry } from '../../../src/main/integrations/integration-verdicts.js'
 import { integrationIdOf } from '../../../src/trust/integration-subject.js'
 import type { EmbeddedBundle } from '../../../src/main/shipped-bundle/assemble.js'
-import { SHIPPED_INTEGRATIONS_DIR, embedBundle, embedPayload, shippedRecord } from '../bundles/embed-bundle-plugin.js'
+import { EMBEDDED_DIR, storedPayload } from '../../../src/main/shipped-bundle/stored-payload.js'
+import { INLINE_LIMIT, SHIPPED_INTEGRATIONS_DIR, embedBundle, embedPayload, shippedRecord } from '../bundles/embed-bundle-plugin.js'
 
 const HASH = 'c'.repeat(64)
 const bundle = (bundleHash = `sha256:${HASH}`): EmbeddedBundle => ({ origin: 'https://web3.example', bundleHash, pin: {} as EmbeddedBundle['pin'], files: { '/index.html': '<p>x</p>' } })
 const CARRYING = 'src/main/builtin-agent/embedded.ts'
 
+const SOURCE = 'const text = __PLACEHOLDER__; const hash = __HASH__'
+
 /** Drives the plugin's hooks the way the build does: the carrying file is transformed, then the output is generated. */
-async function build (made: EmbeddedBundle): Promise<Map<string, string>> {
-  const plugin = embedBundle('/root', { name: 'builtin-sample', placeholder: '__PLACEHOLDER__', file: CARRYING, sources: [], declarationId: 'web3', make: async () => made }) as Required<Pick<Plugin, 'buildStart' | 'transform' | 'generateBundle'>>
+async function buildCode (made: EmbeddedBundle, source = SOURCE): Promise<{ code: string, emitted: Map<string, string> }> {
+  const plugin = embedBundle('/root', { name: 'builtin-sample', placeholder: '__PLACEHOLDER__', hashPlaceholder: '__HASH__', file: CARRYING, sources: [], declarationId: 'web3', make: async () => made }) as Required<Pick<Plugin, 'buildStart' | 'transform' | 'generateBundle'>>
   const emitted = new Map<string, string>()
   const context = { addWatchFile: () => {}, emitFile: (file: { fileName: string, source: string }) => { emitted.set(file.fileName, file.source) } }
   await (plugin.buildStart as (this: unknown) => unknown).call(context)
-  await (plugin.transform as (this: unknown, code: string, id: string) => unknown).call(context, 'const text = __PLACEHOLDER__', `/root/${CARRYING}`)
+  const out = await (plugin.transform as (this: unknown, code: string, id: string) => Promise<{ code: string }>).call(context, source, `/root/${CARRYING}`)
   await (plugin.generateBundle as (this: unknown, options: unknown, output: unknown) => unknown).call(context, {}, {})
-  return emitted
+  return { code: out.code, emitted }
 }
+
+const build = async (made: EmbeddedBundle): Promise<Map<string, string>> => (await buildCode(made)).emitted
 
 describe('what the build leaves for a provider to read about a shipped integration', () => {
   it('is a record under shipped-integrations naming it by its bundle hash and declaration id', async () => {
@@ -57,6 +62,30 @@ describe('what the build leaves for a provider to read about a shipped integrati
 
   it('fails the build for a hash that names no integration instead of leaving a record nobody can use', () => {
     expect(() => shippedRecord('builtin-sample', 'web3', bundle('not-a-hash'))).toThrow(/name no integration/)
+  })
+})
+
+describe('where the build puts a payload', () => {
+  const small = bundle()
+  const large: EmbeddedBundle = { ...small, files: { '/index.html': 'x'.repeat(INLINE_LIMIT) } }
+
+  it('is the code, with the hash carried apart, for a payload no longer than the limit, and no file of it is written', async () => {
+    const { code, emitted } = await buildCode(small)
+    expect(code).toBe(`const text = ${JSON.stringify(JSON.stringify(small))}; const hash = ${JSON.stringify(small.bundleHash)}`)
+    expect([...emitted.keys()]).toEqual([`${SHIPPED_INTEGRATIONS_DIR}/builtin-sample.json`])
+  })
+
+  it('is a file beside the build for a longer one: the code holds its path, its digest and the bundle\'s hash, and nothing of the payload', async () => {
+    const { code, emitted } = await buildCode(large)
+    const json = JSON.stringify(large)
+    expect(emitted.get(`${EMBEDDED_DIR}/builtin-sample.json`)).toBe(json)
+    expect(code).toBe(`const text = ${JSON.stringify(storedPayload(`${EMBEDDED_DIR}/builtin-sample.json`, json))}; const hash = ${JSON.stringify(large.bundleHash)}`)
+    expect(code.length).toBeLessThan(512)
+    expect(code).not.toContain('xxxx')
+  })
+
+  it('fails the build for a carrying file that does not name the hash exactly once', async () => {
+    await expect(buildCode(small, 'const text = __PLACEHOLDER__')).rejects.toThrow(/__HASH__ exactly once/)
   })
 })
 
