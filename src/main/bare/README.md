@@ -8,15 +8,15 @@ allow-list, or a page on a loopback origin, may run its Bare worker as a process
 | `runtime-binary.ts` | What the rest of main calls for the runtime: `resolveBareRuntime()` answers the path of the runtime for this system after checking its size and SHA-256 against the pin, or the reason it cannot (`unsupported-platform`, `missing`, `mismatch`, `store-install`); `bareRuntimeVersion()` answers the pinned version without reading a file, for `orivon.bare.versions`; `bareRuntimeStatus()` answers the state for `orivon://report` |
 | `runtime-pin.ts` | The runtime check's logic, taking the pin, the system and the folders as arguments |
 | `allow-list-format.ts` | Pure: the allow-list file (`orivon-bare-allowlist/1`), its parser and the refusals, the compiled-in IPNS name of the list (`BARE_ALLOW_LIST_IPNS_NAME`, `null` while no list is published, and then no IPNS origin is listed), and the copy of it the profile keeps |
-| `allow-list.ts` | Keeps the list: reads the kept copy at start, reads the list at once and then hourly (every ten minutes while a read fails), counts a copy as `expired` after 24 hours, and answers `listedKeyOf(origin)`. Electron-free over an injected read and store |
+| `allow-list.ts` | Keeps the list: reads the kept copy at start, reads the list at once and then hourly (every ten minutes while a read fails), refuses a list issued before the one in hand, counts a copy as `expired` after 24 hours or when its read is dated ahead of the clock, and answers `listedKeyOf(origin)`. Electron-free over an injected read and store |
 | `allow-list-runner.ts` | The real I/O: the read through `netFetchJson` (the https form `https://<key>.ipns.orivon/allowlist.json`, so the verifier's signature check and sequence floor apply), `bare-allow-list.json` under the profile, and the test-build seam `ORIVON_TEST_BARE_ALLOW_LIST` |
-| `worker-host.ts` | The host: `startBareWorker`, `bareWorkerPaths` and `stopBareWorkers`, the three functions the broker calls, over `createBareWorkerHost`. Five gates in a fixed order (consent, route, runtime, manifest entry, pack), the stop triggers, the refusal log. Electron-free: every fact comes in through its deps |
+| `worker-host.ts` | The host: `startBareWorker`, `bareWorkerPaths` and `stopBareWorkers`, the three functions the broker calls, over `createBareWorkerHost`. The gates in a fixed order (origin, arguments, route, runtime, manifest entry, limit, the question to a loopback page, pack), the stop triggers, the refusal log. Electron-free: every fact comes in through its deps |
 | `bare-process.ts` | The one file that starts a program: `spawn`, the environment kept, the stop order and the process-tree kill. `tests/spawn-guard.test.ts` fails a `child_process` import elsewhere in `src/main/` |
-| `pack.ts` | The worker pack: `pack.json` checked in full, then each file's size and SHA-256, written as regular files under `<appDataRoot>/native/<sha256 of pack.json>/` with a completion marker last, reused when complete |
+| `pack.ts` | The worker pack: `pack.json` checked in full, then each file's size and SHA-256, written as regular files under `<appDataRoot>/native/<sha256 of pack.json>/` with a completion marker last, reused when complete (every file hashed again the first time a run uses it); earlier folders are pruned, a loopback page's at once |
 | `pack-sources.ts`, `loopback-fetch.ts` | Where the pack's bytes come from: the bundle the loader pinned, or the dev server of a loopback page (`net.fetch`, to this computer only) |
 | `route-gate.ts` | Whether a tunnel or a proxy applies, from three facts main supplies |
 | `declaration.ts` | `capabilities.bare.worker` read from the manifest the broker holds |
-| `bare-report.ts` | What `orivon://report` says: the workers running, the runtime's pin state, the allow-list's state and the last refusals with their gate |
+| `bare-report.ts` | What `orivon://report` says: the workers running, the runtime's pin state, the allow-list's state, what the consent holds and the last refusals with their gate |
 | `bare-subsystem.ts`, `bare-lanes.ts` | Registers the host in `../subsystems.ts`. `bare-lanes.ts` is the one file that names the runtime, allow-list and consent modules |
 
 **Tied to Electron, in part.** `runtime-binary.ts` imports `electron` (`app.isPackaged`, `app.getAppPath()`) and compiles in
@@ -35,7 +35,7 @@ WebAssembly worker is the default.
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts);
 [`../children/`](../children/) (the page tracker, shared with the child host: a worker ends with its app's last page);
 [`../route/`](../route/) (`system-proxy.ts` and the route hub); [`src/loader/cache/`](../../loader/cache/) (`readAsset`);
-[`src/broker/`](../../broker/) (`canonical-path.ts`, `origin-hash.ts`); `../consent/request-grant.ts` (`DialogCaller`).
+[`src/broker/`](../../broker/) (`canonical-path.ts`, `origin-hash.ts`, and `adapters/node-fs-adapter.ts`, which makes the `files/` folder `paths()` names); `../consent/request-grant.ts` (`DialogCaller`).
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code, or anything a page or a worker supplies except the entry
 name and the arguments of a start, which are checked before use: the list's name is compiled in, the folder the runtime is read from is the package's or the checkout's own (never one an
@@ -69,9 +69,12 @@ the rest, and the copy in hand stays.
 **A key is compared in the one spelling its origin's label has** (`canonicalKey`, a CIDv1 libp2p-key in base36), so a
 base58 peer ID in the list and the same key in a tab's address are one key.
 
-**Gate order is consent, route, runtime, manifest entry, pack, and each refusal names its gate.** A page on this computer is
-asked before anything else is looked at, so the person is asked about a program that may then not start. After the waits
-(the question, the pack's write) the grant, the listing and the route are looked at once more before the process starts.
+**The gates keep one order, and each refusal names its gate:** origin, arguments, route, runtime, manifest entry, limit,
+the question to a loopback page, pack. The question comes after everything that would refuse the start anyway, so a person
+is never asked about a program that cannot start; `paths()` asks it in the same place. A place under the limit is taken
+before the first wait, so starts made together cannot all pass, and freed by every refusal. After the waits (the question,
+the pack's write) the route, then the grant and the listing, are looked at once more before the process starts, and the
+grant and the listing again once it is counted as running, since only then does a revocation or quit reach it.
 
 **A worker is stopped the way its own end would stop it.** The IPC stream and stdin are ended first, so a worker that reads
 them exits by itself; after `LIMITS.bareStopGraceMs` the process tree is killed. Not detached means no process group of its
@@ -102,7 +105,9 @@ backslash, NUL, `%`, `?`, `#`, nor a name the bundle's own canonical-path rules 
 filesystem would make one. The folder is made in a new staging folder, each directory by itself and each file with
 `O_EXCL`, so nothing already there is followed; the marker is written last and the staging folder is renamed into place.
 A folder that is complete (the marker, and every file a regular file of the right size) is reused without reading the
-files again. Earlier packs of the app are removed once a day old and not in use. The bundle holds at most
+files again. Earlier packs of a listed app are removed once a day old and not in use; a loopback page's are removed as soon as a new one
+is written, since a dev server writes one at every build. A folder a running worker reads, or one a start is preparing,
+is never removed. The bundle holds at most
 `MAX_BUNDLE_ENTRIES` (4096) files, so a pack of an installed app is smaller than `LIMITS.barePackMaxFiles`; only a loopback
 page's pack can reach that many.
 
