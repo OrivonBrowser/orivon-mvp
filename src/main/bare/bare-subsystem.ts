@@ -4,6 +4,7 @@
 import { GENERIC_PROXY_PROBE_URL } from '../../broker/policy/proxy-guard.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { sharedPageTracker } from '../children/children-subsystem.js'
+import type { BareWorkerConsentStatus } from '../consent/bare-worker-consent.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import type { RouteService } from '../route/route-service.js'
 import { systemProxyFor } from '../route/system-proxy.js'
@@ -24,7 +25,10 @@ export interface BareLaneParts {
     start (): void
     stop (): void
   }
-  readonly consent: BareWorkerHostDeps['consent']
+  readonly consent: BareWorkerHostDeps['consent'] & {
+    status? (): BareWorkerConsentStatus
+    dispose? (): void
+  }
   readonly runtime: {
     resolve (): Promise<BareRuntime>
     status (): Promise<RuntimePin>
@@ -70,7 +74,7 @@ export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareL
         pages: tracker
       })
       installBareWorkerHost(host)
-      setBareReportSource(async () => ({ running: host.running(), handles: ctx.broker?.bare.counts() ?? { held: 0, exitedAwaitingPage: 0 }, refusals: host.refusals(), runtime: await parts.runtime.status(), allowList: parts.allowList.status() }))
+      setBareReportSource(async () => ({ running: host.running(), handles: ctx.broker?.bare.counts() ?? { held: 0, exitedAwaitingPage: 0 }, refusals: host.refusals(), runtime: await parts.runtime.status(), allowList: parts.allowList.status(), consent: parts.consent.status?.() }))
       parts.allowList.start()
       started = { host, parts }
     },
@@ -82,6 +86,7 @@ export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareL
       installBareWorkerHost(undefined)
       setBareReportSource(undefined)
       host.dispose()
+      parts.consent.dispose?.()
       await host.stopAll('quit')
     }
   }
