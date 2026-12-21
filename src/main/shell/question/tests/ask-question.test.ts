@@ -370,6 +370,17 @@ describe('askQuestion', () => {
     expect(native).not.toHaveBeenCalled()
   })
 
+  it('never answers the highest-risk question natively either: a box has no double press, so with no window it is a cancel', async () => {
+    const native = vi.fn(async (): Promise<QuestionResult> => ({ response: 0, checkboxChecked: true }))
+    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined }, kiosk: false, native })
+    const spec: QuestionSpec = { kind: 'consent', message: 'Run a program?', buttons: ['Allow', "Don't allow"], cancelId: 1, warning: 'highest' }
+    expect(await ask({}, spec)).toEqual({ response: 1, checkboxChecked: false })
+    expect(native).not.toHaveBeenCalled()
+    // A plain warning still reaches the box.
+    expect(await ask({}, { ...spec, warning: true })).toEqual({ response: 0, checkboxChecked: true })
+    expect(native).toHaveBeenCalledTimes(1)
+  })
+
   it('holds the guard in main: the accept button of a shown question does nothing early, whatever the page sends', async () => {
     const r = rig()
     let settled = false

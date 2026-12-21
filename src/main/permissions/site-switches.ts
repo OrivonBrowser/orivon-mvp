@@ -11,6 +11,8 @@ import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { addDeclinedCapability, clearDeclinedCapability } from '../consent/request-grant.js'
 import { isUnrecordedLocalFile } from '../local-files/local-file-apps.js'
 import { grantChangedCapabilities } from '../consent/grant-changed-capabilities.js'
+import { BARE_WORKER } from '../consent/bare-worker-words.js'
+import type { BareWorkerSwitches } from './bare-worker-row.js'
 
 /** The tail of the switches under way for each origin and capability: the next one waits for it. */
 const switching = new Map<string, Promise<unknown>>()
@@ -63,11 +65,13 @@ async function rowExists (broker: Broker, origin: string, capability: Capability
  * survive turning a DIFFERENT one off. A decline is written only for a
  * capability the card has a row for, as turning one on already requires.
  */
-export function turnOffCapability (broker: Broker, origin: string, capability: CapabilityKind): Promise<TurnOffResult> {
-  return inTurn(origin, capability, async () => await turnOff(broker, origin, capability))
+export function turnOffCapability (broker: Broker, origin: string, capability: CapabilityKind, bare?: Pick<BareWorkerSwitches, 'turnOff'>): Promise<TurnOffResult> {
+  return inTurn(origin, capability, async () => await turnOff(broker, origin, capability, bare))
 }
 
-async function turnOff (broker: Broker, origin: string, capability: CapabilityKind): Promise<TurnOffResult> {
+async function turnOff (broker: Broker, origin: string, capability: CapabilityKind, bare: Pick<BareWorkerSwitches, 'turnOff'> | undefined): Promise<TurnOffResult> {
+  // A listed publisher's pre-grant is no ledger grant: its off is the consent's own record, and there is nothing to revoke.
+  if (capability === BARE_WORKER && bare?.turnOff(origin) === true) return 'ok'
   const known = await rowExists(broker, origin, capability)
   if (known !== 'ok') return known
   await broker.revokePersisted(origin, capability)
@@ -93,13 +97,16 @@ export function turnOnCapability (
   broker: Broker,
   origin: string,
   capability: CapabilityKind,
-  shownPatterns: readonly Pattern[]
+  shownPatterns: readonly Pattern[],
+  bare?: Pick<BareWorkerSwitches, 'turnOn'>
 ): Promise<TurnOnResult> {
-  return inTurn(origin, capability, async () => await turnOn(broker, origin, capability, shownPatterns))
+  return inTurn(origin, capability, async () => await turnOn(broker, origin, capability, shownPatterns, bare))
 }
 
-async function turnOn (broker: Broker, origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[]): Promise<TurnOnResult> {
+async function turnOn (broker: Broker, origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[], bare: Pick<BareWorkerSwitches, 'turnOn'> | undefined): Promise<TurnOnResult> {
   if (!broker.app.isRegisteredSync(origin) || isUnrecordedLocalFile(origin)) return 'not-registered'
+  // Never a ledger grant: only a listed publisher's switch comes back on, by clearing the person's off. A loopback page is asked at use.
+  if (capability === BARE_WORKER) return bare?.turnOn(origin) === true ? 'ok' : 'not-declared'
 
   let manifest
   try {

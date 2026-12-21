@@ -27,6 +27,7 @@ import { describeMediaGrant } from './grant-prompt-media.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import type { PatternSet } from '../../broker/policy/update.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
+import { BARE_WORKER_EXPLANATION, BARE_WORKER_ROW_SENTENCE } from './bare-worker-words.js'
 import { homeLine, originHost } from '../../trust/domain-binding.js'
 import { summaryAtLevel } from './grant-level.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
@@ -192,8 +193,8 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)
     case 'bare.worker':
-      // Placeholder wording until the consent rows for `bare.worker` are written.
-      return { warning: true, message: `${WARNING_MARK}Run a program on your computer with everything you can do on it` }
+      // No score level softens it (`./grant-level.ts`): the program runs as the person, whoever the site is.
+      return { warning: true, message: `${WARNING_MARK}${BARE_WORKER_ROW_SENTENCE}`, explanation: BARE_WORKER_EXPLANATION, keepsWarning: true }
     case 'media.camera':
     case 'media.microphone':
     case 'media.screen':

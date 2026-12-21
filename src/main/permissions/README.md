@@ -12,7 +12,8 @@
   with a button; an app switched fully off is still listed, because its record remembers the refusal.
 - **One site**, off the address pill's shield and key (`d-0037`; a local file is named by its path, shows no Web3 Score, and has Turn off and Delete data): `site-info.ts` (pure, one row
   per declared capability), `site-switches.ts` (turn one capability off or on, re-validated
-  against the manifest), `site-info-controller.ts` (the surface's one door to the broker and
+  against the manifest; `bare.worker`, which no ledger grant carries for a listed publisher, is turned off and on through
+  `../consent/bare-worker-consent.ts`), `bare-worker-row.ts` (its row, added to the popup's and the apps card's rows), `site-info-controller.ts` (the surface's one door to the broker and
   loader), `site-data-runner.ts` (Cookies and site data I/O) and `site-info-panel.ts`. The controller also
 reports the update a moved name offers the installed app and takes the person's choice to apply it
 (`ADR-0056`). Its `siteSummaryFor` says whether the toolbar key wears a dot (`missing`: an app's declared capability is
