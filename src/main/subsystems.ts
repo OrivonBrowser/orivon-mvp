@@ -48,6 +48,7 @@ import { networkServiceSubsystem } from './sessions/network-service-runner.js'
 import { verifierNetworkServiceSubsystem } from './verifier/network-service-reapply.js'
 import { storageCarrySubsystem } from './storage-carry/install-storage-carry.js'
 import { websiteWorkersSubsystem } from './sessions/website-workers-subsystem.js'
+import { bareSubsystem } from './bare/bare-lanes.js'
 
 export const subsystems: Subsystem[] = [
   diagnosticsSubsystem, // native crash dumps, collected here and never uploaded -> src/main/diagnostics/. Reads neither ctx.broker nor ctx.loader.
@@ -97,5 +98,6 @@ export const subsystems: Subsystem[] = [
   // build step 7: trust     -> src/trust/
   // nostr -> src/nostr/, parked: an idea, not a build step
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
+  bareSubsystem, // the Bare worker host: a listed app's or a loopback page's worker, as a process -> src/main/bare/. Reads ctx.broker and ctx.routes and shares the page tracker of childrenSubsystem -- must stay below brokerIpcSubsystem, routeSubsystem and childrenSubsystem.
   pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]

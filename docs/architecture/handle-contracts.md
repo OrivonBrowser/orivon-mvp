@@ -768,6 +768,7 @@ sockets exercised cleanly) with headroom:
 | files in a worker pack (`LIMITS.barePackMaxFiles`, `ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process`) | 20,000; a pack that lists more is refused `invalid`. **Provisional**, AI-chosen |
 | bytes in a worker pack (`LIMITS.barePackMaxBytes`) | 512 MiB in all; a pack that is larger is refused `invalid`. **Provisional**, AI-chosen |
 | a stopping worker's grace time (`LIMITS.bareStopGraceMs`, section BareWorker) | 3 s between the IPC connection closing and the process tree being killed. **Provisional**, AI-chosen |
+| workers one origin runs at once (`LIMITS.bareWorkers`, section BareWorker) | 8; a ninth start is refused `unavailable`, naming the limit gate, and not `limit`. **Provisional**, AI-chosen |
 
 Exceeding any of these yields `limit`.
 
