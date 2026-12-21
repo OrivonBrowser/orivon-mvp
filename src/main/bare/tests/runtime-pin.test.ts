@@ -1,0 +1,119 @@
+import { createHash } from 'node:crypto'
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { checkRuntime, pinnedVersion, runtimePath, statusOf } from '../runtime-pin.js'
+import type { BareRuntimePin, BareRuntimeWhere } from '../runtime-pin.js'
+
+const PROGRAM = Buffer.from('a pretend bare program')
+const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+const PIN: BareRuntimePin = {
+  version: '1.40.2',
+  targets: [
+    { platform: 'linux', arch: 'x64', file: 'package/prebuilds/linux-x64/bare', bytes: PROGRAM.length, sha256: sha(PROGRAM) },
+    { platform: 'win32', arch: 'x64', file: 'package/prebuilds/win32-x64/bare.exe', bytes: PROGRAM.length, sha256: sha(PROGRAM) }
+  ]
+}
+
+let root: string
+let where: BareRuntimeWhere
+const sourceFile = (folder: string, name: string): string => join(root, 'resources', 'bare-runtime', folder, name)
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'bare-runtime-'))
+  where = { platform: 'linux', arch: 'x64', storeInstall: false, packaged: false, resourcesPath: join(root, 'package-resources'), sourceRoot: root }
+  await mkdir(join(root, 'resources', 'bare-runtime', 'linux-x64'), { recursive: true })
+  await writeFile(sourceFile('linux-x64', 'bare'), PROGRAM, { mode: 0o755 })
+  await chmod(sourceFile('linux-x64', 'bare'), 0o755)
+})
+afterEach(async () => { await rm(root, { recursive: true, force: true }) })
+
+describe('runtimePath', () => {
+  it('is the same folder and file name in a checkout\'s resources and a package\'s, where only this system\'s folder is shipped', () => {
+    expect(runtimePath(where, PIN.targets[0]!)).toBe(join(root, 'resources', 'bare-runtime', 'linux-x64', 'bare'))
+    expect(runtimePath({ ...where, packaged: true }, PIN.targets[0]!)).toBe(join(root, 'package-resources', 'bare-runtime', 'linux-x64', 'bare'))
+    expect(runtimePath({ ...where, platform: 'win32', packaged: true }, PIN.targets[1]!)).toBe(join(root, 'package-resources', 'bare-runtime', 'win32-x64', 'bare.exe'))
+  })
+})
+
+describe('checkRuntime', () => {
+  it('answers the file\'s path and the runtime\'s version when the file is the pinned one', async () => {
+    const checked = await checkRuntime(PIN, where)
+    expect(checked.result).toEqual({ ok: true, path: sourceFile('linux-x64', 'bare'), version: '1.40.2' })
+    expect(checked.target).toBe('linux-x64')
+  })
+
+  it('reads the package\'s resources when packaged', async () => {
+    await mkdir(join(root, 'package-resources', 'bare-runtime', 'linux-x64'), { recursive: true })
+    await writeFile(join(root, 'package-resources', 'bare-runtime', 'linux-x64', 'bare'), PROGRAM, { mode: 0o755 })
+    const checked = await checkRuntime(PIN, { ...where, packaged: true })
+    expect(checked.result).toEqual({ ok: true, path: join(root, 'package-resources', 'bare-runtime', 'linux-x64', 'bare'), version: '1.40.2' })
+  })
+
+  it('checks the file again on every call, so one altered since the last start is refused', async () => {
+    expect((await checkRuntime(PIN, where)).result.ok).toBe(true)
+    await writeFile(sourceFile('linux-x64', 'bare'), Buffer.from('a pretend BARE program'))
+    expect((await checkRuntime(PIN, where)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining('is not the file this build pins') as string })
+  })
+
+  it('refuses a file of another size, naming both sizes', async () => {
+    await writeFile(sourceFile('linux-x64', 'bare'), Buffer.concat([PROGRAM, Buffer.from('!')]))
+    expect((await checkRuntime(PIN, where)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining(`is ${PROGRAM.length + 1} bytes; this build pins ${PROGRAM.length}`) as string })
+  })
+
+  it('refuses a link, even to the pinned file, since the file it names could change', async () => {
+    await rm(sourceFile('linux-x64', 'bare'))
+    await writeFile(join(root, 'elsewhere'), PROGRAM, { mode: 0o755 })
+    await symlink(join(root, 'elsewhere'), sourceFile('linux-x64', 'bare'))
+    expect((await checkRuntime(PIN, where)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining('is not a regular file') as string })
+  })
+
+  it('refuses the pinned file when it cannot be executed', async () => {
+    await chmod(sourceFile('linux-x64', 'bare'), 0o644)
+    expect((await checkRuntime(PIN, where)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining('is not executable') as string })
+  })
+
+  it('asks no execute bit of a Windows program, which has none', async () => {
+    await mkdir(join(root, 'resources', 'bare-runtime', 'win32-x64'), { recursive: true })
+    await writeFile(sourceFile('win32-x64', 'bare.exe'), PROGRAM, { mode: 0o644 })
+    expect((await checkRuntime(PIN, { ...where, platform: 'win32' })).result).toMatchObject({ ok: true })
+  })
+
+  it('says a missing file is missing, and what makes it: the fetch step from source, the build of a package', async () => {
+    await rm(sourceFile('linux-x64', 'bare'))
+    expect((await checkRuntime(PIN, where)).result).toEqual({ ok: false, reason: 'missing', detail: expect.stringContaining('node scripts/build/fetch-bare-runtime.mjs') as string })
+    expect((await checkRuntime(PIN, { ...where, packaged: true })).result).toEqual({ ok: false, reason: 'missing', detail: expect.stringContaining('made without the Bare runtime') as string })
+  })
+
+  it('refuses a system with no pinned program, before it looks at any file', async () => {
+    const checked = await checkRuntime(PIN, { ...where, platform: 'freebsd' })
+    expect(checked).toEqual({ target: 'freebsd-x64', path: null, result: { ok: false, reason: 'unsupported-platform', detail: 'no Bare runtime is pinned for freebsd-x64' } })
+  })
+
+  it('refuses a Microsoft Store package without looking at the file', async () => {
+    const checked = await checkRuntime(PIN, { ...where, platform: 'win32', storeInstall: true })
+    expect(checked.result).toEqual({ ok: false, reason: 'store-install', detail: expect.stringContaining('Microsoft Store package') as string })
+    expect(checked.path).toBe(join(root, 'resources', 'bare-runtime', 'win32-x64', 'bare.exe'))
+  })
+})
+
+describe('pinnedVersion', () => {
+  it('is the runtime\'s version where this system has a pinned program, and null where it has none', () => {
+    expect(pinnedVersion(PIN, { platform: 'linux', arch: 'x64' })).toBe('1.40.2')
+    expect(pinnedVersion(PIN, { platform: 'linux', arch: 'ia32' })).toBeNull()
+  })
+})
+
+describe('statusOf', () => {
+  it('shows a ready runtime with its path and no detail', async () => {
+    expect(statusOf(PIN, await checkRuntime(PIN, where))).toEqual({ version: '1.40.2', target: 'linux-x64', path: sourceFile('linux-x64', 'bare'), state: 'ready', detail: null })
+  })
+
+  it('shows why a runtime is not ready, with the pinned version unless the system has none', async () => {
+    await rm(sourceFile('linux-x64', 'bare'))
+    expect(statusOf(PIN, await checkRuntime(PIN, where))).toMatchObject({ version: '1.40.2', state: 'missing', detail: expect.stringContaining('is missing') as string })
+    expect(statusOf(PIN, await checkRuntime(PIN, { ...where, arch: 'ia32' }))).toEqual({ version: null, target: 'linux-ia32', path: null, state: 'unsupported-platform', detail: 'no Bare runtime is pinned for linux-ia32' })
+    expect(statusOf(PIN, await checkRuntime(PIN, { ...where, platform: 'win32', storeInstall: true }))).toMatchObject({ version: '1.40.2', state: 'store-install' })
+  })
+})
