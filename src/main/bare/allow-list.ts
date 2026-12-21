@@ -61,8 +61,12 @@ export const RETRY_MS = 10 * 60_000
 export const EXPIRES_AFTER_MS = 24 * 60 * 60_000
 const STALE_AFTER_MS = 2 * REFRESH_MS
 
+/** How far ahead of the clock a copy's read may be dated and still count: a clock that was corrected, not one set back. */
+const SKEW_MS = 5 * 60_000
+
 interface Held {
   readonly readAt: number
+  readonly issued: number
   readonly keys: ReadonlySet<string>
 }
 
@@ -108,9 +112,30 @@ export function createBareAllowList (deps: BareAllowListDeps): BareAllowList {
   let nextRead: ReturnType<typeof setTimeout> | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
 
+  function write (copy: StoredAllowList): void {
+    try {
+      deps.store.write(copy)
+    } catch (error) {
+      lastError = `The list could not be kept on disk: ${describe(error)}`
+    }
+  }
+
+  /**
+   * A read dated ahead of the clock would count for longer than 24 hours. Within `SKEW_MS` it counts from now; further
+   * ahead it is expired, so a clock set back never lengthens a copy. The changed date is written back.
+   */
+  function clampReadAt (): void {
+    if (held === undefined) return
+    const ahead = held.readAt - now()
+    if (ahead <= 0) return
+    held = { ...held, readAt: ahead > SKEW_MS ? now() - EXPIRES_AFTER_MS : now() }
+    write({ readAt: held.readAt, issued: held.issued, keys: [...held.keys] })
+  }
+
   function state (): BareAllowListStatus['state'] {
     if (deps.readList === null) return 'unset'
     if (held === undefined) return 'never-read'
+    clampReadAt()
     const age = now() - held.readAt
     return age >= EXPIRES_AFTER_MS ? 'expired' : age >= STALE_AFTER_MS ? 'stale' : 'fresh'
   }
@@ -145,12 +170,8 @@ export function createBareAllowList (deps: BareAllowListDeps): BareAllowList {
   }
 
   function keep (copy: StoredAllowList): void {
-    held = { readAt: copy.readAt, keys: new Set(copy.keys) }
-    try {
-      deps.store.write(copy)
-    } catch (error) {
-      lastError = `The list could not be kept on disk: ${describe(error)}`
-    }
+    held = { readAt: copy.readAt, issued: copy.issued, keys: new Set(copy.keys) }
+    write(copy)
   }
 
   /** One read of the list. True when it gave a new copy. */
@@ -169,7 +190,9 @@ export function createBareAllowList (deps: BareAllowListDeps): BareAllowList {
     let gave = false
     if (answer.kind === 'ok') {
       const parsed = parseBareAllowList(answer.body, now())
-      if (parsed.ok) {
+      if (parsed.ok && held !== undefined && parsed.list.issued < held.issued) {
+        lastError = 'The list was refused: it was issued before the one in hand.'
+      } else if (parsed.ok) {
         lastError = null
         keep({ readAt: now(), issued: parsed.list.issued, keys: parsed.list.keys })
         gave = true
@@ -214,8 +237,10 @@ export function createBareAllowList (deps: BareAllowListDeps): BareAllowList {
       if (deps.readList === null) return
       try {
         const stored = deps.store.read()
-        // A clock that went back must not lengthen the 24 hours.
-        if (stored !== undefined) held = { readAt: Math.min(stored.readAt, now()), keys: new Set(stored.keys) }
+        if (stored !== undefined) {
+          held = { readAt: stored.readAt, issued: stored.issued, keys: new Set(stored.keys) }
+          clampReadAt()
+        }
       } catch (error) {
         lastError = `The kept copy could not be read: ${describe(error)}`
       }
