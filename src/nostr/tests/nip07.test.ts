@@ -62,6 +62,12 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
     },
     trust: {
       websiteScore: notImplemented('trust.websiteScore')
+    },
+    // Replaced by the orivon.bare surface.
+    bare: {
+      versions: null,
+      run: notImplemented('bare.run'),
+      paths: notImplemented('bare.paths')
     }
   }
 }
