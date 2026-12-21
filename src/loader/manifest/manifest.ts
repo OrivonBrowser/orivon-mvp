@@ -253,7 +253,7 @@ export function optionalStringArray (
 }
 
 /**
- * Shared by `entry` and each element of `assets` (ADR-0011) -- both are a
+ * Shared by `entry`, each element of `assets` (ADR-0011) and manifest/bare.ts's `pack` and `entries` -- all are a
  * path relative to the app root (e.g. `"index.html"`), never a canonical
  * `/`-rooted path, so both are validated by PREFIXING one and reusing
  * canonical-path.ts's isValidCanonicalPath, rather than a second
@@ -288,7 +288,7 @@ export function optionalStringArray (
  * to a literal `..` segment) and Windows-reserved names exactly as before --
  * verified against all three in this file's test suite, not assumed.
  */
-function validateRelativePath (field: string, path: string): void {
+export function validateRelativePath (field: string, path: string): void {
   if (path.startsWith('/')) {
     reject(`${field} must be a path relative to the app root, without a leading slash: ${describeValue(path)}`)
   }
