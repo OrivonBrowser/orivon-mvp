@@ -70,7 +70,7 @@ export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareL
         pages: tracker
       })
       installBareWorkerHost(host)
-      setBareReportSource(async () => ({ running: host.running(), refusals: host.refusals(), runtime: await parts.runtime.status(), allowList: parts.allowList.status() }))
+      setBareReportSource(async () => ({ running: host.running(), handles: ctx.broker?.bare.counts() ?? { held: 0, exitedAwaitingPage: 0 }, refusals: host.refusals(), runtime: await parts.runtime.status(), allowList: parts.allowList.status() }))
       parts.allowList.start()
       started = { host, parts }
     },

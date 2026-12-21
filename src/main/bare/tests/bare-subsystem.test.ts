@@ -55,7 +55,7 @@ function context (changes: Record<string, unknown> = {}): SubsystemContext {
   return {
     app: { getPath: () => userData },
     routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false },
-    broker: { app: { manifest: async () => ({ capabilities: { bare: { worker: { pack: 'pack/', entries: ['main.js'] } } } }) } },
+    broker: { app: { manifest: async () => ({ capabilities: { bare: { worker: { pack: 'pack/', entries: ['main.js'] } } } }) }, bare: { counts: () => ({ held: 3, exitedAwaitingPage: 1 }) } },
     ...changes
   } as unknown as SubsystemContext
 }
@@ -73,7 +73,7 @@ describe('the Bare worker subsystem', () => {
     expect(lane.started).toBe(true)
     const worker = await startBareWorker(LOOPBACK, 'main.js', ['x'], undefined)
     if ('gate' in worker) throw new Error(`${worker.gate}: ${worker.message}`)
-    expect(await currentBareWorkers()).toMatchObject({ state: 'running', workers: [{ kind: 'loopback', entry: 'main.js', pid: worker.pid }], runtime: { state: 'ready', version: 'test' }, allowList: { state: 'fresh', keys: 2 } })
+    expect(await currentBareWorkers()).toMatchObject({ state: 'running', workers: [{ kind: 'loopback', entry: 'main.js', pid: worker.pid }], runtime: { state: 'ready', version: 'test' }, allowList: { state: 'fresh', keys: 2 }, handles: { held: 3, exitedAwaitingPage: 1 } })
     await subsystem.beforeQuit?.()
     expect(await worker.exited).toEqual({ code: 0, signal: null })
     expect(worker.stopReason()).toBe('quit')
@@ -109,7 +109,7 @@ describe('the Bare worker subsystem', () => {
 
   it('answers the host gate when the manifest cannot be read', async () => {
     const subsystem = createBareSubsystem(() => parts())
-    await subsystem.afterReady?.(context({ broker: { app: { manifest: async () => { throw new Error('not registered') } } } }))
+    await subsystem.afterReady?.(context({ broker: { app: { manifest: async () => { throw new Error('not registered') } }, bare: { counts: () => ({ held: 0, exitedAwaitingPage: 0 }) } } }))
     expect(asRefusal(await startBareWorker(LOOPBACK, 'main.js', [], undefined))).toMatchObject({ code: 'invalid', gate: 'entry' })
     await subsystem.beforeQuit?.()
   })

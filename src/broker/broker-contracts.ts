@@ -12,6 +12,7 @@ import type { RouteBrokerOptions } from './route/provider.js'
 import type { BrokerFs, BrokerFsMethods, PickPath } from './fs-contracts.js'
 import type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
+import type { BareHost, BrokerBareMethods } from './bare-contracts.js'
 import type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
@@ -179,6 +180,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly privateSessionGuard?: () => { readonly tempDir: string, readonly isPrivateDirName: (name: string) => boolean }
   /** Tells the person why their pick was refused, injected like `webContextHost` so the picker guard never imports `electron` itself. Omitted, the refusal stays silent to the person; the app-facing outcome (a plain cancellation, never a distinguishable error) is identical either way. */
   readonly notifyPickRefused?: (info: { readonly origin: string, readonly appName: string | undefined, readonly reason: string }) => void
+  /** The Bare worker host (`src/main/bare/`), read on every call because the shell builds it after the broker; absent, `orivon.bare.run` refuses `unavailable`. */
+  readonly bareHost?: () => BareHost | undefined
 }
 
 /**
@@ -344,6 +347,8 @@ export interface Broker {
   readonly secrets: BrokerSecretsMethods
   /** ADR-0058, `orivon.trust`'s broker half: only the grant check. The lookup runs in `src/main/`, which the broker never imports. */
   readonly trust: { requireScoreGrant(origin: string): void }
+  /** `orivon.bare` (provisional): starts a Bare worker through the host and files its handle under the grant. `BrokerBareMethods` -- ./bare-contracts.js. */
+  readonly bare: BrokerBareMethods
   /**
    * Registers -- or replaces -- an origin's manifest. Called once per app
    * session, before any capability call for that origin. Existing grants are

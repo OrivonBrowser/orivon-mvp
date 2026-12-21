@@ -14,19 +14,14 @@ import type { BindScope, CapabilityRequest, Pattern, RequestEnvelope, WebsiteSco
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
+import { isBareControlMethod } from './bare-params.js'
+import type { BareControlMethod } from './bare-params.js'
 
 /**
- * The wired control operations. Anything else is 'invalid'.
- *
- * The `fs.dir*` eight (A195) are `DirectoryHandle`'s own method set
- * (`contracts/handles.ts`) reaching CONTROL_CHANNEL -- one case per member,
- * each carrying the picked folder's handle `id` the same way `fs.read`/
- * `fs.write`/... already carry a file's. `fs.dirOpen` is the one that does
- * NOT get a matching `fs.dir*` sibling of its own for what it returns: it
- * resolves a `FileHandle`, so every subsequent call against it is `fs.read`/
- * `fs.write`/`fs.fstat`/`fs.truncate`/`fs.sync`/`fs.close` -- fs.open's own
- * six, reused for free (A194's own transport/dispatch/fs.ts comment on why that is
- * the correct reuse, not a second mechanism).
+ * The wired control operations. Anything else is 'invalid'. The `fs.dir*` eight (A195) are `DirectoryHandle`'s own
+ * method set (`contracts/handles.ts`), each carrying the picked folder's handle `id`; `fs.dirOpen` resolves a
+ * `FileHandle`, so every later call on it is fs.open's own `fs.read`, `fs.write`, `fs.fstat`, `fs.truncate`, `fs.sync`
+ * and `fs.close`, reused (A194, transport/dispatch/fs.ts). The `bare.*` five are `./bare-params.ts`'s.
  */
 export type ControlMethod =
   | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
@@ -41,6 +36,7 @@ export type ControlMethod =
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
+  | BareControlMethod
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
@@ -62,7 +58,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
-    method === 'trust.websiteScore'
+    method === 'trust.websiteScore' || isBareControlMethod(method)
 }
 
 export interface FsReadFileParams { readonly path: string }

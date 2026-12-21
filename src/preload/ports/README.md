@@ -3,10 +3,12 @@
 **What lives here.** `socket-bridge.ts`, the only file that listens on `PORT_CHANNEL`, mapping a
 handle id to its port whatever the socket's kind; and `socket.ts`, `datagram.ts` and
 `server.ts`, the per-connection state machines for TCP, UDP and server accepts. Those three are
-free of Electron: they hold a `PortLike`, not a `MessagePortMain`.
+free of Electron: they hold a `PortLike`, not a `MessagePortMain`. `bare-worker.ts` is one
+`orivon.bare` worker (provisional): a `SocketPort` for each of its four ports, the exit as a long
+poll, and the one `closed` the handle has.
 
 **What it depends on.** [`../orivon-error.ts`](../orivon-error.ts), and within this folder
-`socket.ts`, whose `PortLike` and plumbing the other three build on.
+`socket.ts`, whose `PortLike` and plumbing the others build on.
 
 **What it must never import.** [`../../broker/`](../../broker/), as the parent README says.
 Nothing under [`../surface/`](../surface/): the surface wraps these closures, never the reverse.

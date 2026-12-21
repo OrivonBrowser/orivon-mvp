@@ -44,11 +44,16 @@ import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from
 import { createPickPath } from './picker-dialog.js'
 import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { handleSyncFsRequest } from './sync-fs.js'
+import { registerBareVersionsIpc } from './bare-versions.js'
+import { createMainBareHost } from './bare-host.js'
+import { bareRuntimeVersion } from '../../main/bare/runtime-binary.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import { fail } from '../errors.js'
 import { toFailureResponse } from './response-envelope.js'
 import { dispatchApp } from './dispatch/app.js'
+import { dispatchBare } from './dispatch/bare.js'
+import { callerOf } from './dispatch/caller.js'
 import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
 import { dispatchId } from './dispatch/id.js'
@@ -105,17 +110,8 @@ async function dispatch (
     case 'app.nextOpenUrl':
     case 'app.requestSchemeHandler':
     case 'app.isSchemeHandler':
-      // Both closures re-read `event.sender` LIVE, whenever the dialog
-      // actually calls them (A153), never a value captured here. `id` is
-      // `event.sender` itself: a stable per-tab identity for
-      // PendingGrantRequests, distinct from the fresh closures above, which
-      // this same tab gets a new pair of on every call.
-      return await dispatchApp(broker, origin, method, payload, requestGrantCtx, {
-        window: () => windowForSender?.(event.sender),
-        stillOn: (checkedOrigin) => !event.sender.isDestroyed() && callerKeyFromSenderFrame(event.sender.mainFrame) === checkedOrigin,
-        id: event.sender,
-        contents: () => event.sender
-      }, abandoned)
+      // The caller's closures re-read `event.sender` live (./dispatch/caller.ts).
+      return await dispatchApp(broker, origin, method, payload, requestGrantCtx, callerOf(event, windowForSender), abandoned)
     case 'fs.readFile':
     case 'fs.writeFile':
     case 'fs.mkdir':
@@ -166,6 +162,12 @@ async function dispatch (
       return await dispatchSecrets(broker, origin, method, payload)
     case 'trust.websiteScore':
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
+    case 'bare.run':
+    case 'bare.paths':
+    case 'bare.close':
+    case 'bare.kill':
+    case 'bare.awaitExit':
+      return await dispatchBare(broker, origin, method, payload, event, transport, callerOf(event, windowForSender))
     default: {
       // Exhaustiveness check: if ControlMethod (ipc-validation.ts) ever
       // gains a member no case above names, `method` is not assignable to
@@ -392,6 +394,7 @@ export const brokerIpcSubsystem: Subsystem = {
   critical: true,
   afterReady: (ctx: SubsystemContext) => {
     const realNow = (): number => Date.now()
+    const mainBareHost = createMainBareHost()
     // Thrown rather than skipped: without the route store an app the person routed would go direct.
     const routes = ctx.routes
     if (routes === undefined) throw fail('internal', 'ctx.routes is not published -- the route subsystem is missing or misordered')
@@ -451,9 +454,11 @@ export const brokerIpcSubsystem: Subsystem = {
       // The picker guard's real inputs -- `./picker-guard-wiring.ts`'s own header.
       additionalProtectedRoots: () => additionalProtectedRoots(ctx.app),
       privateSessionGuard,
-      notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) }
+      notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) },
+      // The worker host (provisional): its functions answer 'unavailable' until the shell has started it.
+      bareHost: () => mainBareHost
     }
-    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials() }
+    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials(), bare: createPortRegistry() }
     // fs.open's own per-origin lookup (A184) -- the same generic
     // createPortRegistry `transport.registry` above uses, over
     // FailableFileHandle instead of RegisteredSocket. One instance for the
@@ -486,5 +491,6 @@ export const brokerIpcSubsystem: Subsystem = {
     // permission prompt later, src/main/dev-grant.ts's hook today) is live
     // for this channel the instant it lands on that one instance.
     registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), limiter, ctx.senderAttributed)
+    registerBareVersionsIpc(ipcMain, bareRuntimeVersion)
   }
 }

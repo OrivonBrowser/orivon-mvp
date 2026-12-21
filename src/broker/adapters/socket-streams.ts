@@ -3,10 +3,12 @@
 // pushed that file past 500 lines. NOT a generic Duplex-to-web adapter: it
 // only ever sees a connected TCP (or TLS) socket carrying bytes, never an
 // object-mode or half-constructed stream, so it does not have to handle
-// everything node:stream.Duplex.toWeb does. See README.md's Design notes
-// for why it exists at all instead of just calling that.
+// everything node:stream.Duplex.toWeb does. The pipes of a worker process
+// (./bare-worker-pipes.ts) are byte streams of the same kind, which is why
+// each function takes the one half of the stream API it uses. See README.md's
+// Design notes for why it exists at all instead of just calling that.
 
-import type { Socket } from 'node:net'
+import type { Readable, Writable } from 'node:stream'
 
 /**
  * The `code` a `write()` rejects with when the app writes after the peer's
@@ -34,7 +36,7 @@ export const WRITABLE_ALREADY_ENDED_CODE = 'ORIVON_WRITABLE_ALREADY_ENDED'
  * `controller.error()` call: `settled` makes the second one a plain no-op,
  * never a second attempt to read a field off a reference nothing nulls.
  */
-export function socketReadable (socket: Socket): ReadableStream<Uint8Array> {
+export function socketReadable (socket: Readable): ReadableStream<Uint8Array> {
   let settled = false
 
   return new ReadableStream<Uint8Array>({
@@ -105,7 +107,7 @@ export function socketReadable (socket: Socket): ReadableStream<Uint8Array> {
  * above. `write()` checks `socket.writable` itself, up front, rather than
  * inferring the A69 half-close case from an error's shape after the fact.
  */
-export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
+export function socketWritable (socket: Writable): WritableStream<Uint8Array> {
   let settled = false
   let controller: WritableStreamDefaultController
 

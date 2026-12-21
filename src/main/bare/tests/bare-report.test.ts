@@ -9,6 +9,7 @@ import type { BareReportSources } from '../bare-report.js'
 afterEach(() => { setBareReportSource(undefined) })
 
 const SOURCES: BareReportSources = {
+  handles: { held: 2, exitedAwaitingPage: 1 },
   running: [
     { kind: 'listed', key: 'k51qzi5uqu5dlisted', entry: 'workers/main.js', pid: 4242, startedAt: Date.UTC(2026, 11, 21, 10) },
     { kind: 'loopback', key: null, entry: 'dev.js', pid: undefined, startedAt: Date.UTC(2026, 11, 21, 11) }
@@ -33,6 +34,7 @@ describe('what the report says of the Bare workers', () => {
       ],
       runtime: { state: 'mismatch', version: '1.40.2', detail: 'the file differs from its pin' },
       allowList: { state: 'stale', readAt: '2026-12-21T08:00:00.000Z', keys: 3, lastError: 'the list did not answer' },
+      handles: { held: 2, exitedAwaitingPage: 1 },
       refusals: [{ at: '2026-12-21T09:00:00.000Z', kind: 'other', gate: 'consent', code: 'denied' }]
     })
   })

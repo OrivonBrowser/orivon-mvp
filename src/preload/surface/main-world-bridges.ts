@@ -19,7 +19,8 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
-import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BareWorkerBridge } from '../ports/bare-worker.js'
+import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
 
@@ -176,6 +177,9 @@ export interface MainWorldSocketBridge {
   readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
+/** What `orivon.bare.run` hands the main world (provisional): declared in `../ports/bare-worker.ts`, which makes it. */
+export type MainWorldBareWorkerBridge = BareWorkerBridge
+
 /**
  * The full shape `surface/orivon.ts` passes as installOrivon's `bridge`
  * argument -- one plain proxied closure per orivon.* method that needs a
@@ -251,6 +255,10 @@ export interface MainWorldBridge {
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  /** `orivon.bare.versions` (provisional): a plain value read once when the page loads, null where no runtime is pinned. */
+  bareVersions: { readonly bare: string } | null
+  bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
+  barePaths: () => Promise<BarePaths>
 }
 
 /** The four `CallSite.prototype` methods `./main-world-socket.ts`'s `mapFrames` needs, saved once at install rather than read live (that file's README.md Design notes) -- moved here for the same Rule 2 reason as everything else in this file: an `interface` produces no JS. */

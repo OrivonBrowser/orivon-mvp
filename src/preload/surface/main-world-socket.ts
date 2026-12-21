@@ -71,7 +71,6 @@ export function installOrivon (
     let readCancelled = false
     let readController: ReadableStreamDefaultController<Uint8Array>
     let writeController: WritableStreamDefaultController
-
     const readable = new ReadableStream<Uint8Array>({
       start (controller) {
         readController = controller
@@ -106,20 +105,17 @@ export function installOrivon (
         }
       }
     }, new ByteLengthQueuingStrategy({ highWaterMark: limits.readWindowBytes }))
-
     const writable = new WritableStream<Uint8Array>({
       start (controller) { writeController = controller },
       write: async (chunk) => { await callRevived(s.write(chunk)) },
       close: async () => { await callRevived(s.endWrite()) },
       abort: () => { s.abortWrite() }
     }, new ByteLengthQueuingStrategy({ highWaterMark: limits.writeWindowBytes }))
-
     s.onFatal((code) => {
       const error = toOrivonError(code)
       try { readController.error(error) } catch { /* already settled */ }
       try { writeController.error(error) } catch { /* already settled */ }
     })
-
     return Object.freeze({
       id: s.id, remoteAddress: s.remoteAddress, remotePort: s.remotePort, localAddress: s.localAddress, localPort: s.localPort,
       ...(s.tls === undefined ? {} : handshakeFields(s.tls)),
@@ -136,10 +132,22 @@ export function installOrivon (
     })
   }
 
+  /** `orivon.bare.run`'s `BareWorker` (provisional): each of its four ports is `buildSocket`'s own stream building, the half of each that is never used simply idle; `closed`, `kill` and `exit` are the isolated world's own. */
+  function buildBareWorker (w: Awaited<ReturnType<typeof bridge.bareRun>>): unknown {
+    const streams = (s: MainWorldSocketBridge): { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array> } => buildSocket(s) as { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array> }
+    const ipc = streams(w.ipc)
+    return Object.freeze({
+      id: w.id, readable: ipc.readable, writable: ipc.writable, stdin: streams(w.stdin).writable, stdout: streams(w.stdout).readable, stderr: streams(w.stderr).readable,
+      closed: pageClosed(w.closed),
+      close: async () => { await callRevived(w.close()) },
+      kill: async (signal?: string) => await callRevived(w.kill(signal)),
+      exit: async () => await callRevived(w.exit())
+    })
+  }
+
   /** Builds the page's real `TcpServer` (contracts/handles.ts), the `connections` half of A114/d-0028, over the closures ../ports/server.ts built -- `pull()`'s `reportAccepted` invariant: README.md's Design notes. */
   function buildServer (s: Awaited<ReturnType<typeof bridge.netListen>>): unknown {
     let readController: ReadableStreamDefaultController<unknown>
-
     const connections = new ReadableStream({
       start (controller) {
         readController = controller
@@ -154,7 +162,6 @@ export function installOrivon (
       },
       pull () { s.reportAccepted() }
     }, new CountQueuingStrategy({ highWaterMark: 0 }))
-
     return Object.freeze({
       id: s.id, localAddress: s.localAddress, localPort: s.localPort, connections,
       closed: pageClosed(s.closed),
@@ -171,17 +178,14 @@ export function installOrivon (
     let readController: ReadableStreamDefaultController<MainWorldDatagram>
     let writeController: WritableStreamDefaultController
     let refusalController: ReadableStreamDefaultController<SendRefusal>
-
     // Enqueued but not yet drained, oldest first -- the broker's credit window is denominated in bytes too, and CountQueuingStrategy only recovers the queue's LENGTH from desiredSize.
     const queuedSizes: number[] = []
     let enqueued = 0
     let consumedTotal = 0
-
     u.onDropped((inbound, outbound) => {
       droppedInbound = inbound
       droppedOutbound = outbound
     })
-
     const readable = new ReadableStream<MainWorldDatagram>({
       start (controller) {
         readController = controller
@@ -215,7 +219,6 @@ export function installOrivon (
         }
       }
     }, new CountQueuingStrategy({ highWaterMark: limits.inboundDatagramWindow }))
-
     const writable = new WritableStream<MainWorldDatagram>({
       start (controller) { writeController = controller },
       // A broker-REFUSED datagram still resolves here, not rejects -- an out-of-grant peer is ordinary P2P traffic, reported via droppedOutbound instead (A87).
@@ -223,7 +226,6 @@ export function installOrivon (
       close: async () => { await callRevived(u.close()) },
       abort: async () => { await callRevived(u.close()) }
     }, new CountQueuingStrategy({ highWaterMark: limits.outboundDatagramWindow }))
-
     // Fed by u.onRefusal (A87): a refused destination is ordinary P2P traffic, reported here rather than by rejecting `writable`'s sink -- credit-window reasoning: README.md's Design notes.
     const refusals = new ReadableStream<SendRefusal>({
       start (controller) {
@@ -234,14 +236,12 @@ export function installOrivon (
         })
       }
     }, new CountQueuingStrategy({ highWaterMark: limits.outboundDatagramWindow }))
-
     u.onFatal((code) => {
       const error = toOrivonError(code)
       try { readController.error(error) } catch { /* already settled */ }
       try { writeController.error(error) } catch { /* already settled */ }
       try { refusalController.error(error) } catch { /* already settled */ }
     })
-
     return Object.freeze({
       id: u.id, localAddress: u.localAddress, localPort: u.localPort, readable, writable, refusals,
       // GETTERS, not values copied once -- README.md's Design notes.
@@ -318,7 +318,6 @@ export function installOrivon (
       close: async () => { await callRevived(d.close()) }
     })
   }
-
   // Refuses extension code at every page-callable method below, over every built-in the decision path calls -- decision rule, what it catches and why: README.md's Design notes.
   const RealError = Error
   const nativeCaptureStackTrace = RealError.captureStackTrace
@@ -408,7 +407,6 @@ export function installOrivon (
     }
     return wrapped as unknown as F
   }
-
   // UNWRAPPED net.connect/net.connectSecure for ../routed/dial.ts (internal-net slot below). ADR-0071: an AbortSignal cannot cross the bridge, so the isolated side gets a function registering its cancel instead.
   async function dial (open: (rest: never, onAbandon?: (listener: () => void) => void) => Promise<Awaited<ReturnType<typeof bridge.netConnect>>>, opts: unknown): Promise<unknown> {
     const { signal, ...rest } = (typeof opts === 'object' && opts !== null ? opts : {}) as { signal?: unknown }
@@ -420,7 +418,6 @@ export function installOrivon (
   }
   const netConnectImpl = async (opts: { host: string, port: number, signal?: AbortSignal }): Promise<unknown> => await dial(bridge.netConnect, opts)
   const netConnectSecureImpl = async (opts: SecureConnectOptions): Promise<unknown> => await dial(bridge.netConnectSecure, opts)
-
   /** One blocking round trip over `bridge.fsSync`. It never throws, so the failure is built and thrown HERE, never via callRevived. */
   function syncCall (op: string, args: unknown[]): unknown {
     const r = bridge.fsSync(op, args)
@@ -429,7 +426,6 @@ export function installOrivon (
   }
   // The page's synchronous twin of `fs` (`Symbol.for('orivon.synchronous')`, like a Worker's): the path-based members only, no `open`, attributed like readFileSync.
   const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
-
   const api = {
     version: 0,
     app: Object.freeze({
@@ -480,13 +476,17 @@ export function installOrivon (
       listen: guarded(async (opts: { port: number, scope?: BindScope }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
+    }),
+    bare: Object.freeze({
+      versions: bridge.bareVersions === null ? null : Object.freeze({ bare: bridge.bareVersions.bare }),
+      run: guarded(async (entry: string, args?: readonly string[]) => buildBareWorker(await callRevived(bridge.bareRun(entry, args)))),
+      paths: guarded(async () => await callRevived(bridge.barePaths()))
     })
   }
   // Not on the child host's object: it never meets a page, so there is no call to attribute.
   if (attributeCallers) Object.defineProperty(api, Symbol.for('orivon.synchronous'), { value: Object.freeze({ fs: Object.freeze(synchronousFs) }) })
   // Not assignable: a page script could otherwise replace orivon.net.connect for every other script on the page.
   Object.defineProperty(target, 'orivon', { value: Object.freeze(api), writable: false, configurable: false, enumerable: true })
-
   // A private slot for the ../routed/ installers alone -- README.md's Design notes. `callerIsPage` is `guarded`'s own attribution, shared rather than copied a third time.
   try {
     Reflect.defineProperty(target, Symbol.for('orivon.internal-net'), {

@@ -636,9 +636,10 @@ will send may still be answering. **The worker exits on its own when its end of 
 how a worker ordinarily ends and why `writable.close()` is the polite way to ask for it. `stdin` has the same half-close
 of its own: `stdin.close()` is end of input to the worker's standard input and ends nothing else.
 
-**Backpressure is the credit window of `TcpSocket`.** Each stream is its own port of the port-per-handle relay, with
+**Backpressure is the credit window of `TcpSocket`.** The relay has four ports: the IPC connection is one duplex port, as a
+TCP socket's, and `stdin`, `stdout` and `stderr` each have a port of their own. Each port is its own credit window, with
 the read window of section TcpSocket for the three readable streams and the write window of section Backpressure: write
-direction for the three writable ones. A stream the app stops reading stops being read from the pipe, and the worker
+direction for the two writable ones. A stream the app stops reading stops being read from the pipe, and the worker
 blocks on its own write once the pipe's buffer is full, as a Node child process blocks on a `stdout` nobody drains.
 
 ### Stopping

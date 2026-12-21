@@ -17,8 +17,15 @@ export interface AllowListState {
   readonly lastError: string | null
 }
 
+/** The broker's worker handles: open ones, and those whose process has gone while the page has not drained its streams. */
+export interface HandleCounts {
+  readonly held: number
+  readonly exitedAwaitingPage: number
+}
+
 export interface BareReportSources {
   readonly running: readonly RunningWorker[]
+  readonly handles: HandleCounts
   readonly refusals: readonly RefusalRecord[]
   readonly runtime: RuntimePin
   readonly allowList: AllowListState
@@ -30,6 +37,7 @@ export interface BareWorkersReading {
   readonly workers: ReadonlyArray<{ readonly kind: 'listed' | 'loopback', readonly key: string | null, readonly entry: string, readonly pid: number | null, readonly startedAt: string }>
   readonly runtime: RuntimePin
   readonly allowList: { readonly state: string, readonly readAt: string | null, readonly keys: number, readonly lastError: string | null }
+  readonly handles: HandleCounts
   readonly refusals: ReadonlyArray<{ readonly at: string, readonly kind: 'listed' | 'loopback' | 'other', readonly gate: string, readonly code: string }>
 }
 
@@ -47,6 +55,7 @@ const NOT_STARTED: BareWorkersReading = {
   workers: [],
   runtime: { state: 'unread', version: null, detail: 'the worker host has not started' },
   allowList: { state: 'unread', readAt: null, keys: 0, lastError: null },
+  handles: { held: 0, exitedAwaitingPage: 0 },
   refusals: []
 }
 
@@ -57,6 +66,7 @@ export function bareWorkersReading (sources: BareReportSources): BareWorkersRead
     workers: sources.running.slice(0, REPORTED_WORKERS).map(({ kind, key, entry, pid, startedAt }) => ({ kind, key: key === null ? null : oneLine(key), entry: oneLine(entry), pid: pid ?? null, startedAt: iso(startedAt) })),
     runtime: { state: oneLine(sources.runtime.state), version: sources.runtime.version === null ? null : oneLine(sources.runtime.version), detail: oneLine(sources.runtime.detail) },
     allowList: { state: oneLine(sources.allowList.state), readAt: sources.allowList.readAt === null ? null : iso(sources.allowList.readAt), keys: sources.allowList.keys, lastError: sources.allowList.lastError === null ? null : oneLine(sources.allowList.lastError) },
+    handles: { held: sources.handles.held, exitedAwaitingPage: sources.handles.exitedAwaitingPage },
     refusals: sources.refusals.slice(-REPORTED_WORKERS).map(({ at, kind, gate, code }) => ({ at: iso(at), kind, gate: oneLine(gate), code }))
   }
 }
