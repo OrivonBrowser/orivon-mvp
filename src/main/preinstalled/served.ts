@@ -1,8 +1,9 @@
 // What a package the build carries reads of its own site when the person looks at its page or presses Add: the files the build holds for the site, checked against the hash it embedded,
 // and never the network. A package whose integrations were all removed keeps no pin and no row, and its name is one a lookup may not answer (a name only a network resolves, offline); the build still holds
 // every file, so the extensions the package carries are offered and added from them, through the install every Add takes, with the question drawn in the tab that asked. Any origin the
-// build does not list, and a listed one whose files cannot be read or are not the ones the build embedded, is left to the ordinary read (`undefined` here). Nothing names a package.
+// build does not list, and a listed one whose files cannot be read or are not the ones the build embedded, is left to the ordinary read (`undefined` here) and noted for a report, which is the only place a damaged folder of the build shows once its packet was added. Nothing names a package.
 import type { DialogCaller } from '../consent/request-grant.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { createCarriedOffers } from '../integrations/carried-offers.js'
 import type { CarriedOffer, CarriedOffers } from '../integrations/carried-offers.js'
 import { createInstallEntryPoints, originOf } from '../integrations/install-entry-points.js'
@@ -13,6 +14,8 @@ import type { Turns } from '../integrations/turns.js'
 import type { ListedSite } from './listed.js'
 import { overFiles } from './over-files.js'
 import { checkSnapshot } from './snapshot.js'
+
+const UNREAD_SUMMARY = 'A package this browser carries could not offer its integrations on its page, because its files could not be read or are not the ones this build lists. Reinstalling Orivon repairs its files.'
 
 export interface ServedDeps {
   /** The install's own deps, with the extension subsystem when the build has one: without `siteExtensions` nothing is offered here. */
@@ -54,6 +57,7 @@ export function createServed (deps: ServedDeps): Served {
       }
     } catch (error) {
       console.warn(`[preinstalled] the files this build holds for ${origin} could not be read for its package's page: ${String(error)}`)
+      noteProblem({ area: 'integration', code: 'packet-unread', summary: UNREAD_SUMMARY, detail: `${listed.site.folder}: ${String(error)}` })
       return undefined
     }
   }

@@ -1,6 +1,8 @@
 // A package the build carries read from the build's own files: its offers and its Add need no network, and a site the build does not list is left to the ordinary read.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { CarriedFile, SiteExtensions } from '../../integrations/carried-extensions.js'
 import type { CarriedOffers } from '../../integrations/carried-offers.js'
 import type { InstallEntryPoints } from '../../integrations/install-entry-points.js'
@@ -61,8 +63,17 @@ describe('a package the build carries, read from the build\'s files', () => {
     const siteExtensions: SiteExtensions = { installed: () => [], install: async () => ({ installed: true }), update: async () => ({ kind: 'absent' }), checked: async () => undefined }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const refused = createServed({ install: { ...made.deps, siteExtensions }, turns: createTurns(), userData: made.userData, sites: [damaged] })
-    expect(await refused.offers(ORIGIN)).toBeUndefined()
-    warn.mockRestore()
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    try {
+      expect(await refused.offers(ORIGIN)).toBeUndefined()
+    } finally {
+      setProblemNoter(() => undefined)
+      warn.mockRestore()
+    }
+    // A damaged folder of a packet already added shows nowhere else, so the page that asked for it notes it for a report.
+    expect(noted.map((problem) => [problem.area, problem.code, problem.detail?.split(':')[0]])).toEqual([['integration', 'packet-unread', damaged.site.folder]])
+    expect(noted[0]?.summary).toMatch(/reinstalling Orivon repairs its files/i)
   })
 
   it('offers nothing without the extension subsystem, and answers a site it does not serve through the install\'s own offers', async () => {

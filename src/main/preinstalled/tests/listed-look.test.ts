@@ -14,8 +14,10 @@ import { pngOf } from '../../integrations/tests/icon-fixtures.js'
 import { shippedMarkIds, shippedMarkedRows } from '../../integrations/tests/marked-rows.js'
 import { manifestOf } from '../../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
+import { packetsRead } from '../embedded.js'
 import { listSites, readListed } from '../listed.js'
 import type { ListedSite } from '../listed.js'
+import type { EmbeddedPacket } from '../store.js'
 
 /** Making every package takes a bundler run each, which takes a minute on a machine under load. */
 const BUILD_TIMEOUT_MS = 300_000
@@ -35,9 +37,12 @@ let look: ShippedLook = { names: [], marks: [] }
 /** A package as a test hands it in: its files, and no look, so its look is read from them. */
 const listedOf = ({ built }: Made): ListedSite => ({ site: built.site, read: async () => built.files })
 
-/** The packages as a run lists them from what the build embedded, with `files` standing for the packet store: the look is the payload's whatever `files` give. */
+/** What a run holds of the payload the build embeds: the packets as `carriedPackets` makes them, written as JSON text into the main build and read back by the payload's own readers. */
+const embeddedOf = (some: readonly Made[]): readonly EmbeddedPacket[] => packetsRead(JSON.parse(JSON.stringify(carriedPackets(some.map((each) => each.built)))))
+
+/** The packages as a run lists them from what the build embedded, with `files` standing for the packet store: the look, declarations and blocks are the payload's whatever `files` give. */
 const listedFromPayload = (some: readonly Made[], files: string): readonly ListedSite[] =>
-  listSites(some.map((each) => each.listing), [], carriedPackets(some.map((each) => each.built)), files).packets
+  listSites(some.map((each) => each.listing), [], embeddedOf(some), files).packets
 
 beforeAll(async () => {
   const kept: Made[] = []
@@ -89,10 +94,24 @@ describe('the look of the packages the build lists', () => {
     }
   }, BUILD_TIMEOUT_MS)
 
-  it('keeps the place of a package whose files are missing, differ from their hash or cannot be read, so it is never left out of the look', async () => {
+  it('is the declarations and `package` blocks the files of each package give: what the build embedded is what a run would read from the checked files, and an ordinary start reads none', async () => {
     for (const each of made) {
       const [embedded] = listedFromPayload([each], '/nowhere')
-      const own = (await readListed([listedOf(each)])).look
+      const own = await readListed([listedOf(each)])
+      expect(own.declarations.length, `${each.listing.name}: its files declare the ids its listing names`).toBeGreaterThan(0)
+      const lines: string[] = []
+      const fromBuild = await readListed([embedded as ListedSite], (line) => { lines.push(line) })
+      expect(fromBuild.declarations, each.listing.name).toEqual(own.declarations)
+      expect(fromBuild.blocks, each.listing.name).toEqual(own.blocks)
+      expect(lines, `${each.listing.name}: the store is '/nowhere', and nothing of it was opened`).toEqual([])
+    }
+  }, BUILD_TIMEOUT_MS)
+
+  it('keeps the place of a package whose files are missing, differ from their hash or cannot be read, so it is never left out of the look, its declarations or its block', async () => {
+    for (const each of made) {
+      const [embedded] = listedFromPayload([each], '/nowhere')
+      const whole = await readListed([listedOf(each)])
+      const own = whole.look
       const broken: ListedSite[] = [
         embedded as ListedSite,
         { ...embedded as ListedSite, read: undefined },
@@ -100,7 +119,12 @@ describe('the look of the packages the build lists', () => {
         { ...embedded as ListedSite, read: async () => { throw new Error('unreadable') } },
         { ...embedded as ListedSite, site: { ...each.built.site, bundleHash: `sha256:${'0'.repeat(64)}` }, read: async () => each.built.files }
       ]
-      for (const one of broken) expect((await readListed([one])).look, each.listing.name).toEqual(own)
+      for (const one of broken) {
+        const read = await readListed([one])
+        expect(read.look, each.listing.name).toEqual(own)
+        expect(read.declarations, each.listing.name).toEqual(whole.declarations)
+        expect(read.blocks, each.listing.name).toEqual(whole.blocks)
+      }
     }
   }, BUILD_TIMEOUT_MS)
 })
@@ -137,7 +161,7 @@ describe('an icon against the real look of the build', () => {
 
   it('draws no icon beside "Ledger Live" or a name that holds it when the wallet package\'s files are missing, even for a near-copy of the Ledger mark', async () => {
     expect(made.some((each) => namesOf(each).includes('Ledger Live path')), 'the wallet package lists the "Ledger Live path" list').toBe(true)
-    const damaged = (await readListed(listSites(made.map((each) => each.listing), [], carriedPackets(made.map((each) => each.built)), '/nowhere/packet-store').packets)).look
+    const damaged = (await readListed(listedFromPayload(made, '/nowhere/packet-store'))).look
     expect(damaged.names).toContain('Ledger Live path')
     const copy = new Uint8Array([...readFileSync(new URL('../../../renderer/assets/integrations/ledger.png', import.meta.url)), 0])
     const icons = createInstalledIcons({ pinnedHash: async () => 'tree-1', readFile: async () => copy, readFetched: async () => copy }, undefined, async () => damaged)

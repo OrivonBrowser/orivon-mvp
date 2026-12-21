@@ -5,15 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_BOOKMARKS, defaultBookmarks, defaultProfileDir, defaultProfileOn } from '../default-profile.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from '../profile-start.js'
 import { sanitizeBrowserUrl } from '../../browsing/local-file-input.js'
-import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
 const REAL_ICONS = join(import.meta.dirname, '../../../../resources/default-profile')
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
 
 let dir: string
-// The default bookmarks name `ipfs://` addresses, which the bookmark store accepts while the IPFS package's claim is in the address table.
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'default-profile-')); claimIpfsAndSwarm() })
-afterEach(async () => { releaseSchemes(); await rm(dir, { recursive: true, force: true }) })
+beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'default-profile-')) })
+afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
 describe('defaultProfileOn', () => {
   it('is on unless the switch says off', () => {
@@ -34,16 +32,17 @@ describe('defaultProfileDir', () => {
 describe('the default bookmarks', () => {
   it('are the five the owner named, in order, each with an icon file', () => {
     expect(DEFAULT_BOOKMARKS.map((entry) => [entry.title, entry.url])).toEqual([
-      ['Uniswap', 'https://app.uniswap.org'],
-      ['James Carnley', 'ipfs://jamescarnley.eth/'],
-      ['ENS Interviews', 'ipfs://ensinterviews.eth/'],
-      ['Web3 Compass', 'https://web3compass.net'],
-      ['Vitalik Buterin', 'ipfs://vitalik.eth']
+      ['Uniswap', 'https://app.uniswap.org/'],
+      ['James Carnley', 'https://jamescarnley.eth/'],
+      ['ENS Interviews', 'https://ensinterviews.eth/'],
+      ['Web3 Compass', 'https://web3compass.net/'],
+      ['Vitalik Buterin', 'https://vitalik.eth/']
     ])
   })
 
-  it('are all addresses the bookmark store accepts, and the real icons load as data: URLs', async () => {
+  it('are all addresses the bookmark store accepts with no address scheme claimed, so seeding waits for no package, and the real icons load as data: URLs', async () => {
     for (const entry of DEFAULT_BOOKMARKS) expect(sanitizeBrowserUrl(entry.url), entry.url).not.toBeNull()
+    for (const entry of DEFAULT_BOOKMARKS) expect(sanitizeBrowserUrl(entry.url), entry.url).toBe(entry.url)
     const tree = await defaultBookmarks(REAL_ICONS)
     expect(tree).toHaveLength(5)
     for (const node of tree) expect(node.favicon).toMatch(/^data:image\/png;base64,/)
@@ -53,7 +52,7 @@ describe('the default bookmarks', () => {
     await mkdir(join(dir, 'bookmark-icons'))
     await writeFile(join(dir, 'bookmark-icons', 'uniswap.png'), PNG)
     const tree = await defaultBookmarks(dir)
-    expect(tree[0]).toMatchObject({ kind: 'url', title: 'Uniswap', url: 'https://app.uniswap.org', favicon: `data:image/png;base64,${PNG.toString('base64')}` })
+    expect(tree[0]).toMatchObject({ kind: 'url', title: 'Uniswap', url: 'https://app.uniswap.org/', favicon: `data:image/png;base64,${PNG.toString('base64')}` })
     expect(tree.slice(1).every((node) => node.favicon === null)).toBe(true)
   })
 })

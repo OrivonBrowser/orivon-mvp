@@ -54,6 +54,8 @@ the person did not ask for.
 
 - A listed site is a statement by the build: its files, its bundle hash and its publisher. The build fails when the files do not hash to the
   hash listed or a listed id is not declared in the manifest, and the browser checks the same again before it adds.
+- What a packet declares (the declarations of the ids its list names, and its `package` block) is the build's statement as well: the build reads them from the checked manifest and embeds them beside the hash, so a start reads
+  no file of a packet for them. A packet whose files are damaged is refused where it is tried, and still declares what the build says.
 - The first start adds with a few things left out that a person's install has: no offer to replace a provider of a code already held, no turn-on
   of the AI agents switch, and no update run. An extension a packet carries is added as an Add adds it, with the question answered as drawn and its toolbar button pinned; a profile
   that already holds the extension loaded in place from the build's unpacked folder has that copy taken over by the packet's, with its id, choices and data, and gets no second one.

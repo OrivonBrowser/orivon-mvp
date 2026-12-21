@@ -82,7 +82,7 @@ describe('the web3 packet the build makes', () => {
     expect(WEB3_PACKET).toEqual({ name: 'web3', address: WEB3_ADDRESS, ids: [WEB3_DECLARATION_ID], publisher: PREINSTALLED_SITES[0]?.publisher })
     expect(originOf(built.site)).toBe(WEB3_ORIGIN)
     expect(WEB3_ROW_ID).toBe('https://web3.orivon.eth#web3')
-    const listed = listSites([WEB3_PACKET], [], [{ store: 'web3', bundleHash: built.site.bundleHash, namespaces: [], look: built.look }], '/nowhere')
+    const listed = listSites([WEB3_PACKET], [], [{ store: 'web3', bundleHash: built.site.bundleHash, namespaces: [], look: built.look, ...built.facts }], '/nowhere')
     const paired = pairedNamesOf(listed.packets)
     expect(paired('orivon.web3', WEB3_ORIGIN)).toBe(true)
     expect(paired('orivon.web3', 'https://web3.example')).toBe(false)
