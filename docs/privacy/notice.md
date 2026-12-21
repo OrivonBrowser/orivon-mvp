@@ -176,7 +176,7 @@ version, on or off); for each of the eight apps holding the most network connect
 holds and how many it may (numbers only, never the app's name or address); for each of the eight secure listeners
 (`listenSecure`) failing the most handshakes, its port, whether it listens on this computer only or on the network, the subject and the
 expiry date of the certificate the app serves, how many handshakes failed and the system's code for the last failure (the certificate's own
-words, cut to one short line, never a key, a passphrase, the certificate itself or the app's name); the values of a few settings that change how Orivon behaves (theme, cookies,
+words, cut to one short line, never a key, a passphrase, the certificate itself or the app's name); which Bare workers are running (a program an app starts on this computer: the publisher's public key when the app is published under one on the list, or `loopback` for a page on this computer, never an address), each with its entry file, process number and start time; whether the Bare runtime Orivon ships is in place and its version; the state of the list of publishers whose apps may start one without being asked (a fixed word, when it was last read, how many keys it holds, and the last error reading it); and the last sixteen refusals to start a worker, each with its time and a fixed word for the gate that refused it; the values of a few settings that change how Orivon behaves (theme, cookies,
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,
 start-up mode, spell checking, developer tools, extension developer mode, update checks, the
 Ethereum light client and whether it asks Orivon's servers or your own, where `ipfs://` content

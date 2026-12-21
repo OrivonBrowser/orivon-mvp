@@ -189,7 +189,7 @@ estensioni installate (nome, identificativo, versione, attiva o no); per ciascun
 connessioni di rete, quante ne tiene aperte e quante ne può tenere (solo numeri, mai il nome o l'indirizzo dell'app); per ciascuno degli otto
 ascoltatori sicuri (`listenSecure`) con più handshake falliti, la porta, se ascolta solo su questo computer o sulla rete, il soggetto e la data di scadenza
 del certificato che l'app presenta, quanti handshake sono falliti e il codice del sistema per l'ultimo errore (le parole del certificato, ridotte a una riga breve,
-mai una chiave, una passphrase, il certificato stesso o il nome dell'app); i valori di alcune
+mai una chiave, una passphrase, il certificato stesso o il nome dell'app); quali worker Bare sono in esecuzione (un programma che un'app avvia su questo computer: la chiave pubblica dell'editore quando l'app è pubblicata sotto una chiave dell'elenco, oppure `loopback` per una pagina su questo computer, mai un indirizzo), ciascuno con il suo file di ingresso, il numero di processo e l'ora di avvio; se il runtime Bare fornito con Orivon è presente e la sua versione; lo stato dell'elenco degli editori le cui app possono avviarne uno senza chiedere (una parola fissa, quando è stato letto l'ultima volta, quante chiavi contiene e l'ultimo errore di lettura); e gli ultimi sedici rifiuti di avviare un worker, ciascuno con l'ora e una parola fissa per il controllo che l'ha rifiutato; i valori di alcune
 impostazioni che cambiano il comportamento di Orivon (tema, cookie, Global Privacy Control, Do Not
 Track, solo HTTPS, la modalità del DNS sicuro, risparmio di memoria ed energia, la scelta di WebGPU su X11, modalità di avvio,
 controllo ortografico, strumenti per sviluppatori, modalità sviluppatore delle estensioni, controllo

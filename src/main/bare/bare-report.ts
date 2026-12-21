@@ -1,0 +1,79 @@
+// What `orivon://report` says of the Bare workers: which are running, the runtime's pin state, the allow-list's state and the
+// last refusals with the gate that made each. A page's address is never in it: a worker is named by its publisher's key (public,
+// on the list) or as a page on this computer. Electron-free; `bare-subsystem.ts` registers where the facts are read from.
+import type { RefusalRecord, RunningWorker } from './worker-host.js'
+
+export interface RuntimePin {
+  /** `ok`, or why the pinned runtime cannot be started. */
+  readonly state: string
+  readonly version: string | null
+  readonly detail: string
+}
+
+export interface AllowListState {
+  readonly state: string
+  readonly readAt: number | null
+  readonly keys: number
+  readonly lastError: string | null
+}
+
+export interface BareReportSources {
+  readonly running: readonly RunningWorker[]
+  readonly refusals: readonly RefusalRecord[]
+  readonly runtime: RuntimePin
+  readonly allowList: AllowListState
+}
+
+export interface BareWorkersReading {
+  /** `not-started` before the subsystem has run, or where it failed to start. */
+  readonly state: 'running' | 'not-started'
+  readonly workers: ReadonlyArray<{ readonly kind: 'listed' | 'loopback', readonly key: string | null, readonly entry: string, readonly pid: number | null, readonly startedAt: string }>
+  readonly runtime: RuntimePin
+  readonly allowList: { readonly state: string, readonly readAt: string | null, readonly keys: number, readonly lastError: string | null }
+  readonly refusals: ReadonlyArray<{ readonly at: string, readonly kind: 'listed' | 'loopback' | 'other', readonly gate: string, readonly code: string }>
+}
+
+/** The most of each list a report holds. */
+export const REPORTED_WORKERS = 16
+const LINE_CHARS = 160
+
+/** `text` as one short printable-ASCII line: what an app named, or a program printed, may not be trusted to be. */
+const oneLine = (text: string): string => text.replace(/[^\x20-\x7e]/g, '?').slice(0, LINE_CHARS)
+
+const iso = (at: number): string => new Date(at).toISOString()
+
+const NOT_STARTED: BareWorkersReading = {
+  state: 'not-started',
+  workers: [],
+  runtime: { state: 'unread', version: null, detail: 'the worker host has not started' },
+  allowList: { state: 'unread', readAt: null, keys: 0, lastError: null },
+  refusals: []
+}
+
+/** The report's block from what the host knows now; every field is picked by name and shaped. */
+export function bareWorkersReading (sources: BareReportSources): BareWorkersReading {
+  return {
+    state: 'running',
+    workers: sources.running.slice(0, REPORTED_WORKERS).map(({ kind, key, entry, pid, startedAt }) => ({ kind, key: key === null ? null : oneLine(key), entry: oneLine(entry), pid: pid ?? null, startedAt: iso(startedAt) })),
+    runtime: { state: oneLine(sources.runtime.state), version: sources.runtime.version === null ? null : oneLine(sources.runtime.version), detail: oneLine(sources.runtime.detail) },
+    allowList: { state: oneLine(sources.allowList.state), readAt: sources.allowList.readAt === null ? null : iso(sources.allowList.readAt), keys: sources.allowList.keys, lastError: sources.allowList.lastError === null ? null : oneLine(sources.allowList.lastError) },
+    refusals: sources.refusals.slice(-REPORTED_WORKERS).map(({ at, kind, gate, code }) => ({ at: iso(at), kind, gate: oneLine(gate), code }))
+  }
+}
+
+let read: (() => Promise<BareReportSources>) | undefined
+
+/** `bare-subsystem.ts` registers where the report reads from, and removes it at quit. */
+export function setBareReportSource (source: (() => Promise<BareReportSources>) | undefined): void {
+  read = source
+}
+
+/** The block `orivon://report` carries: never throws, so a report that cannot read the runtime is still a report. */
+export async function currentBareWorkers (): Promise<BareWorkersReading> {
+  if (read === undefined) return NOT_STARTED
+  try {
+    return bareWorkersReading(await read())
+  } catch (error) {
+    return { ...NOT_STARTED, runtime: { state: 'unread', version: null, detail: oneLine(error instanceof Error ? error.message : String(error)) } }
+  }
+}
