@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayOrder, isPageQuestion, isQuestionView, primaryIndex } from '../view.js'
+import { displayOrder, filledIndex, isPageQuestion, isQuestionView, primaryIndex } from '../view.js'
 
 const view = {
   id: 'abc', kind: 'consent', title: undefined, message: 'Allow?', detail: undefined, warning: false, origin: undefined,
@@ -53,5 +53,15 @@ describe('isPageQuestion', () => {
     expect(isPageQuestion('page-alert')).toBe(true)
     expect(isPageQuestion('consent')).toBe(false)
     expect(isPageQuestion('notice')).toBe(false)
+  })
+})
+
+describe('filledIndex', () => {
+  const view = { buttons: ['Allow', "Don't allow"], cancelId: 1 }
+
+  it('is the accepting button, and at the highest level the way out', () => {
+    expect(filledIndex({ ...view, warning: false })).toBe(0)
+    expect(filledIndex({ ...view, warning: true })).toBe(0)
+    expect(filledIndex({ ...view, warning: 'highest' })).toBe(1)
   })
 })

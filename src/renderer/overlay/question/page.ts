@@ -8,7 +8,7 @@ import { grantIcon, isGrantIconKind } from '../../grant-icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
 import { createArrival } from './arrival.js'
-import { displayOrder, isPageQuestion, isQuestionView, primaryIndex } from './view.js'
+import { displayOrder, filledIndex, isPageQuestion, isQuestionView, primaryIndex } from './view.js'
 import './question.css'
 
 /** What a double-press button says once it has been pressed and waits for the second press. */
@@ -169,7 +169,7 @@ export const questionPage: OverlayPage = {
       const buttons = displayOrder(view.buttons, view.cancelId).map((index) => {
         const button = h('button', {
           type: 'button',
-          className: `btn${index === primaryIndex(view.buttons, view.cancelId) ? ' primary' : ''}${view.guarded.includes(index) ? ' guarded' : ''}`,
+          className: `btn${index === filledIndex(view) ? ' primary' : ''}${view.guarded.includes(index) ? ' guarded' : ''}`,
           onclick: () => { answer(index) }
         }, view.buttons[index] ?? '')
         button.dataset['button'] = String(index)
