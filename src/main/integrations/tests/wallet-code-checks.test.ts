@@ -212,7 +212,7 @@ describe('the tests of a Crypto that reads the chain through its host', () => {
 
 describe('what an Address list or a Crypto the build carries is held to with no host', () => {
   const metamask: ListAnswer = { kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/1/{i}' }
-  const carriedOf = (describe: ListDescriber, counts: Hosts, over: Partial<ConformanceDeps> = {}): ConformanceDeps => ({ ...depsOf(cryptoHost(undefined, undefined, counts), counts), carried: { describe }, ...over })
+  const carriedOf = (describe: ListDescriber, counts: Hosts, over: Partial<ConformanceDeps> = {}): ConformanceDeps => ({ ...depsOf(cryptoHost(undefined, undefined, counts), counts), carriedChecks: { describe }, ...over })
 
   it('pins a list under the description the build declares, counts no test, and starts no host', async () => {
     const counts = { ended: 0, started: 0 }
@@ -238,7 +238,7 @@ describe('what an Address list or a Crypto the build carries is held to with no 
 
   it('refuses a list the build declares no description for, never pinning it blind', async () => {
     const counts = { ended: 0, started: 0 }
-    expect(await checkWalletCode(list, carriedOf(() => undefined, counts))).toMatchObject({ refusal: { code: 'list-unusable', words: 'My accounts gave a path for ETH_0_1 that is not one this build declares, so it is not added.' } })
+    expect(await checkWalletCode(list, carriedOf(() => undefined, counts))).toMatchObject({ refusal: { code: 'list-unusable', words: 'The build\'s listing of My accounts declares no description for ETH_0_1, so it is not added.' } })
     expect(counts.started).toBe(0)
   })
 
@@ -251,6 +251,18 @@ describe('what an Address list or a Crypto the build carries is held to with no 
   ])('still refuses %s', async (_name, answer, why) => {
     const checked = await checkWalletCode(list, carriedOf(() => answer, { ended: 0, started: 0 }, { offeredLists: () => [{ label: 'Ledger Live path', pathTemplate: 'm/44\'/60\'/{i}\'/0/0' }] }))
     expect(checked).toMatchObject({ refusal: { code: 'list-unusable', words: `My accounts gave a path for ETH_0_1 that ${why}, so it is not added.` } })
+  })
+
+  it('refuses a description longer than the page of a list may give', async () => {
+    const long: ListAnswer = { kind: 'derivation', pathTemplate: `m/44'/60'/${'0/'.repeat(200)}{i}` }
+    expect(await checkWalletCode(list, carriedOf(() => long, { ended: 0, started: 0 }))).toMatchObject({ refusal: { code: 'list-unusable', words: 'My accounts gave a path for ETH_0_1 that is longer than a path may be, so it is not added.' } })
+  })
+
+  it('refuses a Crypto whose module this build does not hold, as the host path does, without a host', async () => {
+    const counts = { ended: 0, started: 0 }
+    const without = { ...carriedOf(() => undefined, counts), registry: createStandardRegistry([]) }
+    expect(await checkWalletCode(nostr, without)).toMatchObject({ refusal: { code: 'conformance-failed' } })
+    expect(counts.started).toBe(0)
   })
 
   it('adds a Crypto with no test and no host', async () => {

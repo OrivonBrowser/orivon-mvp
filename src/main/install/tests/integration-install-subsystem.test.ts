@@ -178,6 +178,19 @@ describe('the integration install subsystem', () => {
     expect(waits).toBe(RETRY_WAITS_MS)
   })
 
+  it('asks for the way that starts no test host for a carried package in the first pass of the packages and in the background rounds, and in no other start', async () => {
+    const { ctx } = started(false)
+    const { startPreinstalls, retryPreinstalls } = await import('../../preinstalled/start.js')
+    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    vi.mocked(retryPreinstalls).mockClear()
+    vi.mocked(startPreinstalls).mockClear()
+    vi.mocked(startPreinstalls).mockResolvedValueOnce([{ origin: 'https://one.orivon.eth', outcome: 'refused-node-not-started' }]).mockResolvedValueOnce([])
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    await vi.waitFor(() => { expect(retryPreinstalls).toHaveBeenCalledTimes(1) })
+    expect(vi.mocked(startPreinstalls).mock.calls.map(([deps]) => [deps.sites.map((each) => (each as unknown as { site: { folder: string } }).site.folder), deps.testHosts])).toEqual([[['one'], 'not-for-carried'], [['vendored'], undefined]])
+    expect(vi.mocked(retryPreinstalls).mock.calls[0]?.[0].testHosts).toBe('not-for-carried')
+  })
+
   it('does not hold the first window for packages that are still being added after the bound, and still adds the vendored sites once they are done', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {

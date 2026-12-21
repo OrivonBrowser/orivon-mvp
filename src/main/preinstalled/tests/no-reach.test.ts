@@ -71,9 +71,29 @@ describe('the pre-install of the sites a build lists cannot be asked for from ou
 
   it('hands the runner the way of a package the build carries (no test host) from one file only, the pre-install\'s start, never from a request\'s path', () => {
     const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/packages'].flatMap(sourcesUnder)
-    // A value set for the runner's `carriedByBuild`, or the question built: a parameter typed `CarriedByBuild` sets nothing.
-    const setters = files.filter((path) => /\bcarriedByBuild:(?!\s*CarriedByBuild\b)|\bcameWithBuildOf\(/.test(readFileSync(join(ROOT, path), 'utf8').replace(/export function cameWithBuildOf\b/, '')))
+    const source = (path: string): string => readFileSync(join(ROOT, path), 'utf8')
+    // A value set for the runner's `carriedByBuild` (a field, or the shorthand of a variable of that name), or the question built: a parameter typed `CarriedByBuild` and a read of the field set nothing.
+    const setters = files.filter((path) => /\bcarriedByBuild:(?!\s*CarriedByBuild\b)|(?<![.\w])carriedByBuild\s*[,}]|\bcameWithBuildOf\(/.test(source(path).replace(/export function cameWithBuildOf\b/, '')))
     expect(setters).toEqual(['src/main/preinstalled/start.ts'])
+    // The checks of one declaration take the way from the runner's field in one file, and nothing else sets `carriedChecks` on the conformance deps or asks the field for them.
+    const asking = files.filter((path) => /(?<![.\w])carriedChecksOf\(/.test(source(path).replace(/export function carriedChecksOf\b/, '')))
+    expect(asking).toEqual(['src/main/integrations/item-run-checks.ts'])
+    const conformance = files.filter((path) => /\bcarriedChecks:(?!\s*CarriedChecks\b)|(?<![.\w])carriedChecks\s*[,}]/.test(source(path)))
+    expect(conformance).toEqual(['src/main/integrations/item-run-checks.ts'])
+  })
+
+  it('asks for the build\'s path from the two starts of the install subsystem that add what the build carries, and from no other start: a person\'s Try again makes every check', () => {
+    const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/packages'].flatMap(sourcesUnder)
+    // Only the file that wires the install sets the field a start reads (`testHosts`), through one helper; the field's declaration (`testHosts?:`) sets nothing.
+    expect(files.filter((path) => /\btestHosts\s*:/.test(readFileSync(join(ROOT, path), 'utf8')))).toEqual([WIRING])
+    const wiring = readFileSync(join(ROOT, WIRING), 'utf8')
+    expect(wiring.match(/\btestHosts\s*:/g)).toHaveLength(1)
+    expect(wiring.match(/\bnotForCarried\(/g)).toHaveLength(2)
+    expect(wiring).toMatch(/startPreinstalls\(notForCarried\(listed\.packets\)\)/)
+    expect(wiring).toMatch(/retryPreinstalls\(notForCarried\(\[\.\.\.listed\.packets, \.\.\.listed\.sites\]\)/)
+    // The Try again, and the vendored sites' start, are made with the deps as they stand.
+    expect(wiring).toMatch(/run: async \(sites\) => await startPreinstalls\(preinstallOf\(sites\)\)/)
+    expect(wiring).toMatch(/startPreinstalls\(preinstallOf\(listed\.sites\)\)/)
   })
 
   it('reads its test sites only where the compiled-in developer flag is set', () => {

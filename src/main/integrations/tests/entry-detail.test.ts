@@ -60,9 +60,9 @@ describe('the badge on an integration\'s page', () => {
   it('says a row of a package the build carries came with the browser when its record holds no count, and keeps the count a record holds', () => {
     const all = seeded(installed(NODE, READ))
     const carried = { carried: (origin: string) => origin === ORIGIN }
-    expect(verificationOf(grantFor(NODE), true)).toEqual({ verified: false, words: 'Came with this browser' })
+    expect(verificationOf(grantFor(NODE), true)).toEqual({ verified: false, words: 'Came with this browser', carried: true })
     expect(verificationOf(grantFor(NODE, ORIGIN, { conformance: conformance() }), true)).toEqual({ verified: true, words: 'Verified implementation · 12 tests passed at install' })
-    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), carried).verification).toEqual({ verified: false, words: 'Came with this browser' })
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), carried).verification).toEqual({ verified: false, words: 'Came with this browser', carried: true })
     expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { carried: () => false }).verification).toEqual({ verified: false, words: 'Not checked' })
   })
 

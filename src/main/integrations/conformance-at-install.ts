@@ -81,7 +81,7 @@ export interface ConformanceDeps {
   /** The Address lists of `code` the wallet offers already (the installed ones that are on): a new list may not give an address one of them gives to another site. Absent, none. */
   readonly offeredLists?: ((code: string) => readonly { readonly label: string, readonly pathTemplate: string }[]) | undefined
   /** Set for a declaration the build carries (`InstallRunDeps.carriedByBuild`): no test host is started for it, a decoder's vectors are not run, and what an Address list would answer is what the build declares. Every check that reads only the declaration, the files or the profile still runs. Absent for every other install. */
-  readonly carried?: CarriedChecks | undefined
+  readonly carriedChecks?: CarriedChecks | undefined
 }
 
 export type StandardCheck =
@@ -107,7 +107,7 @@ async function checkDecoder (module: StandardModule, deps: ConformanceDeps): Pro
   const limits = checkWasmLimits(wasm)
   if (!limits.ok) return { refusal: decoderFailed(decoder.file, `cannot be run: ${limits.reason}`) }
   // The decoder host is the one step of a carried standard that starts a host: its vectors are the build's tests'.
-  if (deps.carried !== undefined) return { report: undefined }
+  if (deps.carriedChecks !== undefined) return { report: undefined }
   if (deps.decoders === undefined) return { refusal: decoderUnchecked(decoder.file) }
   const outcome = await deps.decoders.checkVectors(decoder, wasm)
   if (!outcome.ok) {
@@ -189,7 +189,7 @@ export function addReports (a: ConformanceReport, b: ConformanceReport): Conform
  */
 export async function checkNode (declaration: PageIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
   const { name } = declaration
-  if (deps.carried !== undefined) {
+  if (deps.carriedChecks !== undefined) {
     // One the build carries starts no host: what the declaration and the standards alone say of it is still held, and its vectors are the build's tests'.
     for (const code of providesOf(declaration)) {
       const streams = streamingRefusal(declaration, name, code, deps)

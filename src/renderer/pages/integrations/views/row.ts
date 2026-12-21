@@ -11,7 +11,7 @@ import type { MenuItem } from '../../shared/row-menu.js'
 import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, FORGET_FOUND_WORDS, TRY_AGAIN_WORDS, foundLabel, foundWords, followsWords, forgetFoundWords, healthWords, offersControls, offersMakeDefault, pendingEngineWords, pendingResolverWords, placeKey, rowKey, showsRemove, tryAgainWords, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
-import { REMOVE_KEYS_WORDS, VERIFIED_WORDS } from '../wallet-words.js'
+import { CAME_WITH_BROWSER_WORDS, REMOVE_KEYS_WORDS, VERIFIED_WORDS } from '../wallet-words.js'
 import type { FoundCarrier, IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
 import { moveRow } from './engine-sheet.js'
@@ -54,7 +54,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     row.followsRow === undefined ? null : h('span', { className: 'row-found row-follows', textContent: followsWords(row.followsRow) }),
     row.pending === undefined ? null : h('span', { className: 'row-found row-pending', textContent: row.pending.kind === 'resolver' ? pendingResolverWords(row.pending, row.key) : pendingEngineWords(row.pending, row.key) }),
     ...usesCells(row),
-    row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
+    row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : row.cameWithBrowser === true ? h('span', { className: 'row-carried', textContent: CAME_WITH_BROWSER_WORDS }) : null,
     blockListCell(row, ctx, place))
 }
 

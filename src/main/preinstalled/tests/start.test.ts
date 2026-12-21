@@ -388,7 +388,7 @@ describe('a package the build carries starts no test host', () => {
   const nodes: NodeHosting = { start: async () => { started(); return { ok: true, invokeFor: (): ConformanceInvoke => serving, end: async () => {} } } }
   const PAIRED_ORIGIN: PairedNames = (name, origin) => name === 'orivon.fixture' && origin === ORIGIN
   const connectionOf = vi.fn(async () => 'not rated' as const)
-  const attempt = async (over: { readonly fromBuild?: boolean, readonly origins?: ReadonlySet<string>, readonly hostChecks?: 'every' } = {}) => {
+  const attempt = async (over: { readonly fromBuild?: boolean, readonly origins?: ReadonlySet<string>, readonly testHosts?: 'unasked' } = {}) => {
     started.mockClear()
     connectionOf.mockClear()
     const listed = await listedFrom(rig({ site: chatted, paired: PAIRED_ORIGIN }), ['chat'])
@@ -403,7 +403,7 @@ describe('a package the build carries starts no test host', () => {
         privateSession: false,
         sites: [over.fromBuild === false ? listed : { ...listed, fromBuild: {} }],
         packageOrigins: over.origins ?? new Set([ORIGIN]),
-        ...(over.hostChecks === undefined ? {} : { hostChecks: over.hostChecks })
+        ...(over.testHosts === 'unasked' ? {} : { testHosts: 'not-for-carried' as const })
       })
       return { results, made, line: lines.find((each) => each.startsWith('[preinstalled] the pass took')) }
     } finally {
@@ -427,7 +427,7 @@ describe('a package the build carries starts no test host', () => {
   it.each([
     ['a packet a test hands in by folder, which is not the build\'s', { fromBuild: false }],
     ['a site whose origin is none of the packages the build carries', { origins: new Set(['https://elsewhere.example']) }],
-    ['a Try again, which holds the packet to every check', { hostChecks: 'every' as const }]
+    ['a start that does not ask for the build\'s path, as a person\'s Try again does not', { testHosts: 'unasked' as const }]
   ])('starts the host and counts the tests for %s', async (_what, over) => {
     const { results, made, line } = await attempt(over)
     expect(results).toEqual([{ origin: ORIGIN, outcome: 'installed' }])

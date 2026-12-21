@@ -165,7 +165,7 @@ describe('the list a spec hands a test build', () => {
     const seamed = await import('../listed.js')
     expect(seamed.listedSites({}).packets.map((each) => each.fromBuild)).toEqual([{}])
     expect(seamed.listedSites({ ORIVON_TEST_PACKET_CHECKS: ' full ' }).packets.map((each) => each.fromBuild)).toEqual([undefined])
-    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: 'list' }).sites.map((each) => each.fromBuild)).toEqual(PREINSTALLED_SITES.map(() => ({})))
+    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: 'list' }).sites.map((each) => each.fromBuild)).toEqual(PREINSTALLED_SITES.map(() => undefined))
     expect(seamed.listedSites({ ORIVON_TEST_PACKET_CHECKS: 'full', ORIVON_TEST_PREINSTALLED_SITES: 'list' }).sites.map((each) => each.fromBuild)).toEqual(PREINSTALLED_SITES.map(() => undefined))
     expect(seamed.listedSites({ ORIVON_TEST_PACKET_CHECKS: 'other' }).packets.map((each) => each.fromBuild)).toEqual([{}])
     vi.doUnmock('../../../packages/preinstalled.js')

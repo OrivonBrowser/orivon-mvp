@@ -131,6 +131,10 @@ export const accountTransportKind = (code: string): RunRefusal =>
 export const listUnusable = (name: string, code: string, why: string): RunRefusal =>
   refusal('list-unusable', `${name} gave a path for ${code} that ${why}, so it is not added.`)
 
+/** A package the build carries lists an Address list for `code` that its listing declares no description for: nothing says what the list derives, so nothing pins it. */
+export const listNotDeclared = (name: string, code: string): RunRefusal =>
+  refusal('list-unusable', `The build's listing of ${name} declares no description for ${code}, so it is not added.`)
+
 export const nodeUnchecked = (name: string): RunRefusal =>
   refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)
 

@@ -34,6 +34,8 @@ export interface HeroFacts {
   /** The offering site's own score; it is not the integration's mark. */
   readonly score: string | undefined
   readonly verified: boolean
+  /** The row came with the browser and records no count of tests: its hero says so in place of the verified chip. */
+  readonly cameWithBrowser: boolean
   readonly partOf: PartOf | undefined
 }
 
@@ -45,6 +47,7 @@ export function heroFacts (detail: EntryDetail, card: PackageCard | undefined): 
     codes,
     score: detail.score === undefined ? undefined : scoreWords(detail.score),
     verified: detail.verification?.verified === true,
+    cameWithBrowser: detail.verification?.carried === true,
     partOf: card === undefined ? undefined : { words: `Part of the ${card.title} package`, path: infoPathOf(card.name) }
   }
 }

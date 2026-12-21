@@ -63,6 +63,25 @@ describe('what a pass says of the time it took', () => {
     expect(lines).toEqual(['[preinstalled] the pass took 300 ms: app.example.com 100 ms (installed; checked by the build)'])
   })
 
+  it('says nothing of the build\'s checks beside a try that did not add the site', async () => {
+    const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })
+    rigs.push(made)
+    const lines: string[] = []
+    let clock = 0
+    const preinstaller = createPreinstaller({
+      sites: [await listedFrom(made, ['trade'])],
+      record: createPreinstallRecord({ userData: undefined, log: () => {} }),
+      privateSession: false,
+      runnerFor: () => ({ install: async () => ({ outcome: 'refused' as const, refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }) }),
+      checkedByBuild: () => true,
+      log: (line) => { lines.push(line) },
+      now: () => { clock += 100; return clock }
+    })
+    await preinstaller.run()
+    expect(lines.at(-1)).toMatch(/\(refused-[a-z-]+\)$/)
+    expect(lines.at(-1)).not.toContain('checked by the build')
+  })
+
   it('says the second round of a site refused for a passing reason is its own', async () => {
     const { preinstaller, lines } = await passOf('refused', 50)
     await preinstaller.run()

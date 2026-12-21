@@ -161,6 +161,8 @@ export interface DetailSite {
 export interface DetailVerification {
   readonly verified: boolean
   readonly words: string
+  /** Set when the row came with the browser and records no count: its hero says so in place of a verified chip. */
+  readonly carried?: true
 }
 
 export interface DetailHealth {
@@ -250,7 +252,7 @@ export const CAME_WITH_BROWSER_WORDS = 'Came with this browser'
 /** The line about the tests that ran at install: 'Verified implementation' only when the record earns it (`isVerifiedImplementation`). A row that came with the browser and records no count says so instead of 'Not checked'. */
 export function verificationOf (grant: IntegrationGrant | undefined, cameWithBrowser = false): DetailVerification {
   const run = grant?.conformance
-  if (run === undefined && cameWithBrowser) return { verified: false, words: CAME_WITH_BROWSER_WORDS }
+  if (run === undefined && cameWithBrowser) return { verified: false, words: CAME_WITH_BROWSER_WORDS, carried: true }
   if (run === undefined || run.ran === 0) return { verified: false, words: 'Not checked' }
   if (isVerifiedImplementation(run)) return { verified: true, words: `Verified implementation · ${plural(run.passed, 'test')} passed at install` }
   if (run.failed.length > 0 || run.passed < run.ran) return { verified: false, words: `${String(run.passed)} of ${plural(run.ran, 'test')} passed at install` }

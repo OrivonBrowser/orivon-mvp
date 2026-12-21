@@ -31,7 +31,8 @@ export interface InstalledAddressList {
   readonly describe: () => Promise<AddressListInfo | undefined>
 }
 
-const MAX_TEMPLATE = 256
+/** The most characters a path template may have, whoever says it: the list's own answer or the build's declaration of it. */
+export const MAX_TEMPLATE = 256
 const FIELDS: readonly string[] = ['kind', 'pathTemplate', 'format']
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 

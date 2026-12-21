@@ -427,7 +427,7 @@ describe('withSiteStandards', () => {
 })
 
 describe('what the checks of a declaration the build carries start', () => {
-  const carried = { describe: () => undefined }
+  const carriedChecks = { describe: () => undefined }
   const wasmSpec = (wasm: Uint8Array, over: Partial<Wasm> = {}): Wasm => ({ kind: 'wasm', file: 'decoder.wasm', sha256: sha(wasm), export: 'decode', vectors: [{ payload: hexOf([1, 2]), facts: 'Keep 1.2 kB' }], ...over })
 
   it('runs no decoder vector, and still holds the decoder\'s file to its hash and its limits', async () => {
@@ -436,18 +436,18 @@ describe('what the checks of a declaration the build carries start', () => {
     const file = bytesOf(tradeModule(wrongFacts))
     const asked: string[] = []
     const watching = { checkVectors: async () => { asked.push('host'); return { ok: false as const, reason: 'unavailable' as const, index: 0 } } }
-    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { carried, decoders: watching }))).toMatchObject({ ok: true, conformance: undefined })
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { carriedChecks, decoders: watching }))).toMatchObject({ ok: true, conformance: undefined })
     expect(asked).toEqual([])
-    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { carried, decoders: undefined }))).toMatchObject({ ok: true, conformance: undefined })
-    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': goodDecoder('other') }, { carried }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { carriedChecks, decoders: undefined }))).toMatchObject({ ok: true, conformance: undefined })
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': goodDecoder('other') }, { carriedChecks }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
     const bad = importingDecoder()
     const limited = bytesOf(tradeModule(wasmSpec(bad)))
-    expect(await checkStandard(declare(limited), depsOver({ 'trade.json': limited, 'decoder.wasm': bad }, { carried }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
+    expect(await checkStandard(declare(limited), depsOver({ 'trade.json': limited, 'decoder.wasm': bad }, { carriedChecks }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
   })
 
   it('still refuses a module whose file is not the declared one', async () => {
     const file = bytesOf(tradeModule())
-    expect(await checkStandard(declare(file, { hash: 'f'.repeat(64) }), depsOver({ 'trade.json': file }, { carried }))).toMatchObject({ ok: false, refusal: { code: 'module-hash' } })
+    expect(await checkStandard(declare(file, { hash: 'f'.repeat(64) }), depsOver({ 'trade.json': file }, { carriedChecks }))).toMatchObject({ ok: false, refusal: { code: 'module-hash' } })
   })
 
   describe('a node', () => {
@@ -465,8 +465,8 @@ describe('what the checks of a declaration the build carries start', () => {
     it('starts no host, reports no test, and still refuses the function a component cannot stream', async () => {
       const registry = createStandardRegistry([watching()])
       hosts.length = 0
-      expect(await checkNode(component(['BTC_NET_0_1_READONLY']) as never, depsOver({}, { registry, carried, startNode }))).toEqual({ report: undefined })
-      expect(await checkNode(component(['BTC_NET_0_1']) as never, depsOver({}, { registry, carried, startNode }))).toMatchObject({ refusal: { code: 'component-stream' } })
+      expect(await checkNode(component(['BTC_NET_0_1_READONLY']) as never, depsOver({}, { registry, carriedChecks, startNode }))).toEqual({ report: undefined })
+      expect(await checkNode(component(['BTC_NET_0_1']) as never, depsOver({}, { registry, carriedChecks, startNode }))).toMatchObject({ refusal: { code: 'component-stream' } })
       expect(hosts).toEqual([])
     })
 

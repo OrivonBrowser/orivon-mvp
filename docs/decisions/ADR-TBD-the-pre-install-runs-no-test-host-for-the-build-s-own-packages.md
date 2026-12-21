@@ -1,4 +1,4 @@
-# ADR-TBD: A first start runs no test host for the packages the build carries, and the build's tests run their vectors
+# ADR-TBD: The pre-install runs no test host for the packages the build carries, and the build's tests run their vectors
 
 - **Status:** proposed
 - **Date:** 2026-12-21
@@ -8,10 +8,12 @@
 
 ## Decision
 
-A profile's first start adds the packages the build carries through the install a person's Add takes, with one thing changed in the runner it is given:
-it starts no test host for an integration of those packages. The runner learns that an integration came with the build from one field,
-`carriedByBuild`, which only the pre-install's start sets (`src/main/preinstalled/start.ts`), for the origin of a package the build lists and only for a site
-read from the packet store the build embedded; a person's Add, an update, a Try again on a name resolver, and a site a test hands in by folder never get it and make every check.
+The pre-install adds the packages the build carries through the install a person's Add takes, with one thing changed in the runner it is given, where its start asks for it:
+it starts no test host for an integration of those packages. A start makes every check by default (`testHosts` of `src/main/preinstalled/start.ts`), and the install
+subsystem asks for the change in two starts alone: the pass that adds the packages the build carries (a profile's first start, and each later start for a packet the
+profile's record does not hold as added, such as one new to an existing profile) and the background rounds that try again what that pass left refused. The runner learns that an
+integration came with the build from one field, `carriedByBuild`, which only that start sets, for the origin of a package the build lists and only for a site read from the
+packet store the build embedded; a person's Add, an update, a Try again on a name resolver, the vendored sites' pass and a site a test hands in by folder never get it and make every check.
 
 What a carried integration still meets: its files are refused unless they hash to what the build embedded; the plan's refusals; a standard's file, hash,
 validation and code; a decoder's file, hash and limits; the name contracts' declared shape and chain read; the search address and the catalogue feed; and, for an
@@ -20,10 +22,10 @@ a decoder's vectors, and the Crypto and Address list tests, which are the steps 
 
 Two values the hosts' answers used to give are supplied by the build. The description an Address list is pinned under (which the wallet compares every later answer with)
 is declared by the package's listing (`PacketListing.describes`), computed from the same table the list's page answers from. The grant record's test count is left
-absent, and the integration's page reads "Came with this browser" in its place. The pass's log line says beside a try that it was checked by the build.
+absent, and the integration's list row, its hero chip and its page read "Came with this browser" in the place of "Verified implementation". The pass's log line says beside a try that it was checked by the build.
 
 The vectors move to the build's tests: a spec runs every packet the build carries with `ORIVON_TEST_PACKET_CHECKS=full` (a test-build switch) and fails when one is refused,
-and holds each Address list's declared description equal to the one its page answered.
+and holds each Address list's declared description equal to the one its page answered, for every list the packages list.
 
 ## Context
 
@@ -47,9 +49,10 @@ depend on what this profile holds, so they stay.
 ## Consequences
 
 - A host that fails only on one person's machine (an engine, a missing file or a limit of that computer) shows in the row's health at first use, not at install (security-model T-TBD).
-- A carried integration's record holds no test count, so its page does not say "Verified implementation"; it says it came with the browser. A person who adds the same package again from its site, and an update, record a count as before.
+- A carried integration's record holds no test count, so its list row, hero chip and page do not say "Verified implementation"; they say it came with the browser. A person who adds the same package again from its site, and an update, record a count as before.
 - The listing of a package that has Address lists must declare their descriptions, and a build's tests fail when a declaration differs from the page's answer.
 - Each test launch that adds the build's packets (about 760 of the e2e specs) no longer waits for the hosts; the specs that need the checks ask for them (`ORIVON_TEST_PACKET_CHECKS=full`).
+- The way is opt-in at its two starts and absent elsewhere, so a start added later is held to every check until it asks.
 
 ## Reversibility
 

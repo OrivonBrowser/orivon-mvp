@@ -112,6 +112,7 @@
   span.row-name:hover { text-decoration: none; }
   .library-unusable { color: var(--wwarn-text); white-space: normal; }
   .row-verified { color: var(--wok-text); font-size: 12.5px; }
+  .row-carried { color: var(--wink-dim); font-size: 12.5px; }
   .row-marks { display: inline-flex; align-items: center; gap: 6px; flex: none; }
   .row-uses, .row-uses-warn, .row-found { color: var(--wink-dim); font-size: 12.5px; overflow-wrap: anywhere; }
   .uses-warn, .row-uses-warn { color: var(--wwarn-text); }

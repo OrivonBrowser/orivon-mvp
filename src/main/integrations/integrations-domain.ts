@@ -221,7 +221,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
+          // A row of a package the build carries has a record with no count of tests: its vectors ran in the build's tests, and the row says it came with the browser.
+          const carried = new Set(entries.filter((row) => row.principal !== undefined && row.origin !== undefined && deps.detail?.carried?.(row.origin) === true && service.grants.get(row.principal)?.conformance === undefined && service.grants.get(row.principal) !== undefined).map((row) => row.id))
+          const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id), (id) => carried.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
           const keysKept = withInStepRows(withKeptKeys(held, entries), entries, service.inStep.wordsOf)
           const marked = withSchemeOrder(withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages), entries, (row) => deps.revocationOf?.(row))

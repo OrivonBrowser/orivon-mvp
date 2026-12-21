@@ -113,6 +113,8 @@ export interface IntegrationRow {
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** An installed Crypto or Address list that came with the browser and records no count of tests. */
+  readonly cameWithBrowser?: true
   /** An installed Account that keeps keys on this computer: its Remove says that its recovery phrases are deleted with it. */
   readonly keepsKeys?: true
   /** The words that name the row a package keeps this row in step with; the row has no switch and says `followsWords`. */
@@ -478,7 +480,7 @@ export interface EntryDetail {
   readonly score?: LevelFact
   readonly about: string
   readonly provides: ReadonlyArray<{ readonly label: string, readonly values: readonly string[] }>
-  readonly verification?: { readonly verified: boolean, readonly words: string }
+  readonly verification?: { readonly verified: boolean, readonly words: string, readonly carried?: true }
   readonly connection?: string
   readonly health: { readonly status: HealthStatus, readonly reason?: string, readonly since?: number }
   readonly canRestart: boolean

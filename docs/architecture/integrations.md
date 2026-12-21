@@ -484,16 +484,16 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
   files are verified against the root the plan read, and every check of an install still runs except the test hosts of a package the build
   carries (the next point): the refusals, an id or a namespace already held, the size limits. The question is answered as drawn, as pressing Add
   to browser answers it, and the grant records the publisher the build read. It adds with no sheet and no tab.
-- **A package the build carries starts no test host.** Its files are still refused unless they hash to what the build embedded, and every check
+- **A package the build carries starts no test host, in the passes of the pre-install that ask for it.** These are the pass that adds the packages the build carries (a profile's first start, and a later start for a packet its record does not hold as added) and the background rounds that try again what it left refused. Its files are still refused unless they hash to what the build embedded, and every check
   that reads only the declaration, the files or the profile still runs: the plan's refusals, a standard's file, hash, validation and code, a decoder's
   file, hash and limits, the name contracts' declared shape and chain read, the search address and the catalogue feed, and, for an Address list, its
   fit to the coin's keys and the lists the profile already offers. What does not run is what needs a host: the vectors of the codes a page or a
   component provides, a decoder's vectors, and the Crypto and Address list tests. The vectors are a fact about the build's own bytes, so the
   build's tests run them (`test/integrations/e2e-packet-checks.test.ts`), and the listing of a package declares the description each of its Address
-  lists answers, which the record pins the list under. Such a record holds no count of tests, and the integration's page says it came with the browser.
-  Only the pre-install's runner is given this way (`carriedByBuild`, `src/main/integrations/carried-checks.ts`): a person's Add of the same package,
-  an update, a Try again on a resolver and a site a test hands in by folder make every check, test hosts included. A test build can ask for every
-  check at a first start (`ORIVON_TEST_PACKET_CHECKS=full`). The pass's log line says beside a try whether it was checked by the build.
+  lists answers, which the record pins the list under. Such a record holds no count of tests, and the integration's list row, its hero chip and its page say it came with the browser, where a verified one says "Verified implementation".
+  Only the pre-install's runner is given this way (`carriedByBuild`, `src/main/integrations/carried-checks.ts`), and only by a start that asks for it
+  (`testHosts`): a person's Add of the same package, an update, a Try again on a resolver and a site a test hands in by folder make every check, test hosts
+  included. A test build can ask for every check at any pass (`ORIVON_TEST_PACKET_CHECKS=full`). The pass's log line says beside a try whether it was checked by the build.
 - **The profile writes each try down first** (`integrations/preinstalled-sites.json`, an entry `<origin> <outcome> <tries>`) and writes how it
   ended after. A site whose outcome is `installed` is never tried again, so a row the person removed is not added back by a later start; nor is a site whose
   outcome is `present`, which the profile already held in full (the person added it before this build listed it) and so counts as added. Any

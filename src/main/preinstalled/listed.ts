@@ -50,7 +50,7 @@ export interface ListedSite {
   readonly namespaces?: readonly string[]
   /** How the site looks to the icon vetting (its names, the digests of its marks), as the build embedded it, so the look holds the site whatever its files are at run time. Absent only for a site a test hands in by folder, whose checked files are read for it. */
   readonly look?: PacketLook
-  /** Set only for a site read from the packet store the build embedded, whose files `checkSnapshot` holds to the hash the build recorded. Absent for a site a test hands in by folder, and in a test build asked for every check (`ORIVON_TEST_PACKET_CHECKS=full`). */
+  /** Set only for a packet read from the packet store the build embedded, whose files `checkSnapshot` holds to the hash the build recorded. Absent for a site the build vendors, for a packet a test hands in by folder, and in a test build asked for every check (`ORIVON_TEST_PACKET_CHECKS=full`). */
   readonly fromBuild?: BuildFacts
 }
 
@@ -63,12 +63,12 @@ export interface Listed {
 
 /** The packets of `packets` and the sites of `sites`, each read from its folder of `storeDir` when `carried` has it. */
 export function listSites (packets: readonly PacketListing[], sites: readonly PreinstalledSite[], carried: readonly EmbeddedPacket[], storeDir: string): Listed {
-  const from = (store: string, site: PreinstalledSite, describe?: ListDescriber): ListedSite => {
+  const from = (store: string, site: PreinstalledSite, fromBuild?: BuildFacts): ListedSite => {
     const found = carried.find((packet) => packet.store === store)
-    return found === undefined ? { site, read: undefined, namespaces: [], look: NO_LOOK } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, fromBuild: describe === undefined ? {} : { describe } }
+    return found === undefined ? { site, read: undefined, namespaces: [], look: NO_LOOK } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, ...(fromBuild === undefined ? {} : { fromBuild }) }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher }, packet.describes)),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher }, packet.describes === undefined ? {} : { describe: packet.describes })),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }
@@ -229,10 +229,7 @@ function compiled (): Listed {
 }
 
 /** `listed` with nothing vouched for: every packet is added with every check a person's install makes. */
-const unvouched = (listed: Listed): Listed => {
-  const bare = (sites: readonly ListedSite[]): readonly ListedSite[] => sites.map(({ fromBuild: _vouched, ...rest }) => rest)
-  return { packets: bare(listed.packets), sites: bare(listed.sites) }
-}
+const unvouched = (listed: Listed): Listed => ({ ...listed, packets: listed.packets.map(({ fromBuild: _vouched, ...rest }) => rest) })
 
 export function listedSites (env: NodeJS.ProcessEnv = process.env): Listed {
   if (!SEAM_ENABLED) return compiled()

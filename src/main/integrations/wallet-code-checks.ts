@@ -21,9 +21,9 @@ import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
 import { formatsOf } from '../../standards/coins/index.js'
 import { CRYPTO_REQUIRES } from '../wallet/builtins.js'
 import { BTC_READ_CODE, ETH_READ_CODE } from '../wallet/net-reads.js'
-import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
+import { createIntegrationAddressList, ADDRESS_LIST_CODE, MAX_TEMPLATE } from '../wallet/integration-address-list.js'
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
-import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
+import { conformanceFailed, listNotDeclared, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { accountOnTheFly, keysOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -161,15 +161,22 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
 }
 
 /**
- * What a Crypto or an Address list the build carries is held to with no host: a Crypto has nothing left to read of the declaration. An Address list is pinned under the description the build declares for each of its codes,
- * which is held to the spellings of the coin's key, the coin's keys and the lists the wallet offers already as an answer from its page would be. A code the build declares no description for is refused, never pinned blind.
+ * What a Crypto or an Address list the build carries is held to with no host. A Crypto is held to what its host path reads without a host: the module of each code and the coin's test driver must be in this build.
+ * An Address list is pinned under the description the build declares for each of its codes, held to the same bounds as an answer from its page, to the coin's keys and to the lists the wallet offers already.
+ * A code the build declares no description for is refused, never pinned blind.
  */
 function checkCarried (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps, carried: CarriedChecks): Outcome {
-  if (declaration.type === 'crypto') return { report: undefined }
+  if (declaration.type === 'crypto') {
+    for (const code of declaration.codes) {
+      if (deps.registry.lookup(code) === null || CRYPTO_REQUIRES[code] === undefined || !Object.hasOwn(CONFORMANCE_DRIVERS, code)) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
+    }
+    return { report: undefined }
+  }
   const pins: Record<string, string> = {}
   for (const code of declaration.codes) {
     const answer = carried.describe(declaration.id, code)
-    if (answer === undefined) return { refusal: listUnusable(declaration.name, code, 'is not one this build declares') }
+    if (answer === undefined) return { refusal: listNotDeclared(declaration.name, code) }
+    if (answer.kind === 'derivation' && answer.pathTemplate.length > MAX_TEMPLATE) return { refusal: listUnusable(declaration.name, code, 'is longer than a path may be') }
     if (answer.kind === 'derivation' && answer.format !== undefined && !formatsOf(code).includes(answer.format)) return { refusal: listUnusable(declaration.name, code, 'names a spelling of the key the coin does not have') }
     const described: AddressListInfo = answer.kind === 'fixed'
       ? { id: declaration.id, code, label: declaration.name, kind: 'fixed' }
@@ -187,7 +194,7 @@ function checkCarried (declaration: CryptoIntegration | AddressListIntegration, 
  */
 export async function checkWalletCode (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps): Promise<Outcome> {
   const { name } = declaration
-  if (deps.carried !== undefined) return checkCarried(declaration, deps, deps.carried)
+  if (deps.carriedChecks !== undefined) return checkCarried(declaration, deps, deps.carriedChecks)
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration, checkNetworksOf(declaration))
   if (!started.ok) return { refusal: nodeNotStarted(name, started.reason) }

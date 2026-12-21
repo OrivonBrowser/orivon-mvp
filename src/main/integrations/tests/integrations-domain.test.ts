@@ -22,7 +22,7 @@ import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { createPaymentRulesSettings } from '../../payments/payment-rules-settings.js'
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { installIpfsPacket, IPFS_GATEWAYS_ROW, IPFS_NODE_ROW } from './ipfs-packet.test-helpers.js'
-import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, OTHER_ORIGIN, profile } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
@@ -114,6 +114,25 @@ describe('the integrations domain: what it lists', () => {
     service.grants.put(grantFor(lists, undefined, { conformance: { ...ran, ran: 1, passed: 1, answered: 1, failed: [] } }))
     const list = await listOf(domainOver(service))
     expect(list.rows.filter((row) => row.verified === true).map((row) => row.name)).toEqual(['VERIFIED', 'LISTS'])
+  })
+
+  it('marks an installed Crypto or Address list of a package the build carries, with a record that holds no count of tests, as came with the browser, and nothing else', async () => {
+    const service = open()
+    const carried = cryptoDeclaration('carried', ['NOSTR_0_1'])
+    const counted = cryptoDeclaration('counted', ['NOSTR_0_1'])
+    const noRecord = cryptoDeclaration('no-record', ['NOSTR_0_1'])
+    const elsewhere = cryptoDeclaration('elsewhere', ['NOSTR_0_1'])
+    const lists: Integration = { type: 'address-list', id: 'lists', name: 'LISTS', codes: ['ETH_0_1'] }
+    for (const declaration of [carried, counted, noRecord, lists]) expect(service.install(installed(declaration, declaration.type === 'crypto' ? 'NOSTR_0_1' : 'ETH_0_1', OTHER_ORIGIN)).ok).toBe(true)
+    expect(service.install(installed(elsewhere, 'NOSTR_0_1')).ok).toBe(true)
+    service.grants.put(grantFor(carried, OTHER_ORIGIN))
+    service.grants.put(grantFor(lists, OTHER_ORIGIN))
+    service.grants.put(grantFor(elsewhere))
+    service.grants.put(grantFor(counted, OTHER_ORIGIN, { conformance: { at: 1, skipped: 0, ran: 12, passed: 12, answered: 8, failed: [] } }))
+    const list = await listOf(domainOver(service, { detail: { carried: (origin: string) => origin === OTHER_ORIGIN } as never }))
+    expect(list.rows.filter((row) => row.cameWithBrowser === true).map((row) => row.name)).toEqual(['CARRIED', 'LISTS'])
+    expect(list.rows.filter((row) => row.verified === true).map((row) => row.name)).toEqual(['COUNTED'])
+    expect((await listOf(domainOver(service))).rows.some((row) => row.cameWithBrowser === true)).toBe(false)
   })
 
   it('answers nothing to a command it does not have, and to one that is not an object', async () => {

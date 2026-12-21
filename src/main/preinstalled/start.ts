@@ -1,10 +1,11 @@
-// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with four things changed.
+// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with six things changed.
 // The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; the publisher
-// recorded is the one the build read; and a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`).
-// A package the build carries starts no test host: its files are held to the hash the build embedded, and the build's tests run the vectors (`carriedByBuild`, `../integrations/carried-checks.ts`).
+// recorded is the one the build read; a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`);
+// the question's rating of a node (`connectionOf`) is left out, since the question is never shown; and, only where the caller asks (`testHosts`), a package the build
+// carries starts no test host: its files are held to the hash the build embedded, and the build's tests run the vectors (`carriedByBuild`, `../integrations/carried-checks.ts`).
 // Every site the build adds is scored as an install scores it, and a carried extension keeps the judgement that score gives it.
 // Every other check the runner makes is the one a person's install meets, and the icon the question shows is read from
-// the files being added, as an Add reads it. The question's rating of a node (`connectionOf`) is left out, since the question is never shown. The runner and its parts are handed
+// the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
 import type { Integration } from '../../contracts/index.js'
 import { landOwnClaims } from '../../integrations/claim-order.js'
@@ -32,7 +33,7 @@ import type { PreinstallResult, Preinstaller } from './run.js'
 import type { PreinstalledSite } from './sites.js'
 
 export interface StartPreinstallsDeps {
-  /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, updates) are left out here; the extensions a site carries are added as a first start adds them. */
+  /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, updates, the rating of a node) are left out here; the extensions a site carries are added as a first start adds them. */
   readonly install: InstallRunDeps
   /** The turns the install and the removals share, so a pre-install never overlaps either. */
   readonly turns: Turns
@@ -44,8 +45,8 @@ export interface StartPreinstallsDeps {
   readonly sites: readonly ListedSite[]
   /** The origins of the packages the build carries: the protocol rows this pre-install adds from one of them, for the schemes its checked manifest declares, serve those schemes whatever program the system hands the links to. A vendored site is none of them. Absent, no row is the build's. */
   readonly packageOrigins?: ReadonlySet<string>
-  /** `every`: a package the build carries is held to every check a person's install makes, test hosts included (a person's Try again). Absent, such a package starts no test host (`carriedByBuild`). */
-  readonly hostChecks?: 'every'
+  /** Absent, every package is held to every check a person's install makes, test hosts included. `not-for-carried`: a package the build carries starts no test host (`carriedByBuild`). Only the two starts of the install subsystem ask for it (the first pass of a start and its background rounds); a person's Try again never does. */
+  readonly testHosts?: 'not-for-carried'
   /** The quit's notice (`launch.ts`): a try under way is ended by it and nothing is begun after it. */
   readonly quit?: QuitNotice
   /** Whether a site given up is tried again at each start (`PreinstallDeps.retriedAtStart`). */
@@ -91,7 +92,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
   const own = ownOf(deps)
   // What the build vouches for about each packet it embedded: only a site read from its own packet store has it, and only the origins of the packages it carries are asked.
   const vouched = new Map(deps.sites.flatMap((listed) => listed.fromBuild === undefined ? [] : [[listed.site, listed.fromBuild] as const]))
-  const carriedBy = (site: PreinstalledSite, origin: string): BuildFacts | undefined => deps.hostChecks === 'every' || deps.packageOrigins?.has(origin) !== true ? undefined : vouched.get(site)
+  const carriedBy = (site: PreinstalledSite, origin: string): BuildFacts | undefined => deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true ? undefined : vouched.get(site)
   return createPreinstaller({
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),

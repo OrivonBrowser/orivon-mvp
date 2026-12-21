@@ -30,12 +30,19 @@ export function withBlockLists (list: PageList, facts: BlockListFacts): PageList
   }
 }
 
-/** `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it. */
-export function withVerified (list: PageList, isVerified: (id: string) => boolean): PageList {
+/**
+ * `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it, and 'cameWithBrowser' on each such row that `isCarried` says
+ * came with the build and records no count of tests: the row says that in place of the mark it cannot earn.
+ */
+export function withVerified (list: PageList, isVerified: (id: string) => boolean, isCarried: (id: string) => boolean = () => false): PageList {
   const asked = (row: PageRow): boolean => row.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.includes(row.key) : row.type === 'address-list' && LISTABLE_CODES.includes(row.key)
   return {
     ...list,
-    rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
+    rows: list.rows.map((row) => {
+      if (row.builtIn || !asked(row)) return row
+      if (isVerified(row.id)) return { ...row, verified: true as const }
+      return isCarried(row.id) ? { ...row, cameWithBrowser: true as const } : row
+    })
   }
 }
 

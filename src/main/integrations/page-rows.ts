@@ -134,6 +134,8 @@ export interface PageRow {
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
   readonly verified?: true
+  /** An installed Crypto or Address list of a package the build carries, whose record holds no count of tests (the build's own tests ran its vectors). Set by the domain, not by `pageList`. */
+  readonly cameWithBrowser?: true
   /** An installed Account whose declaration keeps keys on this computer: removing it deletes them with its own storage, so Remove says so first. Set by the domain (`./row-decorators.ts`), not by `pageList`. */
   readonly keepsKeys?: true
   /** The words that name the row a package keeps this row in step with ("the gateways row of Load sites from"): the row has no switch. Set by the domain (`./in-step-rows.ts`), not by `pageList`. */
