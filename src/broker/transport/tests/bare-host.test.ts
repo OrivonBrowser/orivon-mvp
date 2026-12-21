@@ -5,18 +5,26 @@ import type { BareProcess, StopReason } from '../../../main/bare/worker-host.js'
 import { fakeBareProcess } from '../../tests/bare-worker-fakes.js'
 
 // The adapter between the worker host's module functions and the broker's `BareHost`: a refusal passes through, a started
-// process becomes a port whose `onStopping` is told as soon as the host records why it began to stop the worker.
+// process becomes a port whose `onStopping` is told, by the host, the moment it begins to stop the worker.
 
-function hostProcess (): { process: BareProcess, stopReason: { value: StopReason | undefined }, fake: ReturnType<typeof fakeBareProcess> } {
+function hostProcess (): { process: BareProcess, begin: (reason: StopReason) => void, fake: ReturnType<typeof fakeBareProcess> } {
   const fake = fakeBareProcess()
-  const stopReason: { value: StopReason | undefined } = { value: undefined }
+  let reason: StopReason | undefined
+  const listeners: Array<(why: StopReason) => void> = []
+  /** The host beginning a stop: it records why, and tells its listeners before anything else happens. */
+  const begin = (why: StopReason): void => {
+    if (reason !== undefined) return
+    reason = why
+    for (const listener of listeners.splice(0)) listener(why)
+  }
   const process = {
     ipc: fake.ipc, stdin: fake.stdin, stdout: fake.stdout, stderr: fake.stderr, pid: 1234, exited: fake.exited,
     kill: (signal?: NodeJS.Signals) => fake.kill(signal),
-    stop: async () => { stopReason.value ??= 'released'; await fake.stop() },
-    stopReason: () => stopReason.value
+    stop: async () => { begin('released'); await fake.stop() },
+    stopReason: () => reason,
+    onStopping: (listener: (why: StopReason) => void) => { if (reason === undefined) listeners.push(listener); else listener(reason) }
   } satisfies BareProcess
-  return { process, stopReason, fake }
+  return { process, begin, fake }
 }
 
 function functions (answer: Awaited<ReturnType<MainBareFunctions['start']>>): MainBareFunctions & { start: ReturnType<typeof vi.fn> } {
@@ -27,16 +35,11 @@ function functions (answer: Awaited<ReturnType<MainBareFunctions['start']>>): Ma
   }
 }
 
-async function until (condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !condition(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
-}
-
 describe('createMainBareHost', () => {
   it('passes the three calls through unchanged', async () => {
     const refusal = { code: 'denied', gate: 'consent', message: 'off' } as const
     const fns = functions(refusal)
-    const host = createMainBareHost(fns, 5)
-
+    const host = createMainBareHost(fns)
     await expect(host.start('https://a.ipns.orivon', 'main.js', ['x'], undefined)).resolves.toBe(refusal)
     expect(fns.start).toHaveBeenCalledWith('https://a.ipns.orivon', 'main.js', ['x'], undefined)
     await expect(host.paths('https://a.ipns.orivon', undefined)).resolves.toEqual({ root: '/data/files', separator: '/' })
@@ -44,62 +47,57 @@ describe('createMainBareHost', () => {
     expect(fns.stop).toHaveBeenCalledWith('https://a.ipns.orivon', 'revoked')
   })
 
-  it('tells onStopping a revocation within the watch interval, once, and never a stop the page itself asked for', async () => {
-    const { process, stopReason } = hostProcess()
-    const host = createMainBareHost(functions(process), 5)
+  it('tells onStopping a revocation once, as the stop begins, and never a stop the page itself asked for', async () => {
+    const { process, begin } = hostProcess()
+    const host = createMainBareHost(functions(process))
     const port = await host.start('https://a.ipns.orivon', 'main.js', [], undefined)
     if ('gate' in port) throw new Error('expected a port')
     const told: string[] = []
 
     port.onStopping((reason) => { told.push(reason) })
     expect(told).toEqual([])
-    stopReason.value = 'unlisted'
-    await until(() => told.length > 0)
-    stopReason.value = 'revoked'
-    await new Promise((resolve) => setTimeout(resolve, 30))
-
+    begin('unlisted')
+    expect(told).toEqual(['unlisted'])
+    begin('revoked')
     expect(told).toEqual(['unlisted'])
   })
 
   it('tells a listener that subscribes after the stop began at once, and ignores the page letting go', async () => {
-    const { process, stopReason } = hostProcess()
-    const host = createMainBareHost(functions(process), 5)
-    const port = await host.start('https://a.ipns.orivon', 'main.js', [], undefined)
-    if ('gate' in port) throw new Error('expected a port')
-    stopReason.value = 'released'
-    const released: string[] = []
-    port.onStopping((reason) => { released.push(reason) })
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(released).toEqual([])
+    const released = hostProcess()
+    const releasedPort = await createMainBareHost(functions(released.process)).start('https://a.ipns.orivon', 'main.js', [], undefined)
+    if ('gate' in releasedPort) throw new Error('expected a port')
+    const ignored: string[] = []
+    releasedPort.onStopping((reason) => { ignored.push(reason) })
+    released.begin('released')
+    expect(ignored).toEqual([])
 
-    stopReason.value = 'revoked'
-    await until(() => released.length > 0)
+    const revoked = hostProcess()
+    const revokedPort = await createMainBareHost(functions(revoked.process)).start('https://a.ipns.orivon', 'main.js', [], undefined)
+    if ('gate' in revokedPort) throw new Error('expected a port')
+    revoked.begin('revoked')
     const late: string[] = []
-    port.onStopping((reason) => { late.push(reason) })
-
+    revokedPort.onStopping((reason) => { late.push(reason) })
     expect(late).toEqual(['revoked'])
   })
 
-  it('stops watching once the process has exited', async () => {
-    const { process, stopReason, fake } = hostProcess()
-    const host = createMainBareHost(functions(process), 5)
-    const port = await host.start('https://a.ipns.orivon', 'main.js', [], undefined)
+  it('tells a revocation while the process is still running, though the process leaves the moment it is told', async () => {
+    const { process, begin, fake } = hostProcess()
+    const port = await createMainBareHost(functions(process)).start('https://a.ipns.orivon', 'main.js', [], undefined)
     if ('gate' in port) throw new Error('expected a port')
-    const told: string[] = []
-    port.onStopping((reason) => { told.push(reason) })
+    const order: string[] = []
+    port.onStopping(() => { order.push('told') })
+    void port.exited.then(() => { order.push('exited') })
 
+    begin('revoked')
     fake.exit()
     await port.exited
-    stopReason.value = 'revoked'
-    await new Promise((resolve) => setTimeout(resolve, 30))
 
-    expect(told).toEqual([])
+    expect(order).toEqual(['told', 'exited'])
   })
 
   it('stop() is the host\'s own stop of that one worker', async () => {
     const { process, fake } = hostProcess()
-    const host = createMainBareHost(functions(process), 5)
-    const port = await host.start('https://a.ipns.orivon', 'main.js', [], undefined)
+    const port = await createMainBareHost(functions(process)).start('https://a.ipns.orivon', 'main.js', [], undefined)
     if ('gate' in port) throw new Error('expected a port')
 
     await port.stop()

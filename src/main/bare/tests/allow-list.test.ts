@@ -212,6 +212,21 @@ describe('reading again', () => {
     list.stop()
   })
 
+  it('reads again after the time a test build asks for, and retries a failed read no later than that', async () => {
+    const read = reads(lists(keyOf('a')), { kind: 'failed', reason: 'down' }, lists(keyOf('a')))
+    const list = createBareAllowList({ readList: read, store: memoryStore(), refreshMs: 1_000 })
+    list.start()
+    await settled()
+    expect(read.asked).toBe(1)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(read.asked).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(read.asked).toBe(2)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(read.asked).toBe(3)
+    list.stop()
+  })
+
   it('removes a key that a fresh list no longer holds, at once', async () => {
     const list = createBareAllowList({ readList: reads(lists(keyOf('a'), keyOf('b')), lists(keyOf('b'))), store: memoryStore() })
     list.start()

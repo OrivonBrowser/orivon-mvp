@@ -230,6 +230,29 @@ describe('stopping', () => {
     expect(worker.stopReason()).toBe(reason)
   })
 
+  it('tells the page of a stop before the worker\'s IPC stream is closed, so a worker that leaves at once is still a revocation', async () => {
+    const { worker, state } = await running()
+    const order: string[] = []
+    worker.onStopping((reason) => { order.push(`told ${reason}`) })
+    worker.ipc.once('finish', () => { order.push('ipc closed') })
+    for (const listener of state.revoked) listener(LISTED)
+    await worker.exited
+    expect(order).toEqual(['told revoked', 'ipc closed'])
+    const late: string[] = []
+    worker.onStopping((reason) => { late.push(reason) })
+    expect(late).toEqual(['revoked'])
+  })
+
+  it('keeps the first reason when the page\'s revocation asks the host to stop the worker again while it is being told', async () => {
+    const { host, worker, state, logs } = await running()
+    worker.onStopping(() => { void host.stop(LISTED, 'revoked') })
+    state.listed.delete(LISTED)
+    for (const listener of state.unlisted) listener()
+    await worker.exited
+    expect(worker.stopReason()).toBe('unlisted')
+    expect(logs.filter((line) => line.includes('stopping a worker'))).toHaveLength(1)
+  })
+
   it('stops a worker that a route reached while no event said so, at the next look', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { worker, state } = await running()

@@ -69,8 +69,8 @@ export function createBareCapability ({ handleTable, ledger, canonical, host }: 
   /** Files a started process as a handle, or stops it and throws when the origin may no longer hold one. */
   function adopt (key: string, worker: BareProcessPort): FailableBareWorker {
     const grantId = authorisingGrant(key)
-    let hasExited = false
-    const exited: Promise<BareExit> = worker.exited.then((exit) => { hasExited = true; return exit }, () => { hasExited = true; return { code: null, signal: null } })
+    const state = { exited: false }
+    const exited: Promise<BareExit> = worker.exited.then((exit) => { state.exited = true; return exit }, () => { state.exited = true; return { code: null, signal: null } })
 
     // Every end of the handle stops the process, which is a no-op for one that has gone. A revocation goes through the
     // host so that it is recorded as one, and falls back to this worker's own stop when the host is gone.
@@ -80,11 +80,9 @@ export function createBareCapability ({ handleTable, ledger, canonical, host }: 
       else await worker.stop()
     }
     const entry = handleTable.acquire({ origin: key, kind: 'bareWorker', authorisedBy: { by: 'grant', grantId }, destroy })
-    const state = { exited: false }
     open.set(entry.id, state)
     const forget = (): void => { open.delete(entry.id) }
     entry.closed.then(forget, forget)
-    void exited.then(() => { state.exited = true })
 
     worker.onStopping((reason) => {
       if (reason !== 'revoked' && reason !== 'unlisted') return
@@ -103,7 +101,7 @@ export function createBareCapability ({ handleTable, ledger, canonical, host }: 
       stdout: socketReadable(worker.stdout),
       stderr: socketReadable(worker.stderr),
       exited,
-      kill: async (signal = 'SIGTERM') => !hasExited && worker.kill(signal),
+      kill: async (signal = 'SIGTERM') => !state.exited && worker.kill(signal),
       abort: () => { handleTable.abort(key, entry.id) },
       fail: (code, platformCode) => { handleTable.fail(key, entry.id, code, platformCode) },
       onUnlink: (listener) => { handleTable.onUnlink(key, entry.id, listener) }

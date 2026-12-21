@@ -146,6 +146,41 @@ describe('the test seam of a test build', () => {
     list.stop()
   })
 
+  it('reads the list again after the time its setting names, and not sooner than 50 ms', async () => {
+    const { createProfileAllowList } = await load({ testBuild: true })
+    const fixture = join(dir, 'fixture.json')
+    writeFileSync(fixture, JSON.stringify(listOf([keyOf('a')])))
+    const list = createProfileAllowList({ profileDir: dir, env: { ORIVON_TEST_BARE_ALLOW_LIST: fixture, ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS: '500' } })
+    list.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(list.listedKeyOf(originOf(keyOf('a')))).toBe(keyOf('a'))
+    writeFileSync(fixture, JSON.stringify(listOf([keyOf('b')])))
+    await vi.advanceTimersByTimeAsync(499)
+    expect(list.listedKeyOf(originOf(keyOf('a')))).toBe(keyOf('a'))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(list.listedKeyOf(originOf(keyOf('a')))).toBeNull()
+    expect(list.listedKeyOf(originOf(keyOf('b')))).toBe(keyOf('b'))
+    list.stop()
+
+    const slow = createProfileAllowList({ profileDir: dir, env: { ORIVON_TEST_BARE_ALLOW_LIST: fixture, ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS: '10' } })
+    slow.start()
+    await vi.advanceTimersByTimeAsync(0)
+    writeFileSync(fixture, JSON.stringify(listOf([keyOf('a')])))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(slow.listedKeyOf(originOf(keyOf('b')))).toBe(keyOf('b'))
+    slow.stop()
+  })
+
+  it('ignores the refresh setting outside a test build', async () => {
+    const { createProfileAllowList } = await load({ name: LIST_NAME })
+    const fetchJson = vi.fn().mockResolvedValue(answer(listOf([keyOf('a')])))
+    const list = createProfileAllowList({ profileDir: dir, fetchJson, env: { ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS: '100' } })
+    list.start()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetchJson).toHaveBeenCalledTimes(1)
+    list.stop()
+  })
+
   it('is not read from a build that is not a test build, nor from an empty setting', async () => {
     const { createProfileAllowList } = await load({ testBuild: true })
     const list = createProfileAllowList({ profileDir: dir, env: { ORIVON_TEST_BARE_ALLOW_LIST: '' } })
