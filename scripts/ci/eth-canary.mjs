@@ -1,0 +1,244 @@
+/**
+ * Runs the live `.eth` spec (test/web3/e2e-eth-live.test.ts) once per setting a person's computer can have, one after
+ * another, each on a fresh profile, and writes the table of what opened. .github/workflows/eth-canary.yml runs it
+ * on Linux, Windows and macOS after the e2e build.
+ *
+ *   node scripts/ci/eth-canary.mjs [--settings default,clock-1h-behind,...] [--out <folder>]
+ *   node scripts/ci/eth-canary.mjs --restore
+ *
+ * The clock, time zone and language settings change the computer itself and need administrator rights, so they run
+ * only on a GitHub runner (GITHUB_ACTIONS=true) and are reported as not run anywhere else. `--restore` puts the
+ * clock, the time zone and the language back to a runner's own (network time, UTC, en-US), for the workflow's
+ * `always()` step: a runner left with a wrong clock loses its connection to GitHub.
+ */
+import { spawnSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { isInvokedDirectly } from '../lib/cli.mjs'
+import { SITES } from './eth-canary-sites.mjs'
+
+const SPEC = 'test/web3/e2e-eth-live.test.ts'
+const SPEC_TIMEOUT_MS = 20 * 60_000
+/** How far the clock may be from what was set before the row is reported as not applied. */
+const CLOCK_TOLERANCE_MS = 30_000
+const LONG_PATH_LENGTH = 120
+
+export const SETTINGS = [
+  { id: 'default' },
+  { id: 'clock-3m-behind', clockSeconds: -180 },
+  { id: 'clock-5m-ahead', clockSeconds: 300 },
+  { id: 'clock-1h-behind', clockSeconds: -3600 },
+  { id: 'tz-kiritimati', zone: { iana: 'Pacific/Kiritimati', windows: 'Line Islands Standard Time' } },
+  { id: 'tz-gmt-minus-12', zone: { iana: 'Etc/GMT+12', windows: 'Dateline Standard Time' } },
+  { id: 'locale-th-TH', language: { tag: 'th-TH', calendar: 'buddhist' } },
+  { id: 'locale-ar-SA', language: { tag: 'ar-SA', calendar: 'islamic-umalqura' } },
+  { id: 'locale-tr-TR', language: { tag: 'tr-TR' } },
+  { id: 'profile-non-ascii', profile: 'non-ascii' },
+  { id: 'profile-long', profile: 'long' }
+]
+
+export const UTC = { iana: 'Etc/UTC', windows: 'UTC' }
+
+/** A folder for the profile to be made in: letters outside ASCII and spaces, or a path LONG_PATH_LENGTH long. */
+export function profileParent (kind, base) {
+  if (kind === 'non-ascii') return join(base, 'Użytkownik Ünï 用户')
+  return join(base, 'a-very-long-profile-folder-name-'.repeat(8).slice(0, Math.max(1, LONG_PATH_LENGTH - base.length - 1)))
+}
+
+const powershell = (script) => ['powershell', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${script}`]]
+
+/** The commands that set this computer's clock to `epochMs`, with whatever would set it right again stopped first; the last one sets it. */
+export function clockCommands (platform, epochMs) {
+  if (platform === 'linux') {
+    return [
+      ['sudo', ['timedatectl', 'set-ntp', 'false']],
+      ['sudo', ['sh', '-c', 'systemctl stop chrony systemd-timesyncd 2>/dev/null || true']],
+      ['sudo', ['date', '-u', '-s', `@${(epochMs / 1000).toFixed(3)}`]]
+    ]
+  }
+  if (platform === 'darwin') {
+    const at = new Date(epochMs).toISOString()
+    // BSD date takes [[[mm]dd]HH]MM[[cc]yy][.ss].
+    const stamp = `${at.slice(5, 7)}${at.slice(8, 10)}${at.slice(11, 13)}${at.slice(14, 16)}${at.slice(0, 4)}.${at.slice(17, 19)}`
+    return [
+      ['sudo', ['systemsetup', '-setusingnetworktime', 'off']],
+      ['sudo', ['date', '-u', stamp]]
+    ]
+  }
+  return [
+    powershell('Stop-Service w32time -Force -ErrorAction SilentlyContinue'),
+    powershell(`Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds(${String(Math.round(epochMs))}).LocalDateTime) | Out-Null`)
+  ]
+}
+
+/** The commands that hand the clock back to network time. */
+export function clockRestoreCommands (platform) {
+  if (platform === 'linux') return [['sudo', ['sh', '-c', 'systemctl start chrony 2>/dev/null; timedatectl set-ntp true']]]
+  if (platform === 'darwin') return [['sudo', ['systemsetup', '-setusingnetworktime', 'on']], ['sudo', ['sh', '-c', 'sntp -sS time.apple.com || true']]]
+  return [powershell('Start-Service w32time; w32tm /resync /force')]
+}
+
+export function zoneCommands (platform, zone) {
+  if (platform === 'linux') return [['sudo', ['timedatectl', 'set-timezone', zone.iana]]]
+  if (platform === 'darwin') return [['sudo', ['ln', '-sfn', `/var/db/timezone/zoneinfo/${zone.iana}`, '/etc/localtime']]]
+  return [powershell(`Set-TimeZone -Id '${zone.windows}'`)]
+}
+
+/**
+ * What sets the system's language and region: commands on macOS and Windows, a generated locale and variables on Linux.
+ * @param {string} platform
+ * @param {{ tag: string, calendar?: string }} language
+ */
+export function languageSetup (platform, { tag, calendar }) {
+  const posix = `${tag.replace('-', '_')}.UTF-8`
+  if (platform === 'linux') {
+    return { commands: [['sudo', ['locale-gen', posix]]], env: { LANG: posix, LC_ALL: posix, LANGUAGE: tag.split('-')[0] } }
+  }
+  if (platform === 'darwin') {
+    const region = `${tag.replace('-', '_')}${calendar === undefined ? '' : `@calendar=${calendar}`}`
+    return { commands: [['defaults', ['write', '-g', 'AppleLanguages', '-array', tag]], ['defaults', ['write', '-g', 'AppleLocale', region]]], env: {} }
+  }
+  return { commands: [powershell(`Set-Culture ${tag}; Set-WinUserLanguageList ${tag} -Force; Set-WinUILanguageOverride ${tag}`)], env: {} }
+}
+
+export function languageRestoreCommands (platform) {
+  // Linux sets variables for the spec's own process only.
+  if (platform === 'linux') return []
+  if (platform === 'darwin') return [['defaults', ['write', '-g', 'AppleLanguages', '-array', 'en-US']], ['defaults', ['write', '-g', 'AppleLocale', 'en_US']]]
+  return [powershell('Set-Culture en-US; Set-WinUserLanguageList en-US -Force; Set-WinUILanguageOverride en-US')]
+}
+
+/** Whether the setting changes the computer itself, which only a throwaway runner may. */
+export const changesSystem = (setting) => setting.clockSeconds !== undefined || setting.zone !== undefined || setting.language !== undefined
+
+function run (commands) {
+  for (const [file, args] of commands) {
+    const { status, error, stdout, stderr } = spawnSync(file, args, { encoding: 'utf8', timeout: 120_000 })
+    if (status !== 0) throw new Error(`${file} ${args.join(' ')} failed (${error?.message ?? String(status)}): ${`${stdout ?? ''}${stderr ?? ''}`.trim()}`)
+  }
+}
+
+/** Runs every command and only logs a failure: a restore goes on past a part that had nothing to undo. */
+function restore (commands) {
+  for (const command of commands) {
+    try { run([command]) } catch (error) { console.error(`[eth-canary] restore: ${error.message}`) }
+  }
+}
+
+function runSpec (env) {
+  const args = ['scripts/run/run-headless.mjs', 'npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC]
+  return spawnSync(process.execPath, args, { stdio: 'inherit', env: { ...process.env, ...env }, timeout: SPEC_TIMEOUT_MS }).status
+}
+
+function runSetting (setting, out, platform, onRunner) {
+  const row = { id: setting.id }
+  if (changesSystem(setting) && !onRunner) return { ...row, skipped: 'changes the computer, so it runs only on a GitHub runner' }
+  const env = { ORIVON_ETH_LIVE: '1', ORIVON_ETH_LIVE_SETTING: setting.id, ORIVON_ETH_LIVE_OUT: join(out, setting.id) }
+  if (setting.profile !== undefined) env.ORIVON_ETH_LIVE_PROFILE_PARENT = profileParent(setting.profile, tmpdir())
+  // The right time as the monotonic clock carries it, whatever the system clock is set to meanwhile.
+  const startedAt = Date.now()
+  const started = performance.now()
+  const trueNow = () => startedAt + (performance.now() - started)
+  const undo = []
+  try {
+    if (setting.zone !== undefined) {
+      undo.push(...zoneCommands(platform, UTC))
+      run(zoneCommands(platform, setting.zone))
+    }
+    if (setting.language !== undefined) {
+      const { commands, env: extra } = languageSetup(platform, setting.language)
+      undo.push(...languageRestoreCommands(platform))
+      run(commands)
+      Object.assign(env, extra)
+    }
+    if (setting.clockSeconds !== undefined) {
+      undo.push(...clockRestoreCommands(platform))
+      run(clockCommands(platform, trueNow() + setting.clockSeconds * 1000))
+    }
+    row.status = runSpec(env)
+    if (setting.clockSeconds !== undefined) row.clockHeld = Math.abs(Date.now() - trueNow() - setting.clockSeconds * 1000) < CLOCK_TOLERANCE_MS
+  } catch (error) {
+    row.error = error.message
+  } finally {
+    // The right time first, so it holds with no network; then network time takes over.
+    if (setting.clockSeconds !== undefined) restore(clockCommands(platform, trueNow()).slice(-1))
+    restore(undo)
+  }
+  try {
+    row.result = JSON.parse(readFileSync(join(out, setting.id, 'result.json'), 'utf8'))
+  } catch {
+    row.error ??= `the spec wrote no result (exit ${String(row.status)})`
+  }
+  return row
+}
+
+const cell = (text) => String(text).replaceAll('|', '\\|').replace(/\s+/g, ' ')
+
+/** One site's cell: the seconds it took to show, or what the person was left looking at. */
+export function siteCell (attempts) {
+  const last = attempts.at(-1)
+  if (last === undefined) return 'not tried'
+  const retried = attempts.length > 1 ? ` (try ${String(attempts.length)})` : ''
+  if (last.ok) return `${(last.ms / 1000).toFixed(1)} s${retried}`
+  return `${`FAILED after ${(last.ms / 1000).toFixed(0)} s: ${last.title || 'no page'}. ${last.words}`.slice(0, 300)}${retried}`
+}
+
+export function rowPassed (row) {
+  if (row.skipped !== undefined) return true
+  if (row.error !== undefined || row.clockHeld === false) return false
+  return row.status === 0 && row.result?.sites.every((site) => site.attempts.at(-1)?.ok === true) === true
+}
+
+export function table (system, rows) {
+  const head = `| System | Setting | ${SITES.map((site) => site.name).join(' | ')} | What Orivon saw |\n|---|---|${SITES.map(() => '---').join('|')}|---|`
+  const lines = rows.map((row) => {
+    if (row.skipped !== undefined) return `| ${system} | ${row.id} | ${SITES.map(() => 'not run').join(' | ')} | ${cell(row.skipped)} |`
+    const sites = SITES.map(({ name }) => row.result === undefined ? 'FAILED' : cell(siteCell(row.result.sites.find((site) => site.name === name)?.attempts ?? [])))
+    const seen = row.result?.seen
+    const saw = seen === undefined ? '' : `${seen.timeZone}, ${seen.systemLocale}, ${seen.calendar}`
+    const note = `${row.clockHeld === false ? 'the clock did not stay as set; ' : ''}${row.error === undefined ? '' : `${row.error}; `}`
+    return `| ${system} | ${row.id} | ${sites.join(' | ')} | ${cell(`${note}${saw}`)} |`
+  })
+  return `${head}\n${lines.join('\n')}\n`
+}
+
+/**
+ * @param {string | undefined} list setting ids, comma separated; every setting without one
+ * @returns {Array<{ id: string }>}
+ */
+export function chosenSettings (list) {
+  if (list === undefined) return SETTINGS
+  return list.split(',').map((id) => {
+    const found = SETTINGS.find((setting) => setting.id === id.trim())
+    if (found === undefined) throw new Error(`no setting ${id}: use ${SETTINGS.map((setting) => setting.id).join(', ')}`)
+    return found
+  })
+}
+
+if (isInvokedDirectly(import.meta.url)) {
+  const argv = process.argv.slice(2)
+  const flag = (name) => { const at = argv.indexOf(name); return at === -1 ? undefined : argv[at + 1] }
+  const onRunner = process.env.GITHUB_ACTIONS === 'true'
+  if (argv.includes('--restore')) {
+    if (!onRunner) {
+      console.error('[eth-canary] --restore changes the computer, so it runs only on a GitHub runner')
+      process.exit(2)
+    }
+    restore([...clockRestoreCommands(process.platform), ...zoneCommands(process.platform, UTC), ...languageRestoreCommands(process.platform)])
+    process.exit(0)
+  }
+  const out = resolve(flag('--out') ?? join('qa-artifacts', 'latest', 'eth-canary'))
+  mkdirSync(out, { recursive: true })
+  const system = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' }[process.platform] ?? process.platform
+  const rows = []
+  for (const setting of chosenSettings(flag('--settings'))) {
+    console.log(`[eth-canary] ${system}: ${setting.id}`)
+    rows.push(runSetting(setting, out, process.platform, onRunner))
+    writeFileSync(join(out, 'matrix.md'), table(system, rows))
+  }
+  const summary = table(system, rows)
+  console.log(summary)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary)
+  process.exit(rows.every(rowPassed) ? 0 : 1)
+}
