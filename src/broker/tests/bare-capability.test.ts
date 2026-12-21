@@ -162,6 +162,24 @@ describe('how a worker ends', () => {
   })
 })
 
+describe('the report\'s counts', () => {
+  it('counts the open handles, and those whose process has exited while the page has not drained its streams', async () => {
+    const { host, bare } = setup()
+    expect(bare.counts()).toEqual({ held: 0, exitedAwaitingPage: 0 })
+
+    const first = await bare.run(APP, 'main.js', [], undefined)
+    await bare.run(APP, 'main.js', [], undefined)
+    expect(bare.counts()).toEqual({ held: 2, exitedAwaitingPage: 0 })
+
+    host.processes[0]!.exit()
+    await first.exited
+    expect(bare.counts()).toEqual({ held: 2, exitedAwaitingPage: 1 })
+
+    await first.close()
+    expect(bare.counts()).toEqual({ held: 1, exitedAwaitingPage: 0 })
+  })
+})
+
 describe('revocation', () => {
   it('closes the handle abruptly when its grant is withdrawn, rejects closed \'revoked\', and stops the process through the host', async () => {
     const { host, table, ledger, bare } = setup()

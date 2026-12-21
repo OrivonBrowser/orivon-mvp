@@ -12,7 +12,7 @@
 import type { BareExit, GrantId } from '../../contracts/index.js'
 import type { BarePaths } from '../../contracts/index.js'
 import { socketReadable, socketWritable } from '../adapters/socket-streams.js'
-import type { BareCaller, BareHost, BareProcessPort, BareRefusal, BrokerBareMethods, FailableBareWorker } from '../bare-contracts.js'
+import type { BareCaller, BareHandleCounts, BareHost, BareProcessPort, BareRefusal, BrokerBareMethods, FailableBareWorker } from '../bare-contracts.js'
 import { fail } from '../errors.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { DestroyResource } from '../handles/handle-contracts.js'
@@ -46,6 +46,8 @@ function newPreGrantId (): GrantId {
 export function createBareCapability ({ handleTable, ledger, canonical, host }: BareCapabilityOptions): BrokerBareMethods {
   /** One id per origin for the pre-grant, replaced after a revocation: `HandleTable` refuses a grant it has seen withdrawn. */
   const preGrants = new Map<string, GrantId>()
+  /** The open handles, for the report: each is dropped when its `closed` settles, however it settles. */
+  const open = new Map<string, { exited: boolean }>()
 
   function authorisingGrant (key: string): GrantId {
     const held = ledger.currentGrant(key, 'bare.worker')
@@ -78,6 +80,11 @@ export function createBareCapability ({ handleTable, ledger, canonical, host }: 
       else await worker.stop()
     }
     const entry = handleTable.acquire({ origin: key, kind: 'bareWorker', authorisedBy: { by: 'grant', grantId }, destroy })
+    const state = { exited: false }
+    open.set(entry.id, state)
+    const forget = (): void => { open.delete(entry.id) }
+    entry.closed.then(forget, forget)
+    void exited.then(() => { state.exited = true })
 
     worker.onStopping((reason) => {
       if (reason !== 'revoked' && reason !== 'unlisted') return
@@ -114,6 +121,7 @@ export function createBareCapability ({ handleTable, ledger, canonical, host }: 
       const answer = await hostOrRefuse().paths(canonical(origin), caller)
       if (isRefusal(answer)) throw refusalError(answer)
       return answer
-    }
+    },
+    counts: (): BareHandleCounts => ({ held: open.size, exitedAwaitingPage: [...open.values()].filter((state) => state.exited).length })
   }
 }

@@ -21,7 +21,7 @@ function fakeWorkerBridge (overrides: Partial<MainWorldBareWorkerBridge> = {}): 
 
 function target (bareVersions: { bare: string } | null = { bare: '1.40.2' }, bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge> = async () => fakeWorkerBridge().bridge): { page: Page, bareRun: ReturnType<typeof vi.fn>, barePaths: ReturnType<typeof vi.fn>, placed: Record<string, unknown> } {
   const run = vi.fn(bareRun)
-  const barePaths = vi.fn(async () => ({ root: '/data/files', separator: '/' }))
+  const barePaths = vi.fn(async () => ({ root: '/data/files', separator: '/' as const }))
   const placed: Record<string, unknown> = {}
   installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), bareVersions, bareRun: run, barePaths }, LIMITS, placed)
   return { page: asPage(placed.orivon) as unknown as Page, bareRun: run, barePaths, placed }

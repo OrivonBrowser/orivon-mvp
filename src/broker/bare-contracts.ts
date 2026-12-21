@@ -73,4 +73,11 @@ export interface BrokerBareMethods {
   /** Starts `entry`, refusing with the gate's code and message, and answers the worker handle. */
   run (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined): Promise<FailableBareWorker>
   paths (origin: string, caller: BareCaller | undefined): Promise<BarePaths>
+  /** What `orivon://report` says of the handles: how many worker handles are open, and how many of those belong to a process that has already exited (the page has not drained its streams, so `closed` is still pending). */
+  counts (): BareHandleCounts
+}
+
+export interface BareHandleCounts {
+  readonly held: number
+  readonly exitedAwaitingPage: number
 }

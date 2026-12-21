@@ -294,7 +294,8 @@ export function stubBroker (
       paths: async (origin, caller) => {
         calls.push({ method: 'bare.paths', origin, args: caller })
         return await (overrides.barePaths?.(origin, caller) ?? notStubbed())
-      }
+      },
+      counts: () => ({ held: 0, exitedAwaitingPage: 0 })
     },
     registerApp: async (origin, manifest) => {
       calls.push({ method: 'registerApp', origin, args: manifest })

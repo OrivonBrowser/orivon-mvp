@@ -418,7 +418,6 @@ export function installOrivon (
   }
   const netConnectImpl = async (opts: { host: string, port: number, signal?: AbortSignal }): Promise<unknown> => await dial(bridge.netConnect, opts)
   const netConnectSecureImpl = async (opts: SecureConnectOptions): Promise<unknown> => await dial(bridge.netConnectSecure, opts)
-
   /** One blocking round trip over `bridge.fsSync`. It never throws, so the failure is built and thrown HERE, never via callRevived. */
   function syncCall (op: string, args: unknown[]): unknown {
     const r = bridge.fsSync(op, args)
