@@ -74,6 +74,8 @@ const MESSAGE = 'This page is not from a developer Orivon knows. The program it 
 export const BARE_WORKER_ROW_SENTENCE = 'Run a program on your computer with everything you can do on it'
 /** The line under the row of a listed publisher's app. */
 export const BARE_WORKER_LISTED_NOTE = "Granted by Orivon's list of known developers."
+/** The line under the row once the person turned the pre-grant off. */
+export const BARE_WORKER_OFF_NOTE = "You turned this off. Orivon's list of known developers would otherwise allow it."
 const SERVER_LINE = "Its files come from this page's own server, and Orivon does not check them"
 const BUTTONS = ["Don't allow", 'Allow (press twice)'] as const
 const ALLOW = 1
