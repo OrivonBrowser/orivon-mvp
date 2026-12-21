@@ -8,13 +8,8 @@
 (`ask-caller.ts` is what they share). `grant-level.ts` is the one place a Level 4 site's summary loses its
 warning (`ADR-0037`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
-become `broker.grant()` calls. `bare-worker-consent.ts` decides `bare.worker` (a Pear desktop app's worker run as a process of this
-computer, provisional) by origin: a listed publisher's key holds it with no question until the person turns it off
-(`bare-worker-off.ts` keeps that off), a loopback page is asked under the highest warning level with two presses and a yes is a
-session grant, every other origin is refused with no question; `bare-worker-words.ts` holds what the row, its notes and the
-question say. `request-grant-subsystem.ts` wires `request-grant.ts` into the
-running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
-questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`).
+become `broker.grant()` calls. `bare-worker-consent.ts` decides `bare.worker` (`DESIGN.md`). `request-grant-subsystem.ts` wires `request-grant.ts` into the
+running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's questions and words (`ADR-0056`).
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`,
@@ -34,9 +29,6 @@ origin), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
 `holdNavigation` (`./ask-caller.ts` only), and the top-level `registry.ts`.
 
-The allow-list reaches `bare-worker-consent.ts` as a structural `listedKeyOf(origin)`, so nothing here imports
-[`../bare/`](../bare/).
-
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
 replaced by a function and no window, and a native `dialog` call cannot appear in one
@@ -49,15 +41,6 @@ question panel.
 **Owner stream.** `shell`. Maintenance only.
 
 ## Design notes
-
-**[`bare-worker-consent.ts`](bare-worker-consent.ts): `bare.worker` is in no ordinary door.** `patternSetFromCapabilities` leaves
-`capabilities.bare.worker` out, so the first-visit question, an update's consent, `app.requestGrant` and the popup's off rows never see
-it; `decideGrantRequest` calls it not declared, and `CAPABILITY_KINDS` does not list it. A listed publisher's pre-grant is derived
-from the allow-list at each question and is never a ledger grant, so a key leaving the list needs no revoke. A loopback page's yes is
-a ledger grant of no patterns (never persisted, T13c), which `heldSync` answers and `onGrantsChanged` shows going. The person's off
-for a listed origin is `bare-worker-off.ts`'s own file, not the ledger's decline record: an accepted first-visit question or an app
-update clears that record whole (`install-consent-ask.ts`, `update-outcomes.ts`), which would turn the program back on. No Web3 Score
-level is read here, and `grant-level.ts` keeps the row's warning at Level 4.
 
 **[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
 only; the list it renders is computed in none of the wording files.** The extensions disclosure
