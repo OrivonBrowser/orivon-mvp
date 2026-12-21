@@ -35,13 +35,13 @@ export interface DefaultBookmark {
   icon: string
 }
 
-/** The bar of a new profile, in order. Each address is written as the store keeps it, as it keeps a starred page's: a `.eth` name's site at the origin it is served at
+/** The bar of a new profile, in order. Each address is written as the store keeps it, as it keeps a starred page's: a bare origin with its closing `/`, and a `.eth` name's site at the origin it is served at
  * (`https://vitalik.eth/`), which is the URL its tab shows. The store accepts that form of every address at once, so seeding waits for no package. */
 export const DEFAULT_BOOKMARKS: readonly DefaultBookmark[] = [
-  { title: 'Uniswap', url: 'https://app.uniswap.org', icon: 'uniswap.png' },
+  { title: 'Uniswap', url: 'https://app.uniswap.org/', icon: 'uniswap.png' },
   { title: 'James Carnley', url: 'https://jamescarnley.eth/', icon: 'jamescarnley.png' },
   { title: 'ENS Interviews', url: 'https://ensinterviews.eth/', icon: 'ensinterviews.png' },
-  { title: 'Web3 Compass', url: 'https://web3compass.net', icon: 'web3compass.png' },
+  { title: 'Web3 Compass', url: 'https://web3compass.net/', icon: 'web3compass.png' },
   { title: 'Vitalik Buterin', url: 'https://vitalik.eth/', icon: 'vitalik.png' }
 ]
 

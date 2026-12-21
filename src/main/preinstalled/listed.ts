@@ -113,7 +113,7 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
 /** Where a packet whose files could not be read is said, with its folder and why: the log, unless a caller says otherwise. */
 export type Say = (line: string) => void
 const toLog: Say = (line) => { console.warn(line) }
-const UNREAD_SUMMARY = 'A package this browser carries could not be read, so what it declares is not read and its integrations are not added until its files can be. Reinstalling Orivon repairs its files.'
+const UNREAD_SUMMARY = 'The files of a package this browser carries could not be read or are not the ones this build lists, so its integrations are not added until they are. Reinstalling Orivon repairs its files.'
 
 /** Says that the package of `folder` could not be read, in the log and as a note a report can be about. */
 function unreadPacket (folder: string, why: string, say: Say): void {

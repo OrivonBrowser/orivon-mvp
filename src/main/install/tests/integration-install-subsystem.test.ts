@@ -43,7 +43,6 @@ vi.mock('../../preinstalled/listed.js', () => ({
 }))
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../preinstalled/carried-block.js', () => ({ completeCarried: vi.fn(() => []) }))
-vi.mock('../../preinstalled/carried-block.js', () => ({ completeCarried: vi.fn(() => []) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedProvidersOf: vi.fn(() => ({ hub: 'the hub of the standards' })) }))

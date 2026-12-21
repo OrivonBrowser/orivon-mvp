@@ -2,7 +2,7 @@
 // replaced) into the registry, at each start while the file still holds it. A custom address becomes the installed
 // "Your provider", the only provider on, and the official one stays installed, off; an empty one turns the official provider
 // off; the official address changes nothing. The official provider is the Web3 Score provider of a package the build lists: a row whose origin the list pairs with a
-// package, or an address such a package declares, read from the build's files because a private window's registry holds no row it keeps out. The migration runs once the
+// package, or an address such a package declares, as the build embedded the declarations, because a private window's registry holds no row it keeps out. The migration runs once the
 // build's packages are added, so their rows are in the registry. An address is read as the address bar reads it and, where the bar does not know its scheme yet, by the schemes the
 // build's listed packages declare: a package's claim reaches the bar once its rows are added, which a start that is still adding them may not have finished, and the result
 // must not depend on which came first. The key leaves the file once the registry keeps the result across a restart.

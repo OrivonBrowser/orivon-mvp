@@ -32,17 +32,17 @@ describe('defaultProfileDir', () => {
 describe('the default bookmarks', () => {
   it('are the five the owner named, in order, each with an icon file', () => {
     expect(DEFAULT_BOOKMARKS.map((entry) => [entry.title, entry.url])).toEqual([
-      ['Uniswap', 'https://app.uniswap.org'],
+      ['Uniswap', 'https://app.uniswap.org/'],
       ['James Carnley', 'https://jamescarnley.eth/'],
       ['ENS Interviews', 'https://ensinterviews.eth/'],
-      ['Web3 Compass', 'https://web3compass.net'],
+      ['Web3 Compass', 'https://web3compass.net/'],
       ['Vitalik Buterin', 'https://vitalik.eth/']
     ])
   })
 
   it('are all addresses the bookmark store accepts with no address scheme claimed, so seeding waits for no package, and the real icons load as data: URLs', async () => {
     for (const entry of DEFAULT_BOOKMARKS) expect(sanitizeBrowserUrl(entry.url), entry.url).not.toBeNull()
-    for (const entry of DEFAULT_BOOKMARKS.filter((one) => one.url.endsWith('.eth/'))) expect(sanitizeBrowserUrl(entry.url), entry.url).toBe(entry.url)
+    for (const entry of DEFAULT_BOOKMARKS) expect(sanitizeBrowserUrl(entry.url), entry.url).toBe(entry.url)
     const tree = await defaultBookmarks(REAL_ICONS)
     expect(tree).toHaveLength(5)
     for (const node of tree) expect(node.favicon).toMatch(/^data:image\/png;base64,/)
@@ -52,7 +52,7 @@ describe('the default bookmarks', () => {
     await mkdir(join(dir, 'bookmark-icons'))
     await writeFile(join(dir, 'bookmark-icons', 'uniswap.png'), PNG)
     const tree = await defaultBookmarks(dir)
-    expect(tree[0]).toMatchObject({ kind: 'url', title: 'Uniswap', url: 'https://app.uniswap.org', favicon: `data:image/png;base64,${PNG.toString('base64')}` })
+    expect(tree[0]).toMatchObject({ kind: 'url', title: 'Uniswap', url: 'https://app.uniswap.org/', favicon: `data:image/png;base64,${PNG.toString('base64')}` })
     expect(tree.slice(1).every((node) => node.favicon === null)).toBe(true)
   })
 })

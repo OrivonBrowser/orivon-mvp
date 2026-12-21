@@ -11,12 +11,11 @@ declare const __ORIVON_PREINSTALLED_SITES__: string
 /** The namespaces of one entry of the payload: the strings of its list, none when it holds no list. */
 const namespacesOf = (entry: { readonly namespaces?: unknown }): readonly string[] => Array.isArray(entry.namespaces) ? entry.namespaces.filter((namespace): namespace is string => typeof namespace === 'string') : []
 
+/** The packets of the payload the build embedded, as `parsed` (its JSON text parsed) holds them: each member is read defensively, so a payload of an older shape gives what it can. */
+export const packetsRead = (parsed: unknown): readonly EmbeddedPacket[] => Array.isArray(parsed) ? (parsed as EmbeddedPacket[]).map((entry) => {
+  const info = infoRead(entry)
+  return { store: entry.store, bundleHash: entry.bundleHash, namespaces: namespacesOf(entry), look: lookRead((entry as { readonly look?: unknown }).look), declarations: declarationsRead(entry), ...(info === undefined ? {} : { info }) }
+}) : []
+
 /** The packets this build carries, one for each site it pre-installs; none when the build embedded none. */
-export const embeddedPackets: () => readonly EmbeddedPacket[] = embeddedPayload(
-  () => __ORIVON_PREINSTALLED_SITES__,
-  (parsed) => Array.isArray(parsed) ? (parsed as EmbeddedPacket[]).map((entry) => {
-    const info = infoRead(entry)
-    return { store: entry.store, bundleHash: entry.bundleHash, namespaces: namespacesOf(entry), look: lookRead((entry as { readonly look?: unknown }).look), declarations: declarationsRead(entry), ...(info === undefined ? {} : { info }) }
-  }) : [],
-  () => []
-)
+export const embeddedPackets: () => readonly EmbeddedPacket[] = embeddedPayload(() => __ORIVON_PREINSTALLED_SITES__, packetsRead, () => [])
