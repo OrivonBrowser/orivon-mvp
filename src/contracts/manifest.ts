@@ -14,6 +14,7 @@
 // hint in HTML already delivered -- the only trigger; there is no separate
 // user action (capability-api.md's 2026-09-03 correction).
 
+import type { BareCapability } from './bare.js'
 import type { DevicesCapability } from './devices.js'
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
@@ -169,6 +170,8 @@ export interface Capabilities {
   readonly trust?: TrustCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
+  /** A Pear desktop app's worker started as a process (provisional): only a listed publisher's app or a loopback page may hold it. See `bare.ts`. */
+  readonly bare?: BareCapability
   /**
    * Schemes the shell may route to this app, e.g. `["magnet"]`, delivered to
    * `orivon.app.onOpenUrl`. Declaration alone never wins the default: the
@@ -223,18 +226,12 @@ export interface TcpCapability {
    * rule.
    */
   readonly connect?: readonly Pattern[]
-  /**
-   * Port ranges to accept inbound connections on, split by who may reach
-   * them (ADR-0034). See `BindScopes`.
-   */
+  /** Port ranges to accept inbound connections on, split by who may reach them (ADR-0034). See `BindScopes`. */
   readonly listen?: BindScopes
 }
 
 export interface UdpCapability {
-  /**
-   * Port ranges to receive datagrams on, split by who may reach them
-   * (ADR-0034). Same rules as `TcpCapability.listen`.
-   */
+  /** Port ranges to receive datagrams on, split by who may reach them (ADR-0034); `TcpCapability.listen`'s rules. */
   readonly bind?: BindScopes
   /** host:port patterns, same rules as tcp.connect. */
   readonly send?: readonly Pattern[]
@@ -498,3 +495,5 @@ export type CapabilityKind =
   | 'trust.score'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'
+  /** `orivon.bare.run` (provisional); no patterns. See `bare.ts`. */
+  | 'bare.worker'

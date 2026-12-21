@@ -159,6 +159,8 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   secrets: lockKeyholeIcon,
   'trust.score': globeIcon,
   'devices.hid': usbIcon,
+  // Placeholder icon until the consent rows for `bare.worker` are written.
+  'bare.worker': monitorIcon,
   'media.camera': cameraIcon,
   'media.microphone': micIcon,
   'media.screen': screenShareIcon,
