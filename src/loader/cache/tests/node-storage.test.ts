@@ -309,7 +309,7 @@ describe('nodeLoaderStorage', () => {
     await chmod(join(codeRoot, 'locked'), 0o555)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(1)
     const logCalls = logged.mock.calls.length
     logged.mockRestore()
     await chmod(join(codeRoot, 'locked'), 0o755) // so a later run can clean up /tmp
@@ -340,7 +340,7 @@ describe('nodeLoaderStorage', () => {
     await chmod(join(codeRoot, 'sealed'), 0o000)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(1)
     const logCalls = logged.mock.calls.length
     logged.mockRestore()
     await chmod(join(codeRoot, 'sealed'), 0o755) // so a later run can clean up /tmp
@@ -356,7 +356,7 @@ describe('nodeLoaderStorage', () => {
     const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
     const storage = nodeLoaderStorage(userData)
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(0)
   })
 
   // A symlink planted at `code` BEFORE this origin's first install is the
