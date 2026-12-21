@@ -54,7 +54,9 @@ Each first runs `node scripts/build/fetch-bundled-extensions.mjs --required`, wh
 (uBlock Origin, pinned to a release and its sha256 in `resources/default-profile/bundled-extensions.json`) and fails the
 package when one cannot be fetched or does not match, and unpacks it into a folder beside it, so a release never ships
 without them. `electron-builder.yml` copies `resources/default-profile/` into the package's resources folder, the unpacked
-folders and their records and not the `.crx` files: the installer writes the extension's files, and a first start writes none. Each then runs the ordinary build (`scripts/build/build-ordinary.mjs`: `out/main`, `out/preload`,
+folders and their records and not the `.crx` files: the installer writes the extension's files, and a first start writes none.
+Each also fetches the local nodes' files (`fetch-local-nodes.mjs --required`) and the Bare runtime program of the system it
+builds for (`fetch-bare-runtime.mjs --required`, section The Bare runtime), and fails the package when one is missing or does not match. Each then runs the ordinary build (`scripts/build/build-ordinary.mjs`: `out/main`, `out/preload`,
 `out/renderer`, with the developer-only grant path stripped), then `electron-builder` for that
 system with `--publish never`. `electron-builder` does not build the app itself: it packages
 whatever is in `out/`. Build each system on that system: a Windows installer can be built
@@ -1058,6 +1060,30 @@ set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTI
   text (the licensee picks one). A licence with no text there fails the build until its text is added.
 - **Provisional.** Whether shipping a generated notices file is the right answer is an owner question
   (`docs/open-questions.md` A291); the file is the recommended option there.
+
+### The Bare runtime
+
+A Pear desktop app's worker runs under a `bare` program that Orivon ships and the app does not. `resources/bare-runtime/bare-runtime.json`
+pins the npm tarball `bare-sidecar` (its sha512) and, for each of six systems, the program's name inside it, size and
+sha256. `scripts/build/fetch-bare-runtime.mjs` downloads the tarball, checks it, and keeps the programs of the systems the build
+packages in `resources/bare-runtime/<platform>-<arch>/`, which git ignores: the machine's own architecture, and on macOS both,
+since `package:mac` builds an app for each. `ORIVON_BARE_RUNTIME_TARBALL` names a local copy of the tarball to read instead of the
+network, and `--target <platform>-<arch>` names another system's program.
+
+`electron-builder.yml` copies `resources/bare-runtime/${platform}-${arch}` into the package's `resources/bare-runtime/<platform>-<arch>/`,
+so a package holds one program, and `resources/bare-runtime/LICENSE` (Apache-2.0, Bare's licence) beside it; the notices file repeats
+that text. A package built without the program warns and ships without it, and the runtime then answers `missing`
+(`src/main/bare/runtime-binary.ts` checks the file against the pin before every start).
+
+- **macOS.** Every file in the app that is an executable is signed, the Bare program among them, with the hardened runtime. Its
+  entitlements are `build/entitlements.bare.mac.plist`, which `scripts/build/mac-sign.mjs` (named by `mac.sign`) gives that one file:
+  the JIT entitlements V8 needs, as the app has, and library validation off, because a worker loads native add-ons its own build
+  made, signed by no Orivon certificate. The app and its helpers keep library validation. *Provisional:* no macOS machine has
+  signed or run it yet; `node scripts/ci/cross-os.mjs --packaged` runs the signed path on GitHub's macOS runner.
+- **Windows.** The program is `bare.exe`, unsigned like the installer. A Microsoft Store (MSIX) package refuses to start a program
+  its manifest does not name, so the runtime answers `store-install` there. *Provisional:* untested on Windows.
+- **Linux.** The program is a regular file in the package's resources, executable by the installer's own mode bits (the deb and
+  the AppImage).
 
 ## Known gaps
 
