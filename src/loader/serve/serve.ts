@@ -294,13 +294,15 @@ export async function resolveVerifiedBundle (storage: LoaderStorage, origin: str
 }
 
 /**
- * `resolveVerifiedBundle` for a start, from the `pin` the restore listed (parsed once, by the list): the pin must produce its own
- * bundle hash and the manifest on disk must be the file the pin names, and no other file is read. That is enough to hydrate the
- * origin's grants and register it, because the manifest is then a leaf of the hash-pinned bundle (A137, A158). The rest of the tree
- * is the caller's to verify, with `verifyOnFirstUse`, before the origin answers anything; a result from here says nothing about
- * those files.
+ * `resolveVerifiedBundle` for a start: the pin must produce its own bundle hash and the manifest on disk must be the file the pin
+ * names, and no other file is read. That is enough to hydrate the origin's grants and register it, because the manifest is then a
+ * leaf of the hash-pinned bundle (A137, A158). The rest of the tree is the caller's to verify, with `verifyOnFirstUse`, before the
+ * origin answers anything; a result from here says nothing about those files. `known` is the pin the restore listed (parsed once,
+ * by the list); without it the pin is read here.
  */
-export async function resolveBundleAtStart (storage: LoaderStorage, origin: string, pin: PinRecord): Promise<VerifiedBundleResult> {
+export async function resolveBundleAtStart (storage: LoaderStorage, origin: string, known?: PinRecord): Promise<VerifiedBundleResult> {
+  const pin = known ?? parsePinRecord(await storage.readPin(origin))
+  if (pin === null) return { ok: false, reason: NO_BUNDLE }
   if (!await pinHoldsItsBundleHash(pin)) return { ok: false, reason: 'the cached pin does not produce its own bundle hash' }
   const manifestBytes = await readManifestAgainstPin(storage, origin, pin)
   if (manifestBytes === undefined) return { ok: false, reason: 'the cached manifest is not the file the pin names' }
