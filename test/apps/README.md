@@ -2,9 +2,10 @@
 
 **What lives here.** The applications this repository's own end-to-end suites load from a URL:
 [`fixture/`](fixture/), the minimal app the broker and loader tests drive,
-[`freetube/`](freetube/), a YouTube frontend written as an ordinary Orivon app, and
+[`freetube/`](freetube/), a YouTube frontend written as an ordinary Orivon app,
 [`app-update/`](app-update/), the app the update specs install at a `.eth` name and then move the
-name away from. Each carries its own `README.md`.
+name away from, and [`bare-echo/`](bare-echo/), a page with a Bare worker that echoes over its IPC
+connection. Each carries its own `README.md`.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 
