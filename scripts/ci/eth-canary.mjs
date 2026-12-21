@@ -210,7 +210,7 @@ export function table (system, rows) {
     if (row.skipped !== undefined) return `| ${system} | ${row.id} | ${SITES.map(() => 'not run').join(' | ')} | ${cell(row.skipped)} |`
     const sites = SITES.map(({ name }) => row.result === undefined ? 'FAILED' : cell(siteCell(row.result.sites.find((site) => site.name === name)?.attempts ?? [])))
     const seen = row.result?.seen
-    const saw = seen === undefined ? '' : `${seen.timeZone}, ${seen.systemLocale}, ${seen.calendar}`
+    const saw = seen === undefined ? '' : `${seen.timeZone}, language ${seen.appLocale}, region ${seen.systemLocale}, ${seen.calendar}`
     const note = `${row.clockHeld === false ? 'the clock did not stay as set; ' : ''}${row.error === undefined ? '' : `${row.error}; `}`
     return `| ${system} | ${row.id} | ${sites.join(' | ')} | ${cell(`${note}${saw}`)} |`
   })

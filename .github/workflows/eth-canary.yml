@@ -117,6 +117,7 @@ jobs:
 
   release:
     name: newest release (${{ matrix.platform }})
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
