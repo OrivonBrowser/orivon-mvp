@@ -8,8 +8,16 @@ import { CHILD_HOST_CONNECT_CHANNEL } from '../channels.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { createChildHostPool } from './child-host.js'
 import { createPageTracker } from './page-tracker.js'
+import type { PageTracker } from './page-tracker.js'
 import { watchPages } from './watch-pages.js'
 import { createChildHostRegistry } from './registry.js'
+
+let shared: PageTracker | undefined
+
+/** The one page tracker of this process, for whatever else must end with an app's last page; undefined until this subsystem has started. */
+export function sharedPageTracker (): PageTracker | undefined {
+  return shared
+}
 
 export const childrenSubsystem: Subsystem = {
   name: 'children',
@@ -20,6 +28,7 @@ export const childrenSubsystem: Subsystem = {
     }
 
     const tracker = createPageTracker()
+    shared = tracker
     watchPages(app, tracker)
 
     const pool = createChildHostPool(getBroker, async (origin, hostSession) => {
