@@ -9,7 +9,7 @@ import { currentBareWorkers } from '../bare-report.js'
 import { createBareSubsystem } from '../bare-subsystem.js'
 import type { BareLaneParts } from '../bare-subsystem.js'
 import { startBareWorker } from '../worker-host.js'
-import type { BareRefusal, WorkerProcess } from '../worker-host.js'
+import type { BareRefusal, BareProcess } from '../worker-host.js'
 import { ECHO_WORKER, memoryPack } from './pack-fixtures.js'
 
 const shared = vi.hoisted(() => ({ tracker: undefined as unknown, served: new Map<string, Uint8Array>() }))
@@ -45,7 +45,7 @@ function parts (changes: Partial<BareLaneParts> = {}): BareLaneParts & { started
     allowList: { listedKeyOf: () => null, onChange: () => () => undefined, status: () => ({ state: 'fresh', readAt: 1_000, keys: 2, lastError: null }), start: () => { made.started = true }, stop: () => { made.stopped = true } },
     consent: { granted: () => true, ask: async () => true, onRevoked: () => () => undefined },
     runtime: { resolve: async () => ({ ok: true as const, path: process.execPath, version: 'test' }), status: async () => ({ state: 'ready', version: 'test', detail: '' }) },
-    limits: { barePackMaxFiles: 100, barePackMaxBytes: 1_000_000, bareStopGraceMs: 400 },
+    limits: { barePackMaxFiles: 100, barePackMaxBytes: 1_000_000, bareStopGraceMs: 400, bareWorkers: 8 },
     ...changes
   }
   return made
@@ -60,7 +60,7 @@ function context (changes: Record<string, unknown> = {}): SubsystemContext {
   } as unknown as SubsystemContext
 }
 
-const asRefusal = (answer: WorkerProcess | BareRefusal): BareRefusal => {
+const asRefusal = (answer: BareProcess | BareRefusal): BareRefusal => {
   if ('gate' in answer) return answer
   throw new Error('the worker started')
 }

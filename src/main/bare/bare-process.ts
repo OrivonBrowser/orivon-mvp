@@ -4,14 +4,10 @@ import { execFile, spawn, spawnSync } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { Duplex } from 'node:stream'
 import type { Readable, Writable } from 'node:stream'
+import type { BareExit } from '../../contracts/index.js'
 
-export interface BareExit {
-  readonly code: number | null
-  readonly signal: string | null
-}
-
-/** A running worker: its four streams and how it ended. `ipc` is file descriptor 3, the worker's `Bare.IPC`. */
-export interface BareProcess {
+/** A started worker: its four streams and how it ended. `ipc` is file descriptor 3, the worker's `Bare.IPC`. */
+export interface StartedProcess {
   readonly ipc: Duplex
   readonly stdin: Writable
   readonly stdout: Readable
@@ -62,7 +58,7 @@ export interface StartOptions {
   readonly platform?: NodeJS.Platform
 }
 
-export type StartResult = { readonly ok: true, readonly process: BareProcess } | { readonly ok: false, readonly message: string }
+export type StartResult = { readonly ok: true, readonly process: StartedProcess } | { readonly ok: false, readonly message: string }
 
 const quiet = (): void => {}
 
@@ -213,7 +209,7 @@ const SAFETY_MS = 5000
  * Stops a worker the way its own end would: the IPC stream and stdin are ended, so a worker that reads them sees the end and
  * exits on its own; if it has not within `graceMs`, its process tree is killed. Resolves with how it ended.
  */
-export async function stopBareProcess (worker: BareProcess, graceMs: number): Promise<BareExit> {
+export async function stopBareProcess (worker: StartedProcess, graceMs: number): Promise<BareExit> {
   worker.ipc.end()
   worker.stdin.end()
   const timers: Array<ReturnType<typeof setTimeout>> = []

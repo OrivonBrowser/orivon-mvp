@@ -5,9 +5,10 @@ import { PassThrough } from 'node:stream'
 import type { Duplex } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appDataRoot } from '../../../broker/grants/origin-hash.js'
-import type { BareProcess } from '../bare-process.js'
-import { MAX_WORKERS_PER_ORIGIN, ROUTE_RECHECK_MS, bareWorkerPaths, createBareWorkerHost, installBareWorkerHost, startBareWorker, stopBareWorkers } from '../worker-host.js'
-import type { BareRefusal, BareRuntime, BareWorkerHostDeps, StopReason, WorkerDeclaration, WorkerProcess } from '../worker-host.js'
+import type { StartedProcess } from '../bare-process.js'
+import { LIMITS } from '../../../contracts/index.js'
+import { ROUTE_RECHECK_MS, bareWorkerPaths, createBareWorkerHost, installBareWorkerHost, startBareWorker, stopBareWorkers } from '../worker-host.js'
+import type { BareProcess, BareRefusal, BareRuntime, BareWorkerHostDeps, StopReason, WorkerDeclaration } from '../worker-host.js'
 import { ECHO_WORKER, memoryPack } from './pack-fixtures.js'
 
 const LISTED = 'https://k51qzi5uqu5dlisted.ipns.orivon'
@@ -59,7 +60,7 @@ function setup (changes: { runtime?: BareRuntime, declaration?: WorkerDeclaratio
     declaration: async () => { state.order.push('entry'); return state.declared },
     packSource: () => { state.order.push('pack'); return pack.source },
     userDataPath: userData,
-    limits: { barePackMaxFiles: 100, barePackMaxBytes: 1_000_000, bareStopGraceMs: 400 },
+    limits: { barePackMaxFiles: 100, barePackMaxBytes: 1_000_000, bareStopGraceMs: 400, bareWorkers: 8 },
     pages: { countAt: (origin) => state.pages.get(origin) ?? 1, onceEmpty: (origin, listener) => { state.pageGone.set(origin, listener); return () => { state.pageGone.delete(origin) } } },
     log: (line) => { logs.push(line) },
     ...changes.deps
@@ -69,11 +70,11 @@ function setup (changes: { runtime?: BareRuntime, declaration?: WorkerDeclaratio
   return { host, state, pack, logs }
 }
 
-const refusalOf = (answer: WorkerProcess | BareRefusal): BareRefusal => {
+const refusalOf = (answer: BareProcess | BareRefusal): BareRefusal => {
   if ('gate' in answer) return answer
   throw new Error('the worker started')
 }
-const workerOf = (answer: WorkerProcess | BareRefusal): WorkerProcess => {
+const workerOf = (answer: BareProcess | BareRefusal): BareProcess => {
   if ('gate' in answer) throw new Error(`refused at ${answer.gate}: ${answer.message}`)
   return answer
 }
@@ -238,6 +239,18 @@ describe('stopping', () => {
     expect(worker.stopReason()).toBe('route')
   })
 
+  it('stops one worker when its handle is released, in the stop order, and leaves the others', async () => {
+    const made = setup()
+    const first = workerOf(await made.host.start(LISTED, 'main.js', [], undefined))
+    const second = workerOf(await made.host.start(LISTED, 'main.js', [], undefined))
+    await first.stop()
+    expect(await first.exited).toEqual({ code: 0, signal: null })
+    expect(first.stopReason()).toBe('released')
+    expect(second.stopReason()).toBeUndefined()
+    expect(made.host.running()).toHaveLength(1)
+    await second.stop()
+  })
+
   it('stops a worker that was started with no page left', async () => {
     const made = setup()
     made.state.pages.set(LISTED, 0)
@@ -271,21 +284,23 @@ describe('stopping', () => {
 })
 
 describe('how many workers', () => {
-  it('refuses a ninth worker of one page at the limit gate', async () => {
-    const processes: BareProcess[] = []
-    const { host } = setup({
+  it('refuses a worker past LIMITS.bareWorkers of one origin at the limit gate, as unavailable', async () => {
+    const processes: StartedProcess[] = []
+    const { host, state } = setup({
       deps: {
         startProcess: async () => {
           const exited = new Promise<{ code: null, signal: null }>(() => undefined)
-          const fake: BareProcess = { ipc: new PassThrough() as unknown as Duplex, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 1000 + processes.length, exited, kill: () => true }
+          const fake: StartedProcess = { ipc: new PassThrough() as unknown as Duplex, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 1000 + processes.length, exited, kill: () => true }
           processes.push(fake)
           return { ok: true, process: fake }
         },
         stopProcess: async () => ({ code: 0, signal: null })
       }
     })
-    for (let index = 0; index < MAX_WORKERS_PER_ORIGIN; index += 1) workerOf(await host.start(LISTED, 'main.js', [], undefined))
-    expect(refusalOf(await host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ code: 'unavailable', gate: 'limit' })
+    for (let index = 0; index < LIMITS.bareWorkers; index += 1) workerOf(await host.start(LISTED, 'main.js', [], undefined))
+    expect(refusalOf(await host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ code: 'unavailable', gate: 'limit', message: `this app already runs ${String(LIMITS.bareWorkers)} workers` })
+    state.granted.add(LOOPBACK)
+    workerOf(await host.start(LOOPBACK, 'main.js', [], undefined))
   })
 })
 

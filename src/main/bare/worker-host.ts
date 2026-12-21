@@ -4,11 +4,12 @@
 // three functions the broker calls.
 import { join, sep } from 'node:path'
 import { appDataRoot } from '../../broker/grants/origin-hash.js'
+import type { BareExit, BarePaths, BareWorkerCapability, Limits } from '../../contracts/index.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
 import type { PageTracker } from '../children/page-tracker.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { startBareProcess, stopBareProcess } from './bare-process.js'
-import type { BareExit, BareProcess, StartOptions, StartResult } from './bare-process.js'
+import type { StartOptions, StartResult, StartedProcess } from './bare-process.js'
 import { packFolderProblem, packPathProblem, preparePack } from './pack.js'
 import type { PackSource } from './pack.js'
 
@@ -18,24 +19,19 @@ export type BareRuntime =
   | { readonly ok: true, readonly path: string, readonly version: string }
   | { readonly ok: false, readonly reason: 'unsupported-platform' | 'missing' | 'mismatch' | 'store-install', readonly detail: string }
 
-/** Why a worker was stopped by Orivon rather than by itself. */
-export type StopReason = 'revoked' | 'unlisted' | 'route' | 'last-page' | 'quit'
+/** Why a worker was stopped by Orivon rather than by itself; `released` is the page that started it letting go of it. */
+export type StopReason = 'revoked' | 'unlisted' | 'route' | 'last-page' | 'quit' | 'released'
 
 /** What the broker hands a page: the process, and why Orivon stopped it once it did (`closed` rejects `'revoked'` for the first two). */
-export interface WorkerProcess extends BareProcess {
+export interface BareProcess extends StartedProcess {
+  /** The stop order for this one worker: the IPC stream is closed, and after `LIMITS.bareStopGraceMs` its process tree is killed. Resolves once it has exited. */
+  stop (): Promise<void>
+  /** Why Orivon stopped it; undefined while it runs, and when it ended by itself or by the page's own `kill()`. */
   stopReason (): StopReason | undefined
 }
 
-export interface BareRealPaths {
-  readonly root: string
-  readonly separator: '/' | '\\'
-}
-
 /** What an app's manifest declares under `capabilities.bare.worker`. */
-export interface WorkerDeclaration {
-  readonly pack: string
-  readonly entries: readonly string[]
-}
+export type WorkerDeclaration = BareWorkerCapability
 
 /** Who an origin is to the host: a publisher's app the allow-list names, or a page on this computer. */
 export type OriginKind = 'listed' | 'loopback'
@@ -75,17 +71,17 @@ export interface BareWorkerHostDeps {
   readonly declaration: (origin: string) => Promise<WorkerDeclaration | undefined>
   readonly packSource: (origin: string, kind: OriginKind, folder: string) => PackSource
   readonly userDataPath: string
-  readonly limits: { readonly barePackMaxFiles: number, readonly barePackMaxBytes: number, readonly bareStopGraceMs: number }
+  readonly limits: Pick<Limits, 'barePackMaxFiles' | 'barePackMaxBytes' | 'bareStopGraceMs' | 'bareWorkers'>
   readonly pages: Pick<PageTracker, 'countAt' | 'onceEmpty'>
   readonly startProcess?: (options: StartOptions) => Promise<StartResult>
-  readonly stopProcess?: (worker: BareProcess, graceMs: number) => Promise<BareExit>
+  readonly stopProcess?: (worker: StartedProcess, graceMs: number) => Promise<BareExit>
   readonly now?: () => number
   readonly log?: (line: string) => void
 }
 
 export interface BareWorkerHost {
-  start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<WorkerProcess | BareRefusal>
-  paths (origin: string, caller: DialogCaller | undefined): Promise<BareRealPaths | BareRefusal>
+  start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal>
+  paths (origin: string, caller: DialogCaller | undefined): Promise<BarePaths | BareRefusal>
   stop (origin: string, reason: StopReason): Promise<void>
   stopAll (reason: StopReason): Promise<void>
   running (): readonly RunningWorker[]
@@ -94,9 +90,6 @@ export interface BareWorkerHost {
   dispose (): void
 }
 
-/** Workers one page may hold at once, and all pages together: a page that starts them in a loop must not fill the computer. */
-export const MAX_WORKERS_PER_ORIGIN = 8
-export const MAX_WORKERS = 32
 const MAX_ARGS = 256
 const MAX_ARGS_CHARS = 30_000
 const REFUSALS_KEPT = 16
@@ -105,7 +98,7 @@ export const ROUTE_RECHECK_MS = 10_000
 
 interface Held extends RunningWorker {
   readonly origin: string
-  readonly process: BareProcess
+  readonly process: StartedProcess
   readonly packName: string
   reason: StopReason | undefined
   stopping: Promise<void> | undefined
@@ -198,7 +191,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     }))
   }
 
-  async function startGated (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<WorkerProcess | BareRefusal> {
+  async function startGated (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal> {
     const kind = await consentGate(origin, caller)
     if (typeof kind !== 'string') return kind
     const route = await deps.routeRefusal(origin)
@@ -213,7 +206,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     if (folderProblem !== undefined) return refuse(origin, 'invalid', 'entry', folderProblem)
     if (!declared.entries.includes(entry)) return refuse(origin, 'invalid', 'entry', 'this entry is not one the app\'s manifest lists')
     const mine = [...held].filter((worker) => worker.origin === origin)
-    if (held.size >= MAX_WORKERS || mine.length >= MAX_WORKERS_PER_ORIGIN) return refuse(origin, 'unavailable', 'limit', 'too many workers are running')
+    if (mine.length >= deps.limits.bareWorkers) return refuse(origin, 'unavailable', 'limit', `this app already runs ${String(deps.limits.bareWorkers)} workers`)
     const prepared = await preparePack(
       deps.packSource(origin, kind, declared.pack),
       join(appDataRoot(deps.userDataPath, origin), 'native'),
@@ -241,11 +234,11 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     watchLastPage(origin)
     recheck ??= setInterval(reconsiderRoutes, ROUTE_RECHECK_MS)
     recheck.unref()
-    return { ...started.process, stopReason: () => worker.reason }
+    return { ...started.process, stop: async () => { await stopWorker(worker, 'released') }, stopReason: () => worker.reason }
   }
 
   /** A gate that throws is a refusal too: the broker's caller gets an answer, never an exception. */
-  async function start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<WorkerProcess | BareRefusal> {
+  async function start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal> {
     try {
       return await startGated(origin, entry, args, caller)
     } catch (error) {
@@ -253,7 +246,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     }
   }
 
-  async function paths (origin: string, caller: DialogCaller | undefined): Promise<BareRealPaths | BareRefusal> {
+  async function paths (origin: string, caller: DialogCaller | undefined): Promise<BarePaths | BareRefusal> {
     try {
       const kind = await consentGate(origin, caller)
       if (typeof kind !== 'string') return kind
@@ -306,12 +299,12 @@ export function installBareWorkerHost (host: BareWorkerHost | undefined): void {
 const NOT_RUNNING = refusal('unavailable', 'host', 'the worker host is not running')
 
 /** Runs the gates in order (consent, route, runtime, manifest entry, pack) and starts `entry`; every refusal names its gate. */
-export async function startBareWorker (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<WorkerProcess | BareRefusal> {
+export async function startBareWorker (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal> {
   return installed === undefined ? NOT_RUNNING : await installed.start(origin, entry, args, caller)
 }
 
 /** The consent gate, then the real folder `orivon.fs`'s root is on and the platform's separator. */
-export async function bareWorkerPaths (origin: string, caller: DialogCaller | undefined): Promise<BareRealPaths | BareRefusal> {
+export async function bareWorkerPaths (origin: string, caller: DialogCaller | undefined): Promise<BarePaths | BareRefusal> {
   return installed === undefined ? NOT_RUNNING : await installed.paths(origin, caller)
 }
 

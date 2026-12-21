@@ -1,5 +1,6 @@
 // The one file that names the modules the runtime, the allow-list and the consent are built in, and turns each into the
 // narrow shape `bare-subsystem.ts` uses.
+import { LIMITS } from '../../contracts/index.js'
 import type { SubsystemContext } from '../registry.js'
 import { createProfileAllowList } from './allow-list-runner.js'
 import { createBareSubsystem } from './bare-subsystem.js'
@@ -24,7 +25,7 @@ function laneParts (ctx: SubsystemContext): BareLaneParts {
         return { state, version, detail: detail ?? '' }
       }
     },
-    limits: { barePackMaxFiles: 20_000, barePackMaxBytes: 512 * 1024 * 1024, bareStopGraceMs: 3000 }
+    limits: LIMITS
   }
 }
 

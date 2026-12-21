@@ -3,18 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { descendantsOf, endTree, minimalEnvironment, startBareProcess, stopBareProcess } from '../bare-process.js'
-import type { BareProcess } from '../bare-process.js'
+import type { StartedProcess } from '../bare-process.js'
 import { ECHO_WORKER, STUBBORN_WORKER } from './pack-fixtures.js'
 
 let dir: string
-const started: BareProcess[] = []
+const started: StartedProcess[] = []
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'orivon-bare-process-')) })
 afterEach(async () => {
   for (const worker of started.splice(0)) if (worker.pid !== undefined) await endTree(worker.pid)
   await rm(dir, { recursive: true, force: true })
 })
 
-async function start (script: string, args: string[] = [], environment: NodeJS.ProcessEnv = { PATH: process.env['PATH'] }): Promise<BareProcess> {
+async function start (script: string, args: string[] = [], environment: NodeJS.ProcessEnv = { PATH: process.env['PATH'] }): Promise<StartedProcess> {
   await writeFile(join(dir, 'worker.cjs'), script)
   const result = await startBareProcess({ runtimePath: process.execPath, cwd: dir, entry: join(dir, 'worker.cjs'), args, environment })
   if (!result.ok) throw new Error(result.message)
@@ -22,7 +22,7 @@ async function start (script: string, args: string[] = [], environment: NodeJS.P
   return result.process
 }
 
-const firstLine = async (worker: BareProcess): Promise<string> => await new Promise((resolve) => {
+const firstLine = async (worker: StartedProcess): Promise<string> => await new Promise((resolve) => {
   let text = ''
   worker.stdout.on('data', (chunk: Buffer) => {
     text += chunk.toString()
