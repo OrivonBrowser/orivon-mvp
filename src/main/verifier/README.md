@@ -54,6 +54,13 @@ lists. A change to either rule is a change to both. The renewal starts as the ho
 (`verifier-subsystem.ts`'s `hostConfig`), and requests held for the host count their time to start from its end
 (`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.
 
+**A run-time checkpoint's date is judged by the beacon servers' time when this computer's clock is off.** The
+finalized-header answers carry a `Date` header; when the light client's `clockLead` rule takes a lead from them (every
+one of the two servers, agreeing within 30 s, at most 24 h), both date checks of the fetch use the corrected time, and
+`CheckpointRenewal` keeps the lead for the session (dropping it if the wall clock is then set) for every later choice
+of checkpoint. The cap bounds how far the servers can move the age limit; past it they are only reported
+(`clock-off`). A clock behind every checkpoint at hand therefore asks the servers too.
+
 **A checkpoint the beacon server answers 404 to is given up at once, not when it ages out.** The light client fails with
 "could not fetch bootstrap ... status: 404" when the consensus server serves no bootstrap for the root it was given, and
 retries the same root for ever. The host classifies that failure where it happens (`helios-errors.ts`'s
