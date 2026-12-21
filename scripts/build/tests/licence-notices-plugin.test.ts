@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { embeddedPackages, noticeOf, packageDirOf, renderNotices } from '../bundles/licence-notices-plugin.js'
+import { embeddedPackages, noticeOf, packageDirOf, renderNotices, shippedProgramNotices } from '../bundles/licence-notices-plugin.js'
 import { shimRoot } from '../shim-package.js'
 
 const ROOT = '/work/orivon'
@@ -137,6 +137,16 @@ describe('embeddedPackages', () => {
     for (const name of ['elliptic', 'bn.js', 'browserify-sign', 'sha.js', 'ripemd160', 'pako', 'browserify-zlib', '@emnapi/core', '@emnapi/runtime', 'os-browserify', '@noble/hashes', 'dns-packet']) {
       expect(text.split('\n').some((line) => line.startsWith(`${name}@`)), `${name}@ has a section`).toBe(true)
     }
+  })
+})
+
+describe('shippedProgramNotices', () => {
+  it('gives the Bare runtime a section with the licence text committed beside its pin', () => {
+    const repository = fileURLToPath(new URL('../../../', import.meta.url))
+    const text = renderNotices(shippedProgramNotices(repository))
+    expect(text).toMatch(/^bare-runtime@\d+\.\d+\.\d+ \(licence: Apache-2\.0\)$/m)
+    expect(text).toContain('Apache License')
+    expect(text).toContain('Version 2.0, January 2004')
   })
 })
 
