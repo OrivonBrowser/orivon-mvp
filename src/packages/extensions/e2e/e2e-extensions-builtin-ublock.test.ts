@@ -188,7 +188,7 @@ it('adds no extension to a profile started with the default profile off and writ
   const off = await launched({ defaultProfile: 'off' })
   const dir = profileDirOf(off) as string
   try {
-    // The packets are added before the first window is drawn, so what is missing now is not on its way.
+    // The packets are added before the first web page may load, so what is missing now is not on its way.
     expect(installedIds(dir)).toEqual([])
     expect(await rowsOf(off)).toEqual([])
     expect(await loadedIds(off)).not.toContain(UBLOCK_ORIGIN_ID)

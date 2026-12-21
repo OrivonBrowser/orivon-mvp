@@ -2,10 +2,10 @@
 // panel opens, the row is the one a network add writes (the same rows, records and identity), and from then on it is an added copy. It is added with the
 // site unreachable too, follows its name to a new version, and is gone for good once removed, until the person adds it from the site again. The site is
 // the page-hosted name resolver of test/apps/integrations/fixturens-resolver/, listed through the test build's own variable (ORIVON_TEST_PREINSTALLED_SITES).
-// A package the build carries is listed as a packet (the variable's `packets`): it is in the registry when the first window is drawn, holds its `orivon.<name>`
+// A package the build carries is listed as a packet (the variable's `packets`): it is in the registry before the first web page may load, holds its `orivon.<name>`
 // package name for the origin its listing gives, is off in a private window as an added copy is, and stays removed across a restart until it is added again from its
 // site. One case lists the sites the build itself carries (`list`), whatever they are, and the last the packets it carries, whatever they are: each is in the registry
-// before the first window is drawn, holds its package name, and is off in a private window. On a computer whose system hands the links of the schemes the packages serve to another program, a fresh profile still
+// before the first web page may load, holds its package name, and is off in a private window. On a computer whose system hands the links of the schemes the packages serve to another program, a fresh profile still
 // adds those packages' protocol rows in use, with no question from the launch to the end: an `ipfs://` address opens and the default Web3 search engine answers (`ORIVON_TEST_SYSTEM_LINK_APPS` stands the system's table in).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
@@ -227,7 +227,7 @@ it('a pre-installed row follows its name to a new version as an added copy does,
   })
 }, TEST_TIMEOUT_MS)
 
-it('the packets and sites the build lists are added at a first start, the rows for every id each lists, one for each key (the packets before the first window), and a second start adds nothing again', async () => {
+it('the packets and sites the build lists are added at a first start, the rows for every id each lists, one for each key (the packets before the first web page), and a second start adds nothing again', async () => {
   await runPhase('preinstalled-listed', async (check) => {
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
     const declared = await declarationsOfPackets()
@@ -244,7 +244,7 @@ it('the packets and sites the build lists are added at a first start, the rows f
       app = await launchPhase(rig, { names: {}, env })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
-      // A packet is added before the first window is drawn, so its row, its record and its package name are there with no wait; the add records what 'Add from a site...' records.
+      // A packet is added before the first web page may load, so its row, its record and its package name are there with no wait; the add records what 'Add from a site...' records.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
         if (listsOnlyExtensions(declared.get(packet.name) ?? [])) {
@@ -252,7 +252,7 @@ it('the packets and sites the build lists are added at a first start, the rows f
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        check(`${packet.name}: the packet is added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        check(`${packet.name}: the packet is added and written down by the time web pages may load`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const rows = siteRows(userData, origin)
         // A row for each key the id's own declaration lists, none twice: a node that answers two codes is two rows under one id, one for each code.
         for (const id of packet.ids) check(`${packet.name}: one row for each key ${id} lists, its own, not a built-in's`, rowFaultsOfId(rows, `${origin}#${id}`).length === 0 && rows.every((row) => row.builtIn !== true), JSON.stringify([rowFaultsOfId(rows, `${origin}#${id}`), rows.map((row) => `${row.id} ${row.key}`)]))
@@ -287,7 +287,7 @@ it('the packets and sites the build lists are added at a first start, the rows f
   })
 }, TEST_TIMEOUT_MS)
 
-it('the packets the build carries are added before the first window is drawn, each under the package name its listing pairs with its origin, off in a private window, and a second start adds nothing again', async () => {
+it('the packets the build carries are added before the first web page may load, each under the package name its listing pairs with its origin, off in a private window, and a second start adds nothing again', async () => {
   await runPhase('preinstalled-built-packets', async (check) => {
     check('the build lists at least one packet', PREINSTALLED_PACKETS.length > 0)
     const declared = await declarationsOfPackets()
@@ -299,7 +299,7 @@ it('the packets the build carries are added before the first window is drawn, ea
       app = await launchPhase(rig, { names: {} })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
-      // No wait here: a first window that opened before the packets were added would find neither the records nor the rows.
+      // No wait here: the launch waited for web pages, and one that opened them before the packets were added would find neither the records nor the rows.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
         if (listsOnlyExtensions(declared.get(packet.name) ?? [])) {
@@ -307,7 +307,7 @@ it('the packets the build carries are added before the first window is drawn, ea
           check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
-        check(`${packet.name}: added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        check(`${packet.name}: added and written down by the time web pages may load`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const ids = new Set(siteRows(userData, origin).map((row) => row.id))
         for (const id of packet.ids) check(`${packet.name}: a row for ${id}`, ids.has(`${origin}#${id}`), JSON.stringify([...ids]))
         check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => siteRecords(userData, origin).some((record) => record.declarationId === id)) && readStoredGrants(userData).filter((record) => record.origin === origin).every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)))
@@ -343,7 +343,7 @@ it('the packets the build carries are added before the first window is drawn, ea
   })
 }, TEST_TIMEOUT_MS)
 
-it('a listed packet is in the registry when the first window is drawn, holds its package name under the browser\'s prefix, and is off in a private window', async () => {
+it('a listed packet is in the registry before the first web page may load, holds its package name under the browser\'s prefix, and is off in a private window', async () => {
   await runPhase('preinstalled-packet-first-start', async (check) => {
     const v1 = await packetFiles()
     const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: ALICE }, PACKET)])
@@ -354,8 +354,8 @@ it('a listed packet is in the registry when the first window is drawn, holds its
       app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, env: listing.env })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
-      // No wait here: a first window that opened before the packet was added would find neither the record nor the rows.
-      check('the packet is added and written down by the time the first window is there', recordedOutcome(userData, ORIGIN) === 'installed', String(recordedOutcome(userData, ORIGIN)))
+      // No wait here: the launch waited for web pages, and one that opened them before the packet was added would find neither the record nor the rows.
+      check('the packet is added and written down by the time web pages may load', recordedOutcome(userData, ORIGIN) === 'installed', String(recordedOutcome(userData, ORIGIN)))
       check('its row is in the registry by then', siteRows(userData, ORIGIN).map((row) => row.id).join() === ROW, rowsOf(userData))
       check('it holds the package name its manifest says and the list pairs with its site', packageNameOf(userData, ORIGIN) === PACKET_NAME, String(packageNameOf(userData, ORIGIN)))
       check('no question was asked', await questionGone(app))

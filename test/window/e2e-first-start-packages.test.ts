@@ -1,6 +1,6 @@
-// What the packages a build carries meet on a fresh profile's first start: the pass that adds them runs before the first window, and the score provider it ends with is added as every
-// other package is, with nothing read of the provider (its address is a `.eth` name, which a first start cannot prove for minutes). The subject is that the provider's row is there with the
-// first window, in a try of its own that took no longer than a package's own add; its scores are read when a lookup asks, as any other request of the browser goes.
+// What the packages a build carries meet on a fresh profile's first start: the pass that adds them runs before the first web page may load, and the score provider it ends with is added as every
+// other package is, with nothing read of the provider (its address is a `.eth` name, which a first start cannot prove for minutes). The subject is that the provider's row is there when web pages may
+// load, in a try of its own that took no longer than a package's own add; its scores are read when a lookup asks, as any other request of the browser goes.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
@@ -23,7 +23,7 @@ function addedInMs (output: string, host: string): number | undefined {
   return match === null ? undefined : Number(match[1])
 }
 
-it('adds the score provider a build carries with the first pass of a profile, before the first window, reading nothing of the provider', async () => {
+it('adds the score provider a build carries with the first pass of a profile, before the first web page, reading nothing of the provider', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     expect(await waitFor(() => mainOutput(app).includes('[orivon][startup] ')), 'the start printed its line').toBe(true)
@@ -36,7 +36,7 @@ it('adds the score provider a build carries with the first pass of a profile, be
     const output = mainOutput(app)
     for (const packet of providers) {
       const origin = originOf(packet)
-      expect(recordedOutcome(userData, origin), `${packet.name} is added by the time the first window is there`).toBe('installed')
+      expect(recordedOutcome(userData, origin), `${packet.name} is added by the time web pages may load`).toBe('installed')
       expect(recordedTries(userData, origin), `${packet.name} took one try`).toBe(1)
       expect(siteRows(userData, origin).map((row) => row.id), `${packet.name} has the row of each id it lists`).toEqual(expect.arrayContaining(packet.ids.map((id) => `${origin}#${id}`)))
       const took = addedInMs(output, new URL(origin).host)
