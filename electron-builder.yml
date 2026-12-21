@@ -161,6 +161,14 @@ extraResources:
       - "*-tunnel/**/*"
 # Every local node's and tunnel's files, in a folder named after it (src/main/verifier/local-node-artifact.ts checks
 # them against the hashes compiled into the app before every start). `package:*` fetches them first.
+  - from: resources/bare-runtime/${platform}-${arch}
+    to: bare-runtime/${platform}-${arch}
+  - from: resources/bare-runtime/LICENSE
+    to: bare-runtime/LICENSE
+# The Bare runtime that starts a Pear desktop app's worker: the program of the system and architecture being packaged
+# only (`${platform}` is the system this runs on, `${arch}` each architecture a target builds, so `package:mac` ships
+# one in each of its two apps), and its licence beside it. src/main/bare/runtime-binary.ts checks the file against the
+# hashes compiled into the app before every start. `package:*` fetches it first.
   - from: LICENSE
     to: LICENSE.orivon.txt
 # Orivon's own licence, which every copy has to display (its Terms); electron-builder adds Electron's and Chromium's
@@ -357,6 +365,9 @@ mac:
   # its own signature no longer holds.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # The Bare runtime program is signed with build/entitlements.bare.mac.plist instead: scripts/build/mac-sign.mjs
+  # gives it that one file, since electron-builder has one entitlements file for everything inside the app.
+  sign: ./scripts/build/mac-sign.mjs
   # The reason macOS shows when a page first asks for the camera or microphone; without one
   # the system ends the process at the request.
   extendInfo:

@@ -73,7 +73,7 @@ and in tabs opened from it, runs in that tunnel's profile until the tab closes, 
 | File | Reaches | For | Tunnel |
 |---|---|---|---|
 | `src/main/browsing/favicon-fetch.ts` | The site a tab shows, and the host that holds its icon | A tab's icon, fetched by main | Routed for a routed app, a website with its tunnel on (its profile's or the default session's), a temporary routed tab (the lookup session), or a page a tab with a tunnel choice shows or is loading (that tunnel's profile session, ahead of the website's own entry). A website set to off while the whole browser is on the tunnel is looked up about on the system's proxy; not routed otherwise. An icon at an onion address is fetched only for a routed page, whose route sends the name on unresolved or refuses it; for any other page it is not fetched and its name is not looked up. While the name relay runs, a page with no route and no tunnel has its icon read through a pinned endpoint (`name-relay/pinned-endpoint.ts`): the relay looks the host up, the address is checked, and the read goes to that address only, again for each redirect's host; with the switch off no icon takes this path. A page whose host the verifier serves is not fetched when the session would send that host to a proxy ([below](#names-the-verifier-serves-behind-a-proxy-the-system-sets)). |
-| `src/main/browsing/score-provider-client.ts` | The Web3 Score provider the person chose | The page's judged level, by hash bucket | Routed for a routed app's, a tunnelled website's or a tunnel-choice tab's page (`fetchThroughRoute`; with the whole browser on the tunnel the Web3 reads that cannot go through a session ride the verifier host's tunnelled fetch). A website set to off while the whole browser is on the tunnel is asked about on the system's proxy; a lookup about no origin (an install, an update check) follows the default, through the tunnel while the whole browser is on it (`ownFetch`). Not routed otherwise. A provider at a host the verifier serves is refused when the session would send it to a proxy ([below](#names-the-verifier-serves-behind-a-proxy-the-system-sets)) |
+| `src/main/browsing/score-provider-client.ts` | The Web3 Score provider the person chose; for the allow-list of Pear desktop apps (`src/main/bare/allow-list-runner.ts`), the list's file at its IPNS name | The page's judged level, by hash bucket; the list of publisher keys, read about no origin and at most hourly | Routed for a routed app's, a tunnelled website's or a tunnel-choice tab's page (`fetchThroughRoute`; with the whole browser on the tunnel the Web3 reads that cannot go through a session ride the verifier host's tunnelled fetch). A website set to off while the whole browser is on the tunnel is asked about on the system's proxy; a lookup about no origin (an install, an update check) follows the default, through the tunnel while the whole browser is on it (`ownFetch`). Not routed otherwise. A provider at a host the verifier serves is refused when the session would send it to a proxy ([below](#names-the-verifier-serves-behind-a-proxy-the-system-sets)) |
 | `src/main/children/child-host.ts` | The app's own session: the pin, and `reach` for a third-party `https` | Serving an app's child host document and files | Takes the app's route, since its session is pointed at the app's front |
 | `src/main/consent/grant-prompt-origin.ts` | Nothing: uses only `isIP` | Writing an origin for the permission dialog | Loopback |
 | `src/main/dev/local-ddoc.ts` | A loopback address or a developer `.eth` name, in developer mode only | Reading the DDOC file a local origin serves | Loopback |
@@ -333,6 +333,16 @@ rule is generated from the same list of routed suffixes as the rules for the dot
 
 [`e2e-eth-root-dot-names`](../../test/web3/e2e-eth-root-dot-names.test.ts) proves it from Chromium's own net log.
 
+## The Bare worker
+
+A Pear desktop app's worker (`orivon.bare`, provisional) is a process of this computer that Orivon starts under its
+pinned Bare runtime, from a folder only Orivon writes. It dials, binds and resolves names through the operating system,
+as the person, **outside the broker, the tunnel and every setting on this page**: no row above takes it, the scan does
+not see it, and nothing Orivon sets for a tab, a session or the whole browser reaches it. It is the one path to the
+network that Orivon starts and does not own, and the only thing standing between it and a tunnel is that Orivon refuses
+to start it while a tunnel or proxy route applies to its app, for a listed publisher's app too, and stops it when one is
+switched on (T84, T-TBD). `ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process` holds the decision.
+
 ## What the scan cannot see
 
 - **Chromium's own network stack.** Pages, their subresources, WebSocket, WebRTC, service workers and extensions do
@@ -349,7 +359,8 @@ rule is generated from the same list of routed suffixes as the rules for the dot
   engine also makes requests of its own with no web contents (the spellcheck
   dictionary download is one); those take the default proxy, and whether `app.setProxy` reaches them is not measured:
   Step 0 measured the requests a utility process makes with `net`, not the engine's own.
-- **A program Orivon starts.** Anything a spawned process dials is that process's own business.
+- **A program Orivon starts.** Anything a spawned process dials is that process's own business. The one program that
+  runs an app's code is a Pear desktop app's Bare worker (section The Bare worker, below).
 - **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers and the loader's bundle reader receive a
   `fetch`; the file that builds it is the row above (`entry.ts`, `loader/electron/fetch.ts`).
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `node-net.ts`.

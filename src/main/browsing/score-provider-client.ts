@@ -221,10 +221,15 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   }
 }
 
+function sizeWords (bytes: number): string {
+  return bytes % (1024 * 1024) === 0 ? `${String(bytes / (1024 * 1024))} MiB` : `${String(Math.round(bytes / 1024))} KiB`
+}
+
 // net.fetch, not Node's fetch: only Chromium's stack honours the resolver rules that send `.eth`
 // and `*.orivon` to the verifier. Imported dynamically, as favicon-fetch.ts's header explains. Redirects
 // are followed because an `ipfs://` address is first served at a path that redirects to its own origin.
-export async function netFetchJson (url: string, origin?: string): Promise<FetchedJson> {
+// `maxBytes` is the most the file may hold: a provider's files may be as large as MAX_SCORE_FILE_BYTES, another file asks for less.
+export async function netFetchJson (url: string, origin?: string, maxBytes: number = MAX_SCORE_FILE_BYTES): Promise<FetchedJson> {
   const { net } = await import('electron')
   // A routed app's lookup leaves through its route's session; when that cannot be had, it does not leave at all.
   let routed: Awaited<ReturnType<typeof lookupSessionFor>>
@@ -237,7 +242,7 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
   // A provider the verifier serves (a .eth name, an ipfs:// address) is read by the verifier host, which leaves by the tunnel too while the whole browser is on it.
   const pace = mainRoutePace(routed !== undefined || (ownRequestsTunnelled() && (origin === undefined || servedByVerifier(url))))
   const firstByte = servedByVerifier(url) ? VERIFIED_FIRST_BYTE_MS : FETCH_FIRST_BYTE_MS
-  const clock = new StallClock({ firstByteMs: pace.firstWait(firstByte), stallMs: pace.stallMs(), capMs: pace.firstWait(firstByte) + pace.transferMs(MAX_SCORE_FILE_BYTES) })
+  const clock = new StallClock({ firstByteMs: pace.firstWait(firstByte), stallMs: pace.stallMs(), capMs: pace.firstWait(firstByte) + pace.transferMs(maxBytes) })
   const began = Date.now()
   try {
     const init = { credentials: 'omit', redirect: 'follow', cache: 'no-store', signal: clock.signal } as const
@@ -260,8 +265,8 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
       return { kind: 'failed', reason: `${url} answered ${String(response.status)}.`, route: pace, ...(unwell && { transient: true as const }) }
     }
     pace.observeFirstByte(Date.now() - began)
-    const bytes = await readCapped(response.body, MAX_SCORE_FILE_BYTES, () => { clock.progress() })
-    if (bytes === null) return { kind: 'failed', reason: `${url} is larger than 1 MiB.` }
+    const bytes = await readCapped(response.body, maxBytes, () => { clock.progress() })
+    if (bytes === null) return { kind: 'failed', reason: `${url} is larger than ${sizeWords(maxBytes)}.` }
     return { kind: 'ok', body: JSON.parse(new TextDecoder().decode(bytes)) }
   } catch (error) {
     if (error instanceof SyntaxError) return { kind: 'failed', reason: `${url} is not JSON.` }

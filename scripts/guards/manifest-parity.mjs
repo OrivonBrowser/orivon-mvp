@@ -27,6 +27,7 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
+const BARE_CONTRACT_FILE = 'src/contracts/bare.ts'
 
 /**
  * Every interface this check ties to the loader's own field allowlist, and
@@ -59,7 +60,10 @@ export const PARITY_MAP = [
   { interfaceName: 'TrustCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TRUST_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
-  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE }
+  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },
+  // The Bare worker contracts live in their own file for the same reason.
+  { interfaceName: 'BareCapability', loaderFile: 'src/loader/manifest/bare.ts', arrayName: 'BARE_CAPABILITY_KEYS', contractFile: BARE_CONTRACT_FILE },
+  { interfaceName: 'BareWorkerCapability', loaderFile: 'src/loader/manifest/bare.ts', arrayName: 'BARE_WORKER_CAPABILITY_KEYS', contractFile: BARE_CONTRACT_FILE }
 ]
 
 /**

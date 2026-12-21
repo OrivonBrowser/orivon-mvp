@@ -12,6 +12,37 @@ export interface CapabilityRequest {
   readonly capability: string
   readonly patterns?: readonly Pattern[]
 }
+== bare.ts
+import type { Handle } from './handles.js'
+export interface OrivonBare {
+  readonly versions: Readonly<{ bare: string }> | null
+  run(entry: string, args?: readonly string[]): Promise<BareWorker>
+  paths(): Promise<BarePaths>
+}
+export interface BarePaths {
+  readonly root: string
+  readonly separator: '/' | '\\'
+}
+export interface BareExit {
+  readonly code: number | null
+  readonly signal: string | null
+}
+export interface BareWorker extends Handle {
+  readonly readable: ReadableStream<Uint8Array>
+  readonly writable: WritableStream<Uint8Array>
+  readonly stdin: WritableStream<Uint8Array>
+  readonly stdout: ReadableStream<Uint8Array>
+  readonly stderr: ReadableStream<Uint8Array>
+  kill(signal?: 'SIGTERM' | 'SIGKILL' | 'SIGINT' | 'SIGHUP'): Promise<boolean>
+  exit(): Promise<BareExit>
+}
+export interface BareCapability {
+  readonly worker?: BareWorkerCapability
+}
+export interface BareWorkerCapability {
+  readonly pack: string
+  readonly entries: readonly string[]
+}
 == capability-api.ts
 import type {
   DirectoryHandle,
@@ -26,6 +57,7 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
+import type { OrivonBare } from './bare.js'
 import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
@@ -39,6 +71,7 @@ export interface Orivon {
   readonly web: OrivonWeb
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
+  readonly bare: OrivonBare
 }
 export type BindScope = 'local' | 'network'
 export interface OrivonNet {
@@ -290,6 +323,7 @@ export type {
 } from './secure-listen.js'
 export type { OrivonApp, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+export type { OrivonBare, BarePaths, BareExit, BareWorker, BareCapability, BareWorkerCapability } from './bare.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
@@ -464,10 +498,14 @@ export const LIMITS = {
   embedEventUrlBytes: 2 * 1024 * 1024,
   secretBytes: 64 * 1024,
   hidFilters: 16,
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+  barePackMaxFiles: 20_000,
+  barePackMaxBytes: 512 * 1024 * 1024,
+  bareStopGraceMs: 3000
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts
+import type { BareCapability } from './bare.js'
 import type { DevicesCapability } from './devices.js'
 export type GrantId = string
 export type Pattern = string
@@ -498,6 +536,7 @@ export interface Capabilities {
   readonly secrets?: SecretsCapability
   readonly trust?: TrustCapability
   readonly devices?: DevicesCapability
+  readonly bare?: BareCapability
   readonly protocols?: readonly string[]
 }
 export interface NetCapability {
@@ -570,6 +609,7 @@ export type CapabilityKind =
   | 'secrets'
   | 'trust.score'
   | 'devices.hid'
+  | 'bare.worker'
 == net-options.ts
 import type { BindScope } from './capability-api.js'
 export interface ConnectOptions {

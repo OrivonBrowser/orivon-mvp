@@ -26,6 +26,11 @@ resources/*-node/*
 !resources/*-node/*-node.json
 resources/*-tunnel/*
 !resources/*-tunnel/*-tunnel.json
+# Fetched by scripts/build/fetch-bare-runtime.mjs from the npm tarball resources/bare-runtime/bare-runtime.json pins, never committed.
+resources/bare-runtime/*
+!resources/bare-runtime/bare-runtime.json
+!resources/bare-runtime/README.md
+!resources/bare-runtime/LICENSE
 *.AppImage
 *.deb
 

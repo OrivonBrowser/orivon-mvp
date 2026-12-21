@@ -22,6 +22,7 @@
  */
 import { spawnCommandSync } from '../lib/cli.mjs'
 import { fetchBundledExtensions, prepareBundledExtensions } from '../build/fetch-bundled-extensions.mjs'
+import { fetchBareRuntime } from '../build/fetch-bare-runtime.mjs'
 import { fetchLocalNodes } from '../build/fetch-local-nodes.mjs'
 import { devSwitches, makeDevProfile, removeWhenDone, sweepDevProfiles } from './dev-profile.mjs'
 
@@ -33,6 +34,8 @@ sweepDevProfiles()
 for (const failure of [...await fetchBundledExtensions(), ...await prepareBundledExtensions()]) console.error(`[dev] ${failure}`)
 // The local nodes' files, the same way: a failed fetch costs only that node, which then says why it is off.
 for (const failure of await fetchLocalNodes()) console.error(`[dev] ${failure}`)
+// The Bare runtime that starts a Pear desktop app's worker, the same way.
+for (const failure of await fetchBareRuntime()) console.error(`[dev] ${failure}`)
 const { switches, profile } = devSwitches(passed, () => makeDevProfile())
 if (profile !== null) console.error(`[dev] fresh profile for this launch: ${profile}`)
 

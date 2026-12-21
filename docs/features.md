@@ -21,6 +21,7 @@ rely on, row by row. A new feature adds its line here when it lands.
 - **Ported desktop apps**: FreeTube, Element, The Lounge, AirGap Vault and ASGARDEX run from a name, unmodified, with a bridge file kept in `orivon-ports`.
 - **File dialogs for ported Electron apps**: `dialog.showOpenDialog` and `showSaveDialog` answer a path that the app's `fs` calls read and write straight through the file or folder the person picked, with no copy and no real path in the page; the path lasts until the page reloads.
 - **WASI and native modules as WebAssembly**: a WASI host over `orivon.fs`, native addons loaded as their WebAssembly build, and `spawn` and `fork` as WebAssembly programs and workers.
+- **A Pear desktop app's Bare worker as a process** (`bare.worker`, provisional): the person's own computer runs the worker under a Bare runtime Orivon pins, for a page published under a key on the allow-list with no question, and for a loopback page the person allows under the highest warning, until the WebAssembly worker replaces it.
 - **USB HID devices** (`devices.hid`): an app uses `navigator.hid` for the vendors its manifest names, and the person approves each device; a website picks one in a chooser under Site settings.
 - **Embedded sites** (`web.embed`): an app shows another site inside its own page, in an isolated view.
 - **Cross-origin isolation on request** (`crossOriginIsolated` in the manifest) for WebAssembly built with threads.
