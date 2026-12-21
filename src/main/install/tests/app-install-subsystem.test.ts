@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MockInstance } from 'vitest'
 import { net } from 'electron'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { LOCAL_MANIFEST_REFUSALS } from '../local-manifest-note.js'
@@ -31,7 +32,9 @@ const { stubBroker } = await import('../../../broker/transport/tests/ipc.test-he
 import type { App } from 'electron'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
-import type { Loader } from '../../../loader/index.js'
+import type { Loader, PendingConsent } from '../../../loader/index.js'
+import { DECLARED, VERIFIED, harness, readOf } from './first-visit.test-helpers.js'
+import type { Harness } from './first-visit.test-helpers.js'
 
 const fakeApp = { getPath: () => '/nonexistent/orivon-test-profile' } as unknown as App
 const fakeLoader: Loader = {
@@ -100,6 +103,47 @@ describe('appInstallSubsystem', () => {
 
     expect(answer).toMatchObject({ outcome: 'rejected', kind: 'http-status' })
     expect(notes).toEqual([{ area: 'app-install', summary: LOCAL_MANIFEST_REFUSALS['http-status'], code: 'local-manifest:http-status', detail: 'http://127.0.0.1:5173 manifest fetch returned HTTP 404' }])
+  })
+
+  describe('the apps that were allowed and whose pin never landed', () => {
+    const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: DECLARED.declaration }
+    let log: MockInstance<typeof console.log>
+    let error: MockInstance<typeof console.error>
+    beforeEach(() => { log = vi.spyOn(console, 'log').mockImplementation(() => {}); error = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+    afterEach(() => { log.mockRestore(); error.mockRestore() })
+
+    async function started (options: Parameters<typeof harness>[0] = {}): Promise<{ h: Harness, ctx: ReturnType<typeof createSubsystemContext> }> {
+      const h = harness(options)
+      const ctx = createSubsystemContext(fakeApp)
+      publishBroker(ctx, h.broker as unknown as Broker)
+      publishLoader(ctx, h.loader as Loader)
+      await appInstallSubsystem.afterReady?.(ctx)
+      return { h, ctx }
+    }
+
+    it('are served again in the start\'s tail and not before the window: afterReady reads and serves nothing, afterWindow does', async () => {
+      const { h, ctx } = await started({ pending: [pending] })
+      expect(h.loader.pendingConsents).not.toHaveBeenCalled()
+      expect(h.loader.serveLive).not.toHaveBeenCalled()
+      await appInstallSubsystem.afterWindow?.(ctx)
+      expect(h.loader.serveLive).toHaveBeenCalledTimes(1)
+      expect(h.broker.app.isRegisteredSync(VERIFIED)).toBe(true)
+      expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[app-install\] 1 allowed apps resumed in \d+ ms$/))
+    })
+
+    it('say nothing when there were none', async () => {
+      const { h, ctx } = await started()
+      await appInstallSubsystem.afterWindow?.(ctx)
+      expect(h.loader.pendingConsents).toHaveBeenCalledTimes(1)
+      expect(log).not.toHaveBeenCalled()
+    })
+
+    it('that cannot be listed end the tail\'s step quietly: the failure is logged and nothing throws', async () => {
+      const { h, ctx } = await started()
+      vi.mocked(h.loader.pendingConsents).mockRejectedValueOnce(new Error('unreadable'))
+      await expect(appInstallSubsystem.afterWindow?.(ctx)).resolves.toBeUndefined()
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('could not be served again'), expect.any(Error))
+    })
   })
 
   it('is not marked critical -- an unwired install path must never take the real browser down', () => {

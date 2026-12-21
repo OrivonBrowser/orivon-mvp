@@ -24,7 +24,7 @@ installed integrations back into the live registry at each start, and adds the p
 drive it through.
 
 **Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
-others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` imports it for types only, needing just `WebContents`' events and methods.
+others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` imports it for types only.
 
 **What it depends on.** [`../../broker/`](../../broker/) (`broker-contracts.ts` type,
 `policy/origin.ts`, `policy/update.ts`, `policy/manifest-patterns.ts`, `grants/origin-hash.ts`,
@@ -62,7 +62,7 @@ tab loads the address again as the app (`letIn`), the staged files are pinned (o
 switch off or a pressed Escape drops what was cached (an Escape keeps it for the run: `askAgain` lets it go, and forgets the dismissal and the refusal, for the key popup's Review permissions). The loader's `readManifest`, `readDeclaration` and `serveLive` are the reads and the serving, `fetchForInstall` and
 `installFetched` the caching and the pin. Bad data from anywhere (a served file, the caching) takes the origin away whole through one function, once: before
 the answer it stops the page and withdraws the question, after it the grants, the registration and the version floor go too (`Broker.forgetOrigin`); the tabs
-are covered (`../app-setup/block-tabs.ts`) and the storage is kept. While the pin is made the origin reads as `settling` and holds its queue, so a page's own hint installs nothing beside it. What was allowed is kept (`rememberConsent`) until the pin lands: `resume` serves it again at start, checked, and a name or site that has moved is followed to its current version (`first-visit-keeper.ts`'s `fresh` and `switchTo`), never blocked.
+are covered (`../app-setup/block-tabs.ts`) and the storage is kept. While the pin is made the origin reads as `settling` and holds its queue, so a page's own hint installs nothing beside it. What was allowed is kept (`rememberConsent`) until the pin lands: `resume` serves it again in the start's tail (`afterWindow`), checked, and a name or site that has moved is followed to its current version (`first-visit-keeper.ts`'s `fresh` and `switchTo`), never blocked.
 `installFromHint` keeps the update, re-consent and rollback paths of an app Orivon already holds. A first visit that began from a page's hint
 (`hint-host.ts`, the `https` apps) runs after the page has loaded, the same way: the page keeps running as the website it is, and Grant all loads the address
 again as the app. A verifier-served origin's visit starts from its first request, in [`../app-setup/`](../app-setup/README.md). A refused origin (`visitKind` `declined`, the record in
@@ -78,12 +78,11 @@ refused,** so a local server gets the prompt a published app shows (`d-0118`). I
 the bounds, and [`local-manifest-note.ts`](local-manifest-note.ts) tells `orivon://report` of a refusal.
 
 **[`granted-origin-csp.ts`](granted-origin-csp.ts): such an origin gets the installed CSP**
-(`d-0050`), because a port that works on its own server and breaks once installed was never
+(`d-0050`): a port that works on its own server and breaks once installed was never
 tested against what it ships into. It is appended to the server's own policy, on documents and
 on a worker's own script (a `script` response, provisionally, as the filter's own doc says); the
 isolation headers stay on documents, since COOP/COEP on the wrong response can break a working
-page. A
-hot-reload WebSocket on the page's own host and port passes `connect-src 'self'` (measured in
+page. A hot-reload WebSocket on the page's own host and port passes `connect-src 'self'` (measured in
 Electron 44); one on another port is refused (A241).
 
 **[`granted-origin-csp.ts`](granted-origin-csp.ts): one handler for every such origin, not one
