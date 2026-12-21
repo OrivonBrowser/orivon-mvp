@@ -39,7 +39,6 @@ import type { KeptCommandDeps } from './kept-commands.js'
 import { activateLinkRow, forgetHandler } from './link-scheme-rows.js'
 import { linkChoiceCommands } from './link-choice-commands.js'
 import type { LinkChoiceDeps } from './link-choice-commands.js'
-import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
 import type { MarkFacts } from './integration-marks.js'
 import { withStandardHolders } from './standard-holders.js'
@@ -47,7 +46,7 @@ import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, leftOutRows, listSettings, pageList } from './page-rows.js'
 import type { BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
-import { withBlockLists, withKeptKeys, withRecommendedLoad, withSchemeOrder, withVerified } from './row-decorators.js'
+import { checkedRows, withBlockLists, withKeptKeys, withRecommendedLoad, withSchemeOrder, withVerified } from './row-decorators.js'
 import type { BlockListFacts } from './row-decorators.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
@@ -220,9 +219,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           }
         case 'list': {
           const entries = service.entries()
-          const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          // A row of a package the build carries has a record with no count of tests: its vectors ran in the build's tests, and the row says it came with the browser.
-          const carried = new Set(entries.filter((row) => row.principal !== undefined && row.origin !== undefined && deps.detail?.carried?.(row.origin) === true && service.grants.get(row.principal)?.conformance === undefined && service.grants.get(row.principal) !== undefined).map((row) => row.id))
+          const { verified, carried } = checkedRows(entries, (principal) => service.grants.get(principal), deps.detail?.carried)
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id), (id) => carried.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
           const keysKept = withInStepRows(withKeptKeys(held, entries), entries, service.inStep.wordsOf)

@@ -111,9 +111,8 @@ export interface IntegrationRow {
   readonly iconUrl?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
-  /** An installed Crypto or Address list whose tests at install all passed. */
+  /** An installed Crypto or Address list whose tests at install all passed (`verified`), or one that came with the browser and records no count of tests (`cameWithBrowser`). */
   readonly verified?: true
-  /** An installed Crypto or Address list that came with the browser and records no count of tests. */
   readonly cameWithBrowser?: true
   /** An installed Account that keeps keys on this computer: its Remove says that its recovery phrases are deleted with it. */
   readonly keepsKeys?: true
