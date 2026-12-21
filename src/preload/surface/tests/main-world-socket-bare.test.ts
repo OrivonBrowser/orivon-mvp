@@ -111,6 +111,18 @@ describe('the worker handle', () => {
     expect((await readers.stderr.read()).value).toEqual(new Uint8Array([3]))
   })
 
+  it('credits the bytes a cancelled stream still held, so the worker\'s output is read to its end', async () => {
+    const { bridge, streams } = fakeWorkerBridge()
+    const { page } = target(undefined, async () => bridge)
+    const worker = await page.bare.run('main.js')
+    streams.stdout.emitData(new Uint8Array(LIMITS.readWindowBytes))
+    await tick()
+
+    await worker.stdout.cancel()
+
+    expect(streams.stdout.reportConsumedCalls.reduce((sum, bytes) => sum + bytes, 0)).toBe(LIMITS.readWindowBytes)
+  })
+
   it('writes the IPC and stdin streams to their own stream bridges, and half-closes each separately', async () => {
     const { bridge, streams } = fakeWorkerBridge()
     const { page } = target(undefined, async () => bridge)

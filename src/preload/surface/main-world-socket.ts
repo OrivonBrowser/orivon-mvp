@@ -92,7 +92,7 @@ export function installOrivon (
           }
         })
       },
-      cancel () { readCancelled = true },
+      cancel () { readCancelled = true; if (totalEnqueued > consumedTotal) s.reportConsumed(totalEnqueued - consumedTotal) }, // Queued bytes are dropped too: uncredited, a full window stalls the sender.
       pull (controller) {
         // Bytes consumed since the last pull(), derived from desiredSize, never tracked separately -- README.md's Design notes.
         const desiredSize = controller.desiredSize ?? 0
