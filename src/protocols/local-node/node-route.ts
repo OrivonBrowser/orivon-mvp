@@ -6,7 +6,6 @@
 import { isIP } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
-import { Agent, fetch as undiciFetch } from 'undici'
 import type { Datagram, LookupAddress } from '../../contracts/index.js'
 import type { Bind, BoundUdpSocket, Dial, SendOutcome } from '../../broker/broker-contracts.js'
 import { dialThroughRoute } from '../../broker/route/routed-socket.js'
@@ -159,22 +158,31 @@ export function routedBind (source: RouteSource, trace?: Trace): Bind {
  * handshake's round trips are paid once.
  */
 export function routedFetch (source: RouteSource, tls: ConnectionOptions = {}, handshakeMs = HANDSHAKE_MS): WebFetch {
-  const agent = new Agent({
-    connections: 2,
-    keepAliveTimeout: 60_000,
-    connect: (options, callback) => {
-      const host = (options as { hostname?: string }).hostname ?? ''
-      const port = Number((options as { port?: string | number }).port) || 443
-      source().then(async (provider) => await provider.connect(host, port, AbortSignal.timeout(DIAL_DEADLINE_MS))).then((carrier) => {
-        const secure = tlsConnect({ ...tls, socket: carrier, servername: host, ALPNProtocols: ['http/1.1'] })
-        // A tunnel that stalls in the middle of the handshake would otherwise leave the connection pending for ever, and with it every lookup.
-        const late = setTimeout(() => { secure.destroy(new Error('the TLS handshake through the tunnel took too long')) }, handshakeMs)
-        secure.once('secureConnect', () => { clearTimeout(late); callback(null, secure) })
-        secure.once('error', (error) => { clearTimeout(late); secure.destroy(); carrier.destroy(); callback(error, null) })
-      }, (error: unknown) => { callback(error instanceof Error ? error : new Error(String(error)), null) })
-    }
-  })
-  return async (url, init) => await (undiciFetch(url, { ...init, dispatcher: agent } as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>)
+  // Loaded at the first lookup: the node's host starts without it, and a node on no tunnel never asks.
+  const load = async (): Promise<{ request: typeof import('undici').fetch, dispatcher: import('undici').Agent }> => {
+    const undici = await import('undici')
+    const dispatcher = new undici.Agent({
+      connections: 2,
+      keepAliveTimeout: 60_000,
+      connect: (options, callback) => {
+        const host = (options as { hostname?: string }).hostname ?? ''
+        const port = Number((options as { port?: string | number }).port) || 443
+        source().then(async (provider) => await provider.connect(host, port, AbortSignal.timeout(DIAL_DEADLINE_MS))).then((carrier) => {
+          const secure = tlsConnect({ ...tls, socket: carrier, servername: host, ALPNProtocols: ['http/1.1'] })
+          // A tunnel that stalls in the middle of the handshake would otherwise leave the connection pending for ever, and with it every lookup.
+          const late = setTimeout(() => { secure.destroy(new Error('the TLS handshake through the tunnel took too long')) }, handshakeMs)
+          secure.once('secureConnect', () => { clearTimeout(late); callback(null, secure) })
+          secure.once('error', (error) => { clearTimeout(late); secure.destroy(); carrier.destroy(); callback(error, null) })
+        }, (error: unknown) => { callback(error instanceof Error ? error : new Error(String(error)), null) })
+      }
+    })
+    return { request: undici.fetch, dispatcher }
+  }
+  let loaded: ReturnType<typeof load> | undefined
+  return async (url, init) => {
+    const { request, dispatcher } = await (loaded ??= load())
+    return await (request(url, { ...init, dispatcher } as Parameters<typeof request>[1]) as unknown as Promise<Response>)
+  }
 }
 
 /** Everything a node reaches, through `source`. The API listener stays on loopback; there is no system resolver. `tls` adds trust for a test's certificate. */
