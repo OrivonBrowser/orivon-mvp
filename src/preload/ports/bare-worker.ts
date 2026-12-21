@@ -76,6 +76,9 @@ export interface BareWorkerBridgeDeps {
 }
 
 const NO_EXIT: BareExit = { code: null, signal: null }
+/** The pause before an exit poll that failed is asked again: it doubles up to the cap, so a refusing broker is not hammered. */
+const POLL_RETRY_FIRST_MS = 100
+const POLL_RETRY_CAP_MS = 5_000
 
 export function createBareWorkerBridge (deps: BareWorkerBridgeDeps): BareWorkerBridge {
   const { descriptor, ports, call, timeouts } = deps
@@ -136,12 +139,18 @@ export function createBareWorkerBridge (deps: BareWorkerBridgeDeps): BareWorkerB
   // after its own wait with "not yet", and which is asked again. A release the page never saw the exit of answers
   // `closed`, and the exit is then unknown, which is `{ code: null, signal: null }`.
   async function pollExit (): Promise<BareExit> {
+    let pause = POLL_RETRY_FIRST_MS
     for (;;) {
       try {
         const answer = await call<ExitAnswer>('bare.awaitExit', { id }, timeouts.awaitExit)
         if (answer.exited) return answer.exit
+        pause = POLL_RETRY_FIRST_MS
       } catch (error) {
-        if ((error as { code?: unknown }).code !== 'timeout') return NO_EXIT
+        // Only `closed` says the broker no longer holds the worker. Anything else (the call budget, a late answer) says
+        // nothing of the process, which may still be running.
+        if ((error as { code?: unknown }).code === 'closed') return NO_EXIT
+        await new Promise((resolve) => setTimeout(resolve, pause))
+        pause = Math.min(pause * 2, POLL_RETRY_CAP_MS)
       }
     }
   }
