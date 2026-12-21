@@ -89,7 +89,7 @@ running there is no timer. A worker may therefore run for up to that long after 
 the shell and its extensions, the user and application folders. Never kept: `ELECTRON_*`, `NODE_*`, `ORIVON_*`, any
 proxy variable, and everything else.
 
-**What happens when main crashes.** An exit that runs JavaScript (`process.exit`, the handler that ends the process on an
+**What happens at quit, and when main crashes.** The quit waits at most two seconds for what its subsystems finish (`QUIT_FLUSH_TIMEOUT_MS` in `../index.ts`), less than the grace time, so a worker that has not exited by then is ended by the exit listener below. An exit that runs JavaScript (`process.exit`, the handler that ends the process on an
 unhandled rejection) ends every live worker tree from a synchronous `exit` listener. A crash that runs none (a native fault,
 `SIGKILL`, power loss) leaves the workers reparented; the pipe to main closes with it, so a worker that reads `Bare.IPC` sees
 the end and exits, and one that does not runs on. Two things could close that gap and neither is built: on Linux the
