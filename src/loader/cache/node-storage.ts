@@ -19,7 +19,7 @@ import { ddocToJson } from '../ddoc-declaration.js'
 import type { AssetStream, LoaderStorage, OpenedAsset } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
 import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
-import { listOriginsWithRecord } from './list-records.js'
+import { listOriginsWithRecord, listRecords } from './list-records.js'
 import { noteIfEarlierForm, whenPinFormatSettled } from './pin-format.js'
 import { renameOver } from './rename-over.js'
 import { parsePending } from '../pending-consent.js'
@@ -439,6 +439,12 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       }
     },
     listPinnedOrigins: async () => await listOriginsWithRecord(appsDir, 'pin.json', (parsed) => parsePinRecord(parsed)?.origin),
+    // What `readPin` notes of a pin in the earlier form, noted here too: the restore reads its pins through this list and no other way.
+    listPinned: async () => await listRecords(appsDir, 'pin.json', (parsed, path) => {
+      const pin = parsePinRecord(parsed)
+      if (pin !== null) noteIfEarlierForm('pin', path, parsed)
+      return pin ?? undefined
+    }, (pin) => pin.origin),
     readPending: async (origin) => {
       try {
         const parsed = JSON.parse(await readFile(pendingPath(appsDir, origin), 'utf8')) as unknown

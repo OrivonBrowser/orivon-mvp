@@ -35,8 +35,8 @@ a 404. Superseded files stay on disk and servable for the rest of the process
 (`../electron/serve.ts`'s `retainedAssets`), each checked against the leaf it was pinned with,
 once per file identity ([`../serve/asset.ts`](../serve/asset.ts)). A path both pins declare is
 overwritten, so only its new bytes exist: the entry document and any unhashed file, which the
-reload fetches anyway. `restorePinnedServing` prunes to the verified pin, and clears any staging
-a crash left, at the next start, before any page can still need the old files.
+reload fetches anyway. `pruneRestoredApps` (`../electron/restore.ts`) prunes to the pin the start served, and clears any staging
+a crash left, once the next start has ended: no start serves a superseded file, and an app whose pin moved meanwhile is left for the start after.
 
 **A library module is linked, never copied over, and nothing writes through the link.** `stageCopy` stages a file as a
 hard link to an existing one (a copy where the filesystem refuses links) and `linkAsset` replaces a pinned file by a

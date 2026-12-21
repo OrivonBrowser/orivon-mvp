@@ -296,6 +296,14 @@ export function memoryStorage (): MemoryStorage {
         }
       }
       return origins
+    }),
+    listPinned: vi.fn(async () => {
+      const records: PinRecord[] = []
+      for (const [origin, raw] of pins) {
+        const record = parsePinRecord(raw)
+        if (record !== null && appRootDirectoryName(record.origin) === appRootDirectoryName(origin)) records.push(record)
+      }
+      return records
     })
   }
 }

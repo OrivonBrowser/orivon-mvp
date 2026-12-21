@@ -132,7 +132,7 @@ describe('a cached bundle that fails verification', () => {
 })
 
 describe('restorePinnedServing at the next start', () => {
-  it('prunes the files the pin no longer declares, and clears leftover staging', async () => {
+  it('leaves the files the pin no longer declares for the prune after the start, which removes them and clears leftover staging', async () => {
     const origin = 'https://prune-at-start.example'
     const userData = await mkdtemp(join(tmpdir(), 'orivon-prune-start-'))
     const storage = nodeLoaderStorage(userData)
@@ -144,13 +144,18 @@ describe('restorePinnedServing at the next start', () => {
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { restorePinnedServing, pruneRestoredApps } = await import('../restore.js')
     await restorePinnedServing(storage)
+
+    expect(await storage.readAsset(origin, '/chunk-old.js')).toBeDefined()
+    await pruneRestoredApps(async (_origin, task) => await task())
 
     expect(await storage.readAsset(origin, '/chunk-old.js')).toBeUndefined()
     expect(await storage.readAsset(origin, '/index.html')).toBeDefined()
     await expect(readdir(join(userData, 'apps', appRootDirectoryName(origin), 'staging'))).rejects.toMatchObject({ code: 'ENOENT' })
 
     vi.doUnmock('electron')
+    vi.restoreAllMocks()
   })
 })

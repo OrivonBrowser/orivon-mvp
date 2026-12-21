@@ -46,11 +46,11 @@ async function freshStorage (): Promise<Storage> {
 }
 
 /** A start of the process: the loader's modules loaded afresh over a session of its own, as a restart has. */
-async function start (): Promise<{ serve: typeof import('../serve.js'), session: FakeSession }> {
+async function start (): Promise<{ serve: typeof import('../serve.js') & typeof import('../restore.js'), session: FakeSession }> {
   vi.resetModules()
   const session = fakeSession()
   vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-  return { serve: await import('../serve.js'), session }
+  return { serve: { ...await import('../serve.js'), ...await import('../restore.js') }, session }
 }
 
 const handlerOf = (session: FakeSession): AppRequestHandler => {

@@ -9,6 +9,8 @@ import { canonicalAssetPath } from '../../broker/policy/canonical-path.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { fetchWithBudget, rejected } from './budget.js'
 import type { ByteBudget, Fetch, FetchBundleRejected } from './budget.js'
+import { inputOrder, mapBounded } from './bounded.js'
+import type { WiderLanes } from './bounded.js'
 import { retryTransient } from './retry.js'
 import { leafOf } from '../leaf-hash.js'
 import type { LoaderStorage } from '../cache/storage.js'
@@ -208,33 +210,19 @@ export async function forEachBounded<T, R> (
   work: (item: T, index: number) => Promise<R | FetchBundleRejected>,
   onFailure: () => void,
   nextIndex: () => number | undefined = inputOrder(items.length),
-  more?: { readonly lanes: number, readonly when: Promise<unknown> }
+  more?: WiderLanes
 ): Promise<R[] | FetchBundleRejected> {
-  const results: R[] = new Array<R>(items.length)
   let failure: FetchBundleRejected | undefined
-  const lane = async (): Promise<void> => {
-    while (failure === undefined) {
-      const index = nextIndex()
-      if (index === undefined) return
-      const outcome = await work(items[index] as T, index)
-      if (typeof outcome === 'object' && outcome !== null && 'ok' in outcome && outcome.ok === false) {
-        if (failure === undefined) {
-          failure = outcome
-          onFailure()
-        }
-        return
+  const results = await mapBounded<T, R>(items, limit, async (item, index) => {
+    const outcome = await work(item, index)
+    if (typeof outcome === 'object' && outcome !== null && 'ok' in outcome && outcome.ok === false) {
+      if (failure === undefined) {
+        failure = outcome
+        onFailure()
       }
-      results[index] = outcome as R
+      return undefined as R
     }
-  }
-  const first = Array.from({ length: Math.min(limit, items.length) }, lane)
-  // The extra lanes start when `more.when` settles, or find nothing left once the first ones are through.
-  const extra = more === undefined ? [] : Array.from({ length: more.lanes }, async () => { await Promise.race([more.when, Promise.all(first)]); await lane() })
-  await Promise.all([...first, ...extra])
+    return outcome as R
+  }, () => failure === undefined ? nextIndex() : undefined, more)
   return failure ?? results
-}
-
-function inputOrder (length: number): () => number | undefined {
-  let next = 0
-  return () => next < length ? next++ : undefined
 }

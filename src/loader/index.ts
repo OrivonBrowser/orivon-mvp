@@ -78,7 +78,7 @@ export interface CreateLoaderOptions {
    * serve.ts`'s `registerServingFor` is the real implementation this closes
    * over (`subsystem.ts`) -- ADR-0007's serving mechanism, so an app already
    * works from cache within the SAME run it was installed in, not only
-   * after a restart (`electron/serve.ts`'s own `restorePinnedServing`
+   * after a restart (`electron/restore.ts`'s own `restorePinnedServing`
    * covers that second case). A failure here is logged and does not fail
    * the install it followed -- the same "one thing going wrong here must
    * not undo a bundle that is genuinely, correctly on disk" stance

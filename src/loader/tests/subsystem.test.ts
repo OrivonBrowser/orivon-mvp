@@ -5,17 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loaderSubsystem } from '../subsystem.js'
 import { appRootDirectoryName } from '../cache/storage.js'
 import { createSubsystemContext, runAfterReady, runAfterWindow } from '../../main/registry.js'
+import { markStartup } from '../../main/startup/startup-marks-runner.js'
 import { startTail } from '../../main/startup/window-first.js'
 import type { TailSteps } from '../../main/startup/window-first.js'
 import type { App } from 'electron'
 
 // The real restore unless a test replaces it: the first tests below run it against an empty userData directory.
-vi.mock('../electron/serve.js', async (importActual) => ({ ...await importActual<typeof import('../electron/serve.js')>(), restorePinnedServing: vi.fn() }))
-const { restorePinnedServing } = await import('../electron/serve.js')
-const real = (await vi.importActual<typeof import('../electron/serve.js')>('../electron/serve.js')).restorePinnedServing
+vi.mock('../electron/restore.js', async (importActual) => ({ ...await importActual<typeof import('../electron/restore.js')>(), restorePinnedServing: vi.fn() }))
+const { restorePinnedServing } = await import('../electron/restore.js')
+const real = (await vi.importActual<typeof import('../electron/restore.js')>('../electron/restore.js')).restorePinnedServing
 
 // A fake App, not a real one -- getPath is the only method afterReady
-// actually calls. `restorePinnedServing` (electron/serve.ts) DOES touch the
+// actually calls. `restorePinnedServing` (electron/restore.ts) DOES touch the
 // filesystem eagerly now -- a readdir of "<userData>/apps" -- but a fresh
 // temp directory has no apps/ at all, so that read fails ENOENT, is caught,
 // and the loop over origins never runs, meaning it never reaches the
@@ -138,6 +139,22 @@ describe('serving the pinned apps again is the loader\'s tail, not its registrat
     expect(await settled(tail)).toBe(false)
     restore.end()
     expect(await settled(tail)).toBe(true)
+  })
+
+  it('serves two apps at once until the first window is shown and six from then on', async () => {
+    vi.mocked(restorePinnedServing).mockResolvedValueOnce([])
+    const ctx = createSubsystemContext(await fakeApp())
+    await loaderSubsystem.afterReady?.(ctx)
+    await loaderSubsystem.afterWindow?.(ctx)
+
+    const width = vi.mocked(restorePinnedServing).mock.calls[0]?.[3]
+    expect(width).toEqual({ width: 2, widerTo: 6, widenWhen: expect.any(Promise) })
+    let widened = false
+    void width?.widenWhen?.then(() => { widened = true })
+    await settled(Promise.resolve())
+    expect(widened).toBe(false)
+    markStartup('windowShown')
+    await vi.waitFor(() => { expect(widened).toBe(true) })
   })
 
   it('keeps web pages shut until every app is served: the gate opens when the restore ends, and not before', async () => {

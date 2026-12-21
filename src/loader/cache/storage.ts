@@ -83,8 +83,8 @@ export interface LoaderStorage {
    * is not in `keep` -- the cleanup half of an update (docs/open-questions.md
    * A58, gap 2): without this, a superseded bundle version's files
    * accumulate on disk forever, since nothing else in this interface can
-   * remove what a previous write left. Called at start, by
-   * `electron/serve.ts`'s `restorePinnedServing`, never by an install: a
+   * remove what a previous write left. Called once a start has ended, by
+   * `electron/restore.ts`'s `pruneRestoredApps`, never by an install: a
    * page still running the previous bundle may need its files until then.
    *
    * A no-op for an origin with nothing on disk yet (a fresh install).
@@ -116,6 +116,8 @@ export interface LoaderStorage {
    * trusts only after checking it names its own storage location.
    */
   listPinnedOrigins(): Promise<readonly string[]>
+  /** The pins `listPinnedOrigins` finds, each read and parsed once and handed back whole: the restore at a start reads every one of them next. */
+  listPinned(): Promise<readonly PinRecord[]>
   /**
    * STAGING: where a bundle's bytes wait between being fetched and being
    * installed, so no asset is ever held whole in memory and nothing
