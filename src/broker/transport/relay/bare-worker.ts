@@ -171,10 +171,10 @@ export function createBareWorkerRelay (options: BareWorkerRelayOptions): BareWor
     stop(code)
   })
 
-  void worker.exited.then(() => {
+  worker.exited.then(() => {
     exited = true
     releaseWhenDone()
-  })
+  }).catch((error: unknown) => { console.error('[broker] noticing a worker\'s exit failed', error) })
 
   worker.closed.then(
     () => { stop() },

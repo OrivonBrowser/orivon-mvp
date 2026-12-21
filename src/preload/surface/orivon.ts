@@ -300,7 +300,7 @@ function exposeFallback (): void {
     trust: { websiteScore: deniedRejection },
     net: { lookup: deniedRejection },
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection },
-    bare: { versions: readBareVersions(), run: deniedRejection, paths: deniedRejection }
+    bare: { versions: null, run: deniedRejection, paths: deniedRejection }
   })
 }
 

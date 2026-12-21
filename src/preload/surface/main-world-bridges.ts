@@ -19,7 +19,8 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
-import type { AcceptedHandshake, BarePaths, BareExit, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BareWorkerBridge } from '../ports/bare-worker.js'
+import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
 
@@ -176,25 +177,8 @@ export interface MainWorldSocketBridge {
   readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
-/**
- * What `orivon.bare.run` hands the main world (provisional): four ports' worth of stream bridges, which the main world
- * builds exactly as it builds a socket's, plus the worker's own `closed` and three round trips. `../ports/bare-worker.ts`
- * makes it.
- */
-export interface MainWorldBareWorkerBridge {
-  readonly id: string
-  /** The IPC connection, both directions. */
-  readonly ipc: MainWorldSocketBridge
-  /** Written to, never read from. */
-  readonly stdin: MainWorldSocketBridge
-  /** Read from, never written to. */
-  readonly stdout: MainWorldSocketBridge
-  readonly stderr: MainWorldSocketBridge
-  readonly closed: Promise<void>
-  readonly close: () => Promise<void>
-  readonly kill: (signal?: string) => Promise<boolean>
-  readonly exit: () => Promise<BareExit>
-}
+/** What `orivon.bare.run` hands the main world (provisional): declared in `../ports/bare-worker.ts`, which makes it. */
+export type MainWorldBareWorkerBridge = BareWorkerBridge
 
 /**
  * The full shape `surface/orivon.ts` passes as installOrivon's `bridge`

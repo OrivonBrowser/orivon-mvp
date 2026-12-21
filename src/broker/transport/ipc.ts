@@ -45,6 +45,7 @@ import { createPickPath } from './picker-dialog.js'
 import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { handleSyncFsRequest } from './sync-fs.js'
 import { registerBareVersionsIpc } from './bare-versions.js'
+import { createMainBareHost } from './bare-host.js'
 import { bareRuntimeVersion } from '../../main/bare/runtime-binary.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
@@ -393,6 +394,7 @@ export const brokerIpcSubsystem: Subsystem = {
   critical: true,
   afterReady: (ctx: SubsystemContext) => {
     const realNow = (): number => Date.now()
+    const mainBareHost = createMainBareHost()
     // Thrown rather than skipped: without the route store an app the person routed would go direct.
     const routes = ctx.routes
     if (routes === undefined) throw fail('internal', 'ctx.routes is not published -- the route subsystem is missing or misordered')
@@ -452,7 +454,9 @@ export const brokerIpcSubsystem: Subsystem = {
       // The picker guard's real inputs -- `./picker-guard-wiring.ts`'s own header.
       additionalProtectedRoots: () => additionalProtectedRoots(ctx.app),
       privateSessionGuard,
-      notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) }
+      notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) },
+      // The worker host (provisional): its functions answer 'unavailable' until the shell has started it.
+      bareHost: () => mainBareHost
     }
     const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials(), bare: createPortRegistry() }
     // fs.open's own per-origin lookup (A184) -- the same generic

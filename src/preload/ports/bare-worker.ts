@@ -1,7 +1,6 @@
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { BareExit } from '../../contracts/index.js'
 import { toOrivonError } from '../orivon-error.js'
-import type { MainWorldBareWorkerBridge, MainWorldSocketBridge } from '../surface/main-world-bridges.js'
 import { createSocketPort } from './socket.js'
 import type { PortLike } from './socket.js'
 
@@ -26,6 +25,46 @@ export type BareStream = keyof BareWorkerDescriptor['streams']
 /** What `bare.awaitExit` answers, repeated for the same reason. */
 type ExitAnswer = { readonly exited: true, readonly exit: BareExit } | { readonly exited: false }
 
+/**
+ * One stream's bridge, shaped as `../surface/main-world-bridges.ts`'s `MainWorldSocketBridge`, which the main world builds
+ * a stream over and which is declared there: this directory may not import `../surface/`. The members a stream has no use
+ * for (an address, `setNoDelay`) are the empty answer.
+ */
+export interface BareStreamBridge {
+  readonly id: string
+  readonly remoteAddress: string
+  readonly remotePort: number
+  readonly localAddress: string
+  readonly localPort: number
+  readonly onData: (cb: (chunk: Uint8Array) => void) => void
+  readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
+  readonly reportConsumed: (bytesConsumed: number) => void
+  readonly write: (chunk: Uint8Array) => Promise<void>
+  readonly endWrite: () => Promise<void>
+  readonly abortWrite: () => void
+  readonly onFatal: (cb: (code: OrivonErrorCode) => void) => void
+  readonly closed: Promise<void>
+  readonly close: () => Promise<void>
+  readonly setNoDelay: (on: boolean) => Promise<void>
+  readonly setKeepAlive: (on: boolean, initialDelayMs?: number) => Promise<void>
+}
+
+/** What `orivon.bare.run` hands the main world: the four stream bridges, the worker's own `closed`, and three round trips. */
+export interface BareWorkerBridge {
+  readonly id: string
+  /** The IPC connection, both directions. */
+  readonly ipc: BareStreamBridge
+  /** Written to, never read from. */
+  readonly stdin: BareStreamBridge
+  /** Read from, never written to. */
+  readonly stdout: BareStreamBridge
+  readonly stderr: BareStreamBridge
+  readonly closed: Promise<void>
+  readonly close: () => Promise<void>
+  readonly kill: (signal?: string) => Promise<boolean>
+  readonly exit: () => Promise<BareExit>
+}
+
 export interface BareWorkerBridgeDeps {
   readonly descriptor: BareWorkerDescriptor
   readonly ports: { readonly [Stream in BareStream]: PortLike }
@@ -38,7 +77,7 @@ export interface BareWorkerBridgeDeps {
 
 const NO_EXIT: BareExit = { code: null, signal: null }
 
-export function createBareWorkerBridge (deps: BareWorkerBridgeDeps): MainWorldBareWorkerBridge {
+export function createBareWorkerBridge (deps: BareWorkerBridgeDeps): BareWorkerBridge {
   const { descriptor, ports, call, timeouts } = deps
   const { id } = descriptor
 
@@ -54,7 +93,7 @@ export function createBareWorkerBridge (deps: BareWorkerBridgeDeps): MainWorldBa
   const stdinFaulted = new Promise<never>((_resolve, reject) => { stdinFault = reject })
   stdinFaulted.catch(() => {})
 
-  function streamBridge (stream: BareStream): MainWorldSocketBridge {
+  function streamBridge (stream: BareStream): BareStreamBridge {
     const port = createSocketPort({ handleId: descriptor.streams[stream], port: ports[stream], ...(deps.silenceTimeoutMs === undefined ? {} : { silenceTimeoutMs: deps.silenceTimeoutMs }) })
 
     // Bytes and the end that arrive before the main world has asked for them are kept and replayed, so a worker that
