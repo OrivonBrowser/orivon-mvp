@@ -333,6 +333,16 @@ rule is generated from the same list of routed suffixes as the rules for the dot
 
 [`e2e-eth-root-dot-names`](../../test/web3/e2e-eth-root-dot-names.test.ts) proves it from Chromium's own net log.
 
+## The Bare worker
+
+A Pear desktop app's worker (`orivon.bare`, provisional) is a process of this computer that Orivon starts under its
+pinned Bare runtime, from a folder only Orivon writes. It dials, binds and resolves names through the operating system,
+as the person, **outside the broker, the tunnel and every setting on this page**: no row above takes it, the scan does
+not see it, and nothing Orivon sets for a tab, a session or the whole browser reaches it. It is the one path to the
+network that Orivon starts and does not own, and the only thing standing between it and a tunnel is that Orivon refuses
+to start it while a tunnel or proxy route applies to its app, for a listed publisher's app too, and stops it when one is
+switched on (T84, T-TBD). `ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process` holds the decision.
+
 ## What the scan cannot see
 
 - **Chromium's own network stack.** Pages, their subresources, WebSocket, WebRTC, service workers and extensions do
@@ -349,7 +359,8 @@ rule is generated from the same list of routed suffixes as the rules for the dot
   engine also makes requests of its own with no web contents (the spellcheck
   dictionary download is one); those take the default proxy, and whether `app.setProxy` reaches them is not measured:
   Step 0 measured the requests a utility process makes with `net`, not the engine's own.
-- **A program Orivon starts.** Anything a spawned process dials is that process's own business.
+- **A program Orivon starts.** Anything a spawned process dials is that process's own business. The one program that
+  runs an app's code is a Pear desktop app's Bare worker (section The Bare worker, below).
 - **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers and the loader's bundle reader receive a
   `fetch`; the file that builds it is the row above (`entry.ts`, `loader/electron/fetch.ts`).
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `node-net.ts`.
