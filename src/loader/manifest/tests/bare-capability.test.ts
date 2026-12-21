@@ -18,6 +18,11 @@ function rejection (bare: unknown): string {
 const worker = (overrides: Record<string, unknown> = {}): unknown => ({ worker: { pack: 'workers/', entries: ['main.js'], ...overrides } })
 
 describe('capabilities.bare', () => {
+  it.each(['%', '?', '#'])('rejects a "%s" in the pack and in an entry, naming it', (character) => {
+    expect(rejection(worker({ pack: `wor${character}kers/` }))).toContain(`.pack must not hold a "${character}"`)
+    expect(rejection(worker({ entries: [`ma${character}in.js`] }))).toContain(`.entries[0] must not hold a "${character}"`)
+  })
+
   it('accepts a pack folder and its entries and returns them unchanged', () => {
     const declared = { worker: { pack: 'native/workers/', entries: ['main.js', 'sub/helper.js'] } }
     const result = parseManifest(manifestWith(declared))
