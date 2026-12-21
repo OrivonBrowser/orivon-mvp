@@ -24,7 +24,7 @@ import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { BARE_WORKER_BUTTONS, BARE_WORKER_QUESTION_MESSAGE, BARE_WORKER_QUESTION_TITLE } from '../../src/main/consent/bare-worker-words.js'
 import {
   allowLabel, allowListReadAt, allowWithTwoPresses, appFiles, bareRow, bareRunning, bareUnder, declineWorker, flipBareRow, goneWithin, onlyWorker, openAppCard, openIpnsApp, openLoopbackApp,
-  pageFacts, pointAtAllow, press, pressAt, pressRun, readBareReport, startWorker, waitForFact, waitForRun, waitForWorkerQuestion, writeAllowList
+  pageFacts, pointAtAllow, press, pressAt, pressRun, readBareReport, reloadPage, startWorker, waitForFact, waitForRun, waitForWorkerQuestion, writeAllowList
 } from './bare-worker-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS + 120_000
@@ -136,7 +136,7 @@ it('[app:bare-worker-is-refused-where-the-origin-does-not-allow-it] an IPNS key 
   })
 }, TEST_TIMEOUT_MS)
 
-it('a loopback page the person does not allow is refused denied at the consent gate, starts no process, and is asked again at its next start', async () => {
+it('a loopback page the person does not allow is refused denied at the consent gate, starts no process, is not asked again while it stands, and is asked again once it is reloaded', async () => {
   await runPhase('bare-worker-loopback-declined', async (check) => {
     const loopback = await openLoopbackApp()
     const { app, chrome, url } = loopback
@@ -151,12 +151,19 @@ it('a loopback page the person does not allow is refused denied at the consent g
       check(`the report records it for a page on this computer (${JSON.stringify(reading.refusals)})`, reading.refusals.some((refusal) => refusal.gate === 'consent' && refusal.code === 'denied' && refusal.kind === 'loopback'))
       check('no worker is listed and no process runs', reading.workers.length === 0 && (await bareUnder(rootPid)).length === 0)
 
-      // Nothing was remembered: the next start is a new question.
-      const again = await pressRun(app, url)
+      // The no stands for this page: the next start is refused with no question.
+      const again = await startWorker(app, url)
+      check(`the next start is refused denied with nothing asked (${JSON.stringify(again)})`, !again.ok && again.error?.code === 'denied')
+      await delay(ABSENCE_SETTLE_MS)
+      check('and no question is on screen', await questionGone(app))
+
+      // Loaded again, the page is asked again.
+      await reloadPage(app, url)
+      const afresh = await pressRun(app, url)
       await waitForWorkerQuestion(app)
-      check('the next start asks again', true)
+      check('the reloaded page is asked again', true)
       await declineWorker(app)
-      await waitForRun(app, url, again)
+      await waitForRun(app, url, afresh)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       await loopback.close()
@@ -328,7 +335,7 @@ it('quitting Orivon ends a running worker and leaves no process', async () => {
   })
 }, TEST_TIMEOUT_MS)
 
-it('a start while the whole browser is on a tunnel is refused unavailable at the route gate, after the question, and starts no process', async () => {
+it('a start while the whole browser is on a tunnel is refused unavailable at the route gate, with no question, and starts no process', async () => {
   await runPhase('bare-worker-route', async (check) => {
     const socks = await startSocks5Fixture({ preferAuth: true })
     let loopback: Awaited<ReturnType<typeof openLoopbackApp>> | undefined
@@ -340,13 +347,11 @@ it('a start while the whole browser is on a tunnel is refused unavailable at the
       })
       const { app, chrome, url } = loopback
       const rootPid = app.process().pid as number
-      // A page on this computer is asked before anything else is looked at, so the person is asked about a program that may then not start.
-      const before = await pressRun(app, url)
-      await allowWithTwoPresses(app)
-      const answer = await waitForRun(app, url, before)
+      const answer = await startWorker(app, url)
       check(`run is refused unavailable, and the message names the route gate and the tunnel (${JSON.stringify(answer)})`, !answer.ok && answer.error?.code === 'unavailable' && /^the route gate refused: (this app|the whole browser) goes through a tunnel/.test(answer.error.message))
       const reading = await readBareReport(app, chrome)
       check(`the report records the refusal at the route gate (${JSON.stringify(reading.refusals)})`, reading.refusals.some((refusal) => refusal.gate === 'route' && refusal.code === 'unavailable'))
+      check('nothing was asked', await questionGone(app))
       check('no worker is listed and no process runs', reading.workers.length === 0 && (await bareUnder(rootPid)).length === 0)
     } finally {
       await loopback?.close()

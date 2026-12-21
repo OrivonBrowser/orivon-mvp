@@ -243,3 +243,23 @@ describe('revocation', () => {
     expect(host.processes[0]!.stopCalls).toBe(1)
   })
 })
+
+describe('a page on this computer', () => {
+  const PAGE = 'http://127.0.0.1:5173'
+
+  it('has its worker filed under its session grant, so a revoke in the ledger reaches it', async () => {
+    const { host, table, ledger, bare } = setup()
+    const grant = ledger.grant(PAGE, 'bare.worker', [], 0).record
+    const worker = await bare.run(PAGE, 'main.js', [], undefined)
+    await table.revoke(PAGE, grant.id)
+    await expect(worker.closed).rejects.toMatchObject({ code: 'revoked' })
+    expect(host.processes[0]!.stopCalls).toBe(1)
+  })
+
+  it('is refused, and the process stopped, when the grant has gone while the worker started', async () => {
+    const { host, bare } = setup()
+    await expect(bare.run(PAGE, 'main.js', [], undefined)).rejects.toMatchObject({ code: 'denied', message: expect.stringMatching(/consent gate/) })
+    expect(host.processes[0]!.stopCalls).toBe(1)
+    expect(bare.counts().held).toBe(0)
+  })
+})

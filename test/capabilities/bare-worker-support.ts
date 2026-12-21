@@ -117,6 +117,19 @@ export async function waitForAppPage (app: ElectronApplication, url: string): Pr
   expect(up, 'the app page never became an app tab').toBe(true)
 }
 
+/** Loads the app's page again, and waits for the new document to be up as an app tab. */
+export async function reloadPage (app: ElectronApplication, url: string): Promise<void> {
+  await app.evaluate(async ({ webContents }, address) => {
+    const newest = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL() === address).sort((a, b) => b.id - a.id)[0]
+    if (newest === undefined) return
+    await newest.executeJavaScript('document.body.dataset.stale = "true"')
+    newest.reload()
+  }, url)
+  const fresh = await waitFor(async () => { const facts = await pageFacts(app, url); return facts !== null && facts['ready'] === true && !('stale' in facts) }, 60_000)
+  expect(fresh, 'the page was not loaded again').toBe(true)
+  await waitForAppPage(app, url)
+}
+
 export interface Running {
   readonly app: ElectronApplication
   readonly chrome: Page

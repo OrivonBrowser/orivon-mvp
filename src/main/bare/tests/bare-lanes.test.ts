@@ -10,7 +10,7 @@ import { setSystemProxyProbe } from '../../route/system-proxy.js'
 import type { BareProcess, BareRefusal } from '../worker-host.js'
 
 // The Bare worker subsystem as the app builds it (`bare-lanes.ts`): the real consent, over a real broker and a fake allow-list.
-// The runtime is made unavailable, so a start that gets past the consent gate is refused at the runtime gate, which proves it passed.
+// The app's files hold no worker pack, so a start that gets past the consent gate is refused at the pack gate, which proves it passed.
 
 const shared = vi.hoisted(() => ({ tracker: undefined as unknown, listed: new Set<string>() }))
 vi.mock('../../children/children-subsystem.js', () => ({ sharedPageTracker: () => shared.tracker }))
@@ -25,7 +25,7 @@ vi.mock('../allow-list-runner.js', () => ({
   })
 }))
 vi.mock('../runtime-binary.js', () => ({
-  resolveBareRuntime: async () => ({ ok: false, reason: 'missing', detail: 'no runtime in this test' }),
+  resolveBareRuntime: async () => ({ ok: true, path: '/no/such/bare', version: 'test' }),
   bareRuntimeStatus: async () => ({ state: 'missing', version: null, detail: 'no runtime in this test' })
 }))
 const askCaller = vi.fn()
@@ -71,8 +71,8 @@ const refusalOf = async (origin: string): Promise<BareRefusal> => {
 }
 
 describe('the consent the worker host runs on', () => {
-  it('grants an origin whose key is listed with no question, and the start goes on to the runtime gate', async () => {
-    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'runtime' })
+  it('grants an origin whose key is listed with no question, and the start goes on to the pack gate', async () => {
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'pack' })
     expect(askCaller).not.toHaveBeenCalled()
   })
 
@@ -84,11 +84,11 @@ describe('the consent the worker host runs on', () => {
     expect(broker.app.heldSync(LOOPBACK, 'bare.worker')).toBe(false)
   })
 
-  it('takes a loopback yes as a session grant, which carries the start to the runtime gate and is not asked again', async () => {
+  it('takes a loopback yes as a session grant, which carries the start to the pack gate and is not asked again', async () => {
     askCaller.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
-    expect(await refusalOf(LOOPBACK)).toMatchObject({ gate: 'runtime' })
+    expect(await refusalOf(LOOPBACK)).toMatchObject({ gate: 'pack' })
     expect(broker.app.heldSync(LOOPBACK, 'bare.worker')).toBe(true)
-    expect(await refusalOf(LOOPBACK)).toMatchObject({ gate: 'runtime' })
+    expect(await refusalOf(LOOPBACK)).toMatchObject({ gate: 'pack' })
     expect(askCaller).toHaveBeenCalledOnce()
   })
 
@@ -102,7 +102,7 @@ describe('the consent the worker host runs on', () => {
     expect(await refusalOf(LISTED)).toMatchObject({ gate: 'consent', code: 'denied', message: expect.stringContaining('turned off') })
     expect(askCaller).not.toHaveBeenCalled()
     expect(installedBareWorkerConsent()?.turnOn(LISTED)).toBe(true)
-    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'runtime' })
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'pack' })
   })
 
   it('keeps the person\'s off in the profile, so a new run still refuses', async () => {
@@ -118,6 +118,6 @@ describe('the consent the worker host runs on', () => {
     installedBareWorkerConsent()?.turnOff(LISTED)
     await bareSubsystem.beforeQuit?.()
     await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
-    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'runtime' })
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'pack' })
   })
 })
