@@ -237,7 +237,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
         recheck = undefined
       }
       log(`[bare] a worker ended: pid ${String(worker.pid)}, code ${String(exit.code)}, signal ${String(exit.signal)}${worker.reason === undefined ? '' : `, stopped (${worker.reason})`}`)
-    })
+    }).catch(failed('recording the end of a worker'))
     watchLastPage(origin)
     recheck ??= setInterval(reconsiderRoutes, ROUTE_RECHECK_MS)
     recheck.unref()
