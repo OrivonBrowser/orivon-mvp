@@ -67,7 +67,7 @@
     "src/main/consent/missing-provider-sheet.ts": 1,
     "src/main/consent/unchecked-source-prompt.ts": 4,
     "src/main/consent/use-group-words.ts": 1,
-    "src/main/default-profile/default-profile.ts": 9,
+    "src/main/default-profile/default-profile.ts": 4,
     "src/main/dev/eth-resolver.ts": 2,
     "src/main/dev/local-ddoc.ts": 1,
     "src/main/diagnostics/agent-model-calls.ts": 5,
