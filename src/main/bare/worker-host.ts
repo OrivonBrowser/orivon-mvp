@@ -28,6 +28,13 @@ export interface BareProcess extends StartedProcess {
   stop (): Promise<void>
   /** Why Orivon stopped it; undefined while it runs, and when it ended by itself or by the page's own `kill()`. */
   stopReason (): StopReason | undefined
+  /**
+   * Calls `listener` with the reason the moment Orivon begins to stop this worker, before its IPC stream is closed, so the
+   * page can be told of a revocation while the worker is still running: a Bare worker leaves as soon as that stream closes.
+   * A stop that has already begun is told at once. The page letting go (`released`) is a stop too, and the listener decides
+   * what it is told.
+   */
+  onStopping (listener: (reason: StopReason) => void): void
 }
 
 /** What an app's manifest declares under `capabilities.bare.worker`. */
@@ -103,6 +110,8 @@ interface Held extends RunningWorker {
   readonly packName: string
   reason: StopReason | undefined
   stopping: Promise<void> | undefined
+  /** Told why the stop began, once, before the IPC stream closes. */
+  readonly stoppingListeners: Array<(reason: StopReason) => void>
 }
 
 const refusal = (code: BareRefusal['code'], gate: string, message: string): BareRefusal => ({ code, gate, message })
@@ -162,9 +171,20 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
   }
 
   function stopWorker (worker: Held, reason: StopReason): Promise<void> {
-    worker.stopping ??= (async () => {
-      worker.reason = reason
-      log(`[bare] stopping a worker (${reason}), pid ${String(worker.process.pid)}`)
+    if (worker.stopping !== undefined) return worker.stopping
+    worker.reason = reason
+    log(`[bare] stopping a worker (${reason}), pid ${String(worker.process.pid)}`)
+    worker.stopping = (async () => {
+      // A listener may stop this worker again (the page's revocation ends its handle, which asks the host to stop it), so
+      // they run once `worker.stopping` is set, and before the process is touched.
+      await Promise.resolve()
+      for (const listener of worker.stoppingListeners.splice(0)) {
+        try {
+          listener(reason)
+        } catch (error) {
+          log(`[bare] telling a worker's page that it is being stopped failed: ${String(error)}`)
+        }
+      }
       await stopProcess(worker.process, deps.limits.bareStopGraceMs)
     })()
     return worker.stopping
@@ -220,7 +240,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     if (changed !== undefined) return changed
     const started = await startProcess({ runtimePath: runtime.path, cwd: prepared.dir, entry: join(prepared.dir, ...entry.split('/')), args })
     if (!started.ok) return refuse(origin, 'unavailable', 'spawn', `the process did not start: ${started.message}`)
-    const worker: Held = { origin, kind, key: kind === 'listed' ? deps.allowList.listedKeyOf(origin) : null, entry, pid: started.process.pid, startedAt: now(), process: started.process, packName: prepared.pack.sha256, reason: undefined, stopping: undefined }
+    const worker: Held = { origin, kind, key: kind === 'listed' ? deps.allowList.listedKeyOf(origin) : null, entry, pid: started.process.pid, startedAt: now(), process: started.process, packName: prepared.pack.sha256, reason: undefined, stopping: undefined, stoppingListeners: [] }
     held.add(worker)
     log(`[bare] a worker started: ${kind === 'listed' ? `key ${worker.key ?? ''}` : 'a page on this computer'}, entry ${entry}, pid ${String(worker.pid)}`)
     void started.process.exited.then((exit) => {
@@ -235,7 +255,12 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     watchLastPage(origin)
     recheck ??= setInterval(reconsiderRoutes, ROUTE_RECHECK_MS)
     recheck.unref()
-    return { ...started.process, stop: async () => { await stopWorker(worker, 'released') }, stopReason: () => worker.reason }
+    return {
+      ...started.process,
+      stop: async () => { await stopWorker(worker, 'released') },
+      stopReason: () => worker.reason,
+      onStopping: (listener) => { if (worker.reason === undefined) worker.stoppingListeners.push(listener); else listener(worker.reason) }
+    }
   }
 
   /** A gate that throws is a refusal too: the broker's caller gets an answer, never an exception. */

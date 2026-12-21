@@ -25,6 +25,12 @@ function fixtureListPath (env: Readonly<Record<string, string | undefined>>): st
   return path === undefined || path === '' ? undefined : path
 }
 
+/** Test builds only: how long after a read the list is read again, so a spec that changes the list need not wait an hour. */
+function fixtureRefreshMs (env: Readonly<Record<string, string | undefined>>): number | undefined {
+  const ms = SEAM_ENABLED ? Number(env['ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS']) : Number.NaN
+  return Number.isSafeInteger(ms) && ms >= 50 ? ms : undefined
+}
+
 function fileStore (path: string): BareAllowListStore {
   return {
     read () {
@@ -51,10 +57,12 @@ export interface ProfileAllowListOptions {
 /** The allow-list of this build: the list at its compiled name, or no list when the build has none. Not started. */
 export function createProfileAllowList (options: ProfileAllowListOptions): BareAllowList {
   const fixture = fixtureListPath(options.env ?? process.env)
+  const refreshMs = fixtureRefreshMs(options.env ?? process.env)
   const fetchJson = options.fetchJson ?? netFetchJson
   return createBareAllowList({
     readList: fixture !== undefined ? () => Promise.resolve(readFixture(fixture)) : listReader(BARE_ALLOW_LIST_IPNS_NAME, fetchJson),
-    store: fileStore(join(options.profileDir, ALLOW_LIST_STORE_FILE))
+    store: fileStore(join(options.profileDir, ALLOW_LIST_STORE_FILE)),
+    ...(refreshMs === undefined ? {} : { refreshMs })
   })
 }
 

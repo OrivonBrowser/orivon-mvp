@@ -43,7 +43,7 @@ export const DEV_MARKERS = [
   'ORIVON_TEST_NYM_MODULE', 'ORIVON_TEST_RELEASE_NOTES', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevTabTunnel',
   '__orivonDevNetworkService', 'ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS', 'ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS',
   'ORIVON_TEST_NAME_RELAY_DOH_URL', '__orivonDevStartup', 'ORIVON_TEST_WEB_READY_DELAY_MS', 'ORIVON_TEST_NO_PAINT_HOLD',
-  '__orivonDevWindowSystemEnd', 'ORIVON_TEST_BARE_ALLOW_LIST', '__orivonDevAskQuestion'
+  '__orivonDevWindowSystemEnd', 'ORIVON_TEST_BARE_ALLOW_LIST', 'ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS', '__orivonDevAskQuestion'
 ]
 
 /** Retained as the single-marker name earlier callers import. */

@@ -51,6 +51,8 @@ export interface BareAllowListDeps {
   readonly readList: (() => Promise<AllowListRead>) | null
   readonly store: BareAllowListStore
   readonly now?: () => number
+  /** How long after a read the next one is made; `REFRESH_MS` unless a test build asks for less. A failed read is retried after `RETRY_MS`, or this when it is shorter. */
+  readonly refreshMs?: number
 }
 
 export const REFRESH_MS = 60 * 60_000
@@ -93,6 +95,8 @@ function describe (error: unknown): string {
 
 export function createBareAllowList (deps: BareAllowListDeps): BareAllowList {
   const now = deps.now ?? Date.now
+  const refreshMs = deps.refreshMs ?? REFRESH_MS
+  const retryMs = Math.min(RETRY_MS, refreshMs)
   const listeners = new Set<() => void>()
   let held: Held | undefined
   let lastError: string | null = null
@@ -188,7 +192,7 @@ export function createBareAllowList (deps: BareAllowListDeps): BareAllowList {
 
   function readAgain (): void {
     const mine = generation
-    refresh().then((gave) => { if (running && mine === generation) schedule(gave ? REFRESH_MS : RETRY_MS) }).catch((error: unknown) => { console.error('[bare allow-list] a read failed:', error) })
+    refresh().then((gave) => { if (running && mine === generation) schedule(gave ? refreshMs : retryMs) }).catch((error: unknown) => { console.error('[bare allow-list] a read failed:', error) })
   }
 
   return {
