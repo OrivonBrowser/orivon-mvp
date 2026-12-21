@@ -67,7 +67,8 @@ export function clockCommands (platform, epochMs) {
     ]
   }
   return [
-    powershell('Stop-Service w32time -Force -ErrorAction SilentlyContinue'),
+    // vmictimesync is the virtual machine host's own time service, which moves a clock set behind forward again.
+    powershell('Stop-Service w32time, vmictimesync -Force -ErrorAction SilentlyContinue'),
     powershell(`Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds(${String(Math.round(epochMs))}).LocalDateTime) | Out-Null`)
   ]
 }
@@ -76,7 +77,7 @@ export function clockCommands (platform, epochMs) {
 export function clockRestoreCommands (platform) {
   if (platform === 'linux') return [['sudo', ['sh', '-c', 'systemctl start chrony 2>/dev/null; timedatectl set-ntp true']]]
   if (platform === 'darwin') return [['sudo', ['systemsetup', '-setusingnetworktime', 'on']], ['sudo', ['sh', '-c', 'sntp -sS time.apple.com || true']]]
-  return [powershell('Start-Service w32time; w32tm /resync /force')]
+  return [powershell('Start-Service vmictimesync -ErrorAction SilentlyContinue; Start-Service w32time; w32tm /resync /force')]
 }
 
 export function zoneCommands (platform, zone) {
@@ -99,7 +100,8 @@ export function languageSetup (platform, { tag, calendar }) {
     const region = `${tag.replace('-', '_')}${calendar === undefined ? '' : `@calendar=${calendar}`}`
     return { commands: [['defaults', ['write', '-g', 'AppleLanguages', '-array', tag]], ['defaults', ['write', '-g', 'AppleLocale', region]]], env: {} }
   }
-  return { commands: [powershell(`Set-Culture ${tag}; Set-WinUserLanguageList ${tag} -Force; Set-WinUILanguageOverride ${tag}`)], env: {} }
+  // A new interface language reaches a process only after signing in again, so the spec passes it to Orivon as well.
+  return { commands: [powershell(`Set-Culture ${tag}; Set-WinUserLanguageList ${tag} -Force; Set-WinUILanguageOverride ${tag}`)], env: { ORIVON_ETH_LIVE_LANG: tag } }
 }
 
 export function languageRestoreCommands (platform) {
@@ -107,6 +109,17 @@ export function languageRestoreCommands (platform) {
   if (platform === 'linux') return []
   if (platform === 'darwin') return [['defaults', ['write', '-g', 'AppleLanguages', '-array', 'en-US']], ['defaults', ['write', '-g', 'AppleLocale', 'en_US']]]
   return [powershell('Set-Culture en-US; Set-WinUserLanguageList en-US -Force; Set-WinUILanguageOverride en-US')]
+}
+
+/** Whether what Orivon reports of its time zone and language is what the setting asked for, so a row never passes untested. */
+export function settingSeen (setting, seen) {
+  if (seen === undefined) return true
+  if (setting.zone !== undefined) return seen.timeZone === setting.zone.iana
+  if (setting.language !== undefined) {
+    const { tag } = setting.language
+    return String(seen.appLocale).split('-')[0] === tag.split('-')[0] || String(seen.systemLocale).startsWith(tag)
+  }
+  return true
 }
 
 /** Whether the setting changes the computer itself, which only a throwaway runner may. */
@@ -167,6 +180,7 @@ function runSetting (setting, out, platform, onRunner) {
   }
   try {
     row.result = JSON.parse(readFileSync(join(out, setting.id, 'result.json'), 'utf8'))
+    if (!settingSeen(setting, row.result.seen)) row.error ??= 'Orivon did not see the setting'
   } catch {
     row.error ??= `the spec wrote no result (exit ${String(row.status)})`
   }

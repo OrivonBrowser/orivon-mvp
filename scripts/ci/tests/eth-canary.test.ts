@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SETTINGS, UTC, changesSystem, chosenSettings, clockCommands, languageSetup, profileParent, rowPassed, siteCell, table, zoneCommands } from '../eth-canary.mjs'
+import { SETTINGS, UTC, changesSystem, chosenSettings, clockCommands, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, zoneCommands } from '../eth-canary.mjs'
 import { siteTarget } from '../eth-canary-packaged.mjs'
 
 const AT = Date.UTC(2027, 0, 2, 3, 4, 5)
@@ -28,6 +28,15 @@ describe('the eth canary\'s settings', () => {
   it('makes a profile folder 120 characters long and one with letters outside ASCII', () => {
     expect(profileParent('long', '/tmp')).toHaveLength(120)
     expect(profileParent('non-ascii', '/tmp')).toMatch(/Użytkownik Ünï 用户$/)
+  })
+
+  it('says a time zone or language Orivon did not see was not set', () => {
+    const zone = { id: 'z', zone: { iana: 'Etc/GMT+12', windows: '' } }
+    expect(settingSeen(zone, { timeZone: 'Etc/GMT+12' })).toBe(true)
+    expect(settingSeen(zone, { timeZone: 'UTC' })).toBe(false)
+    const language = { id: 'l', language: { tag: 'th-TH' } }
+    expect(settingSeen(language, { appLocale: 'th', systemLocale: 'en-US' })).toBe(true)
+    expect(settingSeen(language, { appLocale: 'en-US', systemLocale: 'en-US' })).toBe(false)
   })
 
   it('refuses a setting it does not have', () => {

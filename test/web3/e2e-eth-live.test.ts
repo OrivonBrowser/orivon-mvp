@@ -22,6 +22,7 @@ import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAd
 const LIVE = process.env['ORIVON_ETH_LIVE'] === '1'
 const SETTING = process.env['ORIVON_ETH_LIVE_SETTING'] ?? 'default'
 const PROFILE_PARENT = process.env['ORIVON_ETH_LIVE_PROFILE_PARENT']
+const LANG = process.env['ORIVON_ETH_LIVE_LANG']
 const OUT = resolve(process.env['ORIVON_ETH_LIVE_OUT'] ?? join('qa-artifacts', 'latest', 'eth-canary', SETTING))
 
 /** The longest one try waits for a site. A first visit syncs the light client and reads the site from IPFS. */
@@ -76,6 +77,7 @@ async function launch (): Promise<ElectronApplication> {
     // Every value but `off` leaves the product's default in place.
     env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_DEFAULT_PROFILE: 'on' },
     seedProfile: seedProductDefaults,
+    ...(LANG === undefined ? {} : { args: [`--lang=${LANG}`] }),
     ...(PROFILE_PARENT === undefined ? {} : { profileParent: PROFILE_PARENT })
   })
   await waitForAddressBarStable(findChrome(app))
