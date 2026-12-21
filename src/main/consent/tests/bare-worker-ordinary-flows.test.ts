@@ -33,7 +33,7 @@ describe('the ordinary doors', () => {
     const manifest = withWorker({ fs: { quotaBytes: 1024 } })
     const broker = createBroker(baseDeps())
     await broker.registerApp(APP, manifest)
-    const prompt = vi.fn(async () => ['fs' as const, 'bare.worker' as never])
+    const prompt = vi.fn(async (_origin: string, _manifest: unknown, _capabilities: readonly string[]) => ['fs' as const, 'bare.worker' as const])
     await requestInstallConsent(broker, prompt as never, APP, manifest)
     expect(prompt.mock.calls[0]?.[2]).toEqual(['fs'])
     expect((await broker.app.grants(APP)).map((grant) => grant.capability)).toEqual(['fs'])
