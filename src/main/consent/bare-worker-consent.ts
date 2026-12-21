@@ -88,6 +88,16 @@ interface DeclaredWorker {
   readonly entries: readonly string[]
 }
 
+let installed: BareWorkerConsent | undefined
+
+/** The Bare worker subsystem installs the running consent here (and removes it at quit), so the permissions that show its row read it at the moment of use. */
+export function installBareWorkerConsent (consent: BareWorkerConsent | undefined): void {
+  installed = consent
+}
+
+/** The consent the Bare worker subsystem installed, or undefined while it is not running. */
+export const installedBareWorkerConsent = (): BareWorkerConsent | undefined => installed
+
 export function createBareWorkerConsent (deps: BareWorkerConsentDeps): BareWorkerConsent {
   const { allowList, off, broker } = deps
   const listeners = new Set<(origin: string) => void>()

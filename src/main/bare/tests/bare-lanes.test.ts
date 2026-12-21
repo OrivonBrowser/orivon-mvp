@@ -1,0 +1,123 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createBroker } from '../../../broker/index.js'
+import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
+import { createPageTracker } from '../../children/page-tracker.js'
+import type { SubsystemContext } from '../../registry.js'
+import { setSystemProxyProbe } from '../../route/system-proxy.js'
+import type { BareProcess, BareRefusal } from '../worker-host.js'
+
+// The Bare worker subsystem as the app builds it (`bare-lanes.ts`): the real consent, over a real broker and a fake allow-list.
+// The runtime is made unavailable, so a start that gets past the consent gate is refused at the runtime gate, which proves it passed.
+
+const shared = vi.hoisted(() => ({ tracker: undefined as unknown, listed: new Set<string>() }))
+vi.mock('../../children/children-subsystem.js', () => ({ sharedPageTracker: () => shared.tracker }))
+vi.mock('electron', () => ({ net: { fetch: async () => new Response(null, { status: 404 }) } }))
+vi.mock('../allow-list-runner.js', () => ({
+  createProfileAllowList: () => ({
+    listedKeyOf: (origin: string) => shared.listed.has(origin) ? 'k51key' : null,
+    onChange: () => () => undefined,
+    status: () => ({ state: 'fresh', readAt: 1_000, keys: shared.listed.size, lastError: null }),
+    start: () => undefined,
+    stop: () => undefined
+  })
+}))
+vi.mock('../runtime-binary.js', () => ({
+  resolveBareRuntime: async () => ({ ok: false, reason: 'missing', detail: 'no runtime in this test' }),
+  bareRuntimeStatus: async () => ({ state: 'missing', version: null, detail: 'no runtime in this test' })
+}))
+const askCaller = vi.fn()
+vi.mock('../../consent/ask-caller.js', () => ({ askCaller, holdCaller: () => () => undefined }))
+
+const { bareSubsystem } = await import('../bare-lanes.js')
+const { installedBareWorkerConsent } = await import('../../consent/bare-worker-consent.js')
+const { startBareWorker } = await import('../worker-host.js')
+
+const LOOPBACK = 'http://127.0.0.1:5173'
+const LISTED = 'https://k51qzi5uqu5dlisted.ipns.orivon'
+const WORKER = manifestWith({ bare: { worker: { pack: 'pack/', entries: ['main.js'] } } } as never)
+
+let userData: string
+let broker: ReturnType<typeof createBroker>
+beforeEach(async () => {
+  userData = await mkdtemp(join(tmpdir(), 'orivon-bare-lanes-'))
+  shared.tracker = createPageTracker()
+  for (const origin of [LOOPBACK, LISTED]) (shared.tracker as ReturnType<typeof createPageTracker>).recordPageOpened(origin)
+  shared.listed = new Set([LISTED])
+  setSystemProxyProbe(async () => 'DIRECT')
+  askCaller.mockReset()
+  broker = createBroker(baseDeps())
+  await broker.registerApp(LOOPBACK, WORKER)
+  await broker.registerApp(LISTED, WORKER)
+  await bareSubsystem.afterReady?.({
+    app: { getPath: () => userData },
+    privateSession: false,
+    routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false },
+    broker
+  } as unknown as SubsystemContext)
+})
+afterEach(async () => {
+  await bareSubsystem.beforeQuit?.()
+  setSystemProxyProbe(undefined)
+  await rm(userData, { recursive: true, force: true })
+})
+
+const refusalOf = async (origin: string): Promise<BareRefusal> => {
+  const answer: BareProcess | BareRefusal = await startBareWorker(origin, 'main.js', [], undefined)
+  if ('gate' in answer) return answer
+  throw new Error('the worker started')
+}
+
+describe('the consent the worker host runs on', () => {
+  it('grants an origin whose key is listed with no question, and the start goes on to the runtime gate', async () => {
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'runtime' })
+    expect(askCaller).not.toHaveBeenCalled()
+  })
+
+  it('asks a loopback page under the highest warning, and a no stops the start at the consent gate', async () => {
+    askCaller.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    expect(await refusalOf(LOOPBACK)).toMatchObject({ gate: 'consent', code: 'denied' })
+    expect(askCaller).toHaveBeenCalledOnce()
+    expect(askCaller.mock.calls[0]?.[1]).toMatchObject({ warning: 'highest', doublePress: [1], title: 'Let this page run a program on your computer?' })
+    expect(broker.app.heldSync(LOOPBACK, 'bare.worker')).toBe(false)
+  })
+
+  it('takes a loopback yes as a session grant, which carries the start to the runtime gate and is not asked again', async () => {
+    askCaller.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    expect(await refusalOf(LOOPBACK)).toMatchObject({ gate: 'runtime' })
+    expect(broker.app.heldSync(LOOPBACK, 'bare.worker')).toBe(true)
+    expect(await refusalOf(LOOPBACK)).toMatchObject({ gate: 'runtime' })
+    expect(askCaller).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a page that is neither listed nor on this computer, and asks nothing', async () => {
+    expect(await refusalOf('https://example.com')).toMatchObject({ gate: 'consent', code: 'denied' })
+    expect(askCaller).not.toHaveBeenCalled()
+  })
+
+  it('stops granting a listed origin the person turned off, and says so without asking', async () => {
+    expect(installedBareWorkerConsent()?.turnOff(LISTED)).toBe(true)
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'consent', code: 'denied', message: expect.stringContaining('turned off') })
+    expect(askCaller).not.toHaveBeenCalled()
+    expect(installedBareWorkerConsent()?.turnOn(LISTED)).toBe(true)
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'runtime' })
+  })
+
+  it('keeps the person\'s off in the profile, so a new run still refuses', async () => {
+    installedBareWorkerConsent()?.turnOff(LISTED)
+    await bareSubsystem.beforeQuit?.()
+    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: false, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'consent', message: expect.stringContaining('turned off') })
+  })
+
+  it('keeps the off in memory only in a private session', async () => {
+    await bareSubsystem.beforeQuit?.()
+    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+    installedBareWorkerConsent()?.turnOff(LISTED)
+    await bareSubsystem.beforeQuit?.()
+    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'runtime' })
+  })
+})
