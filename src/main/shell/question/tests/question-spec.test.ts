@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, normaliseSpec, sanitizePageText, viewOf, type QuestionSpec } from '../question-spec.js'
+import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, needsPanel, normaliseSpec, sanitizePageText, viewOf, type QuestionSpec } from '../question-spec.js'
 
 const spec = (over: Partial<QuestionSpec> = {}): QuestionSpec => ({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, ...over })
 
@@ -54,6 +54,46 @@ describe('normaliseSpec', () => {
 
   it('refuses a question with no button', () => {
     expect(() => normaliseSpec(spec({ buttons: [] }))).toThrow(/button/)
+  })
+
+  describe('the warning levels', () => {
+    it('keeps a plain warning as it was: no double press that nobody asked for', () => {
+      const out = normaliseSpec(spec({ warning: true }))
+      expect(out.warning).toBe(true)
+      expect(out.doublePress).toBeUndefined()
+      expect(out.guarded).toEqual([])
+    })
+
+    it('keeps the highest level, and puts every button but the way out on a double press, guarded', () => {
+      const out = normaliseSpec(spec({ warning: 'highest', buttons: ['Allow', 'Allow once', 'Cancel'], cancelId: 2 }))
+      expect(out.warning).toBe('highest')
+      expect(out.doublePress).toEqual([0, 1])
+      expect(out.guarded).toEqual([0, 1])
+    })
+
+    it('adds the two presses even when the caller listed none, and keeps the way out on one press', () => {
+      const out = normaliseSpec(spec({ warning: 'highest', doublePress: [] }))
+      expect(out.doublePress).toEqual([0])
+      expect(out.guarded).toEqual([0])
+    })
+
+    it('drops a warning that is neither level', () => {
+      expect(normaliseSpec(spec({ warning: false })).warning).toBeUndefined()
+      expect(normaliseSpec(spec({ warning: 'high' as unknown as 'highest' })).warning).toBeUndefined()
+    })
+
+    it('says which level the panel draws', () => {
+      expect(viewOf('a', normaliseSpec(spec())).warning).toBe(false)
+      expect(viewOf('a', normaliseSpec(spec({ warning: true }))).warning).toBe(true)
+      expect(viewOf('a', normaliseSpec(spec({ warning: 'highest' }))).warning).toBe('highest')
+    })
+
+    it('holds the highest level to the panel alone, and a plain warning to neither', () => {
+      expect(needsPanel(normaliseSpec(spec({ warning: 'highest' })))).toBe(true)
+      expect(needsPanel(normaliseSpec(spec({ warning: true })))).toBe(false)
+      expect(needsPanel(normaliseSpec(spec()))).toBe(false)
+      expect(needsPanel(normaliseSpec({ kind: 'page-alert', message: 'x', buttons: ['OK'], cancelId: 0 }))).toBe(true)
+    })
   })
 })
 

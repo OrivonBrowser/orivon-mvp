@@ -187,6 +187,7 @@ hr {
 .grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 .row-message { flex: 1; min-width: 0; }
 .row-note { flex-basis: 100%; color: var(--wwarn); font-size: 11px; }
+.row-note-info { color: var(--wink-dim); }
 
 .section-heading { margin: 4px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; color: var(--wink-dim); }
 .extensions-names { margin: 0; padding: 0 2px; font-size: 12px; }

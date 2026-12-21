@@ -17,6 +17,7 @@ import { shortcutsDomain } from '../shortcuts/shortcuts-domain.js'
 import { pagesDomain } from './pages-domain.js'
 import { appsDomain } from '../permissions/apps-domain.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
+import { installedBareWorkerConsent } from '../consent/bare-worker-consent.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import type { AppRoutes } from '../permissions/apps-domain.js'
@@ -232,7 +233,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
-    apps: afterStartTail(appsDomain({ permissions, switches: createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange), devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, changed: announceEntryChange })),
+    apps: afterStartTail(appsDomain({ permissions, switches: createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange, installedBareWorkerConsent), devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, changed: announceEntryChange })),
     route: afterStartTail(routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' })),
     web3: web3Domain({
       view: verifierView,

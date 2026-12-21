@@ -1,0 +1,31 @@
+# `src/main/consent/`: why it is built this way
+
+The map is [`README.md`](README.md). This file holds the reasons a change here may need to revisit.
+
+## `bare.worker` is decided by origin and is in no ordinary door
+
+[`bare-worker-consent.ts`](bare-worker-consent.ts) decides whether an origin may run a Pear desktop app's worker as a process of
+this computer (`bare.worker`, provisional):
+
+- An origin `https://<label>.ipns.orivon` whose key is on the allow-list holds it with no question, until the person turns it
+  off. The pre-grant is derived from the list at each question and is never a ledger grant, so a key leaving the list needs no
+  revoke and nothing for it reaches `grants.json`.
+- A loopback origin is always asked, under the highest warning level (`../shell/question/question-spec.ts`) with two presses, and a
+  yes is a ledger grant of no patterns. The ledger never persists a loopback grant (T13c), `heldSync` answers it, and
+  `onGrantsChanged` shows it going. A "no" is remembered nowhere: the next call asks again, and calls that overlap from one tab
+  share one question.
+- Every other origin is refused and nothing is asked.
+
+No Web3 Score level is read: `grant-level.ts` keeps the row's warning at Level 4, and the consent never takes a level.
+
+**Why the kind is in no ordinary door.** `patternSetFromCapabilities` leaves `capabilities.bare.worker` out, so the first-visit
+question, an update's consent, `app.requestGrant`, `grantChangedCapabilities` and the popup's off rows never see it: any of them
+would otherwise offer, or grant, a program-running capability to an origin the list and the loopback rule were meant to decide.
+`decideGrantRequest` reads it as not declared, and `CAPABILITY_KINDS` does not list it. The rows of the site's permissions come from
+`../permissions/bare-worker-row.ts`.
+
+**Why the person's off is its own file.** [`bare-worker-off.ts`](bare-worker-off.ts) keeps it in `<userData>/bare-worker-off.json`,
+not in the ledger's decline record. That record is advisory and is cleared whole by an accepted first-visit question and by an app
+update (`install-consent-ask.ts`, `update-outcomes.ts`), either of which would turn the program back on for a person who turned it
+off. A file that cannot be read counts as nothing turned off and says so in the report's state; a private session keeps the record
+in memory only.

@@ -5,6 +5,7 @@
 // through `./app-switches.ts` and the permissions controller.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { isCapabilityKind } from '../../broker/policy/request-grant.js'
+import { BARE_WORKER } from '../consent/bare-worker-words.js'
 import type { DeviceRows } from '../devices/hid-rows.js'
 import type { RouteState } from '../route/route-hub.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
@@ -97,7 +98,7 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
         }
         case 'setCapability': {
           const origin = originOf(request.origin)
-          if (origin === null || typeof request.capability !== 'string' || !isCapabilityKind(request.capability) || typeof request.on !== 'boolean') return { ok: false }
+          if (origin === null || typeof request.capability !== 'string' || !(isCapabilityKind(request.capability) || request.capability === BARE_WORKER) || typeof request.on !== 'boolean') return { ok: false }
           const shown = request.on ? patternsOf(request.patterns) : []
           if (shown === null) return { ok: false }
           const result = await deps.switches.set(origin, request.capability, request.on, shown)

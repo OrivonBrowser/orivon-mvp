@@ -11,6 +11,8 @@ import type { SiteCapabilityRow } from './site-info.js'
 import { persistedCapabilityRows, withUndeclaredHeld } from './app-capability-rows.js'
 import { displayableName } from './permissions.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
+import { withBareWorkerRow } from './bare-worker-row.js'
+import type { BareWorkerSwitchesFor } from './bare-worker-row.js'
 import type { TurnOnResult } from './site-switches.js'
 
 export interface AppSwitches {
@@ -30,7 +32,7 @@ export interface AppSwitches {
 type LevelOverrideFor = (origin: string) => ScoreLevel | undefined
 
 /** `changed` tells the chrome that what it knows of an app's permissions moved, so the key's dot follows a switch of this card at once (`../app-setup/entry-changes.ts`). */
-export function createAppSwitches (ctx: SubsystemContext, levelOverrideFor: LevelOverrideFor = () => undefined, changed: () => void = () => {}): AppSwitches {
+export function createAppSwitches (ctx: SubsystemContext, levelOverrideFor: LevelOverrideFor = () => undefined, changed: () => void = () => {}, bareWorker: BareWorkerSwitchesFor = () => undefined): AppSwitches {
   return {
     async rowsFor (origin) {
       const broker = ctx.broker
@@ -38,7 +40,9 @@ export function createAppSwitches (ctx: SubsystemContext, levelOverrideFor: Leve
       if (broker.app.isRegisteredSync(origin)) {
         try {
           const [manifest, grants, pickedPaths] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin)])
-          return withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, levelOverrideFor(origin)).capabilityRows, grants, levelOverrideFor(origin))
+          const level = levelOverrideFor(origin)
+          const rows = withBareWorkerRow(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level).capabilityRows, origin, manifest, grants, bareWorker(), level)
+          return withUndeclaredHeld(rows, grants, level)
         } catch {
           // A manifest that cannot be read this moment: the record on disk still says what is held.
         }
@@ -63,11 +67,11 @@ export function createAppSwitches (ctx: SubsystemContext, levelOverrideFor: Leve
       const broker = ctx.broker
       if (broker === undefined) return 'not-registered'
       if (on) {
-        const result = await turnOnCapability(broker, origin, capability, shown)
+        const result = await turnOnCapability(broker, origin, capability, shown, bareWorker())
         if (result === 'ok') changed()
         return result
       }
-      const result = await turnOffCapability(broker, origin, capability)
+      const result = await turnOffCapability(broker, origin, capability, bareWorker())
       if (result === 'ok') changed()
       return result
     }

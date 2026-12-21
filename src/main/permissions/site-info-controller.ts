@@ -17,6 +17,8 @@ import { createTabTunnelController, nymSwitchedOff } from './site-info-tab-contr
 import { browserTunnel, NO_BROWSER } from './site-info-browser.js'
 import type { BrowserTunnels } from './site-info-browser.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
+import { withBareWorkerRow } from './bare-worker-row.js'
+import type { BareWorkerSwitchesFor } from './bare-worker-row.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
 import { readHome } from '../browsing/site-home.js'
@@ -160,7 +162,7 @@ function tunnelKindOf (routes: Routes): 'nym' | 'socks5' {
 
 const TUNNELS: readonly SiteTunnelKind[] = ['nym', 'socks5']
 
-export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS, browser: BrowserTunnels = NO_BROWSER): SiteInfoController {
+export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS, browser: BrowserTunnels = NO_BROWSER, bareWorker: BareWorkerSwitchesFor = () => undefined): SiteInfoController {
   // The extensions disclosure (docs/planning/extensions-exploration.md) -- see
   // README.md's Design notes for why this is computed once, ahead of the
   // registered/unregistered branch `siteInfoFor` makes below.
@@ -297,7 +299,10 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         broker.app.grants(origin),
         broker.app.pickedPaths(origin)
       ])
-      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
+      const level = trustSources.levelOverrideFor(origin)
+      const info = buildSiteInfo(origin, manifest, grants, pickedPaths, true, level, extensionsOnSite)
+      const capabilityRows = withBareWorkerRow(info.capabilityRows, origin, manifest, grants, bareWorker(), level)
+      return { ...info, capabilityRows, asked: info.asked || capabilityRows.length > 0 }
     } catch {
       // A registered origin whose manifest read transiently fails -- the
       // same "drop the row rather than throw into a renderer" stance
@@ -425,7 +430,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async turnOn (origin, capability, shownPatterns) {
       const broker = ctx.broker
       if (broker === undefined) return 'not-registered'
-      const result = await turnOnCapability(broker, origin, capability, shownPatterns)
+      const result = await turnOnCapability(broker, origin, capability, shownPatterns, bareWorker())
       entry.changed()
       return result
     },
@@ -433,7 +438,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async turnOff (origin, capability) {
       const broker = ctx.broker
       if (broker === undefined) return
-      if (await turnOffCapability(broker, origin, capability) === 'ok') entry.changed()
+      if (await turnOffCapability(broker, origin, capability, bareWorker()) === 'ok') entry.changed()
     },
 
     async revokePickedPath (origin, pickId) {

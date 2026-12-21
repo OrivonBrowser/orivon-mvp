@@ -14,6 +14,9 @@ import './question.css'
 /** What a double-press button says once it has been pressed and waits for the second press. */
 const AGAIN_LABEL = 'Press again'
 
+/** What the band above the title of a highest-risk question says. */
+const RISK_BAND = 'Highest risk'
+
 /** What a press on a double-press button that is not armed is answered with. */
 const HINT = 'Move the pointer off the button and back onto it (or Tab away and back), then press it twice.'
 
@@ -173,11 +176,12 @@ export const questionPage: OverlayPage = {
         if (view.doublePress.includes(index)) watchArrival(view.id, index, button)
         return button
       })
-      root.className = `q ${page ? 'q-page' : 'q-browser'}${view.warning ? ' q-warning' : ''}${view.choices === undefined ? '' : ' q-with-choices'}`
+      root.className = `q ${page ? 'q-page' : 'q-browser'}${view.warning !== false ? ' q-warning' : ''}${view.warning === 'highest' ? ' q-highest' : ''}${view.choices === undefined ? '' : ' q-with-choices'}`
       root.dataset['kind'] = view.kind
       root.setAttribute('aria-labelledby', 'q-message')
       root.setAttribute('aria-describedby', 'q-detail')
       replaceChildren(root,
+        view.warning === 'highest' && h('p', { className: 'q-risk-band', role: 'note' }, RISK_BAND),
         h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''),
         view.title !== undefined && h('h1', { className: 'sheet-title q-title' }, view.title),
         h('p', { className: 'q-message', id: 'q-message' }, view.message),

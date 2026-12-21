@@ -6,6 +6,9 @@
 // rather than each caller re-deriving its own "is this L4" branch --
 // code-guidelines.md Rule 3.
 //
+// A summary marked `keepsWarning` (`bare.worker`: a program run as the person) is returned as it is at every level:
+// no score makes it safer, so none softens it.
+//
 // WHAT THIS DOES NOT TOUCH: the rollback warning (update-outcomes-prompt.ts,
 // describeRollbackChoice) and the "this app asked for these together"
 // staged note (site-info/main-view.ts) never go through
@@ -33,7 +36,7 @@ import { WARNING_MARK } from './grant-prompt-connect.js'
  * broad grants" is a fact about the grant, not an alarm about its size.
  */
 export function summaryAtLevel (summary: CapabilityGrantSummary, level: ScoreLevel | undefined): CapabilityGrantSummary {
-  if (level !== 4 || !summary.warning) return summary
+  if (level !== 4 || !summary.warning || summary.keepsWarning === true) return summary
   const message = summary.message
     .split('\n')
     .map((line) => line.startsWith(WARNING_MARK) ? line.slice(WARNING_MARK.length) : line)

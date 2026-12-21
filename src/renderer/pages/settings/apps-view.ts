@@ -115,7 +115,7 @@ function capabilityRow (app: AppRow, row: CapabilityRow, state: SettingsState): 
   const blocked = !row.on && !row.canTurnOn
   const busy = state.apps.capabilityBusy.has(`${app.origin}|${row.capability}`)
   const item = switchRow(grantIcon(row.capability as GrantIconKind), row.message,
-    { on: row.on, disabled: blocked, busy, warning: row.warning, focusKey: `${app.origin}|cap|${row.capability}`, ...(blocked ? { note: OPEN_APP_FIRST } : {}), ...(refused === undefined ? {} : { problem: capabilityFailure(refused) }) },
+    { on: row.on, disabled: blocked, busy, warning: row.warning, focusKey: `${app.origin}|cap|${row.capability}`, ...(blocked ? { note: OPEN_APP_FIRST } : row.note === undefined ? {} : { note: row.note }), ...(refused === undefined ? {} : { problem: capabilityFailure(refused) }) },
     (on) => { void state.apps.setCapability(app.origin, row, on) })
   item.dataset['capability'] = row.capability
   return item

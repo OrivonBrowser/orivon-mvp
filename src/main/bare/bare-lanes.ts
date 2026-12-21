@@ -1,23 +1,29 @@
 // The one file that names the modules the runtime, the allow-list and the consent are built in, and turns each into the
 // narrow shape `bare-subsystem.ts` uses.
+import { join } from 'node:path'
 import { LIMITS } from '../../contracts/index.js'
+import { createBareWorkerConsent, installBareWorkerConsent } from '../consent/bare-worker-consent.js'
+import { BareWorkerOff } from '../consent/bare-worker-off.js'
 import type { SubsystemContext } from '../registry.js'
 import { createProfileAllowList } from './allow-list-runner.js'
 import { createBareSubsystem } from './bare-subsystem.js'
 import type { BareLaneParts } from './bare-subsystem.js'
 import { bareRuntimeStatus, resolveBareRuntime } from './runtime-binary.js'
 
-// Consent grants no origin until the module that asks and remembers is connected here: every start is refused at its first gate.
-const NO_CONSENT: BareLaneParts['consent'] = {
-  granted: () => false,
-  ask: async () => false,
-  onRevoked: () => () => undefined
-}
+/** The file the person's "off" for a listed publisher's program is kept in; a private session keeps it in memory only. */
+const OFF_FILE = 'bare-worker-off.json'
 
 function laneParts (ctx: SubsystemContext): BareLaneParts {
+  const broker = ctx.broker
+  if (broker === undefined) throw new Error('the Bare worker consent needs the broker: list the Bare worker subsystem after it')
+  const userDataPath = ctx.app.getPath('userData')
+  const allowList = createProfileAllowList({ profileDir: userDataPath })
+  // One consent decides the kind for the host and shows its row in the site's permissions (`../permissions/bare-worker-row.ts`).
+  const consent = createBareWorkerConsent({ allowList, off: new BareWorkerOff(ctx.privateSession ? null : join(userDataPath, OFF_FILE)), broker })
+  installBareWorkerConsent(consent)
   return {
-    allowList: createProfileAllowList({ profileDir: ctx.app.getPath('userData') }),
-    consent: NO_CONSENT,
+    allowList,
+    consent: { granted: consent.bareWorkerGranted, ask: consent.askBareWorker, onRevoked: consent.onBareWorkerRevoked },
     runtime: {
       resolve: resolveBareRuntime,
       status: async () => {
