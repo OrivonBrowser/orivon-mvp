@@ -35,7 +35,7 @@ let look: ShippedLook = { names: [], marks: [] }
 /** A package as a test hands it in: its files, and no look, so its look is read from them. */
 const listedOf = ({ built }: Made): ListedSite => ({ site: built.site, read: async () => built.files })
 
-/** The packages as a run lists them from what the build embedded, with `files` standing for the packet store: the look is the payload's whatever `files` give. */
+/** The packages as a run lists them from what the build embedded, with `files` standing for the packet store: the look, declarations and blocks are the payload's whatever `files` give. */
 const listedFromPayload = (some: readonly Made[], files: string): readonly ListedSite[] =>
   listSites(some.map((each) => each.listing), [], carriedPackets(some.map((each) => each.built)), files).packets
 
@@ -89,10 +89,24 @@ describe('the look of the packages the build lists', () => {
     }
   }, BUILD_TIMEOUT_MS)
 
-  it('keeps the place of a package whose files are missing, differ from their hash or cannot be read, so it is never left out of the look', async () => {
+  it('is the declarations and `package` blocks the files of each package give: what the build embedded is what a run would read from the checked files, and an ordinary start reads none', async () => {
     for (const each of made) {
       const [embedded] = listedFromPayload([each], '/nowhere')
-      const own = (await readListed([listedOf(each)])).look
+      const own = await readListed([listedOf(each)])
+      expect(own.declarations.length, `${each.listing.name}: its files declare the ids its listing names`).toBeGreaterThan(0)
+      const lines: string[] = []
+      const fromBuild = await readListed([embedded as ListedSite], (line) => { lines.push(line) })
+      expect(fromBuild.declarations, each.listing.name).toEqual(own.declarations)
+      expect(fromBuild.blocks, each.listing.name).toEqual(own.blocks)
+      expect(lines, `${each.listing.name}: the store is '/nowhere', and nothing of it was opened`).toEqual([])
+    }
+  }, BUILD_TIMEOUT_MS)
+
+  it('keeps the place of a package whose files are missing, differ from their hash or cannot be read, so it is never left out of the look, its declarations or its block', async () => {
+    for (const each of made) {
+      const [embedded] = listedFromPayload([each], '/nowhere')
+      const whole = await readListed([listedOf(each)])
+      const own = whole.look
       const broken: ListedSite[] = [
         embedded as ListedSite,
         { ...embedded as ListedSite, read: undefined },
@@ -100,7 +114,12 @@ describe('the look of the packages the build lists', () => {
         { ...embedded as ListedSite, read: async () => { throw new Error('unreadable') } },
         { ...embedded as ListedSite, site: { ...each.built.site, bundleHash: `sha256:${'0'.repeat(64)}` }, read: async () => each.built.files }
       ]
-      for (const one of broken) expect((await readListed([one])).look, each.listing.name).toEqual(own)
+      for (const one of broken) {
+        const read = await readListed([one])
+        expect(read.look, each.listing.name).toEqual(own)
+        expect(read.declarations, each.listing.name).toEqual(whole.declarations)
+        expect(read.blocks, each.listing.name).toEqual(whole.blocks)
+      }
     }
   }, BUILD_TIMEOUT_MS)
 })

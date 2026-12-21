@@ -37,7 +37,7 @@ export interface RetiredScoreProvider {
 export interface ListedPackages {
   /** Whether the build's list pairs `origin` with a package it carries. */
   readonly holds: (origin: string) => boolean
-  /** What those packages declare, read from their files. */
+  /** What those packages declare, as the build embedded it: a package whose files are damaged declares it still. */
   readonly declarations: readonly Integration[]
 }
 

@@ -18,7 +18,9 @@ const built = vi.hoisted(() => ({
   // What the build lists to add at the first start: the packets (each with its package name's folder) and the vendored sites.
   listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> },
   // What the wallet subsystem started, once it has: the install reads it when a removal asks, since the wallet starts after it.
-  wallet: undefined as undefined | Record<string, unknown>
+  wallet: undefined as undefined | Record<string, unknown>,
+  // The `package` blocks the packets' reading gives, which the records of the packages the build carries are completed from.
+  blocks: [] as unknown[]
 }))
 
 vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
@@ -34,12 +36,14 @@ vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader
 vi.mock('../../preinstalled/listed.js', () => ({
   listedSites: () => built.listed,
   addsOf: (packets: typeof built.listed.packets) => packets.map((each) => ({ origin: `https://${each.site.folder}.orivon.eth`, ids: [`${each.site.folder}-id`] })),
-  readListed: async () => ({ declarations: [], look: { names: [], marks: [] }, blocks: [] }),
+  readListed: async () => ({ declarations: [], look: { names: [], marks: [] }, blocks: built.blocks }),
   rowCarriesOf: () => [],
   pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`),
   addedPackagesOf: (packets: typeof built.listed.packets, added: (origin: string) => boolean) => packets.map((each) => ({ name: `orivon.${each.site.folder}`, origin: `https://${each.site.folder}.orivon.eth` })).filter(({ origin }) => added(origin))
 }))
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))
+vi.mock('../../preinstalled/carried-block.js', () => ({ completeCarried: vi.fn(() => []) }))
+vi.mock('../../preinstalled/carried-block.js', () => ({ completeCarried: vi.fn(() => []) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedProvidersOf: vi.fn(() => ({ hub: 'the hub of the standards' })) }))
@@ -72,7 +76,7 @@ const { startUpdateWatch } = await import('../update-watch.js')
 const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 
 const folders: string[] = []
-afterEach(() => { built.deps = undefined; built.calls.length = 0; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
+afterEach(() => { built.deps = undefined; built.calls.length = 0; built.blocks = []; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
 
 // The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing. The listeners the start gave the standards registry are kept.
 const watching: unknown[] = []
@@ -161,6 +165,18 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(events).toEqual(['one two: started, install published false', 'one two: done', 'vendored: started, install published true'])
     await vi.waitFor(() => { expect(events).toContain('vendored: done') })
+  })
+
+  it('completes the records of the packages the build carries from the blocks of its own manifests before the pass that adds the packets starts', async () => {
+    const { ctx } = started(false)
+    const { completeCarried } = await import('../../preinstalled/carried-block.js')
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    built.blocks = [{ name: 'orivon.one', origin: 'https://one.orivon.eth', info: { summary: 'One.' } }]
+    const events: string[] = []
+    vi.mocked(completeCarried).mockImplementationOnce(((blocks: unknown) => { events.push(`records completed from ${JSON.stringify(blocks)}`); return [] }) as never)
+    vi.mocked(startPreinstalls).mockImplementationOnce((async () => { events.push('pass started'); return [] }) as never)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    expect(events).toEqual([`records completed from ${JSON.stringify(built.blocks)}`, 'pass started'])
   })
 
   it('tries again, in the background after the vendored sites, what the passes left refused, over the packets and the sites together and after each of the waits', async () => {

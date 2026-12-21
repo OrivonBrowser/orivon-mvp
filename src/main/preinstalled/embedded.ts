@@ -1,7 +1,8 @@
-// The packet store's folders, their bundle hashes, the namespaces they declare and their look, as the build left them in the browser's own code. The main build replaces the name below with the
+// The packet store's folders, their bundle hashes, the namespaces they declare, their look, their declarations and their `package` blocks, as the build left them in the browser's own code. The main build replaces the name below with the
 // list as JSON text (electron.vite.config.ts, `embedPayload`); a run that never went through that build has none, and no site is added. The files are
 // not here: they are in the packet store beside the build (`./store.ts`).
 import { embeddedPayload } from '../shipped-bundle/embedded.js'
+import { declarationsRead, infoRead } from './facts.js'
 import { lookRead } from './look.js'
 import type { EmbeddedPacket } from './store.js'
 
@@ -13,6 +14,9 @@ const namespacesOf = (entry: { readonly namespaces?: unknown }): readonly string
 /** The packets this build carries, one for each site it pre-installs; none when the build embedded none. */
 export const embeddedPackets: () => readonly EmbeddedPacket[] = embeddedPayload(
   () => __ORIVON_PREINSTALLED_SITES__,
-  (parsed) => Array.isArray(parsed) ? (parsed as EmbeddedPacket[]).map((entry) => ({ ...entry, namespaces: namespacesOf(entry), look: lookRead((entry as { readonly look?: unknown }).look) })) : [],
+  (parsed) => Array.isArray(parsed) ? (parsed as EmbeddedPacket[]).map((entry) => {
+    const info = infoRead(entry)
+    return { store: entry.store, bundleHash: entry.bundleHash, namespaces: namespacesOf(entry), look: lookRead((entry as { readonly look?: unknown }).look), declarations: declarationsRead(entry), ...(info === undefined ? {} : { info }) }
+  }) : [],
   () => []
 )
