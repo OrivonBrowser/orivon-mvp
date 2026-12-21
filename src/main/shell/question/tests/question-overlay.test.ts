@@ -398,6 +398,20 @@ describe('a question whose button needs two presses', () => {
     expect(r.close).toHaveBeenCalledOnce()
   })
 
+  it('asks the highest warning level for two presses on its accepting button though the caller listed none', () => {
+    const r = rig(normaliseSpec({ kind: 'consent', message: 'Run a program?', buttons: ['Allow', 'Cancel'], cancelId: 1, warning: 'highest' }))
+    r.handler.show?.({ id: r.id })
+    draw(r)
+    r.clock.now += GUARD_MS
+    r.handler.request({ type: 'enter', id: r.id, button: 0 })
+    r.handler.request({ id: r.id, button: 0 })
+    expect(r.results).toEqual([])
+    expect(r.send).toHaveBeenCalledWith({ type: 'pressed', button: 0, ms: DOUBLE_PRESS_MS })
+    r.clock.now += 200
+    r.handler.request({ id: r.id, button: 0 })
+    expect(r.results).toEqual([{ clicked: true, response: 0, checkboxChecked: false }])
+  })
+
   it('keeps the first press when the pointer reports arriving at the button again', () => {
     const r = ready()
     r.handler.request({ id: r.id, button: 0 })
