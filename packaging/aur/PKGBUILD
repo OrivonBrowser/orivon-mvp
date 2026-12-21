@@ -14,7 +14,7 @@ pkgrel=1
 pkgdesc='A browser that runs applications Chrome cannot (official binary release)'
 arch=('x86_64')
 url='https://github.com/OrivonBrowser/orivon-mvp'
-license=('AGPL-3.0-only')
+license=('BUSL-1.1')
 depends=('alsa-lib' 'at-spi2-core' 'gtk3' 'libnotify' 'libsecret' 'libxss' 'libxtst' 'nss' 'util-linux-libs' 'xdg-utils')
 optdepends=('libappindicator-gtk3: tray icon')
 provides=('orivon')
@@ -49,6 +49,7 @@ package() {
   fi
 
   install -d "${pkgdir}/usr/share/licenses/${pkgname}"
+  ln -sf /opt/Orivon/resources/LICENSE.orivon.txt "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   local f
   for f in LICENSE.electron.txt LICENSES.chromium.html; do
     ln -sf "/opt/Orivon/${f}" "${pkgdir}/usr/share/licenses/${pkgname}/${f}"

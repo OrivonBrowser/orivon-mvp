@@ -630,8 +630,9 @@ from hours to days; the job does not wait for it.
 two launcher actions and the icon, and it puts `chrome-sandbox` on a filesystem where the SUID bit can be set. The
 template is [`packaging/aur/PKGBUILD`](../../packaging/aur/PKGBUILD): it unpacks the `.deb` into `/opt/Orivon`, links
 `/usr/bin/orivon`, sets `chrome-sandbox` to `4755`, drops Debian's AppArmor profile, moves the AppStream file to
-`/usr/share/metainfo`, and declares `provides=('orivon')`, `conflicts=('orivon')` and the license `AGPL-3.0-only`, the
-license `package.json` and the README state.
+`/usr/share/metainfo`, links Orivon's licence (`resources/LICENSE.orivon.txt`) into `/usr/share/licenses/orivon-bin/`,
+and declares `provides=('orivon')`, `conflicts=('orivon')` and the license `BUSL-1.1`, the license `package.json` and the
+README state.
 
 The `aur` job of `release.yml` runs after `publish`. It takes the `.deb`'s sha256 from the release's `ipfs.json`, reads what
 the AUR holds now over https, and runs [`packaging/aur/prepare.sh`](../../packaging/aur/prepare.sh) in an Arch container
@@ -991,7 +992,8 @@ and `package.json`. An allowlist cannot pick up `test/`, `scripts/`, `devlog/`,
 `.claude/`, `docs/` or root-level markdown the way a blocklist subtracted from `**/*` would have
 to remember to keep excluding. webtorrent and every app-side library are not shell dependencies:
 they are app assets fetched into `userData` (`ADR-0005`). `build/icon.png` is copied beside
-`app.asar` as `resources/icon.png`, for the window icon.
+`app.asar` as `resources/icon.png`, for the window icon, and `LICENSE` as `resources/LICENSE.orivon.txt`:
+the Business Source License asks every copy to display it.
 
 ### Bundled dependencies
 

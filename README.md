@@ -14,7 +14,7 @@ No installer. No account. No Orivon server in the path of using it.
 
 [![Release](https://img.shields.io/github/v/release/OrivonBrowser/orivon-mvp?include_prereleases&label=release&color=6d3ff2)](https://github.com/OrivonBrowser/orivon-mvp/releases/latest)
 [![Status: early access](https://img.shields.io/badge/status-early%20access-a7e638)](docs/known-limitations.md)
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-6d3ff2)](LICENSE)
+[![Licence: BUSL-1.1](https://img.shields.io/badge/licence-BUSL--1.1-6d3ff2)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-1fb4ff)](#download)
 [![CI](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml/badge.svg)](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml)
 
@@ -109,7 +109,7 @@ through the same grants. Nothing an app ships runs as machine code on your syste
 
 Nothing of ours sits between you and an app. No account, no cloud: your keys and data stay on your
 machine. Usage statistics and bug reports go to a small endpoint we run, and only if you say yes.
-Copyleft under the AGPL, so it stays that way.
+The source is public, and each version becomes AGPL a year after its release, so it stays that way.
 
 </td>
 </tr>
@@ -328,8 +328,11 @@ issue privately, as [`SECURITY.md`](SECURITY.md) describes, never in a public is
 
 ## Licence
 
-[AGPL-3.0-only](LICENSE). Copyright (C) 2026 Davide Martinico.
+[Business Source License 1.1](LICENSE) (`BUSL-1.1`). Copyright (C) 2026 Davide Martinico.
 
-Use it, fork it, build on it. If you distribute a modified version, or let others use one over a
-network, its complete source goes out under the same licence. [`vendor/`](vendor/) holds
+Use it, change it, and build apps, sites and integrations for it, for any purpose except one:
+offering it, or a work made from it, in a commercial product or service that competes with Orivon.
+[`LICENSE`](LICENSE) says exactly what that covers, and where to ask for other terms. Each version
+becomes [AGPL-3.0-only](https://www.gnu.org/licenses/agpl-3.0.html) one year after its release, and
+a version first released under AGPL-3.0-only keeps that licence. [`vendor/`](vendor/) holds
 third-party code under its own licences, beside each package: GPL-3.0, MIT and BSD-3-Clause.
