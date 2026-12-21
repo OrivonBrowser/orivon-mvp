@@ -4,7 +4,7 @@
 // file holding `{ packets?: [{ site, directory }], sites?: [{ site, directory }], alsoPackets?: [{ site, directory }], swap?: [{ site, directory }], only?: { [folder]: [id] } }`, each `directory` a folder of the files of the packet or the site, a packet's `site.folder`
 // being its package name; a `packets` key stands in for the build's own packets, `[]` adding none, an `alsoPackets` key adds its packets after the build's own, each entry of `swap` stands in for the build's packet of the same folder while the rest stay, so a spec
 // can put a fixture in place of one package and keep the others, and `only` keeps just the build's packets of the folders it names, in the build's order, each adding the ids listed for it (all its ids when the list is empty), so a spec that needs one integration of one package to answer (the reader of the address its site is served from) leaves out the rest). The variable is read only where the compiled-in flag the developer
-// grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
+// grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build. `ORIVON_TEST_PACKET_CHECKS=full` is read the same way: the build's packets are then added with every check a person's install makes, test hosts included (`BuildFacts`).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Integration, PackageInfo } from '../../contracts/index.js'
@@ -17,6 +17,7 @@ import type { ListedPackage } from '../integrations/package-names.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import type { CarriedRow } from '../integrations/registry-assembly.js'
 import { loadRowEntryId } from '../../integrations/load-rows.js'
+import type { ListDescriber } from '../integrations/carried-checks.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import { carriedKeysOf } from '../settings/carried-settings.js'
 import { isRowCarry } from '../shipped-bundle/packet.js'
@@ -35,6 +36,12 @@ import type { EmbeddedPacket } from './store.js'
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
+/** What the build vouches for about the packet it embedded, so its first add starts no test host (`../integrations/carried-checks.ts`): the build's tests run the vectors the hosts would. */
+export interface BuildFacts {
+  /** What the listing declares each of the packet's Address lists answers to `describe`, which the install pins the list under (`PacketListing.describes`). Absent for a packet with no Address list. */
+  readonly describe?: ListDescriber
+}
+
 export interface ListedSite {
   /** The site as the list records it; for a package, with the bundle hash the build embedded. */
   readonly site: PreinstalledSite
@@ -48,6 +55,8 @@ export interface ListedSite {
   readonly declarations?: readonly Integration[]
   /** The manifest's `package` block, as the build embedded it; absent when the manifest has none, and for a site a test hands in by folder. */
   readonly info?: PackageInfo
+  /** Set only for a packet read from the packet store the build embedded, whose files `checkSnapshot` holds to the hash the build recorded. Absent for a site the build vendors, for a packet a test hands in by folder, and in a test build asked for every check (`ORIVON_TEST_PACKET_CHECKS=full`). */
+  readonly fromBuild?: BuildFacts
 }
 
 export interface Listed {
@@ -59,14 +68,14 @@ export interface Listed {
 
 /** The packets of `packets` and the sites of `sites`, each read from its folder of `storeDir` when `carried` has it. */
 export function listSites (packets: readonly PacketListing[], sites: readonly PreinstalledSite[], carried: readonly EmbeddedPacket[], storeDir: string): Listed {
-  const from = (store: string, site: PreinstalledSite): ListedSite => {
+  const from = (store: string, site: PreinstalledSite, fromBuild?: BuildFacts): ListedSite => {
     const found = carried.find((packet) => packet.store === store)
     return found === undefined
       ? { site, read: undefined, namespaces: [], look: NO_LOOK, declarations: [] }
-      : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, declarations: found.declarations, ...(found.info === undefined ? {} : { info: found.info }) }
+      : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, declarations: found.declarations, ...(found.info === undefined ? {} : { info: found.info }), ...(fromBuild === undefined ? {} : { fromBuild }) }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher })),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher }, packet.describes === undefined ? {} : { describe: packet.describes })),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }
@@ -239,8 +248,17 @@ function compiled (): Listed {
   return listSites(PREINSTALLED_PACKETS, PREINSTALLED_SITES, embeddedPackets(), join(import.meta.dirname, PACKETS_DIR))
 }
 
+/** `listed` with nothing vouched for: every packet is added with every check a person's install makes. */
+const unvouched = (listed: Listed): Listed => ({ ...listed, packets: listed.packets.map(({ fromBuild: _vouched, ...rest }) => rest) })
+
 export function listedSites (env: NodeJS.ProcessEnv = process.env): Listed {
   if (!SEAM_ENABLED) return compiled()
+  const listed = seamed(env)
+  return env['ORIVON_TEST_PACKET_CHECKS']?.trim() === 'full' ? unvouched(listed) : listed
+}
+
+/** The lists a test build reads from `ORIVON_TEST_PREINSTALLED_SITES`. */
+function seamed (env: NodeJS.ProcessEnv): Listed {
   const asked = env['ORIVON_TEST_PREINSTALLED_SITES']?.trim()
   if (asked === undefined || asked === '') return { packets: compiled().packets, sites: [] }
   if (asked === 'list') return compiled()

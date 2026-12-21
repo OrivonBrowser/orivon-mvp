@@ -121,6 +121,13 @@ describe('an integration\'s page', () => {
     expect(hrefOf(page.root.querySelector('.entry-origin')?.querySelector('.origin-link'))).toBe('https://site.example')
   })
 
+  it('says a row that came with the browser did, in the chip that would say it is verified', async () => {
+    const page = open({ answer: { ok: true, entry: { ...DETAIL, verification: { verified: false, words: 'Came with this browser', carried: true } } } })
+    await loaded(page)
+    expect(page.root.querySelectorAll('.badge').map((chip) => chip.textContent)).toEqual(['Network node', 'BTC_PRICE_0_1', 'Came with this browser'])
+    expect(page.root.querySelector('.verified-chip')).toBeNull()
+  })
+
   it('says Built in for a built-in, with no site', async () => {
     const page = open({ rows: [row({ builtIn: true })], answer: { ok: true, entry: { ...DETAIL, builtIn: true, origin: undefined, site: undefined, verification: undefined } } })
     await loaded(page)

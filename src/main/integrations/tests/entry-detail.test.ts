@@ -57,6 +57,15 @@ describe('the badge on an integration\'s page', () => {
     expect(verificationOf(undefined)).toEqual({ verified: false, words: 'Not checked' })
   })
 
+  it('says a row of a package the build carries came with the browser when its record holds no count, and keeps the count a record holds', () => {
+    const all = seeded(installed(NODE, READ))
+    const carried = { carried: (origin: string) => origin === ORIGIN }
+    expect(verificationOf(grantFor(NODE), true)).toEqual({ verified: false, words: 'Came with this browser', carried: true })
+    expect(verificationOf(grantFor(NODE, ORIGIN, { conformance: conformance() }), true)).toEqual({ verified: true, words: 'Verified implementation · 12 tests passed at install' })
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), carried).verification).toEqual({ verified: false, words: 'Came with this browser', carried: true })
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { carried: () => false }).verification).toEqual({ verified: false, words: 'Not checked' })
+  })
+
   it('is on an installed integration that provides a code, and on no built-in and no integration that provides none', () => {
     const all = seeded(helios, installed(NODE, READ), installed(WALLET, 'XMR_0_1'), installed({ type: 'dashboard', id: 'quiet', name: 'Quiet' }, 'dashboard'))
     expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE, ORIGIN, { conformance: conformance() })).verification).toEqual({ verified: true, words: 'Verified implementation · 12 tests passed at install' })

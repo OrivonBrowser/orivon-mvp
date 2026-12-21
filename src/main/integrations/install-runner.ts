@@ -15,6 +15,7 @@ import type { QuestionResult, QuestionSpec } from '../shell/question/question-sp
 import type { LiveRegistry } from '../standards/live-registry.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import type { CarriedByBuild } from './carried-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { answerOf, offered, titlesOf } from './code-grant-plan.js'
 import { installCarried, isCarried } from './carried-extensions.js'
@@ -88,6 +89,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly systemApp?: SystemApp
   /** Whether the build's own pre-install adds a protocol row for a scheme of a declaration: that row starts in use whatever program the system hands the scheme's links to. Given only to the pre-install's runner; absent, no row is the build's. */
   readonly addedByBuild?: AddedByBuild
+  /** Which declarations the build carries and what it declares in place of what their test hosts would answer (`carried-checks.ts`): none of them starts a test host, and an Address list is pinned under the description the build gives. Given only to the pre-install's runner; absent, every check a person's install makes runs. */
+  readonly carriedByBuild?: CarriedByBuild
   /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */

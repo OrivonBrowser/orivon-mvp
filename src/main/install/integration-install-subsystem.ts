@@ -225,6 +225,8 @@ export const integrationInstallSubsystem: Subsystem = {
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
     const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
+    // Only the two starts that add what the build carries ask for the way that starts no test host for a package it carries (`testHosts`): the pass of this start and its background rounds. Any other start, a person's Try again among them, makes every check.
+    const notForCarried = (sites: typeof listed.packets): StartPreinstallsDeps => ({ ...preinstallOf(sites), testHosts: 'not-for-carried' })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()
@@ -234,8 +236,8 @@ export const integrationInstallSubsystem: Subsystem = {
       PENDING_RESOLVERS.set(pending)
       noteClosed(pending, toldClosed)
     }
-    // What Name resolution lists of the resolvers not added: the person's placing of the engine row, and Try again, which runs the same pre-install a start does for that one packet, with
-    // every check, after it is given a fresh run of tries (`../preinstalled/try-again.ts`).
+    // What Name resolution lists of the resolvers not added: the person's placing of the engine row, and Try again, which runs the pre-install for that one packet with
+    // every check an install makes, test hosts included, after it is given a fresh run of tries (`../preinstalled/try-again.ts`).
     const resolverRows: ResolverRows = {
       packets: () => PENDING_RESOLVERS.packets(),
       place: async (namespace, first) => {
@@ -265,7 +267,7 @@ export const integrationInstallSubsystem: Subsystem = {
         preinstallPassEnded()
       }
     }
-    const packets = startPreinstalls(preinstallOf(listed.packets)).catch((error: unknown) => {
+    const packets = startPreinstalls(notForCarried(listed.packets)).catch((error: unknown) => {
       console.error('[preinstalled] the packages this browser carries were not added:', error)
       return []
     }).then((results) => { switchOff(results); return results })
@@ -301,7 +303,7 @@ export const integrationInstallSubsystem: Subsystem = {
         console.error('[preinstalled] the sites this browser carries were not added:', error)
         return []
       })
-      switchOff(await retryPreinstalls(preinstallOf([...listed.packets, ...listed.sites]), [...first, ...sites], RETRY_WAITS_MS))
+      switchOff(await retryPreinstalls(notForCarried([...listed.packets, ...listed.sites]), [...first, ...sites], RETRY_WAITS_MS))
       await markPending()
     }).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not tried again:', error) })
   },

@@ -48,6 +48,12 @@ describe('what the hero says besides the name', () => {
     expect(heroFacts(detail({ verification: { verified: true, words: 'Verified implementation · 12 tests passed at install' } }), undefined).verified).toBe(true)
   })
 
+  it('says a row came with the browser only when main says it records no count for that reason', () => {
+    expect(heroFacts(detail(), undefined).cameWithBrowser).toBe(false)
+    expect(heroFacts(detail({ verification: { verified: false, words: 'Not checked' } }), undefined).cameWithBrowser).toBe(false)
+    expect(heroFacts(detail({ verification: { verified: false, words: 'Came with this browser', carried: true } }), undefined)).toMatchObject({ verified: false, cameWithBrowser: true })
+  })
+
   it('links to the package\'s Info page by its name, with the title in the words', () => {
     expect(heroFacts(detail(), card('com.example.pricedesk', ['desk'])).partOf).toEqual({ words: 'Part of the Price desk package', path: '/integrations/package/com.example.pricedesk' })
     expect(heroFacts(detail(), undefined).partOf).toBeUndefined()

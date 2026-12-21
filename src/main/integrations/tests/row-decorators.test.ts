@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withKeptKeys } from '../row-decorators.js'
+import { withKeptKeys, withVerified } from '../row-decorators.js'
 import type { PageList } from '../page-rows.js'
 
 const list = (notes: Record<string, string | undefined>): PageList => ({
@@ -26,5 +26,28 @@ describe('which rows say, on Remove, that their keys go with them', () => {
   it('returns the list it was given when no row keeps keys', () => {
     const rows = list({ device: undefined })
     expect(withKeptKeys(rows, (entries as unknown[]).slice(1) as never)).toBe(rows)
+  })
+})
+
+describe('which rows of a Crypto or an Address list say how they were checked', () => {
+  const rows = (): PageList => ({
+    rows: [
+      { id: 'earned', type: 'crypto', key: 'ETH_0_1', builtIn: false },
+      { id: 'carried', type: 'address-list', key: 'ETH_0_1', builtIn: false },
+      { id: 'plain', type: 'crypto', key: 'ETH_0_1', builtIn: false },
+      { id: 'built-in', type: 'crypto', key: 'ETH_0_1', builtIn: true },
+      { id: 'node', type: 'network-node', key: 'ETH_0_1', builtIn: false }
+    ] as never,
+    groups: [],
+    gaps: []
+  })
+
+  it('marks a row that earned the mark as verified and a row that came with the build, with no count, as came with the browser', () => {
+    const marked = withVerified(rows(), (id) => id === 'earned', (id) => id === 'carried' || id === 'built-in' || id === 'node' || id === 'earned')
+    expect(marked.rows.map((row) => [row.id, row.verified, row.cameWithBrowser])).toEqual([['earned', true, undefined], ['carried', undefined, true], ['plain', undefined, undefined], ['built-in', undefined, undefined], ['node', undefined, undefined]])
+  })
+
+  it('says nothing of how it came when the caller knows of no carried row', () => {
+    expect(withVerified(rows(), () => false).rows.every((row) => row.cameWithBrowser === undefined && row.verified === undefined)).toBe(true)
   })
 })

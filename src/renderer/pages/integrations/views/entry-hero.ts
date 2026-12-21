@@ -8,6 +8,7 @@ import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { healthWords } from '../model.js'
 import { heroFacts, heroTint } from '../entry-page-model.js'
+import { CAME_WITH_BROWSER_WORDS } from '../wallet-words.js'
 import type { HeroFacts } from '../entry-page-model.js'
 import type { EntryDetail, IntegrationRow, PackageCard, PageContext } from '../types.js'
 import { pictureField, pictureImage } from './package-card.js'
@@ -51,7 +52,7 @@ function chips (first: IntegrationRow, detail: EntryDetail | null, card: Package
     facts.kind === undefined ? null : chip('badge', facts.kind),
     ...facts.codes.map((code) => chip('badge mono', code)),
     facts.score === undefined ? null : chip('badge', facts.score),
-    facts.verified ? chip('badge ok verified-chip', badgeCheckIcon(), 'Verified implementation') : null,
+    facts.verified ? chip('badge ok verified-chip', badgeCheckIcon(), 'Verified implementation') : facts.cameWithBrowser ? chip('badge', CAME_WITH_BROWSER_WORDS) : null,
     packageChip(facts, ctx))
 }
 

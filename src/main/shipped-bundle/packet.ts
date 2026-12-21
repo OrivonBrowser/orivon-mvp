@@ -1,6 +1,7 @@
 // What a built-in package gives the build to become a pre-installed site (a packet), and what the build's list says of it. Types only: the package's door
 // exports its `PacketListing` to `../../packages/preinstalled.ts`, and the package's `packet.ts` exports its `PacketContent` for the build to read.
 import type { Publisher } from '../../integrations/publisher.js'
+import type { ListDescriber } from '../integrations/carried-checks.js'
 
 /**
  * A row of the load order that an earlier build kept in core under a plain id, and a row of this packet's declaration that took its place. The person's mode for the earlier
@@ -119,6 +120,12 @@ export interface PacketListing {
    * names, each holding only a choice the person made for the package. A file in that folder that no listing names is never carried.
    */
   readonly preferenceFiles?: readonly string[]
+  /**
+   * What each of the packet's Address lists answers to `describe` for a coin, by declaration id and code: the one path template it derives at, with the spelling of the coin's key when it names one. The first start
+   * pins every list under this description and starts no test host to ask the page (`../integrations/carried-checks.ts`), so it is computed from the same table the list's page answers from, and the build's tests hold
+   * the two equal (`test/integrations/e2e-packet-checks.test.ts`). A listed Address list with no description here is refused. Absent for a packet with no Address list.
+   */
+  readonly describes?: ListDescriber
 }
 
 /** What `src/packages/<name>/packet.ts` exports, as `packet`: the files of the package's site. The build puts them together, hashes them and writes them beside the main build. */

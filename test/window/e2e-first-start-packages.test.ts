@@ -19,7 +19,7 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 function addedInMs (output: string, host: string): number | undefined {
   const line = /\[preinstalled\] the pass took \d+ ms: ([^\n]*)/.exec(output)?.[1]
   const own = line?.split(', ').find((each) => each.startsWith(`${host} `))
-  const match = /^\S+ (\d+) ms \(installed\)$/.exec(own ?? '')
+  const match = /^\S+ (\d+) ms \(installed(?:; checked by the build)?\)$/.exec(own ?? '')
   return match === null ? undefined : Number(match[1])
 }
 

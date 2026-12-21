@@ -12,6 +12,7 @@ import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
 import { conformanceNet as ethNet, ethConformanceInvoke } from '../../wallet/eth/conformance.js'
 import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
 import { pinOfList } from '../../wallet/address-list.js'
+import type { AddressListInfo } from '../../wallet/address-list.js'
 import { listFits } from '../../wallet/compatibility.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import { createConformanceAccount, nostrConformanceInvoke } from '../../wallet/nostr/conformance.js'
@@ -20,12 +21,13 @@ import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
 import { formatsOf } from '../../standards/coins/index.js'
 import { CRYPTO_REQUIRES } from '../wallet/builtins.js'
 import { BTC_READ_CODE, ETH_READ_CODE } from '../wallet/net-reads.js'
-import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
+import { createIntegrationAddressList, ADDRESS_LIST_CODE, MAX_TEMPLATE } from '../wallet/integration-address-list.js'
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
-import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
+import { conformanceFailed, listNotDeclared, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { accountOnTheFly, keysOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
+import type { CarriedChecks } from './carried-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { CheckNetworks } from './node-hosting.js'
 
@@ -118,6 +120,20 @@ async function checkCrypto (declaration: CryptoIntegration, invoke: (code: strin
   return { report: total }
 }
 
+/** What holds an Address list's description to the coin's keys and to the lists the wallet offers already: the pin it is recorded under, or why it is refused. Reads the description and the profile, and starts nothing. */
+function listFit (declaration: AddressListIntegration, code: StandardCode, described: AddressListInfo, deps: ConformanceDeps): { readonly pin: string } | { readonly refusal: RunRefusal } {
+  // A list that only shows addresses has no view in this version of Orivon, so it would carry the badge and do nothing.
+  if (described.kind === 'fixed') return { refusal: listUnusable(declaration.name, code, 'only shows addresses, which this version of Orivon cannot show yet') }
+  const fit = listFits(described, CRYPTO_REQUIRES[code])
+  if (!fit.ok) return { refusal: listUnusable(declaration.name, code, fit.reason === 'outside-crypto' ? 'is outside the keys of the coin' : 'is not a path with exactly one {i}') }
+  const clash = (deps.offeredLists?.(code) ?? []).find((offered) => {
+    const other = parseTemplate(offered.pathTemplate)
+    return other !== null && templatesCollide(fit.template, other)
+  })
+  if (clash !== undefined) return { refusal: listUnusable(declaration.name, code, `would give an address that ${clash.label} gives to another site`) }
+  return { pin: pinOfList(described) }
+}
+
 async function checkList (declaration: AddressListIntegration, invoke: (code: string) => ConformanceInvoke, deps: ConformanceDeps): Promise<Outcome> {
   let total: ConformanceReport | undefined
   const pins: Record<string, string> = {}
@@ -135,16 +151,9 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
     })
     const described = await list.describe()
     if (described === undefined) return { refusal: listUnusable(declaration.name, code, 'does not follow the standard') }
-    // A list that only shows addresses has no view in this version of Orivon, so it would carry the badge and do nothing.
-    if (described.kind === 'fixed') return { refusal: listUnusable(declaration.name, code, 'only shows addresses, which this version of Orivon cannot show yet') }
-    pins[code] = pinOfList(described)
-    const fit = listFits(described, CRYPTO_REQUIRES[code])
-    if (!fit.ok) return { refusal: listUnusable(declaration.name, code, fit.reason === 'outside-crypto' ? 'is outside the keys of the coin' : 'is not a path with exactly one {i}') }
-    const clash = (deps.offeredLists?.(code) ?? []).find((offered) => {
-      const other = parseTemplate(offered.pathTemplate)
-      return other !== null && templatesCollide(fit.template, other)
-    })
-    if (clash !== undefined) return { refusal: listUnusable(declaration.name, code, `would give an address that ${clash.label} gives to another site`) }
+    const fit = listFit(declaration, code, described, deps)
+    if ('refusal' in fit) return fit
+    pins[code] = fit.pin
     // The description is a check of its own: it ran, it passed, and it expected an answer.
     total = add(total, { passed: 1, answered: 1, ran: 1, skipped: 0, failed: [] })
   }
@@ -152,11 +161,40 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
 }
 
 /**
+ * What a Crypto or an Address list the build carries is held to with no host. A Crypto is held to what its host path reads without a host: the module of each code and the coin's test driver must be in this build.
+ * An Address list is pinned under the description the build declares for each of its codes, held to the same bounds as an answer from its page, to the coin's keys and to the lists the wallet offers already.
+ * A code the build declares no description for is refused, never pinned blind.
+ */
+function checkCarried (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps, carried: CarriedChecks): Outcome {
+  if (declaration.type === 'crypto') {
+    for (const code of declaration.codes) {
+      if (deps.registry.lookup(code) === null || CRYPTO_REQUIRES[code] === undefined || !Object.hasOwn(CONFORMANCE_DRIVERS, code)) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
+    }
+    return { report: undefined }
+  }
+  const pins: Record<string, string> = {}
+  for (const code of declaration.codes) {
+    const answer = carried.describe(declaration.id, code)
+    if (answer === undefined) return { refusal: listNotDeclared(declaration.name, code) }
+    if (answer.kind === 'derivation' && answer.pathTemplate.length > MAX_TEMPLATE) return { refusal: listUnusable(declaration.name, code, 'is longer than a path may be') }
+    if (answer.kind === 'derivation' && answer.format !== undefined && !formatsOf(code).includes(answer.format)) return { refusal: listUnusable(declaration.name, code, 'names a spelling of the key the coin does not have') }
+    const described: AddressListInfo = answer.kind === 'fixed'
+      ? { id: declaration.id, code, label: declaration.name, kind: 'fixed' }
+      : { id: declaration.id, code, label: declaration.name, kind: 'derivation', pathTemplate: answer.pathTemplate, ...(answer.format === undefined ? {} : { format: answer.format }) }
+    const fit = listFit(declaration, code, described, deps)
+    if ('refusal' in fit) return fit
+    pins[code] = fit.pin
+  }
+  return { report: undefined, lists: pins }
+}
+
+/**
  * A Crypto or an Address list tested through its host: the host is started over the pinned bundle with no network and no grant, the
- * checks go through its channel, and the host is ended before the answer, whatever the answer is.
+ * checks go through its channel, and the host is ended before the answer, whatever the answer is. One the build carries starts no host (`checkCarried`).
  */
 export async function checkWalletCode (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps): Promise<Outcome> {
   const { name } = declaration
+  if (deps.carriedChecks !== undefined) return checkCarried(declaration, deps, deps.carriedChecks)
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration, checkNetworksOf(declaration))
   if (!started.ok) return { refusal: nodeNotStarted(name, started.reason) }
