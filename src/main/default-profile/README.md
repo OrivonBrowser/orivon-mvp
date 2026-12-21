@@ -29,6 +29,8 @@ bookmarked anything or never installed an extension is not new, and a damaged re
 file. A person who empties the bar is never given it back by a start. The browser extensions a new profile starts with are not
 seeded here: they are carried by a package the build pre-installs (`../preinstalled/`, `../../packages/extensions/`), which a first start adds as it adds any site's integrations.
 
+**The bar's addresses are written in the form the store keeps, so seeding waits for nothing.** The store keeps a `.eth` name's site at the origin it is served at (`https://vitalik.eth/`), and that form is accepted whatever the browser has added. An `ipfs://` form is accepted only once the IPFS package has claimed its scheme, which comes with adding that package, so a seed written that way would wait for a package the bar does not need. `bookmarks-first-launch.test.ts` and `default-profile.test.ts` claim no scheme and require every address as written to be the one the store keeps.
+
 **`ORIVON_DEFAULT_PROFILE=off` skips the bar and the extensions.** The end-to-end suite sets it so a spec starts from a
 blank profile; `npm run dev` leaves it on. Off, the bookmark store is handed no seed and the first start of the profile adds no extension that a package the build pre-installs carries: the install
 subsystem reads `defaultProfileOn` and tells the pre-install (`../preinstalled/run.ts`, `withExtensions`), which leaves out each integration whose manifest
