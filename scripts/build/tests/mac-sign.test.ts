@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { bareRuntimeRecord, signWith, withBareEntitlements } from '../mac-sign.mjs'
+import { afterSign, bareRuntimeRecord, signWith, withBareEntitlements } from '../mac-sign.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const BARE = '/build/release/mac-arm64/Orivon.app/Contents/Resources/bare-runtime/darwin-arm64/bare'
@@ -88,6 +88,19 @@ describe('the Bare runtime\'s record around signing', () => {
     await expect(signWith(sign, undefined, bareRuntimeRecord(pin))({ app: appWith('other!').app } as never)).rejects.toThrow('not the Bare runtime the pin names for darwin-arm64')
     await expect(signWith(sign, undefined, bareRuntimeRecord(pin))({ app: join(tmpdir(), 'none.app') } as never)).rejects.toThrow('holds no Bare runtime program')
     expect(sign).not.toHaveBeenCalled()
+  })
+
+  it('is what electron-builder runs after signing: a build asked to be signed and left unsigned fails', async () => {
+    const { out, folder } = appWith('pinned')
+    const context = (forceCodeSigning: boolean, electronPlatformName = 'darwin'): never =>
+      ({ electronPlatformName, appOutDir: out, packager: { forceCodeSigning, appInfo: { productFilename: 'Orivon' } } }) as never
+
+    await expect(afterSign(context(true))).rejects.toThrow('no signing identity was found')
+    await expect(afterSign(context(false))).resolves.toBeUndefined()
+    await expect(afterSign(context(true, 'win32'))).resolves.toBeUndefined()
+    writeFileSync(join(folder, 'signed.json'), '{}')
+    await expect(afterSign(context(true))).resolves.toBeUndefined()
+    expect(readFileSync(join(root, 'electron-builder.yml'), 'utf8')).toMatch(/^afterSign: \.\/scripts\/build\/mac-sign\.mjs$/m)
   })
 })
 

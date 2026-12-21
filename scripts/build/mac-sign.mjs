@@ -91,4 +91,17 @@ export function signWith(sign, wait = (ms) => new Promise((resolve) => setTimeou
   }
 }
 
+/**
+ * electron-builder's `afterSign`. When no certificate is found it skips signing without calling the signing function
+ * above and reports success, so a build that was asked to be signed (`forceCodeSigning`) is refused here instead.
+ */
+export async function afterSign({ electronPlatformName, appOutDir, packager }) {
+  if (electronPlatformName !== 'darwin' || packager.forceCodeSigning !== true) return
+  const app = join(appOutDir, `${packager.appInfo.productFilename}.app`)
+  const programs = bareProgramsIn(app)
+  if (programs.length === 0 || programs.some(({ folder }) => !existsSync(join(folder, SIGNED_FILE)))) {
+    throw new Error(`${app} was asked to be signed and was not: no signing identity was found. Set CSC_LINK (or a Developer ID in the keychain), or use npm run package:mac for an ad hoc build`)
+  }
+}
+
 export default signWith(signAsync)

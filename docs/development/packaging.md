@@ -1089,7 +1089,9 @@ noticed by Orivon's own check.
 - **macOS.** Every file in the app that is an executable is signed, the Bare program among them, with the hardened runtime. Its
   entitlements are `build/entitlements.bare.mac.plist`, which `scripts/build/mac-sign.mjs` (named by `mac.sign`) gives that one file:
   the JIT entitlements V8 needs, as the app has, and library validation off, because a worker loads native add-ons its own build
-  made, signed by no Orivon certificate. The app and its helpers keep library validation. *Provisional:* no macOS machine has
+  made, signed by no Orivon certificate. The app and its helpers keep library validation. A build asked to be signed
+  (`package:mac:signed`) that finds no identity fails: electron-builder would skip signing and report success, so
+  `mac-sign.mjs`'s `afterSign` refuses it. *Provisional:* no macOS machine has
   signed or run it yet; `node scripts/ci/cross-os.mjs --packaged` runs the signed path on GitHub's macOS runner.
 - **Windows.** The program is `bare.exe`, and stays unsigned whatever certificate is set: `win.signExts` excludes it,
   because electron-builder signs the `.exe` files under `resources/` once a certificate is set, and a signature would

@@ -53,6 +53,9 @@ asar: true
 # choice here, not an unexamined default -- see docs/development/packaging.md for what
 # it does and does not buy.
 
+# Refuses a macOS build that was asked to be signed and was not (scripts/build/mac-sign.mjs).
+afterSign: ./scripts/build/mac-sign.mjs
+
 npmRebuild: false
 # SAFETY CONSTRAINT, not a build-time-savings optimisation -- read this before ever
 # flipping it. `electron-builder`'s own installed source
