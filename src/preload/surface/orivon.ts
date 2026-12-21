@@ -3,6 +3,7 @@ import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
+import { barePathsBridge, bareRunBridge, readBareVersions } from './bare.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { webOpenContextBridge } from './web.js'
@@ -298,7 +299,8 @@ function exposeFallback (): void {
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection },
     net: { lookup: deniedRejection },
-    web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
+    web: { openContext: deniedRejection, setEmbedScript: deniedRejection },
+    bare: { versions: readBareVersions(), run: deniedRejection, paths: deniedRejection }
   })
 }
 
@@ -362,7 +364,10 @@ export function buildOrivonBridge (): MainWorldBridge {
     netUdpBind: netUdpBindBridge,
     netListen: netListenBridge,
     netListenSecure: netListenSecureBridge,
-    netLookup: netLookupBridge
+    netLookup: netLookupBridge,
+    bareVersions: readBareVersions(),
+    bareRun: bareRunBridge,
+    barePaths: barePathsBridge
   }
 }
 

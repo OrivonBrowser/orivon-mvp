@@ -454,7 +454,7 @@ export class OriginTable {
       else if (record.entry.kind === 'file') files += 1
       else if (record.entry.kind === 'webContext') webContexts += 1
       else if (record.entry.kind === 'embed') embeds += 1
-      else identities += 1
+      else if (record.entry.kind === 'identity') identities += 1
     }
     return { sockets, files, identities, webContexts, embeds }
   }

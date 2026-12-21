@@ -125,7 +125,7 @@ export function fakePortPair (): { readonly pair: PortPair, readonly port1: Retu
 
 /** A PortTransport whose createPortPair always returns the SAME pair -- fine for tests that make at most one net.connect call. */
 export function fakeTransport (pair: PortPair): PortTransport {
-  return { createPortPair: () => pair, registry: createPortRegistry(), dials: createPendingDials() }
+  return { createPortPair: () => pair, registry: createPortRegistry(), dials: createPendingDials(), bare: createPortRegistry() }
 }
 
 /**
@@ -145,6 +145,7 @@ export function fakeMultiTransport (): PortTransport & { readonly pairs: Readonl
     },
     registry: createPortRegistry(),
     dials: createPendingDials(),
+    bare: createPortRegistry(),
     pairs
   }
 }

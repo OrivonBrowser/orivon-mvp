@@ -63,7 +63,7 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
     trust: {
       websiteScore: notImplemented('trust.websiteScore')
     },
-    // Replaced by the orivon.bare surface.
+    // NIP-07 never reaches orivon.bare; the member is here because `Orivon` has it.
     bare: {
       versions: null,
       run: notImplemented('bare.run'),

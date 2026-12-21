@@ -19,7 +19,7 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
-import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BarePaths, BareExit, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
 
@@ -177,6 +177,26 @@ export interface MainWorldSocketBridge {
 }
 
 /**
+ * What `orivon.bare.run` hands the main world (provisional): four ports' worth of stream bridges, which the main world
+ * builds exactly as it builds a socket's, plus the worker's own `closed` and three round trips. `../ports/bare-worker.ts`
+ * makes it.
+ */
+export interface MainWorldBareWorkerBridge {
+  readonly id: string
+  /** The IPC connection, both directions. */
+  readonly ipc: MainWorldSocketBridge
+  /** Written to, never read from. */
+  readonly stdin: MainWorldSocketBridge
+  /** Read from, never written to. */
+  readonly stdout: MainWorldSocketBridge
+  readonly stderr: MainWorldSocketBridge
+  readonly closed: Promise<void>
+  readonly close: () => Promise<void>
+  readonly kill: (signal?: string) => Promise<boolean>
+  readonly exit: () => Promise<BareExit>
+}
+
+/**
  * The full shape `surface/orivon.ts` passes as installOrivon's `bridge`
  * argument -- one plain proxied closure per orivon.* method that needs a
  * main-world build step, each wrapped exactly once (`./main-world-socket.ts`'s
@@ -251,6 +271,10 @@ export interface MainWorldBridge {
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  /** `orivon.bare.versions` (provisional): a plain value read once when the page loads, null where no runtime is pinned. */
+  bareVersions: { readonly bare: string } | null
+  bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
+  barePaths: () => Promise<BarePaths>
 }
 
 /** The four `CallSite.prototype` methods `./main-world-socket.ts`'s `mapFrames` needs, saved once at install rather than read live (that file's README.md Design notes) -- moved here for the same Rule 2 reason as everything else in this file: an `interface` produces no JS. */

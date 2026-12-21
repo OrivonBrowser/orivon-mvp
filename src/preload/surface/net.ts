@@ -49,7 +49,8 @@ interface TcpServerDescriptor {
   readonly localPort: number
 }
 
-const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
+/** The one port bridge of this preload: every handle's ports arrive on one channel, so a second bridge would race this one for them (`./bare.ts` takes a worker's four from here). */
+export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
 
 /**
  * The one net.connect closure handed into the main world. Correlates the

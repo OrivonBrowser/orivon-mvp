@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { dispatchApp } from '../app.js'
 import type { AppControlMethod } from '../app.js'
+import { dispatchBare } from '../bare.js'
+import type { BareControlMethod } from '../../bare-params.js'
 import { dispatchFs } from '../fs.js'
 import type { FsControlMethod } from '../fs.js'
 import { dispatchId } from '../id.js'
@@ -60,6 +62,15 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
     const broker = stubBroker([])
 
     await expect(dispatchTrust(broker, APP, UNROUTED as unknown as TrustControlMethod, {}, undefined))
+      .rejects.toMatchObject({ code: 'internal' })
+  })
+
+  it('dispatchBare throws internal rather than resolving undefined', async () => {
+    const broker = stubBroker([])
+    const event = { senderFrame: null, sender: { mainFrame: null, session: undefined, reload: () => {}, isDestroyed: () => false } }
+    const caller = { window: () => undefined, stillOn: () => true }
+
+    await expect(dispatchBare(broker, APP, UNROUTED as unknown as BareControlMethod, {}, event, undefined, caller))
       .rejects.toMatchObject({ code: 'internal' })
   })
 })

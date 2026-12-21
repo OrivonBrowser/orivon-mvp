@@ -91,6 +91,8 @@ export function stubBroker (
     secretsEncrypt: (origin: string, plaintext: Uint8Array) => Promise<Uint8Array>
     secretsDecrypt: (origin: string, ciphertext: Uint8Array) => Promise<Uint8Array>
     trustRequireScoreGrant: (origin: string) => void
+    bareRun: Broker['bare']['run']
+    barePaths: Broker['bare']['paths']
     registerApp: (origin: string, manifest: Manifest) => Promise<void>
     versionFloorFor: (origin: string) => Promise<string>
     rollbackAcknowledgedVersionFor: (origin: string) => Promise<string | undefined>
@@ -282,6 +284,16 @@ export function stubBroker (
         calls.push({ method: 'trust.requireScoreGrant', origin, args: undefined })
         if (overrides.trustRequireScoreGrant === undefined) notStubbedSync()
         else overrides.trustRequireScoreGrant(origin)
+      }
+    },
+    bare: {
+      run: async (origin, entry, args, caller) => {
+        calls.push({ method: 'bare.run', origin, args: { entry, args, caller } })
+        return await (overrides.bareRun?.(origin, entry, args, caller) ?? notStubbed())
+      },
+      paths: async (origin, caller) => {
+        calls.push({ method: 'bare.paths', origin, args: caller })
+        return await (overrides.barePaths?.(origin, caller) ?? notStubbed())
       }
     },
     registerApp: async (origin, manifest) => {

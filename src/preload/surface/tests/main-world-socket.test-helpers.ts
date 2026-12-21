@@ -6,12 +6,12 @@
 
 import vm from 'node:vm'
 import type {
-  MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
+  MainWorldBareWorkerBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
 } from '../main-world-bridges.js'
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import type { BindScope } from '../../../contracts/capability-api.js'
-import type { SecureListenOptions } from '../../../contracts/index.js'
+import type { BarePaths, SecureListenOptions } from '../../../contracts/index.js'
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
 
@@ -203,6 +203,9 @@ export function fakeBridge (
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  bareVersions: { readonly bare: string } | null
+  bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
+  barePaths: () => Promise<BarePaths>
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -252,7 +255,12 @@ export function fakeBridge (
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
-    netLookup: async () => []
+    netLookup: async () => [],
+    // Present so this fake still satisfies installOrivon's bridge shape --
+    // main-world-socket-bare.test.ts drives orivon.bare.
+    bareVersions: null,
+    bareRun: async () => { throw new Error('bare.run is not stubbed') },
+    barePaths: async () => ({ root: '/', separator: '/' })
   }
 }
 
