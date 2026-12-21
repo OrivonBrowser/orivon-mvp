@@ -71,7 +71,8 @@ export interface BareWorkerHostDeps {
   readonly declaration: (origin: string) => Promise<WorkerDeclaration | undefined>
   readonly packSource: (origin: string, kind: OriginKind, folder: string) => PackSource
   readonly userDataPath: string
-  readonly limits: Pick<Limits, 'barePackMaxFiles' | 'barePackMaxBytes' | 'bareStopGraceMs' | 'bareWorkers'>
+  /** `LIMITS`, or what a test needs of it. */
+  readonly limits: Readonly<Record<keyof Pick<Limits, 'barePackMaxFiles' | 'barePackMaxBytes' | 'bareStopGraceMs' | 'bareWorkers'>, number>>
   readonly pages: Pick<PageTracker, 'countAt' | 'onceEmpty'>
   readonly startProcess?: (options: StartOptions) => Promise<StartResult>
   readonly stopProcess?: (worker: StartedProcess, graceMs: number) => Promise<BareExit>
