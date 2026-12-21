@@ -184,7 +184,12 @@ export const LIMITS = {
    * How long a stopping worker has between its IPC end closing and the broker killing its process tree, so a
    * database it holds can finish a write. PROVISIONAL: AI-chosen, awaiting owner confirmation.
    */
-  bareStopGraceMs: 3000
+  bareStopGraceMs: 3000,
+  /**
+   * The most workers one origin may have running at once (`orivon.bare`, `bare.ts`); a start past it is refused
+   * `unavailable`, naming the gate. PROVISIONAL: AI-chosen, awaiting owner confirmation.
+   */
+  bareWorkers: 8
 } as const
 
 export type Limits = typeof LIMITS

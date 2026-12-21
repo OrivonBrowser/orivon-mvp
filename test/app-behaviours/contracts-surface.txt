@@ -501,7 +501,8 @@ export const LIMITS = {
   secureHandshakeMs: 10_000,
   barePackMaxFiles: 20_000,
   barePackMaxBytes: 512 * 1024 * 1024,
-  bareStopGraceMs: 3000
+  bareStopGraceMs: 3000,
+  bareWorkers: 8
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts

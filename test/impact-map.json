@@ -41,7 +41,6 @@
     { "prefix": "src/main/auth", "run": ["sites"] },
     { "prefix": "src/main/bare", "run": ["@core"] },
     { "prefix": "src/main/browsing", "run": ["toolbar", "tabs", "sites"] },
-    { "prefix": "src/main/bare", "run": [] },
     { "prefix": "src/main/children", "run": ["@core"] },
     { "prefix": "src/main/app-setup", "run": ["@core", "web3", "tabs"] },
     { "prefix": "src/main/consent", "run": ["@core"] },
