@@ -334,6 +334,7 @@ export function ethNamesReading (): EthNamesReading {
   const choice = hostAsleep ? renewal.choose() : renewal.chosen ?? renewal.choose()
   const node = ipfsNodeState()
   return ethReport.reading({
+    lightClient: lightClient.state,
     switchedOff: lightClientSwitchedOff(),
     hostAsleep,
     hostDown: hostDown !== undefined,

@@ -11,6 +11,8 @@ import type { ServerCounts, ServerOutcome } from '../../protocols/verifier-host/
 
 /** What the caller reads at the moment of the report. */
 export interface EthNow {
+  /** The last status of the host that runs now; `off` while it has no light client. */
+  readonly lightClient: LightClientState['state']
   readonly switchedOff: boolean
   readonly hostAsleep: boolean
   readonly hostDown: boolean
@@ -31,7 +33,6 @@ function added (into: ServerCounts[], from: readonly ServerCounts[]): ServerCoun
 }
 
 export class EthReport {
-  private state: LightClientState = { state: 'off' }
   private failure: string | undefined
   private failedStarts = 0
   private startedAt: number | undefined
@@ -48,7 +49,6 @@ export class EthReport {
   constructor (private readonly now: () => number) {}
 
   status (state: LightClientState): void {
-    this.state = state
     if (state.state === 'starting' || state.state === 'syncing') this.startedAt ??= this.now()
     if (state.state === 'failed') {
       this.failedStarts++
@@ -61,7 +61,6 @@ export class EthReport {
   hostStarting (): void {
     this.past = added(this.past, this.current)
     this.current = []
-    this.state = { state: 'starting' }
   }
 
   servers (counts: readonly ServerCounts[]): void {
@@ -81,7 +80,7 @@ export class EthReport {
     const { checkpoint } = now
     return {
       lightClient: {
-        state: now.switchedOff ? 'switched-off' : now.hostDown ? 'down' : now.hostAsleep ? 'asleep' : this.state.state,
+        state: now.switchedOff ? 'switched-off' : now.hostDown ? 'down' : now.hostAsleep ? 'asleep' : now.lightClient,
         failure: this.failure,
         failedStarts: this.failedStarts,
         msToFirstSync: this.msToFirstSync

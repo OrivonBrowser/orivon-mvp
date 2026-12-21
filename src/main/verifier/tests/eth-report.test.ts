@@ -3,6 +3,7 @@ import { EthReport } from '../eth-report.js'
 import type { EthNow } from '../eth-report.js'
 
 const NOW: EthNow = {
+  lightClient: 'synced',
   switchedOff: false,
   hostAsleep: false,
   hostDown: false,
