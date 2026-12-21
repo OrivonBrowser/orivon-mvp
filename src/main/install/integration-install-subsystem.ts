@@ -7,7 +7,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integration-install.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
-import { markStartup } from '../startup/startup-marks-runner.js'
+import { markStartup, whenMarked } from '../startup/startup-marks-runner.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { defaultProfileOn } from '../default-profile/default-profile.js'
 import { addedLibraries } from '../integration-host/installed-host-spec.js'
@@ -29,7 +29,7 @@ import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCar
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
-import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
+import { PACKETS_WINDOW_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, packetsHeldForTest, settledWithin } from '../preinstalled/launch.js'
 import { preinstallPassEnded } from '../preinstalled/carry-inputs.js'
 import { switchOffNamed } from '../preinstalled/rows-off.js'
 import type { PreinstallResult } from '../preinstalled/run.js'
@@ -75,8 +75,9 @@ import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
-// What the rest of the browser takes from `../preinstalled/`, which only this file imports: the origins the build lists and the names of the preference files its packets list, which only read,
+// What the rest of the browser takes from `../preinstalled/`, which only this file imports: how long web pages wait for the packets, the origins the build lists and the names of the preference files its packets list, which only read,
 // and the one helper that copies those files into a private session, which writes inside that session's own directory. None of them adds a site or starts anything on import.
+export { PACKETS_WEB_WAIT_MS } from '../preinstalled/launch.js'
 export { preinstalledOrigins } from '../preinstalled/listed.js'
 export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/preference-files.js'
 
@@ -218,9 +219,8 @@ export const integrationInstallSubsystem: Subsystem = {
     recheckWhenStandardsChange({ ...rules, notRegistered, onChange: (listener) => standards.registry.onChange(listener), whenFree: (run) => { standards.registry.whenFree(run) } })
     // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
     await registerInstalledPrincipals({ integrations, broker, skip: notRegistered })
-    // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
-    // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
-    // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
+    // The packages the build carries are added through the install every added integration takes, once the first window is shown (`firstPass` below): the window waits for none of it,
+    // and web pages wait for the pass (`../startup/web-ready.ts`). One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below).
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
@@ -256,10 +256,9 @@ export const integrationInstallSubsystem: Subsystem = {
     const readFromFiles = listed.packets.filter((one) => one.look === undefined || one.declarations === undefined).length
     if (readFromFiles > 0) console.log(`[preinstalled] ${readFromFiles} of the ${listed.packets.length} packages listed carry no facts from the build: their files were read, and the start waited ${Date.now() - factsAsked} ms for them`)
     completeCarried(blocks, installDeps.packageNames, (line) => { console.log(line) })
-    const marked = markPending()
-    markStartup('packetsStart')
-    // A test build can have a package's rows added off: they are switched as soon as the pass that added the packet ends, before the first window when it ends in time.
-    // The same end of a pass runs the earlier switch's carry again (a packet added after the start's wait has its rows only now), whatever the switch above did.
+    await markPending()
+    // A test build can have a package's rows added off: they are switched as soon as the pass that added the packet ends.
+    // The same end of a pass runs the earlier switch's carry again (a packet added after the stores were read has its rows only now), whatever the switch above did.
     const switchOff = (results: readonly PreinstallResult[]): void => {
       try {
         switchOffNamed(results, listed.packets, integrations)
@@ -267,17 +266,32 @@ export const integrationInstallSubsystem: Subsystem = {
         preinstallPassEnded()
       }
     }
-    const packets = startPreinstalls(notForCarried(listed.packets)).catch((error: unknown) => {
-      console.error('[preinstalled] the packages this browser carries were not added:', error)
-      return []
-    }).then((results) => { switchOff(results); return results })
-    if (!await settledWithin(packets, PACKETS_LAUNCH_WAIT_MS)) console.warn('[preinstalled] the packages this browser carries are still being added: the start does not wait for them')
-    await marked
-    void packets.then(markPending).catch((error: unknown) => { console.error('[preinstalled] the name resolvers not added were not listed after the pass:', error) })
-    markStartup('packetsAdded')
+    // Adds the packets: it begins when the first window is shown, so it costs that window nothing, or after a cap when none is (a private session's pass adds nothing and begins at once).
+    // It never rejects, and settles once the packets' rows are in the registry and the namespaces of the resolvers not added are listed.
+    const addPackets = async (): Promise<readonly PreinstallResult[]> => {
+      if (!ctx.privateSession && !await settledWithin(whenMarked('windowShown'), PACKETS_WINDOW_WAIT_MS)) console.log(`[preinstalled] no window was shown within ${String(PACKETS_WINDOW_WAIT_MS)} ms: the packages this browser carries are added without one`)
+      markStartup('packetsStart')
+      let results: readonly PreinstallResult[] = []
+      try {
+        await packetsHeldForTest()
+        results = await startPreinstalls(notForCarried(listed.packets))
+      } catch (error) {
+        console.error('[preinstalled] the packages this browser carries were not added:', error)
+      }
+      try {
+        switchOff(results)
+        await markPending()
+      } catch (error) {
+        console.error('[preinstalled] the name resolvers not added were not listed after the pass:', error)
+      }
+      markStartup('packetsAdded')
+      return results
+    }
     // What a package this build carries offers to add, and an Add of it, are read from the files the build holds for its site: they need no lookup of the site's name, so they hold when the package holds nothing here.
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows, rowCarries: rowCarriesOf() })
+    const declarations = (await reading).declarations
+    const firstPass = addPackets()
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, resolverRows, rowCarries: rowCarriesOf(), firstPass })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })
@@ -298,7 +312,7 @@ export const integrationInstallSubsystem: Subsystem = {
     installIntegrationHostSeam(installDeps, ctx.integrationHost, standards, turns)
     // Adds the sites the build vendors, once each, in the background once the packages are in: the start does not wait for them. Then, after a wait, each site a pass left refused for a
     // reason that comes and goes (none of which counts as a try) is tried again, a few times; one after the other, so a single list of tries is written to at a time.
-    packets.then(async (first) => {
+    firstPass.then(async (first) => {
       const sites = await startPreinstalls(preinstallOf(listed.sites)).catch((error: unknown) => {
         console.error('[preinstalled] the sites this browser carries were not added:', error)
         return []

@@ -72,6 +72,9 @@ it('starts a new profile with the bookmarks, the Extensions button and Orivon Fe
     const startup = JSON.parse(startupLine() as string) as { firstRun: boolean, marks: Record<string, number | null> }
     expect(startup.firstRun).toBe(true)
     expect(Number.isInteger(startup.marks['packetsStart']) && Number.isInteger(startup.marks['packetsAdded'])).toBe(true)
+    // The window waits for none of the packages; web pages wait for them.
+    expect(startup.marks['windowShown']).toBeLessThanOrEqual(startup.marks['packetsStart'] as number)
+    expect(startup.marks['packetsAdded']).toBeLessThanOrEqual(startup.marks['webContentReady'] as number)
 
     expect(await evaluateRetrying(chrome, () => {
       const button = document.getElementById('extensions-menu-btn')

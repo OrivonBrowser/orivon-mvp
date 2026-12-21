@@ -276,8 +276,9 @@ export const extensionsSubsystem: Subsystem = {
       installFromStore: store.installFromStore,
       checkForUpdates: store.checkForUpdates,
       updateFromStore: store.updateFromStore,
-      installFromSite: async (site, where) => await installFromSite(install, site, where),
-      updateFromSite: async (site, where) => await updateFromSite(install, site, where),
+      // A package's extension is installed by the start's pass, beside the tail that loads the person's extensions: it waits for them, so the two never load one folder at once.
+      installFromSite: async (site, where) => { await loaded; return await installFromSite(install, site, where) },
+      updateFromSite: async (site, where) => { await loaded; return await updateFromSite(install, site, where) },
       recordSiteCheck: async (id, result, outcome) => { await recordSiteCheck(install, id, result, outcome) },
       prefs,
       commandKeys,

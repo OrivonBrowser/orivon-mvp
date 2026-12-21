@@ -69,6 +69,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly listedDeclarations?: readonly Integration[]
   /** The rows of the packets in that list that took over from rows an earlier build kept in the load order, for what the person kept of those to be carried to them once. */
   readonly rowCarries?: readonly CarriedRow[]
+  /** Settles, and never rejects, once the start's pass has added the packages the build carries; web pages wait for it. */
+  readonly firstPass?: Promise<unknown>
   /** The name resolvers the build's packets add that the profile has not added: what Name resolution lists, with Try again and the place of the engine row. Absent before the packets are tried, and in a build with none. */
   readonly resolverRows?: ResolverRows
 }

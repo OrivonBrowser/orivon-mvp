@@ -4,6 +4,7 @@ import { ATTILA_DECLARATION } from '../../../packages/attila/integration/declara
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { ADDRESSES } from '../../../protocols/address.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
+import { afterFirstPass } from '../bring-at-first-pass.js'
 import { SCORE_KEY, scoreSourcesOf } from '../builtins/scores.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -343,5 +344,37 @@ describe('the Web3 Score provider the settings file held, when the claim of its 
     const release = claimPackageSchemes(IPFS_DECLARATION)
     expect(migrateFully(service, settingsHolding(RELEASED_ADDRESS)).override).toBeUndefined()
     release()
+  })
+})
+
+describe('the Web3 Score provider the settings file held, on a first start whose pass has not added the providers yet', () => {
+  /** A registry the pass has not written yet, and the pass that adds the listed provider to it. */
+  function beforeThePass (): { service: IntegrationsService, pass: () => void } {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    seedBuiltins(service, builtinEnv())
+    return { service, pass: () => { service.install(installed(ATTILA_DECLARATION, SCORE_KEY, LISTED_ORIGIN)) } }
+  }
+
+  it('keeps the choice of asking nobody, brought in after the pass', async () => {
+    const { service, pass } = beforeThePass()
+    const settings = settingsHolding('')
+    let ended: () => void = () => {}
+    const firstPass = new Promise<void>((resolve) => { ended = resolve })
+    const brought = afterFirstPass(Promise.resolve(), firstPass, () => { migrate(service, settings) })
+    pass()
+    ended()
+    await brought
+    expect(attila(service).state).toBe('off')
+    expect(providers(service)).toEqual([])
+    expect(settings.dropped()).toBe(true)
+  })
+
+  it('would lose that choice brought in before the pass, whose first change ends the key\'s hold', () => {
+    const { service, pass } = beforeThePass()
+    const settings = settingsHolding('')
+    expect(migrate(service, settings)).toBe('refused')
+    pass()
+    expect(settings.dropped()).toBe(true)
+    expect(attila(service).state).toBe('on')
   })
 })

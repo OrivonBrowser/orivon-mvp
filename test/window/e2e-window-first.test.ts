@@ -139,7 +139,9 @@ it('has the bundled extension loaded before the first web request of a new profi
     expect(extensionsWhenAsked).toContain(UBLOCK_ORIGIN_ID)
 
     const startup = await startupOf(app)
-    expect(reached(startup, 'packetsAdded')).toBeLessThanOrEqual(reached(startup, 'afterWindowDone'))
+    // The window waited for none of the packages the build carries; web pages waited for them.
+    expect(reached(startup, 'windowShown')).toBeLessThanOrEqual(reached(startup, 'packetsStart'))
+    expect(reached(startup, 'packetsAdded')).toBeLessThanOrEqual(reached(startup, 'webContentReady'))
     expectNoTripwire(app)
   } finally {
     await closeElectron(app)

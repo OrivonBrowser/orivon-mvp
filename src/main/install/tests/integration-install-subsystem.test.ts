@@ -20,8 +20,13 @@ const built = vi.hoisted(() => ({
   // What the wallet subsystem started, once it has: the install reads it when a removal asks, since the wallet starts after it.
   wallet: undefined as undefined | Record<string, unknown>,
   // The `package` blocks the packets' reading gives, which the records of the packages the build carries are completed from.
-  blocks: [] as unknown[]
+  blocks: [] as unknown[],
+  // The mark the first pass waits for, settled unless a test holds it back, and the marks the subsystem made.
+  shown: Promise.resolve() as Promise<void>,
+  marks: [] as string[]
 }))
+
+vi.mock('../../startup/startup-marks-runner.js', () => ({ markStartup: (name: string) => { built.marks.push(name) }, whenMarked: async (name: string) => { built.marks.push(`waited for ${name}`); await built.shown } }))
 
 vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
@@ -75,6 +80,14 @@ const { startUpdateWatch } = await import('../update-watch.js')
 const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 
 const folders: string[] = []
+const startedContexts: Array<{ integrationInstall?: { firstPass?: Promise<unknown> } }> = []
+afterEach(async () => {
+  // A pass left running would take the mocks of the next test.
+  await Promise.all(startedContexts.splice(0).map(async (ctx) => { await ctx.integrationInstall?.firstPass }))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  built.shown = Promise.resolve()
+  built.marks.length = 0
+})
 afterEach(() => { built.deps = undefined; built.calls.length = 0; built.blocks = []; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
 
 // The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing. The listeners the start gave the standards registry are kept.
@@ -88,6 +101,7 @@ function started (privateSession: boolean, installed: { rows?: unknown[], regist
   publishLoader(ctx, {} as never)
   publishStandards(ctx, { view: {}, registry: { onChange: (listener: unknown) => { watching.push(listener); return () => {} } }, router: { callInternal: built.callInternal } } as never)
   publishBroker(ctx, { registerApp: installed.registerApp ?? (async () => {}) } as never)
+  startedContexts.push(ctx)
   return { ctx, userData }
 }
 
@@ -148,22 +162,70 @@ describe('the integration install subsystem', () => {
     expect(built.calls).toEqual(['standards restored', 'principal registered', 'leftovers released'])
   })
 
-  it('adds the packages the build carries before it publishes the install and waits for them, and adds the vendored sites after, without waiting', async () => {
+  it('publishes the install before the pass that adds the packages, and settles without waiting for that pass', async () => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
-    built.listed = { packets: [{ site: { folder: 'one' } }, { site: { folder: 'two' } }], sites: [{ site: { folder: 'vendored' } }] }
-    const events: string[] = []
-    const slowly = async ({ sites }: { sites: ReadonlyArray<{ site: { folder: string } }> }): Promise<[]> => {
-      const names = sites.map((each) => each.site.folder).join(' ')
-      events.push(`${names}: started, install published ${String(ctx.integrationInstall !== undefined)}`)
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      events.push(`${names}: done`)
-      return []
-    }
-    vi.mocked(startPreinstalls).mockImplementationOnce(slowly as never).mockImplementationOnce(slowly as never)
+    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    let finish: () => void = () => {}
+    const passes: string[] = []
+    vi.mocked(startPreinstalls).mockImplementationOnce((async ({ sites }: { sites: ReadonlyArray<{ site: { folder: string } }> }) => {
+      passes.push(`${sites.map((each) => each.site.folder).join(' ')}: install published ${String(ctx.integrationInstall !== undefined)}`)
+      return await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })
+    }) as never)
     await integrationInstallSubsystem.afterReady?.(ctx)
-    expect(events).toEqual(['one two: started, install published false', 'one two: done', 'vendored: started, install published true'])
-    await vi.waitFor(() => { expect(events).toContain('vendored: done') })
+    expect(ctx.integrationInstall?.firstPass).toBeInstanceOf(Promise)
+    await vi.waitFor(() => { expect(passes).toEqual(['one: install published true']) })
+    expect(built.marks).toEqual(['waited for windowShown', 'packetsStart'])
+    finish()
+    await ctx.integrationInstall?.firstPass
+    expect(built.marks).toContain('packetsAdded')
+  })
+
+  it('begins the pass only when the first window is shown', async () => {
+    let show: () => void = () => {}
+    built.shown = new Promise<void>((resolve) => { show = resolve })
+    const { ctx } = started(false)
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+    vi.mocked(startPreinstalls).mockClear()
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(startPreinstalls).not.toHaveBeenCalled()
+    expect(built.marks).not.toContain('packetsStart')
+    show()
+    await ctx.integrationInstall?.firstPass
+    expect(startPreinstalls).toHaveBeenCalled()
+  })
+
+  it('begins the pass after the cap when no window is shown, and says so', async () => {
+    built.shown = new Promise<void>(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const { ctx } = started(false)
+      const { startPreinstalls } = await import('../../preinstalled/start.js')
+      const { PACKETS_WINDOW_WAIT_MS } = await import('../../preinstalled/launch.js')
+      built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+      vi.mocked(startPreinstalls).mockClear()
+      await integrationInstallSubsystem.afterReady?.(ctx)
+      await vi.advanceTimersByTimeAsync(PACKETS_WINDOW_WAIT_MS - 1)
+      expect(startPreinstalls).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await ctx.integrationInstall?.firstPass
+      expect(startPreinstalls).toHaveBeenCalled()
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('no window was shown'))
+    } finally {
+      log.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits for no window in a private session, which shows the pass nothing to add', async () => {
+    built.shown = new Promise<void>(() => {})
+    const { ctx } = started(true)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    await ctx.integrationInstall?.firstPass
+    expect(built.marks).not.toContain('waited for windowShown')
   })
 
   it('completes the records of the packages the build carries from the blocks of its own manifests before the pass that adds the packets starts', async () => {
@@ -175,6 +237,7 @@ describe('the integration install subsystem', () => {
     vi.mocked(completeCarried).mockImplementationOnce(((blocks: unknown) => { events.push(`records completed from ${JSON.stringify(blocks)}`); return [] }) as never)
     vi.mocked(startPreinstalls).mockImplementationOnce((async () => { events.push('pass started'); return [] }) as never)
     await integrationInstallSubsystem.afterReady?.(ctx)
+    await ctx.integrationInstall?.firstPass
     expect(events).toEqual([`records completed from ${JSON.stringify(built.blocks)}`, 'pass started'])
   })
 
@@ -206,54 +269,23 @@ describe('the integration install subsystem', () => {
     expect(vi.mocked(retryPreinstalls).mock.calls[0]?.[0].testHosts).toBe('not-for-carried')
   })
 
-  it('does not hold the first window for packages that are still being added after the bound, and still adds the vendored sites once they are done', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const { ctx } = started(false)
-      const { startPreinstalls } = await import('../../preinstalled/start.js')
-      const { PACKETS_LAUNCH_WAIT_MS } = await import('../../preinstalled/launch.js')
-      built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
-      let finish: () => void = () => {}
-      const calls = vi.mocked(startPreinstalls).mock.calls.length
-      vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
-      const launched = integrationInstallSubsystem.afterReady?.(ctx)
-      let done = false
-      launched?.then(() => { done = true }, () => undefined)
-      await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS - 1)
-      expect(done).toBe(false)
-      await vi.advanceTimersByTimeAsync(1)
-      await vi.waitFor(() => { expect(done).toBe(true) })
-      expect(vi.mocked(startPreinstalls).mock.calls.length).toBe(calls + 1)
-      finish()
-      await vi.waitFor(() => { expect(vi.mocked(startPreinstalls).mock.calls.length).toBe(calls + 2) })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('tells the steps after a pass when the packets\' first pass ends past the start\'s wait, and again when the round that tries again ends, never before', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  it('tells the steps after a pass when the packets\' first pass ends, and again when the round that tries again ends, never before', async () => {
     const { afterPreinstallPass, clearAfterPassSteps } = await import('../../preinstalled/carry-inputs.js')
     const told: string[] = []
     afterPreinstallPass(() => { told.push('a pass ended') })
     try {
       const { ctx } = started(false)
       const { startPreinstalls } = await import('../../preinstalled/start.js')
-      const { PACKETS_LAUNCH_WAIT_MS } = await import('../../preinstalled/launch.js')
       built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
       let finish: () => void = () => {}
       vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
-      const launched = integrationInstallSubsystem.afterReady?.(ctx)
-      let done = false
-      launched?.then(() => { done = true }, () => undefined)
-      await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS)
-      await vi.waitFor(() => { expect(done).toBe(true) })
+      await integrationInstallSubsystem.afterReady?.(ctx)
+      await new Promise((resolve) => setTimeout(resolve, 5))
       expect(told).toEqual([])
       finish()
       await vi.waitFor(() => { expect(told).toEqual(['a pass ended', 'a pass ended']) })
     } finally {
       clearAfterPassSteps()
-      vi.useRealTimers()
     }
   })
 
@@ -305,6 +337,7 @@ describe('the integration install subsystem', () => {
     vi.mocked(startPreinstalls).mockRejectedValueOnce(new Error('the disk is full'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     await integrationInstallSubsystem.afterReady?.(ctx)
+    await ctx.integrationInstall?.firstPass
     expect(error).toHaveBeenCalledWith('[preinstalled] the packages this browser carries were not added:', expect.any(Error))
     expect(ctx.integrationInstall).toBeDefined()
     expect(ctx.preinstalledAdds).toEqual([{ origin: 'https://one.orivon.eth', ids: ['one-id'] }])

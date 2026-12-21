@@ -19,7 +19,7 @@ nothing and starts as before.
 
 **A build carries its own packages as packets.** Each package folder (`src/packages/<name>/`) is built into a site's files under a name of the browser's own site
 (`https://<name>.orivon.eth`), listed with its bundle hash, and installed at a profile's first start through the install every added integration takes, with the question answered as
-Add answers it, before the first window: the profile holds a packet's rows when the person first sees it. Packets are listed in every build, test builds included, and are added
+Add answers it, before the first web page: the first window does not wait, and the profile holds a packet's rows before any page of the web loads. Packets are listed in every build, test builds included, and are added
 in the order the list names them; the sites a build vendors keep their background run, after the packets. A packet that is listed may hold its `orivon.` package name: a manifest `id` under that
 prefix is accepted only from the origin the build's list pairs it with, and from no other, so no site can take the name of a built-in package. Once added, a packet is an added integration in every
 respect: it follows its name and updates by the update path (asked only when it asks for more), a newer build's packet reaches an existing profile the same way, a name that leads to no site leaves
