@@ -25,10 +25,10 @@ describe('capabilities.bare', () => {
     expect(result.manifest.capabilities.bare).toEqual(declared)
   })
 
-  it('maps to the bare.worker kind with no patterns', () => {
+  it('maps to no kind: no ordinary consent offers or grants bare.worker, the origin decides it', () => {
     const result = parseManifest(manifestWith(worker()))
     if (!result.ok) throw new Error(result.reason)
-    expect(patternSetFromCapabilities(result.manifest.capabilities)).toEqual({ 'bare.worker': [] })
+    expect(patternSetFromCapabilities(result.manifest.capabilities)).toEqual({})
   })
 
   it('declares no kind when bare is absent', () => {

@@ -8,13 +8,13 @@
 // `../permissions/bare-worker-row.ts`'s; the ordinary prompts never offer the kind (`../../broker/policy/request-grant.ts`).
 import type { Broker } from '../../broker/broker-contracts.js'
 import { isLoopbackHost, isPersistableOrigin } from '../../broker/policy/origin.js'
-import type { CapabilityKind } from '../../contracts/index.js'
 import type { BareWorkerOffStore } from './bare-worker-off.js'
 import { askCaller, holdCaller } from './ask-caller.js'
+import {
+  BARE_WORKER, BARE_WORKER_BUTTONS, BARE_WORKER_QUESTION_MESSAGE, BARE_WORKER_QUESTION_TITLE, BARE_WORKER_ROW_SENTENCE, BARE_WORKER_SERVER_LINE, bareWorkerEntriesLine
+} from './bare-worker-words.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { DialogCaller } from './request-grant.js'
-
-export const BARE_WORKER: CapabilityKind = 'bare.worker'
 
 /** What the consent needs of the allow-list (`../bare/allow-list.ts`'s `BareAllowList` satisfies it). */
 export interface BareWorkerListing {
@@ -68,19 +68,8 @@ export interface BareWorkerConsent {
   dispose (): void
 }
 
-export const BARE_WORKER_QUESTION_TITLE = 'Let this page run a program on your computer?'
-const MESSAGE = 'This page is not from a developer Orivon knows. The program it starts can do everything you can do on this computer, and no Orivon protection applies to it. Allow it only for code you are writing yourself.'
-/** The headline of the permission row, and the first line of the question's detail. */
-export const BARE_WORKER_ROW_SENTENCE = 'Run a program on your computer with everything you can do on it'
-/** The line under the row of a listed publisher's app. */
-export const BARE_WORKER_LISTED_NOTE = "Granted by Orivon's list of known developers."
-/** The line under the row once the person turned the pre-grant off. */
-export const BARE_WORKER_OFF_NOTE = "You turned this off. Orivon's list of known developers would otherwise allow it."
-const SERVER_LINE = "Its files come from this page's own server, and Orivon does not check them"
-const BUTTONS = ["Don't allow", 'Allow (press twice)'] as const
+/** The index of Allow among the question's buttons. */
 const ALLOW = 1
-/** The entries the question names before it says how many more there are. */
-const ENTRIES_SHOWN = 8
 
 /** True for a plain http or https origin on this computer, in the canonical shape, that no grant of the ledger would ever persist. */
 export function isLoopbackOrigin (origin: string): boolean {
@@ -97,12 +86,6 @@ export function isLoopbackOrigin (origin: string): boolean {
 interface DeclaredWorker {
   readonly pack: string
   readonly entries: readonly string[]
-}
-
-function entriesLine (entries: readonly string[]): string {
-  const shown = entries.slice(0, ENTRIES_SHOWN).join(', ')
-  const more = entries.length - ENTRIES_SHOWN
-  return `Programs it may start: ${shown}${more > 0 ? ` and ${String(more)} more` : ''}`
 }
 
 export function createBareWorkerConsent (deps: BareWorkerConsentDeps): BareWorkerConsent {
@@ -158,9 +141,9 @@ export function createBareWorkerConsent (deps: BareWorkerConsentDeps): BareWorke
         origin: formatOriginForDisplay(origin),
         warning: 'highest',
         title: BARE_WORKER_QUESTION_TITLE,
-        message: MESSAGE,
-        detail: [BARE_WORKER_ROW_SENTENCE, entriesLine(shown.entries), SERVER_LINE, origin].join('\n'),
-        buttons: [...BUTTONS],
+        message: BARE_WORKER_QUESTION_MESSAGE,
+        detail: [BARE_WORKER_ROW_SENTENCE, bareWorkerEntriesLine(shown.entries), BARE_WORKER_SERVER_LINE, origin].join('\n'),
+        buttons: [...BARE_WORKER_BUTTONS],
         cancelId: 0,
         doublePress: [ALLOW],
         focus: 'dialog'

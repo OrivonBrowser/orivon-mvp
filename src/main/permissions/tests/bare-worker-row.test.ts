@@ -8,7 +8,7 @@ vi.mock('../../consent/grant-prompt-render.js', () => ({
   describeCapabilityGrant: () => ({ warning: true, message: '⚠ Run a program on your computer with everything you can do on it', keepsWarning: true })
 }))
 const { withBareWorkerRow } = await import('../bare-worker-row.js')
-const { BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE } = await import('../../consent/bare-worker-consent.js')
+const { BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE } = await import('../../consent/bare-worker-words.js')
 
 const ORIGIN = 'https://k51listed.ipns.orivon'
 const declares = manifestWith({ bare: { worker: { pack: 'worker/', entries: ['main.js'] } } } as never)

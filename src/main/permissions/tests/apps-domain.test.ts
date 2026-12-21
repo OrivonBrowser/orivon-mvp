@@ -116,6 +116,13 @@ describe('the apps domain', () => {
     expect(switches.set).toHaveBeenLastCalledWith('https://app.example', 'https.connect', true, ['a.example:443'])
   })
 
+  it('takes the switch of bare.worker, which no prompt grants, and still refuses a kind it does not know', async () => {
+    const { call, switches } = setup()
+    expect(await call({ type: 'setCapability', origin: 'https://app.example', capability: 'bare.worker', on: false })).toEqual({ ok: true })
+    expect(switches.set).toHaveBeenLastCalledWith('https://app.example', 'bare.worker', false, [])
+    expect(await call({ type: 'setCapability', origin: 'https://app.example', capability: 'bare.workers', on: false })).toEqual({ ok: false })
+  })
+
   it('says why a switch was not turned on, so the page draws the row again', async () => {
     const { call, switches } = setup()
     switches.set.mockResolvedValueOnce('stale')

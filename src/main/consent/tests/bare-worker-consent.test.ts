@@ -6,7 +6,8 @@ import { BareWorkerOff } from '../bare-worker-off.js'
 const askCaller = vi.fn()
 const release = vi.fn()
 vi.mock('../ask-caller.js', () => ({ askCaller, holdCaller: () => release }))
-const { BARE_WORKER, BARE_WORKER_QUESTION_TITLE, createBareWorkerConsent, isLoopbackOrigin } = await import('../bare-worker-consent.js')
+const { createBareWorkerConsent, isLoopbackOrigin } = await import('../bare-worker-consent.js')
+const { BARE_WORKER, BARE_WORKER_QUESTION_TITLE } = await import('../bare-worker-words.js')
 const { normaliseSpec } = await import('../../shell/question/question-spec.js')
 
 const LISTED = 'https://k51listed.ipns.orivon'

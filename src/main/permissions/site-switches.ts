@@ -11,7 +11,7 @@ import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { addDeclinedCapability, clearDeclinedCapability } from '../consent/request-grant.js'
 import { isUnrecordedLocalFile } from '../local-files/local-file-apps.js'
 import { grantChangedCapabilities } from '../consent/grant-changed-capabilities.js'
-import { BARE_WORKER } from '../consent/bare-worker-consent.js'
+import { BARE_WORKER } from '../consent/bare-worker-words.js'
 import type { BareWorkerSwitches } from './bare-worker-row.js'
 
 /** The tail of the switches under way for each origin and capability: the next one waits for it. */

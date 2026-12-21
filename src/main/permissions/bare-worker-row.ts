@@ -8,7 +8,7 @@
 // Pure: no broker, no I/O.
 
 import type { Grant, Manifest } from '../../contracts/index.js'
-import { BARE_WORKER, BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE } from '../consent/bare-worker-consent.js'
+import { BARE_WORKER, BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE } from '../consent/bare-worker-words.js'
 import type { BareWorkerListedState } from '../consent/bare-worker-consent.js'
 import { summaryAtLevel } from '../consent/grant-level.js'
 import { describeCapabilityGrant } from '../consent/grant-prompt-render.js'
