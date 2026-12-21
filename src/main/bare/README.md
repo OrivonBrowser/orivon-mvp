@@ -5,7 +5,7 @@ allow-list, or a page on a loopback origin, may run its Bare worker as a process
 
 | File | Job |
 |---|---|
-| `runtime-binary.ts` | What the rest of main calls for the runtime: `resolveBareRuntime()` answers the path of the runtime for this system after checking its size and SHA-256 against the pin, or the reason it cannot (`unsupported-platform`, `missing`, `mismatch`, `store-install`); `bareRuntimeVersion()` answers the pinned version without reading a file, for `orivon.bare.versions`; `bareRuntimeStatus()` answers the state for `orivon://report` |
+| `runtime-binary.ts` | What the rest of main calls for the runtime: `resolveBareRuntime()` answers the path of the runtime for this system after checking its size and SHA-256 against the pin, or the reason it cannot (`unsupported-platform`, `missing`, `mismatch`, `store-install`); `bareRuntimeStatus()` answers the state for `orivon://report` |
 | `runtime-pin.ts` | The runtime check's logic, taking the pin, the system and the folders as arguments |
 | `allow-list-format.ts` | Pure: the allow-list file (`orivon-bare-allowlist/1`), its parser and the refusals, the compiled-in IPNS name of the list (`BARE_ALLOW_LIST_IPNS_NAME`, `null` while no list is published, and then no IPNS origin is listed), and the copy of it the profile keeps |
 | `allow-list.ts` | Keeps the list: reads the kept copy at start, reads the list at once and then hourly (every ten minutes while a read fails), counts a copy as `expired` after 24 hours, and answers `listedKeyOf(origin)`. Electron-free over an injected read and store |

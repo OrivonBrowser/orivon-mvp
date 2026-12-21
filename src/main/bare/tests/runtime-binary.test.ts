@@ -7,7 +7,7 @@ import shipped from '../../../../resources/bare-runtime/bare-runtime.json'
 const electron = vi.hoisted(() => ({ app: { isPackaged: false, getAppPath: (): string => '' } }))
 vi.mock('electron', () => electron)
 
-const { bareRuntimeStatus, bareRuntimeVersion, resolveBareRuntime } = await import('../runtime-binary.js')
+const { bareRuntimeStatus, resolveBareRuntime } = await import('../runtime-binary.js')
 
 const real = { platform: process.platform, arch: process.arch }
 const pretend = (platform: string, arch: string): void => {
@@ -27,12 +27,6 @@ afterEach(async () => {
 })
 
 describe('the runtime of this system, from the pin the build compiles in', () => {
-  it('reports the pinned version without touching the disk, and null where no runtime is pinned', () => {
-    expect(bareRuntimeVersion()).toBe(shipped.version)
-    pretend('linux', 'ia32')
-    expect(bareRuntimeVersion()).toBeNull()
-  })
-
   it('refuses a checkout whose runtime was never fetched, naming the step that fetches it', async () => {
     expect(await resolveBareRuntime()).toEqual({ ok: false, reason: 'missing', detail: expect.stringContaining(join(empty, 'resources', 'bare-runtime', 'linux-x64', 'bare')) as string })
     expect(await resolveBareRuntime()).toMatchObject({ detail: expect.stringContaining('node scripts/build/fetch-bare-runtime.mjs') as string })

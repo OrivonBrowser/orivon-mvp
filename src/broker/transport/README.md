@@ -60,7 +60,7 @@ broker, which answers the request `'closed'`. A `signal` in the payload of eithe
 **`bare.*` (provisional)** is `orivon.bare`: `bare.run` answers a descriptor of ids and tags and delivers four ports (the IPC
 duplex, stdin, stdout, stderr), each its own credit window ([`relay/bare-worker.ts`](relay/bare-worker.ts)); `bare.awaitExit` is a
 long poll that ends each wait after 25 s. `bare-host.ts` is the worker host's three functions as the broker's `BareHost`,
-`bare-versions.ts` the synchronous channel `orivon.bare.versions` is read from, `bare-params.ts` the payload checks.
+`bare-params.ts` the payload checks.
 
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 

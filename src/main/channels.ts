@@ -56,11 +56,6 @@ export const PORT_CHANNEL = 'orivon:port'
  * ../broker/transport/sync-fs.ts. */
 export const SYNC_CONTROL_CHANNEL = 'orivon:control-sync'
 
-/** Every tab -> main, synchronous: `orivon.bare.versions` (provisional), the pinned Bare runtime's version for this system or
- * null, answered as `ipcRenderer.sendSync` reads it when the page's preload runs. A plain value, so no request envelope.
- * See ../broker/transport/bare-versions.ts. */
-export const BARE_VERSIONS_CHANNEL = 'orivon:bare-versions'
-
 /** The Available networks popup's own WebContentsView -> main: the cards
  * and the switches (`./networks/networks-ipc.ts`). A separate channel from
  * COMMAND_CHANNEL: this is its own popup view, not the chrome view, so its

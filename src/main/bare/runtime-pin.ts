@@ -59,11 +59,6 @@ export interface BareRuntimeStatus {
 const targetOf = (pin: BareRuntimePin, where: Pick<BareRuntimeWhere, 'platform' | 'arch'>): BareRuntimeTarget | undefined =>
   pin.targets.find((target) => target.platform === where.platform && target.arch === where.arch)
 
-/** The pinned version when this system has a pinned program, else null. */
-export function pinnedVersion (pin: BareRuntimePin, where: Pick<BareRuntimeWhere, 'platform' | 'arch'>): string | null {
-  return targetOf(pin, where) === undefined ? null : pin.version
-}
-
 /** The same relative path in a checkout's `resources/` and in a package's resources folder, where only this system's folder is shipped. */
 export function runtimePath (where: BareRuntimeWhere, target: BareRuntimeTarget): string {
   const base = where.packaged ? where.resourcesPath : join(where.sourceRoot, 'resources')

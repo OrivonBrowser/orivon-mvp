@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { checkRuntime, pinnedVersion, runtimePath, statusOf } from '../runtime-pin.js'
+import { checkRuntime, runtimePath, statusOf } from '../runtime-pin.js'
 import type { BareRuntimePin, BareRuntimeWhere } from '../runtime-pin.js'
 
 const PROGRAM = Buffer.from('a pretend bare program')
@@ -95,13 +95,6 @@ describe('checkRuntime', () => {
     const checked = await checkRuntime(PIN, { ...where, platform: 'win32', storeInstall: true })
     expect(checked.result).toEqual({ ok: false, reason: 'store-install', detail: expect.stringContaining('Microsoft Store package') as string })
     expect(checked.path).toBe(join(root, 'resources', 'bare-runtime', 'win32-x64', 'bare.exe'))
-  })
-})
-
-describe('pinnedVersion', () => {
-  it('is the runtime\'s version where this system has a pinned program, and null where it has none', () => {
-    expect(pinnedVersion(PIN, { platform: 'linux', arch: 'x64' })).toBe('1.40.2')
-    expect(pinnedVersion(PIN, { platform: 'linux', arch: 'ia32' })).toBeNull()
   })
 })
 

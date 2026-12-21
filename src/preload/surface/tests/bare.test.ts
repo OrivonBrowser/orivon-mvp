@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // surface/bare.ts through the real preload wiring with only `electron` mocked, as ./orivon-secure.test.ts does it: the
-// versions the preload asks main for as the page loads, and `bare.run`'s control call, the four ports it then waits for,
+// versions the build compiled in, and `bare.run`'s control call, the four ports it then waits for,
 // and the stop it sends when one never arrives.
 
 const invoke = vi.fn()
@@ -35,19 +35,20 @@ beforeEach(() => {
 })
 
 describe('readBareVersions', () => {
-  it('asks main once, over the versions channel, and passes a runtime on as a plain value', () => {
-    sendSync.mockReturnValue({ bare: '1.40.2', extra: 'dropped' })
+  const here = `${process.platform}-${process.arch}`
+
+  it('is the build\'s pinned version, with no message to main', () => {
+    vi.stubGlobal('__ORIVON_BARE_PINNED__', { version: '1.40.2', targets: ['other-arch', here] })
 
     expect(readBareVersions()).toEqual({ bare: '1.40.2' })
-    expect(sendSync).toHaveBeenCalledExactlyOnceWith('orivon:bare-versions')
+    expect(sendSync).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
-  it('is null for no runtime, an answer of another shape, and a channel that throws', () => {
-    for (const reply of [null, undefined, 'x', {}, { bare: 3 }]) {
-      sendSync.mockReturnValue(reply)
-      expect(readBareVersions()).toBeNull()
-    }
-    sendSync.mockImplementation(() => { throw new Error('no handler') })
+  it('is null on a system with no pinned runtime, and in a build that compiled in none', () => {
+    vi.stubGlobal('__ORIVON_BARE_PINNED__', { version: '1.40.2', targets: ['other-arch'] })
+    expect(readBareVersions()).toBeNull()
+    vi.unstubAllGlobals()
     expect(readBareVersions()).toBeNull()
   })
 })

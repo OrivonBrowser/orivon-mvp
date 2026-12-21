@@ -2,8 +2,6 @@
 // ./net.ts is: the control calls and the port delivery are wired here, the per-worker state machine is
 // ../ports/bare-worker.ts's, and the main world builds the five web streams over what comes out (./main-world-socket.ts).
 
-import { ipcRenderer } from 'electron'
-import { BARE_VERSIONS_CHANNEL } from '../../main/channels.js'
 import type { BarePaths } from '../../contracts/index.js'
 import { createBareWorkerBridge } from '../ports/bare-worker.js'
 import type { BareWorkerDescriptor } from '../ports/bare-worker.js'
@@ -11,17 +9,14 @@ import { call, TIMEOUT_MS } from './control-call.js'
 import type { MainWorldBareWorkerBridge } from './main-world-bridges.js'
 import { socketBridge } from './net.js'
 
-/**
- * The pinned runtime's versions, asked of main once as the page loads: a build knows them without touching the disk, and
- * `orivon.bare.versions` is a plain value, never a promise. Anything but `{ bare: string }` is no runtime.
- */
+/** The build's pinned runtime (electron.vite.config.ts's `define`, from scripts/build/bare-pinned.ts); absent in a unit run. */
+declare const __ORIVON_BARE_PINNED__: { readonly version: string, readonly targets: readonly string[] } | undefined
+
+/** `orivon.bare.versions`: a plain value the page has as it loads, null where no runtime is pinned for this system. */
 export function readBareVersions (): { readonly bare: string } | null {
-  try {
-    const reply = ipcRenderer.sendSync(BARE_VERSIONS_CHANNEL) as { readonly bare?: unknown } | null
-    return reply !== null && typeof reply === 'object' && typeof reply.bare === 'string' ? { bare: reply.bare } : null
-  } catch {
-    return null
-  }
+  if (typeof __ORIVON_BARE_PINNED__ === 'undefined') return null
+  const { version, targets } = __ORIVON_BARE_PINNED__
+  return targets.includes(`${process.platform}-${process.arch}`) ? { bare: version } : null
 }
 
 /**

@@ -6,7 +6,7 @@
 import { app } from 'electron'
 import pin from '../../../resources/bare-runtime/bare-runtime.json'
 import { isStoreInstall } from '../os/windows-store.js'
-import { checkRuntime, pinnedVersion, statusOf } from './runtime-pin.js'
+import { checkRuntime, statusOf } from './runtime-pin.js'
 import type { BareRuntime, BareRuntimePin, BareRuntimeStatus, BareRuntimeWhere } from './runtime-pin.js'
 
 export type { BareRuntime, BareRuntimeStatus }
@@ -25,11 +25,6 @@ const here = (): BareRuntimeWhere => ({
 /** Verifies the pinned file's size and SHA-256 before every start: an unchecked file never reaches a spawn. */
 export async function resolveBareRuntime (): Promise<BareRuntime> {
   return (await checkRuntime(PIN, here())).result
-}
-
-/** The pinned runtime's version, known without touching the disk, for `orivon.bare.versions`; null where this system has none pinned. */
-export function bareRuntimeVersion (): string | null {
-  return pinnedVersion(PIN, { platform: process.platform, arch: process.arch })
 }
 
 /** Where the runtime stands, for the report: checked now, so a file altered since the last start shows. */
