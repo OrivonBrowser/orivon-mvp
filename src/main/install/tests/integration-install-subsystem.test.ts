@@ -296,6 +296,7 @@ describe('the integration install subsystem', () => {
     const before = process.env['ORIVON_DEFAULT_PROFILE']
     if (value === undefined) delete process.env['ORIVON_DEFAULT_PROFILE']
     else process.env['ORIVON_DEFAULT_PROFILE'] = value
+    vi.mocked(startPreinstalls).mockClear()
     try {
       await integrationInstallSubsystem.afterReady?.(ctx)
       await vi.waitFor(() => { expect(vi.mocked(startPreinstalls).mock.calls.length).toBeGreaterThanOrEqual(2) })
