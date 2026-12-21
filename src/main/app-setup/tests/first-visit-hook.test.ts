@@ -41,7 +41,7 @@ function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'l
     if (options.commits !== false) page.emit('did-navigate')
     return await (options.run ?? (async () => { host.plain(); return { outcome: 'plain', why: 'website' } }))(host)
   })
-  const visit: FirstVisit = { kindOf: vi.fn(async () => options.kind ?? 'first'), run: run as unknown as FirstVisit['run'], resume: async () => {}, notLetIn: () => undefined, declaredBy: () => undefined, askAgain: async () => true, forget: async () => {} }
+  const visit: FirstVisit = { kindOf: vi.fn(async () => options.kind ?? 'first'), run: run as unknown as FirstVisit['run'], resume: async () => 0, notLetIn: () => undefined, declaredBy: () => undefined, askAgain: async () => true, forget: async () => {} }
   const destroyed = options.destroyed === true
   // A destroyed web contents throws from everything but `isDestroyed`.
   const getURL = (): string => { if (destroyed) throw new TypeError('Object has been destroyed'); return (options.at ?? (() => URL_))() }

@@ -27,7 +27,7 @@ function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'l
   const hosts: SetupHost[] = []
   const callers: Array<DialogCaller | undefined> = []
   const run = vi.fn(async (_origin: string, _url: string, caller: DialogCaller | undefined, host: SetupHost, _signal?: AbortSignal): Promise<FirstVisitResult> => { hosts.push(host); callers.push(caller); return options.result ?? { outcome: 'left' } })
-  const visit: FirstVisit = { kindOf: async () => options.kind ?? 'first', run: run as unknown as FirstVisit['run'], resume: async () => {}, notLetIn: () => undefined, declaredBy: () => undefined, askAgain: async () => true, forget: async () => {} }
+  const visit: FirstVisit = { kindOf: async () => options.kind ?? 'first', run: run as unknown as FirstVisit['run'], resume: async () => 0, notLetIn: () => undefined, declaredBy: () => undefined, askAgain: async () => true, forget: async () => {} }
   const screens: TabScreens = {
     cover: vi.fn(), reloadFresh: vi.fn(), endWhenReady: vi.fn(),
     blank: vi.fn(async () => {}), sheet: async () => 'leave', end: vi.fn(), moved: () => options.moved === true, pageLoaded: async () => {}, signal: new AbortController().signal, tab: () => ({ window: {}, tabId: 't' }) as never,
