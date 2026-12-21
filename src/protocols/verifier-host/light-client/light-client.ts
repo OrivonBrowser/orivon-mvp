@@ -10,12 +10,14 @@ import type { WebFetch } from '../egress.js'
 import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
 import { checkMainnet, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from './endpoint-mask.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, serverBehindReason } from './helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, outOfSync, serverBehindReason } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
 import { failoverRpc } from './rpc-failover.js'
 import { serverReads } from './server-reads.js'
+import { countedFetch, outcomeOf, ServerTally } from './server-tally.js'
+import type { ServerOutcome, ServerRole } from './server-tally.js'
 import { BLOCK_ROOT_PATTERN } from '../protocol.js'
 import type { FromHost, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
 import type { LightClient } from '../service.js'
@@ -122,7 +124,20 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   const names = laneNames(route)
   /** The last trouble each execution server was seen in during this attempt to start, by address: a status or a code, never the address or a server's text. */
   const problems = new Map<string, string>()
+  const tally = new ServerTally()
+  let tallyChanged = false
+  const sendTally = (): void => {
+    if (!tallyChanged) return
+    tallyChanged = false
+    report({ type: 'eth-servers', servers: tally.snapshot() })
+  }
+  const noteServer = (role: ServerRole, place: number, outcome: ServerOutcome): void => {
+    const atOnce = tally.note(role, place, outcome)
+    tallyChanged = true
+    if (atOnce) sendTally()
+  }
   const noteProblem = (endpoint: string, problem: string | undefined): void => {
+    noteServer('execution', config.executionRpcs.indexOf(endpoint) + 1, outcomeOf(problem))
     if (problem === undefined) {
       problems.delete(endpoint)
       return
@@ -138,7 +153,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   }
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
   const executionFetch = (servers: readonly string[]): WebFetch => failoverRpc(servers, fetch, noteProblem, timing, noteCooling)
-  const lane: Lane = { ...names, realConsensus: config.consensusRpc, viaExecution: executionFetch(asked), fetch }
+  const lane: Lane = { ...names, realConsensus: config.consensusRpc, viaExecution: executionFetch(asked), fetch: countedFetch(fetch, (outcome) => { noteServer('consensus', 1, outcome) }) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
   const earlier = lanes.findIndex((other) => other.execution === lane.execution)
@@ -168,6 +183,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
 
   const setState = (next: LightClientState): void => {
     state = next
+    sendTally()
     report({ type: 'status', status: next })
   }
 
@@ -344,7 +360,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       const reason = plain ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
       const theirs = plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
-      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }) })
+      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code: failureCode(error, measured, noMainnet), ...(measured !== undefined && { clockLeadMs: measured }) })
       setTimeout(() => { void run(attempt + 1) }, delay).unref()
     }
   }

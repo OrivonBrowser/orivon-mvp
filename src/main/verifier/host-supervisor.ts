@@ -2,7 +2,8 @@
 // while it is down: a request is a message with an id, a reply the host's
 // answer to it.
 
-import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState, RelayFromHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthPageLoad, FromHost, HostConfig, HostReplies, HostRequest, LightClientState, RelayFromHost } from '../../protocols/verifier-host/protocol.js'
+import type { ServerCounts } from '../../protocols/verifier-host/light-client/server-tally.js'
 import { isFromHost, isHostReplyValue } from './host-messages.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
@@ -12,6 +13,9 @@ export type { HostProcess }
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
   status: (status: LightClientState) => void
+  /** What the light client counted of each server, and how a `.eth` page load ended: for a bug report only. */
+  ethServers?: (servers: readonly ServerCounts[]) => void
+  ethPage?: (load: EthPageLoad) => void
   checkpoint: (root: string, timestamp: number) => void
   ipnsSequence: (key: string, sequence: string) => void
   swarmFeedIndex: (feed: string, index: string) => void
@@ -85,6 +89,8 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         this.fail(`the verifier host could not ${message.stage === 'listen' ? 'listen on its port' : 'start'}: ${message.message}`, true)
         break
       case 'status': events.status(message.status); break
+      case 'eth-servers': events.ethServers?.(message.servers); break
+      case 'eth-page': events.ethPage?.(message); break
       case 'checkpoint': events.checkpoint(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
