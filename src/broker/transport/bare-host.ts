@@ -4,6 +4,7 @@
 // a Bare worker leaves the moment that stream closes, so a page told afterwards would see it end, not be revoked. The host
 // calls `BareProcess.onStopping` listeners at the start of the stop, and this passes them on.
 
+import { asWorkerPipe } from '../adapters/socket-streams.js'
 import type { BareHost, BareProcessPort, BareStopReason } from '../bare-contracts.js'
 import { bareWorkerPaths, startBareWorker, stopBareWorkers } from '../../main/bare/worker-host.js'
 import type { BareProcess, StopReason } from '../../main/bare/worker-host.js'
@@ -22,10 +23,11 @@ function stoppedByOrivon (reason: StopReason): reason is BareStopReason {
 
 function portOf (process: BareProcess): BareProcessPort {
   return {
-    ipc: process.ipc,
-    stdin: process.stdin,
-    stdout: process.stdout,
-    stderr: process.stderr,
+    // The worker's own pipes: a process that exits with input unread ends them, it does not break them.
+    ipc: asWorkerPipe(process.ipc),
+    stdin: asWorkerPipe(process.stdin),
+    stdout: asWorkerPipe(process.stdout),
+    stderr: asWorkerPipe(process.stderr),
     exited: process.exited,
     kill: (signal) => process.kill(signal),
     stop: async () => { await process.stop() },

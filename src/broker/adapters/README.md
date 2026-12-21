@@ -55,6 +55,11 @@ per-datagram floor enforces both the byte and the count bound (A86). `send` reso
 **Clean closes.** `destroySocket`'s drain deadline and the reason a file's `destroy` has none:
 `CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `node-fs-adapter.ts`'s `openFile` doc.
 
+**A worker's pipes end where a socket would fail (`asWorkerPipe`, `socket-streams.ts`).** Node gives a
+child process socket pairs, and one whose process exits with input unread answers `ECONNRESET` to
+the next read and `EPIPE` to a write. That is how a process ends, so on a stream marked as a
+worker's pipe it ends the stream; a network socket is never marked, and its reset stays `reset`.
+
 **TCP and TLS sockets are wrapped in WHATWG streams by hand (`socket-streams.ts`), not by
 `node:stream`'s `Duplex.toWeb`.** That adapter's own `finished()`-driven bookkeeping has a
 confirmed, currently-unfixed Node engine bug
