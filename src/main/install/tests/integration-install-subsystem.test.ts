@@ -80,7 +80,7 @@ const { startUpdateWatch } = await import('../update-watch.js')
 const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 
 const folders: string[] = []
-const startedContexts: Array<{ integrationInstall?: { firstPass?: Promise<unknown> } }> = []
+const startedContexts: Array<ReturnType<typeof createSubsystemContext>> = []
 afterEach(async () => {
   // A pass left running would take the mocks of the next test.
   await Promise.all(startedContexts.splice(0).map(async (ctx) => { await ctx.integrationInstall?.firstPass }))
