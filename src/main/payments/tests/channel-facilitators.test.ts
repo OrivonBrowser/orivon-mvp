@@ -23,6 +23,7 @@ describe('the installed payment integrations', () => {
   it('lists the coins and tokens a row can start a route from, once each, with their decimals', () => {
     expect(startingAssets(ROW)).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH' }, decimals: 18 }, { asset: { code: 'ETH_0_1', asset: 'DAI' }, decimals: 18 }])
     expect(startingAssets({ ...ROW, declaration: { id: 'x', name: 'X', type: 'payment', legs: ['swap:ETH>USDC', 'bridge:ETH>DAI'] } }).map((entry) => entry.asset.asset)).toEqual(['ETH'])
+    expect(startingAssets({ ...ROW, declaration: { id: 'x', name: 'X', type: 'payment', legs: ['lightning:BTC>LN'] } }).map((entry) => entry.asset)).toEqual([{ code: 'BTC_0_1', asset: 'BTC' }, { code: 'LN_0_1', asset: 'BTC' }])
   })
 
   it('asks the integration behind a row as the payments principal, on behalf of the paying site, and says nothing more', async () => {
