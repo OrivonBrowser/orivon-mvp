@@ -1,6 +1,6 @@
 // The first beacon server says nothing and the second's newest finality update is old: a `.eth` name still opens, proven
 // by the light client at that block, and Settings says how old it is. Past the limit it is refused, and says why. A
-// recorded mainnet session answers (`support/eth-replay.ts`), with the clock set so that the block has the age wanted.
+// recorded mainnet session answers (`eth-replay.ts`, beside the light client's tests), with the clock set so that the block has the age wanted.
 import { afterAll, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,8 +8,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { RECORDING, attestedAt, loadRecording, saveRecording, startReplayServers } from '../support/eth-replay.js'
-import type { ReplayServers } from '../support/eth-replay.js'
+import { RECORDING, attestedAt, loadRecording, saveRecording, startReplayServers } from '../../src/protocols/verifier-host/light-client/tests/eth-replay.js'
+import type { ReplayServers } from '../../src/protocols/verifier-host/light-client/tests/eth-replay.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])

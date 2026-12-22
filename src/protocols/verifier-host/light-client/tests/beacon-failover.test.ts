@@ -90,8 +90,8 @@ describe('failoverBeacon', () => {
 
   const update = `${A}/eth/v1/beacon/light_client/finality_update`
   const updateB = 'https://b.beacon/prefix/eth/v1/beacon/light_client/finality_update'
-  const askFinality = async (list: ReturnType<typeof servers>, heard?: (fromFirst: boolean) => void): Promise<Response> =>
-    await failoverBeacon([A, B], NAME, list.fetch, SILENCE_MS, undefined, undefined, async (_text, fromFirst) => { heard?.(fromFirst) })(`${NAME}/eth/v1/beacon/light_client/finality_update`, { method: 'GET' })
+  const askFinality = async (list: ReturnType<typeof servers>, heard?: (firstAnswered: boolean) => void): Promise<Response> =>
+    await failoverBeacon([A, B], NAME, list.fetch, SILENCE_MS, undefined, undefined, async (_text, firstAnswered) => { heard?.(firstAnswered) })(`${NAME}/eth/v1/beacon/light_client/finality_update`, { method: 'GET' })
 
   it.each([['ahead', -3_600_000], ['behind', 3_600_000]])('judges the age of an update by the chain\'s time, on a computer an hour %s', async (_which, lead) => {
     atOneInstant()
@@ -104,12 +104,19 @@ describe('failoverBeacon', () => {
     expect(old.asked).toEqual([update, updateB])
   })
 
-  it('takes an old update within the limit without asking everybody again, and says whether the first server gave it', async () => {
+  it('takes an old update within the limit without asking everybody again, and says whether the first server answered', async () => {
     const heard: boolean[] = []
     const s = servers({ [updateB]: finality(OLD_SECONDS) })
-    expect((await askFinality(s, (fromFirst) => heard.push(fromFirst))).status).toBe(200)
+    expect((await askFinality(s, (firstAnswered) => heard.push(firstAnswered))).status).toBe(200)
     expect(s.asked).toEqual([update, updateB])
     expect(heard).toEqual([false])
+  })
+
+  it('says the first server answered, though the fallback\'s newer old update is the one handed over', async () => {
+    const heard: boolean[] = []
+    const s = servers({ [update]: finality(600), [updateB]: finality(OLD_SECONDS) })
+    await askFinality(s, (firstAnswered) => heard.push(firstAnswered))
+    expect(heard).toEqual([true])
   })
 
   it('asks everybody again when all there is is past the limit', async () => {

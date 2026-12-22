@@ -49,8 +49,8 @@ export interface ServerKind {
   readonly replaces?: (previous: Answered, next: Answered) => boolean
   /** Whether an answer that did not pass is still good enough that asking everybody again would gain nothing. */
   readonly settled?: (answer: Answered) => boolean
-  /** Hears the answer about to be returned for `url`, and which endpoint gave it, before the caller does. */
-  readonly served?: (endpoint: string, url: string, answer: Answered) => Promise<void>
+  /** Hears the answer about to be returned for `url`, and which endpoints answered this request with a success, before the caller does. */
+  readonly served?: (url: string, answer: Answered, answered: ReadonlySet<string>) => Promise<void>
   /** The error when no endpoint answered and none said why. */
   readonly nobody: string
 }
@@ -196,7 +196,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     let running = 0
     let mayDiffer = false
     let last: { readonly answer: Response, readonly said: Answered } | undefined
-    const origins = new WeakMap<Response, { readonly endpoint: string, readonly said: Answered }>()
+    const origins = new WeakMap<Response, Answered>()
+    const succeeded = new Set<string>()
     let lastError: unknown
     let attemptTimeoutMs = timing.attemptTimeoutMs
     const failed = (reason: string): AttemptOutcome<Response> => ({ kind: 'failed', retryable: false, reason })
@@ -249,7 +250,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         // A constructed Response's url is empty, and Helios's HTTP client parses it: without this it stalls for good.
         Object.defineProperty(answer, 'url', { value: url })
         const said = { status: response.status, text }
-        origins.set(answer, { endpoint, said })
+        origins.set(answer, said)
+        if (response.ok) succeeded.add(endpoint)
         if (last === undefined || (kind.replaces?.(last.said, said) ?? true)) last = { answer, said }
         const problem = kind.problem(response, text)
         const outcome: GatewayOutcome = problem === undefined ? { kind: 'ok', latencyMs: now() - askedAt } : badAnswer(response)
@@ -296,7 +298,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     }
     const handOver = async (answer: Response): Promise<Response> => {
       const from = origins.get(answer)
-      if (from !== undefined) await kind.served?.(from.endpoint, url, from.said)
+      if (from !== undefined) await kind.served?.(url, from, succeeded)
       return answer
     }
     if (result.kind === 'verified') return await handOver(result.value)

@@ -54,6 +54,9 @@ describe('EthReport, the clock', () => {
     expect(report.reading(NOW).lightClient.olderHeadMinutes).toBe(7)
     report.status({ state: 'synced', block: 2, at: 0 })
     expect(report.reading(NOW).lightClient.olderHeadMinutes).toBeUndefined()
+    report.status({ state: 'synced', block: 3, at: 0, olderHeadMinutes: 12 })
+    report.status({ state: 'syncing', since: 0 })
+    expect(report.reading(NOW).lightClient.olderHeadMinutes).toBeUndefined()
   })
 
   it('takes the lead the checkpoint requests measured while no light client has said one', () => {

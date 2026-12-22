@@ -57,7 +57,7 @@ export class EthReport {
       this.failedStarts++
       this.failure = state.code ?? 'other'
     }
-    if (state.state === 'synced') this.olderHeadMinutes = state.olderHeadMinutes
+    this.olderHeadMinutes = state.state === 'synced' ? state.olderHeadMinutes : undefined
     if (state.state === 'synced' && this.startedAt !== undefined) this.msToFirstSync ??= Math.round(this.now() - this.startedAt)
     if ((state.state === 'synced' || state.state === 'failed') && state.clockLeadMs !== undefined) this.clockLeadMs = state.clockLeadMs
   }

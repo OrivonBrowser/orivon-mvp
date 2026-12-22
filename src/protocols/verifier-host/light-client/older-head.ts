@@ -3,7 +3,7 @@
 // was signed (`clock.ts`), for as long as the block is young enough and the fallback keeps answering. Everything Helios
 // believes is still signed by the sync committee: what this gives up is only how recent it has to be.
 
-import { correctedNow, holdHeliosClock } from './clock.js'
+import { correctedNow, heliosClockWanted, holdHeliosClock } from './clock.js'
 
 /** When mainnet's slot 0 began, in ms. */
 const GENESIS_MS = 1_606_824_023_000
@@ -52,6 +52,8 @@ export class OlderHead {
   /** The newest update any server gave: what Helios holds as its head is never newer. */
   private newest: FinalityTimes | undefined
   private refused: number | undefined
+  /** Counts the times the clock was let go: an answer still waiting for the time is dropped when it moved on. */
+  private turn = 0
 
   /** `knowTheTime`: makes sure the servers have said what the time is, so an age is not judged by a wrong clock. */
   constructor (private readonly knowTheTime: () => Promise<boolean>) {}
@@ -63,18 +65,22 @@ export class OlderHead {
 
   /** Lets the clock go: a new start of the light client. */
   release (): void {
+    this.turn++
     this.refused = undefined
-    holdHeliosClock(undefined)
+    holdHeliosClock(undefined, this)
   }
 
-  /** Hears the answer about to be handed to Helios, and whether the first beacon server gave it. */
-  async served (text: string, fromFirst: boolean): Promise<void> {
+  /** Hears the answer about to be handed to Helios, and whether the first beacon server answered that request. */
+  async served (text: string, firstAnswered: boolean): Promise<void> {
     const times = finalityTimes(text)
     if (times === undefined) return
     this.note(times)
-    // The first server's answer is judged by Helios's own rule, however old.
-    if (fromFirst || this.fresh(times)) { this.release(); return }
-    if (!(await this.knowTheTime())) { this.release(); return }
+    // While the first server answers, however old, or a young block is given, Helios's own rule judges it.
+    if (firstAnswered || this.fresh(times)) { this.follow(); return }
+    const turn = this.turn
+    const known = await this.knowTheTime()
+    if (turn !== this.turn) return
+    if (!known) { this.release(); return }
     this.note(times)
     const newest = this.newest
     if (newest === undefined || this.fresh(times)) { this.release(); return }
@@ -85,7 +91,13 @@ export class OlderHead {
       return
     }
     this.refused = undefined
-    holdHeliosClock({ at: newest.signedAt, until: Math.min(now + HOLD_LEASE_MS, newest.attestedAt + MAX_HEAD_AGE_MS) })
+    holdHeliosClock({ at: newest.signedAt, until: Math.min(now + HOLD_LEASE_MS, newest.attestedAt + MAX_HEAD_AGE_MS) }, this)
+  }
+
+  /** Lets the clock go, and keeps another light client's hold off the answer being handed over. */
+  private follow (): void {
+    this.release()
+    heliosClockWanted(this, correctedNow() + HOLD_LEASE_MS)
   }
 
   private fresh (times: FinalityTimes): boolean {

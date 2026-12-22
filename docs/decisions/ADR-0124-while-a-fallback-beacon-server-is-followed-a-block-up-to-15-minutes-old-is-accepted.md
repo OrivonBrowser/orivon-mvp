@@ -18,7 +18,8 @@ fallback's other answers: its finality branch is a proof against the block it at
 1. **While the answer handed to Helios is a fallback's finality update older than 48 s, Helios's clock is held at the
    moment that update was signed.** Helios's `Date.now` is already wrapped for a computer whose clock is off; its timers
    run on the monotonic clock, so a held wall clock stalls none. The hold only moves forward, and a fresh answer, or any
-   answer of the first server, ends it.
+   answer of the first server, ends it. The clock is one for the host process: while a light client of another
+   route follows the chain by Helios's own rule, the hold does not apply, and the held one fails as it would without it.
 2. **The block may be at most 15 minutes old**, counted by the servers' time (this computer's clock and the lead they
    gave; before the first hold they are asked, and with no agreeing answer nothing is held) from the slot of the block the
    newest update attests. The limit is checked on every read of the held clock, so no server's behaviour extends it, and

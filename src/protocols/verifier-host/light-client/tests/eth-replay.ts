@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
-export const RECORDING_PATH = fileURLToPath(new URL('../fixtures/eth-older-head/mainnet.json.gz', import.meta.url))
+export const RECORDING_PATH = fileURLToPath(new URL('../../../../../test/fixtures/eth-older-head/mainnet.json.gz', import.meta.url))
 export const RECORDING = process.env['ORIVON_ETH_RECORD'] === '1'
 const GENESIS_MS = 1_606_824_023_000
 

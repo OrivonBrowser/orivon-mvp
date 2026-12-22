@@ -175,7 +175,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   /** Whether the servers have said what the time is, so the age of a fallback's block is not judged by this computer's clock alone. */
   let timeKnown = false
   const olderHead = new OlderHead(async () => timeKnown || await measureLead([...beacons.slice(1), ...config.executionRpcs]) !== undefined)
-  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, noteBeacon, async (text, fromFirst) => { await olderHead.served(text, fromFirst) })
+  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, noteBeacon, async (text, firstAnswered) => { await olderHead.served(text, firstAnswered) })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
@@ -263,7 +263,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     consecutiveFailures = 0
     const at = Number(BigInt(head.timestamp)) * 1000
     const lead = heliosClockLead()
-    const older = heliosClockHeld() ? { olderHeadMinutes: Math.max(1, Math.round((correctedNow() - at) / 60_000)) } : {}
+    const older = heliosClockHeld(olderHead) ? { olderHeadMinutes: Math.max(1, Math.round((correctedNow() - at) / 60_000)) } : {}
     setState({ state: 'synced', block: Number(BigInt(head.number)), at, ...older, ...(lead !== 0 && { clockLeadMs: lead, ...(leadBroad && { clockLeadBroad: true as const }) }) })
     // Wakes a request waiting in `provider.request` the moment a refresh
     // recovers from a downgrade, instead of after its full SYNC_WAIT_MS.

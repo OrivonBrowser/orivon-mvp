@@ -56,9 +56,9 @@ function replaces (previous: Answered, next: Answered): boolean {
  * updates. A 404 is returned only when no server answered anything else, since it says of a bootstrap that no server asked
  * holds it. `silenceMs` is how long a server may send nothing before it is given up on. `note` hears how each server's
  * request ended, `undefined` for a good answer. `finality` hears a finality update before it is handed over, and whether
- * the first server gave it; one young enough to be used (`older-head.ts`) earns no second pass.
+ * the first server answered that request; one young enough to be used (`older-head.ts`) earns no second pass.
  */
-export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}, finality?: (text: string, fromFirst: boolean) => Promise<void>): WebFetch {
+export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}, finality?: (text: string, firstAnswered: boolean) => Promise<void>): WebFetch {
   return failover(servers, fetch, {
     addressOf: (server, url) => `${server.replace(/\/$/, '')}${url.slice(name.length)}`,
     // A server with no other beside it is taken at its word, however old.
@@ -66,8 +66,8 @@ export function failoverBeacon (servers: readonly string[], name: string, fetch:
     silence: { asideMs: SILENT_ASIDE_MS },
     replaces,
     settled: ({ status, text }) => status >= 200 && status < 300 && servers.length > 1 && (signedAge(text) ?? Number.POSITIVE_INFINITY) <= MAX_HEAD_AGE_MS,
-    served: async (server, url, { status, text }) => {
-      if (status >= 200 && status < 300 && url.endsWith('/finality_update')) await finality?.(text, server === servers[0])
+    served: async (url, { status, text }, answered) => {
+      if (status >= 200 && status < 300 && url.endsWith('/finality_update')) await finality?.(text, answered.has(servers[0]!))
     },
     nobody: 'no beacon server answered'
   }, note, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)

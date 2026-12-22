@@ -60,6 +60,32 @@ describe('OlderHead', () => {
     expect(heliosClockHeld()).toBe(false)
   })
 
+  it('does not hold while the light client of another route follows the chain', async () => {
+    const held = new OlderHead(known)
+    const following = new OlderHead(known)
+    await following.served(update(24_000), false)
+    await held.served(update(minutes(5)), false)
+    expect(heliosClockHeld()).toBe(false)
+    vi.setSystemTime(NOW + 91_000)
+    await held.served(update(minutes(5)), false)
+    expect(heliosClockHeld(held)).toBe(true)
+    expect(heliosClockHeld(following)).toBe(false)
+    following.release()
+    expect(heliosClockHeld(held)).toBe(true)
+    await following.served(update(minutes(2)), true)
+    expect(heliosClockHeld()).toBe(false)
+  })
+
+  it('drops an old answer that was overtaken while the time was asked', async () => {
+    let answer: (known: boolean) => void = () => {}
+    const head = new OlderHead(async () => await new Promise<boolean>((resolve) => { answer = resolve }))
+    const old = head.served(update(minutes(5)), false)
+    await head.served(update(24_000), true)
+    answer(true)
+    await old
+    expect(heliosClockHeld()).toBe(false)
+  })
+
   it('never steps back to an older update while it holds', async () => {
     const head = new OlderHead(known)
     await head.served(update(minutes(5)), false)
