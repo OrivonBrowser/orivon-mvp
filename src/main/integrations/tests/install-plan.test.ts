@@ -642,12 +642,13 @@ describe('a payment facilitator', () => {
 
   it('is refused a route it cannot say in the words the sheet shows, a mechanism the browser does not carry out and an asset it does not know', async () => {
     expect(await wordsOf(payment(['ETH>USDC']))).toEqual(['The route ETH>USDC is not written as mechanism:FROM>TO, for example swap:ETH>USDC.'])
-    expect(await wordsOf(payment(['transfer:ETH>USDC']))).toEqual(['This version of Orivon can carry out swaps, atomic swaps and bridges for a third party, so it cannot offer transfer:ETH>USDC.'])
-    expect(await wordsOf(payment(['atomic-swap:BTC>XMR']))).toEqual(['This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'])
-    expect(await wordsOf(payment(['swap:ETH>ETH']))).toEqual(['This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer swap:ETH>ETH.'])
+    expect(await wordsOf(payment(['transfer:ETH>USDC']))).toEqual(['This version of Orivon can carry out swaps, atomic swaps, bridges and Lightning payments ("lightning:BTC>LN") for a third party, so it cannot offer transfer:ETH>USDC.'])
+    expect(await wordsOf(payment(['atomic-swap:BTC>XMR']))).toEqual(['This version of Orivon can pay from Ether, Bitcoin or a token it knows, into one of those or a Lightning invoice, so it cannot offer atomic-swap:BTC>XMR.'])
+    expect(await wordsOf(payment(['swap:ETH>ETH']))).toEqual(['The route swap:ETH>ETH starts and ends in the same asset.'])
     expect(await wordsOf(payment(['swap:USDC>USDC']))).toEqual(['The route swap:USDC>USDC starts and ends in the same asset.'])
     expect(await wordsOf(payment([]))).toEqual(['A payment integration names no route, so it has nothing to offer.'])
-    expect(await refusalsOf(payment(['swap:ETH>USDC', 'swap:BTC>ETH']))).toEqual(['payment-route'])
+    expect(await refusalsOf(payment(['swap:ETH>USDC', 'swap:BTC>XMR']))).toEqual(['payment-route'])
+    expect(await refusalsOf(payment(['swap:ETH>USDC', 'swap:BTC>ETH', 'lightning:BTC>LN']))).toEqual([])
   })
 
   it('is refused every code that reaches the person\'s keys or payments', async () => {

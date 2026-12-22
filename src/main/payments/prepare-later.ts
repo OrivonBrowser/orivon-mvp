@@ -4,7 +4,7 @@
 import { checkQuotedLeg } from '../../payments/check-quote.js'
 import { DEFAULT_LIMITS } from '../../payments/compose.js'
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
-import { changesOnPrepare } from '../../payments/facilitator.js'
+import { changesOnPrepare, PayeeRefused } from '../../payments/facilitator.js'
 import { ThorchainRefusal } from '../../payments/facilitators/thorchain.js'
 import { UniswapRefusal } from '../../payments/facilitators/uniswap.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
@@ -36,6 +36,7 @@ function routeOf (payment: StoredPayment, index: number, leg: Leg): Route | unde
 
 /** A facilitator's definite refusal of the payee. THORChain's `unchecked` (the chain could not be read) is the service failing and stays retryable. */
 const refusedPayee = (error: unknown): boolean =>
+  error instanceof PayeeRefused ||
   (error instanceof ThorchainRefusal && error.reason === 'destination') || (error instanceof UniswapRefusal && (error.reason === 'destination' || error.reason === 'lost-funds'))
 
 const broken = (deps: PrepareDeps, payment: StoredPayment, index: number, leg: Leg): boolean => {

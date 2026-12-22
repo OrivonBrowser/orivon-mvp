@@ -11,22 +11,32 @@ describe('the routes an integration declares', () => {
     expect(describeDeclaredLeg(read.leg)).toBe('swap ETH to USDC')
   })
 
-  it('refuses a route this build cannot sign or see arrive, each for its own reason', () => {
+  it('reads a route into or out of Bitcoin, to Ether, and a payment of an invoice', () => {
+    expect(readDeclaredLegs(['swap:BTC>ETH', 'swap:ETH>BTC', 'swap:USDC>ETH', 'lightning:BTC>LN', 'lightning:ETH>LN'])).toMatchObject({ ok: true })
+    const read = readDeclaredLeg('lightning:BTC>LN')
+    if (!read.ok) throw new Error('declared legs did not read')
+    expect(read.leg.to).toEqual({ code: 'LN_0_1', asset: 'BTC' })
+    expect(describeDeclaredLeg(read.leg)).toBe('pay a Lightning invoice from Bitcoin')
+  })
+
+  it('refuses a route that cannot be offered, each for its own reason', () => {
     const why = (text: string): string => { const read = readDeclaredLeg(text); return read.ok ? 'ok' : read.reason }
     expect(why('swap ETH to USDC')).toBe('form')
     expect(why('swap:ETH>')).toBe('form')
     expect(why('transfer:ETH>USDC')).toBe('mechanism')
     expect(why('lightning:ETH>USDC')).toBe('mechanism')
     expect(why('atomic-swap:BTC>XMR')).toBe('asset')
-    expect(why('swap:USDC>ETH')).toBe('asset')
+    expect(why('swap:ETH>LN')).toBe('mechanism')
+    expect(why('lightning:BTC>BTC')).toBe('mechanism')
+    expect(why('swap:LN>ETH')).toBe('asset')
+    expect(why('shield:ETH>ETH')).toBe('mechanism')
+    expect(why('swap:BTC>BTC')).toBe('same')
     expect(why('swap:ETH>MYSTERY')).toBe('asset')
     expect(why('swap:USDC>USDC')).toBe('same')
   })
 
-  it('admits no route that leaves from Bitcoin or from a test network, so a leg of an installed row always pays its network fee in the Ether of the mainnet', () => {
+  it('admits no route on a test network, so a calls leg of an installed row always pays its network fee in the Ether of the mainnet', () => {
     const why = (text: string): string => { const read = readDeclaredLeg(text); return read.ok ? 'ok' : read.reason }
-    expect(why('swap:BTC>USDC')).toBe('asset')
-    expect(why('swap:ETH>BTC')).toBe('asset')
     expect(why('swap:ETH@sepolia>USDC')).toBe('form')
     expect(why('swap:ETH@hoodi>USDC@hoodi')).toBe('form')
     const read = readDeclaredLeg('swap:USDC>DAI')

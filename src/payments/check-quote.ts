@@ -15,6 +15,8 @@ export interface QuoteLimits {
 }
 
 const MAX_SECONDS = 365 * 24 * 3600
+/** The most contracts a leg names, and the longest each is. */
+const MAX_CONTRACTS = 8
 const MAX_TIMELOCK_BLOCKS = 1_000_000
 const MAX_TEXT = 300
 const MAX_SHORT_TEXT = 64
@@ -58,6 +60,13 @@ export function readNetworkCost(value: unknown): NetworkCost | null | undefined 
   // The amount for a contract payee is never below the one for an account: a quote cannot make the planner reserve less by naming it.
   const contract = contractAmount === undefined || (inUnits(contractAmount) && inUnits(amount) && contractAmount >= amount)
   return kind === 'gas' && gasAsset !== undefined && inUnits(amount) && contract ? { kind, asset: gasAsset, amount, ...(contractAmount === undefined ? {} : { contractAmount: contractAmount as bigint }) } : null
+}
+
+/** The contracts a quote named, as text; `null` when it says something that is not a short list of them, `undefined` when it says nothing. */
+function readNamed (value: unknown): readonly string[] | null | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > MAX_CONTRACTS) return null
+  return value.every((entry) => readText(entry, MAX_SHORT_TEXT) !== undefined) ? (value as string[]).slice() : null
 }
 
 export function readDuration(value: unknown): Duration | undefined {
@@ -104,9 +113,10 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
     const rate = answer['rate']
     const protocol = answer['protocol']
     const target = answer['target']
+    const contracts = readNamed(answer['contracts'])
     if (fee === undefined || duration === undefined || whoCanStop === undefined || ifItFails === undefined) return drop('malformed')
     if (typeof custody !== 'string' || !CUSTODIES.includes(custody as never)) return drop('malformed')
-    if (network === null) return drop('malformed')
+    if (network === null || contracts === null) return drop('malformed')
     if (timelock !== undefined && !(typeof timelock === 'number' && Number.isSafeInteger(timelock) && timelock >= 0 && timelock <= MAX_TIMELOCK_BLOCKS)) return drop('malformed')
     if (rate !== undefined && readText(rate, MAX_SHORT_TEXT) === undefined) return drop('malformed')
     if (protocol !== undefined && (readText(protocol, MAX_SHORT_TEXT) === undefined || protocol === '' || !PROTOCOL_MECHANISMS.includes(mechanism))) return drop('malformed')
@@ -127,6 +137,7 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
       ifItFails,
       ...(protocol === undefined ? {} : { protocol: protocol as string }),
       ...(target === undefined ? {} : { target: target as string }),
+      ...(contracts === undefined ? {} : { contracts }),
       facilitator: quoter.id,
       provider: quoter.origin,
       score: 'not-rated',

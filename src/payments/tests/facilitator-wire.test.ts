@@ -121,15 +121,17 @@ describe('a quote an installed facilitator answers', () => {
     expect(dropped({ steps: 1.5 })).toBe('malformed')
   })
 
-  it('drops a leg that names as a contract of its own one the browser already knows as someone else\'s: Permit2, a pinned token, a router or a batcher its decoders read', () => {
-    const [uniswap] = UNISWAP_DEPLOYMENTS
-    const [thorchain] = THORCHAIN_ROUTERS
-    const known = [PERMIT2, USDC_CONTRACT, MULTICALL3, uniswap?.router, uniswap?.olderRouters[0], uniswap?.quoter, thorchain?.contract] as string[]
-    expect(known.every((address) => typeof address === 'string')).toBe(true)
-    for (const address of known) {
+  it('drops a leg that names as a contract of its own one no request may call: a pinned token other than the one that goes in, or Multicall3', () => {
+    for (const address of [USDC_CONTRACT, MULTICALL3]) {
       expect(dropped({ contracts: [ROUTER, address] }), address).toBe('bad-contract')
       expect(dropped({ contracts: [address.toLowerCase()], target: address }), address).toBe('bad-contract')
     }
+  })
+
+  it('keeps a leg that names Permit2 or a router the browser\'s decoders read: what a request to it may say is held when it is signed', () => {
+    const [uniswap] = UNISWAP_DEPLOYMENTS
+    const [thorchain] = THORCHAIN_ROUTERS
+    for (const address of [PERMIT2, uniswap?.router, thorchain?.contract] as string[]) expect(dropped({ contracts: [ROUTER, address] }), address).toBe('ok')
   })
 
   it('keeps a leg that names the token that goes in, which the approval of it is asked on, and still drops any other token', () => {
@@ -148,7 +150,7 @@ describe('a quote an installed facilitator answers', () => {
   it('goes back on the wire as the quote read, with the pair and the amount of a request and no more', () => {
     const result = read(wire())
     if (!result.ok) throw new Error('quote did not read')
-    expect(wireLeg(result.quoted.leg, result.quoted.contracts, result.quoted.signs)).toEqual(wire())
+    expect(wireLeg(result.quoted.leg, result.quoted)).toEqual(wire({ shape: 'calls' }))
     expect(wireRequest(request)).toEqual({ from: { standard: 'ETH_0_1', asset: 'ETH' }, to: { standard: 'ETH_0_1', asset: 'USDC' }, amount: '25000000' })
   })
 })

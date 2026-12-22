@@ -7,7 +7,7 @@ import { LegError } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { PortError } from '../ports.js'
 import { CHANNEL_EXECUTOR_ID, MIN_LEFT_MS, paidTo } from '../facilitator-channel.js'
-import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, paidFor, PAYOUT, paying, USDC, word } from './channel-rig.js'
+import { quoteFor, ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, paidFor, PAYOUT, paying, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
 import { ETH_ADDRESS, NOW, PAYEE, receiptOf, waitsForAddress } from './rig.js'
 
@@ -354,8 +354,16 @@ describe('a leg that must not start', () => {
 
   it('refuses a request that asked for more gas than a payment step needs', async () => {
     const r = channelRig()
+    r.eth.world.gas = 800_000
+    expect((await refusal(r.executor().start(await r.confirm(), r.signal))).reason).toMatch(/gas/)
+  })
+
+  it('refuses a request that asked for more gas than its quote stated for it', async () => {
+    const r = channelRig()
+    r.world.quote = () => [quoteFor('ETH', { gas: [500_000] })]
     r.eth.world.gas = 600_000
     expect((await refusal(r.executor().start(await r.confirm(), r.signal))).reason).toMatch(/gas/)
+    expect(r.eth.world.signs).toBe(0)
   })
 })
 

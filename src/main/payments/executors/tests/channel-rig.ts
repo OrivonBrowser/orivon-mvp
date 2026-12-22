@@ -103,6 +103,8 @@ export interface ChannelWorld {
   quote: (request: Record<string, unknown>) => unknown
   prepare: (leg: Record<string, unknown>, details: Record<string, unknown>) => unknown
   status: (transaction: string) => unknown
+  check: (destination: string) => unknown
+  next: () => unknown
   /** Whether a send is mined at once with a plain receipt of status 1. */
   mine: boolean
   /** Transaction ids whose receipt says the transaction failed. */
@@ -120,6 +122,8 @@ export function channelRig (settings = { receiptsProvable: true }) {
     quote: () => [quoteFor(world.from)],
     prepare: () => preparedFor(world.from),
     status: () => ({ state: 'waiting' }),
+    check: () => ({}),
+    next: () => ({}),
     mine: true,
     failing: new Set(),
     calls: [],
@@ -140,7 +144,10 @@ export function channelRig (settings = { receiptsProvable: true }) {
   const call: ChannelCall = async (fn, args) => {
     world.calls.push({ fn, args })
     const [first, second] = args as [Record<string, unknown>, Record<string, unknown>]
-    if (fn === 'quote') return world.quote(first)
+    // A list of legs stands for the answer `{ legs }`; anything else is what the page answered.
+    if (fn === 'quote') { const answered = world.quote(first); return Array.isArray(answered) ? { legs: answered } : answered }
+    if (fn === 'check') return world.check(args[1] as string)
+    if (fn === 'next') return world.next()
     if (fn === 'prepare') return world.prepare(first, second)
     return world.status(args[0] as string)
   }

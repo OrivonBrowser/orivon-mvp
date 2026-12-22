@@ -5,15 +5,16 @@
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { FACILITATOR_CODE } from '../../integrations/dependency-graph.js'
-import { readDirectAsset } from '../../payments/assets.js'
+import { BITCOIN_DECIMALS, ETHEREUM_CODE, ETHEREUM_DECIMALS, readDirectAsset } from '../../payments/assets.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
-import type { Facilitator } from '../../payments/facilitator.js'
+import type { DeclaredLeg } from '../../payments/declared-legs.js'
+import type { Facilitator, LegKey } from '../../payments/facilitator.js'
 import type { EthFees } from '../../payments/fees.js'
 import type { SupportedAsset } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { createChannelFacilitator, createChannelMemory, declaredLegsOf, legKey, stepsKey } from './facilitator-channel.js'
-import type { ChannelCall } from './facilitator-channel.js'
+import { createChannelFacilitator, createChannelMemory, declaredLegsOf, legKey, readNextStep, stepsKey } from './facilitator-channel.js'
+import type { ChannelCall, NextStep } from './facilitator-channel.js'
 import type { ChannelExecutorDeps } from './executors/facilitator-channel.js'
 import type { InstalledFacilitators } from './facilitator-registry.js'
 
@@ -28,11 +29,17 @@ export interface ChannelFacilitatorsDeps {
   readonly receiptsProvable: () => boolean
   /** What the Ether node says a transaction should pay now for the site at `origin`, or null: the gas a leg needs beside its input is reserved at it. */
   readonly ethereumFees?: (origin: string, signal: AbortSignal | undefined) => Promise<EthFees | null>
+  /** The same for a Bitcoin deposit, in satoshis per virtual byte. */
+  readonly bitcoinFeeRate?: (origin: string, signal: AbortSignal | undefined) => Promise<number | null>
+  /** Makes the key of one leg for the paying site. Left out, a leg that asks for one is not offered. */
+  readonly takeLegKey?: (origin: string, signal: AbortSignal) => Promise<LegKey>
 }
 
 export interface ChannelFacilitators extends InstalledFacilitators {
   readonly stepsOf: ChannelExecutorDeps['stepsOf']
-  readonly statusOf: ChannelExecutorDeps['statusOf']
+  readonly statusOf: (facilitator: string, origin: string, transaction: string, signal: AbortSignal, keep?: string) => Promise<unknown>
+  /** The later step the facilitator asks the person to sign, paying `address`; rejects when it cannot be asked or read. */
+  readonly nextOf: (facilitator: string, origin: string, transaction: string, keep: string, request: { readonly address: string, readonly feeRate: number }, signal: AbortSignal) => Promise<NextStep>
   /** Whether a row of the registry is an installed payment integration. */
   readonly isInstalled: (facilitatorId: string) => boolean
 }
@@ -40,19 +47,29 @@ export interface ChannelFacilitators extends InstalledFacilitators {
 const rowOf = (entries: readonly IntegrationEntry[], id: string): IntegrationEntry | undefined =>
   entries.find((entry) => entry.id === id && entry.type === 'payment' && !entry.builtIn)
 
+/** Whether the browser must be able to check an Ethereum receipt to carry a route out: it spends or delivers an asset of Ethereum. */
+const needsReceipts = (leg: DeclaredLeg): boolean => leg.from.code === ETHEREUM_CODE || leg.to.code === ETHEREUM_CODE
+
 /** The assets a row can start a route from: the coin or token each declared route takes in, once each. */
-export function startingAssets (entry: IntegrationEntry): readonly SupportedAsset[] {
+export function startingAssets (entry: IntegrationEntry, offers: (leg: DeclaredLeg) => boolean = () => true): readonly SupportedAsset[] {
   const out: SupportedAsset[] = []
   for (const leg of declaredLegsOf(entry)) {
     const direct = readDirectAsset(leg.from)
-    if (direct === undefined || direct.kind === 'bitcoin' || out.some((have) => sameAsset(have.asset, leg.from))) continue
-    out.push({ asset: leg.from, decimals: direct.kind === 'ether' ? 18 : direct.token.decimals })
+    if (direct === undefined || !offers(leg) || out.some((have) => sameAsset(have.asset, leg.from))) continue
+    out.push({ asset: leg.from, decimals: direct.kind === 'bitcoin' ? BITCOIN_DECIMALS : direct.kind === 'ether' ? ETHEREUM_DECIMALS : direct.token.decimals })
   }
   return out
 }
 
 export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): ChannelFacilitators {
   const memory = createChannelMemory(deps.now)
+  const offers = (leg: DeclaredLeg): boolean => !needsReceipts(leg) || deps.receiptsProvable()
+
+  async function askRow (facilitator: string, origin: string, fn: 'status' | 'next', args: readonly unknown[], signal: AbortSignal): Promise<unknown> {
+    const entry = rowOf(deps.entries(), facilitator)
+    if (entry === undefined) throw new Error('the facilitator is not installed')
+    return await callFor(entry, origin)(fn, args, signal)
+  }
 
   function callFor (entry: IntegrationEntry, origin: string): ChannelCall {
     return async (fn, args, signal) => {
@@ -64,25 +81,28 @@ export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): Chann
 
   return {
     create (entry, origin): Facilitator | undefined {
-      if (!deps.receiptsProvable()) return undefined
       const read = readDeclaredLegs(entry.declaration?.type === 'payment' ? entry.declaration.legs : [])
-      if (!read.ok || read.legs.length === 0 || entry.origin === undefined || entry.principal === undefined) return undefined
+      if (!read.ok || !read.legs.some(offers) || entry.origin === undefined || entry.principal === undefined) return undefined
       const { principal } = entry
       return createChannelFacilitator({
         entry: () => rowOf(deps.entries(), entry.id),
         call: callFor(entry, origin),
         memory,
         now: deps.now,
+        offers,
         strike: (reason) => { deps.strike(principal, reason) },
+        ...(deps.bitcoinFeeRate === undefined ? {} : { bitcoinFeeRate: async (signal: AbortSignal | undefined) => await deps.bitcoinFeeRate?.(origin, signal) ?? null }),
+        ...(deps.takeLegKey === undefined ? {} : { takeKey: async (signal: AbortSignal) => await (deps.takeLegKey as NonNullable<ChannelFacilitatorsDeps['takeLegKey']>)(origin, signal) }),
         ...(deps.ethereumFees === undefined ? {} : { ethereumFees: async (signal: AbortSignal | undefined) => await deps.ethereumFees?.(origin, signal) ?? null })
       })
     },
-    assets: (entry) => deps.receiptsProvable() ? startingAssets(entry) : [],
+    assets: (entry) => startingAssets(entry, offers),
     stepsOf: (facilitator, leg, destination) => memory.steps(stepsKey(legKey(facilitator, leg), destination)),
-    async statusOf (facilitator, origin, transaction, signal) {
-      const entry = rowOf(deps.entries(), facilitator)
-      if (entry === undefined) throw new Error('the facilitator is not installed')
-      return await callFor(entry, origin)('status', [transaction], signal)
+    statusOf: async (facilitator, origin, transaction, signal, keep) => await askRow(facilitator, origin, 'status', keep === undefined ? [transaction] : [transaction, keep], signal),
+    async nextOf (facilitator, origin, transaction, keep, request, signal) {
+      const step = readNextStep(await askRow(facilitator, origin, 'next', [transaction, keep, { address: request.address, feeRate: request.feeRate }], signal))
+      if (step === undefined) throw new Error('the facilitator answered a step that cannot be read')
+      return step
     },
     isInstalled: (facilitatorId) => rowOf(deps.entries(), facilitatorId) !== undefined
   }

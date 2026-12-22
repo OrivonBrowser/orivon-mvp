@@ -98,16 +98,16 @@ function checkTime (run: Run): void {
 }
 
 /** The gas of a transaction: the node's estimate with a quarter more, bounded. */
-async function gasFor (run: Run, step: SignStep): Promise<bigint> {
+async function gasFor (run: Run, step: SignStep, cap: bigint): Promise<bigint> {
   let estimate: bigint
   try {
     estimate = BigInt(await run.ports.eth.estimateGas({ from: run.from, to: step.to, data: step.data, ...(step.value === 0n ? {} : { value: step.value }) }, run.signal))
   } catch {
     throw new LegError('unavailable', 'the transaction could not be simulated: the price may have moved, or the network did not answer')
   }
-  if (estimate < 21_000n || estimate > STEP_GAS_LIMIT) return refuse('the transaction asks for more gas than a payment step needs')
+  if (estimate < 21_000n || estimate > cap) return refuse('the transaction asks for more gas than a payment step needs')
   const gas = estimate * 5n / 4n
-  return gas > STEP_GAS_LIMIT ? STEP_GAS_LIMIT : gas
+  return gas > cap ? cap : gas
 }
 
 /** The lowest nonce free for the next signature of a sequence that holds one turn of the ledger: each signature moves it past the nonce it took. */
@@ -136,9 +136,9 @@ async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Pro
  * goes on holding it when the quote ends before a block has it: the leg ends, its record keeps the transaction, and a payment from the address waits until the chain
  * shows it gone.
  */
-async function sendAndWait (run: Run, turn: Turn, step: SignStep): Promise<void> {
+async function sendAndWait (run: Run, turn: Turn, step: SignStep, cap: bigint): Promise<void> {
   checkTime(run)
-  const signed = await signStep(run, turn, step, await gasFor(run, step))
+  const signed = await signStep(run, turn, step, await gasFor(run, step, cap))
   const pending: PendingStep = { chainId: run.chainId, from: run.from, nonce: signed.nonce, txid: signed.txid, sentAt: run.deps.now() }
   const unsent = (why: string, kind: 'unavailable' | 'refused' = 'unavailable'): never => {
     unholdStep(run.nonces, pending)
@@ -187,7 +187,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, graces: Gr
   if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
   const memo = deps.stepsOf(facilitator, leg, input.destination)
   if (memo === undefined) return refuse('the steps of this payment are no longer at hand; ask for the payment again')
-  const read = readSteps(memo.steps, { from: leg.from, input: leg.input, contracts: memo.contracts, signs: memo.signs })
+  const read = readSteps(memo.steps, { from: leg.from, input: leg.input, contracts: memo.contracts, signs: memo.signs, until: leg.expiresAt })
   if (!read.ok) return refuse('the steps of this payment are not within what its quote allowed')
 
   const ports = deps.portsFor(payer.origin)
@@ -200,7 +200,9 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, graces: Gr
 
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)
   // Every step is signed at up to the cap, and the last cannot be simulated before the ones ahead of it are mined: the Ether must cover all of them before the first is sent.
-  const feeCap = gasReserve({ kind: 'steps', count: read.steps.length }, fees)
+  const caps = memo.gas?.map(BigInt) ?? []
+  const capOf = (at: number): bigint => caps[at] ?? STEP_GAS_LIMIT
+  const feeCap = gasReserve({ kind: 'steps', count: read.steps.length, caps }, fees)
   const last = read.steps[read.steps.length - 1] as SignStep
   // The steps are one turn of the ledger: a payment held unsent cannot be put between them. The quote's time and the balance a payment that went before may
   // have spent are read at the turn, after any wait for an earlier payment from the address.
@@ -210,9 +212,9 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, graces: Gr
     if (asset.kind === 'token' && held < leg.input) return refuseFee('input')
     if (asset.kind === 'token' ? coin < feeCap : coin < moved + feeCap) return refuseFee()
     const turn: Turn = { floor }
-    for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
+    for (const [at, step] of read.steps.slice(0, -1).entries()) await sendAndWait(run, turn, step, capOf(at))
     checkTime(run)
-    const final = await signStep(run, turn, last, await gasFor(run, last))
+    const final = await signStep(run, turn, last, await gasFor(run, last, capOf(read.steps.length - 1)))
     // Held from the signature to a block, still inside the turn: no payment is let in between.
     holdLeg(nonces, { chainId: asset.chainId, from, nonce: final.nonce, signedAt: deps.now(), txid: final.txid }, deps.now())
     return final
@@ -266,7 +268,7 @@ async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitat
   // person's, after it, carries the person's deposit, and holds one Transfer of the output to this destination, at least the amount, sent by
   // a contract the quote named and not already the payout that ended another leg: a busy payee receives other payers' payments of the same token.
   const senders = state.expected.senders
-  if (senders === undefined || said.transaction === state.txid) return WAITING
+  if (senders === undefined || said.transaction === undefined || said.transaction === state.txid) return WAITING
   const named = await eth.receipt(said.transaction, state.chainId, signal).catch(() => null)
   if (named === null || !named.verified || named.receipt.status !== 1 || named.receipt.transactionHash.toLowerCase() !== said.transaction || named.receipt.blockNumber < own.receipt.blockNumber) return WAITING
   const found = transfersTo(named.receipt.logs, token, to, senders).find((candidate) => candidate.amount >= least && !claims.has(`${said.transaction}:${String(candidate.at)}`))

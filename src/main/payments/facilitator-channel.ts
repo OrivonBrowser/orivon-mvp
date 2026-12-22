@@ -1,41 +1,31 @@
 // A payment facilitator the person installed, as the planner knows a facilitator: it quotes a leg for a pair and an amount and prepares it
 // after Pay, but every call goes over the integration channel to a page that has no network of its own, and every answer is believed only
-// as far as the quote that came first allows. `quote` carries the pair and the amount and nothing else; `prepare` is the one call that
-// carries where the leg's output goes. What the quote named (the contracts a signature may go to, how many signatures there are) is kept
-// here until the leg is prepared, and what `prepare` answered for the steps is kept until the executor signs them.
+// as far as the quote that came first allows. `quote` carries the pair and the amount and nothing else; `check` and `prepare` are the two
+// calls that carry where the leg's output goes, and neither carries the address that pays. What the quote fixed is kept here until the leg
+// is prepared, and what `prepare` answered for the steps is kept until the executor signs them. `status` and `next` are read here too.
 
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
-import { FeeUnreadable } from '../../payments/facilitator.js'
+import { isOrivonErrorLike } from '../../broker/errors.js'
+import { FeeUnreadable, PayeeRefused } from '../../payments/facilitator.js'
 import type { Facilitator, LegKey, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
-import { checksumOf, readSteps } from '../../payments/facilitator-steps.js'
-import type { StepRefusal } from '../../payments/facilitator-steps.js'
+import { checksumOf, readDeposit, readSteps } from '../../payments/facilitator-steps.js'
+import type { DepositRefusal, StepRefusal } from '../../payments/facilitator-steps.js'
 import { readQuotedLeg, readWireAsset, readWireUnits, wireAsset, wireLeg, wireRequest } from '../../payments/facilitator-wire.js'
-import { ethFeesInBounds } from '../../payments/fees.js'
+import type { QuotedWire, QuoteMemo } from '../../payments/facilitator-wire.js'
+import { readText } from '../../payments/check-quote.js'
+import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../../payments/fees.js'
 import type { EthFees } from '../../payments/fees.js'
 import { gasReserve } from '../../payments/gas-reserve.js'
-import { ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
 import type { Leg, LegFee, Mechanism, QuotedLeg } from '../../payments/types.js'
-import { assetKey } from '../../payments/types.js'
+import { assetKey, sameAsset } from '../../payments/types.js'
 
-/** One call of `FACILITATOR_0_1` to the integration behind a row, answered as the channel checked it. */
-export type ChannelCall = (fn: 'quote' | 'prepare' | 'status', args: readonly unknown[], signal: AbortSignal | undefined) => Promise<unknown>
+/** One call of `FACILITATOR_0_2` to the integration behind a row, answered as the channel checked it. */
+export type ChannelCall = (fn: 'quote' | 'check' | 'prepare' | 'status' | 'next', args: readonly unknown[], signal: AbortSignal | undefined) => Promise<unknown>
 
-/** What the quote fixed for a leg. */
-export interface QuoteMemo {
-  /** Whether the leg is signed as contract calls or paid by one deposit. */
-  readonly shape: 'calls' | 'deposit'
-  readonly contracts: readonly string[]
-  readonly signs: number
-  /** The most gas each signature may be given, in signing order. */
-  readonly gas?: readonly number[]
-  readonly memoBytes?: number
-  /** The least satoshis per virtual byte a deposit pays. */
-  readonly feeRate?: number
-  /** The leg needs a key of the Account made for it. */
-  readonly key: boolean
-}
+export type { QuoteMemo }
 
 /** Makes the key of one leg for the paying site. */
 export type TakeLegKey = (origin: string, signal: AbortSignal) => Promise<LegKey>
@@ -103,7 +93,19 @@ const STEP_WORDS: Readonly<Record<StepRefusal, string>> = {
   'approval-too-high': 'asked for an approval above what the leg takes in',
   'approval-spender': 'asked for an approval to a spender its quote did not name',
   'approval-spenders': 'asked for approvals of the token that goes in to more than one spender',
+  'approval-until': 'asked for a Permit2 allowance that outlasts its quote',
+  'permit2-alone': 'asked for an approval to Permit2 with no Permit2 approval after it',
   'bad-data': 'asked for a signature with calldata that is not well formed or is too long'
+}
+
+const DEPOSIT_WORDS: Readonly<Record<DepositRefusal, string>> = {
+  'not-deposit': 'answered steps that are not one Bitcoin deposit',
+  'wait-position': 'answered a wait before the deposit',
+  'deposit-address': 'answered a deposit to something that is not an address',
+  'deposit-amount': 'answered a deposit of another amount than the leg takes in',
+  'deposit-memo': 'answered a deposit memo its quote did not allow',
+  'deposit-rate': 'answered a deposit fee rate the browser does not pay',
+  'deposit-time': 'answered a deposit that is already too late to send'
 }
 
 export const stepWords = (reason: StepRefusal): string => STEP_WORDS[reason]
@@ -118,6 +120,12 @@ export interface ChannelFacilitatorDeps {
   readonly strike: (reason: string) => void
   /** What the Ether node says a transaction should pay now, or null, which leaves the integration with no leg to offer. Left out, a leg states no network fee and is offered on its input alone. */
   readonly ethereumFees?: (signal: AbortSignal | undefined) => Promise<EthFees | null>
+  /** What the Bitcoin node says a deposit should pay now, in satoshis per virtual byte, or null, which leaves no deposit leg to offer. Left out, such a leg states no network fee. */
+  readonly bitcoinFeeRate?: (signal: AbortSignal | undefined) => Promise<number | null>
+  /** Makes the key of a leg that asks for one. Left out, such a leg is not offered. */
+  readonly takeKey?: (signal: AbortSignal) => Promise<LegKey>
+  /** Whether a declared route can be offered now. Left out, every declared route. */
+  readonly offers?: (leg: DeclaredLeg) => boolean
 }
 
 /** The routes a row declared at install. */
@@ -138,12 +146,18 @@ function quotedOf (leg: Leg): QuotedLeg {
 }
 
 /**
- * What the executor will need on top of a leg's input: the most gas it signs for each transaction, at the fee cap, in the Ether of the leg's chain. The facilitator says
- * how many signatures; the browser's own cap and the going fee are the rest, so an answer cannot lower the reserve. A declaration admits only the legs the executor carries
- * out (Ether or a pinned token of the mainnet in, a pinned token out: `declared-legs.ts`), so every leg here is paid for in the Ether of that chain.
+ * What the executor will need on top of a leg's input. A calls leg is reserved the most gas it may be signed with, at the fee cap, in the Ether of the leg's chain: the facilitator
+ * says how many signatures and may state a lower cap for each; the browser's ceiling and the going fee are the rest, so an answer cannot raise what is signed nor reserve less than it.
+ * A deposit is paid at the Bitcoin node's rate or the least the facilitator takes, whichever is higher, with the memo's data output.
  */
-const networkOf = (signs: number, fees: EthFees): Pick<QuotedLeg, 'network'> =>
-  ({ network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: signs }, fees) } })
+function networkOf (quoted: QuotedWire, fees: EthFees | undefined, rate: number | undefined): Pick<QuotedLeg, 'network'> {
+  if (quoted.shape === 'deposit') {
+    return rate === undefined ? {} : { network: { kind: 'bitcoin', rate: btcPricedRate(Math.max(rate, quoted.feeRate ?? 0)), ...(quoted.memoBytes === undefined ? {} : { dataBytes: quoted.memoBytes }) } }
+  }
+  if (fees === undefined) return {}
+  const caps = quoted.gas?.map(BigInt)
+  return { network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: quoted.signs, ...(caps === undefined ? {} : { caps }) }, fees) } }
+}
 
 function feeOf (value: unknown): LegFee | undefined {
   const fields = record(value)
@@ -152,20 +166,25 @@ function feeOf (value: unknown): LegFee | undefined {
   return asset === undefined || amount === undefined ? undefined : { asset, amount }
 }
 
-const wireDetails = (details: PrepareDetails): Record<string, unknown> => ({
+const wireDetails = (details: PrepareDetails, key: LegKey | undefined): Record<string, unknown> => ({
   destination: details.destination,
   ...(details.refund?.kind === 'address' ? { refundAddress: details.refund.address } : {}),
-  ...(details.refund?.kind === 'public-key' ? { refundKey: details.refund.key } : {})
+  ...(details.refund?.kind === 'public-key' ? { refundKey: details.refund.key } : {}),
+  ...(key === undefined ? {} : { refundKey: key.publicKey })
 })
 
-/** What a prepared answer is, before the steps in it are held to the quote. */
-function preparedOf (raw: unknown): { readonly prepared: PreparedLeg, readonly steps: unknown } | undefined {
+/** The note a facilitator asks the browser to keep: printable ASCII, so that it can go into the payments file and back unchanged. */
+const KEEP = /^[\x20-\x7e]{0,2048}$/
+const MAX_REFUSED_WORDS = 160
+const MAX_STATUS_WORDS = 160
+
+/** What a prepared answer says, before the target and the steps in it are held to the quote. */
+function preparedOf (raw: unknown): { readonly input: bigint, readonly output: bigint, readonly fee: LegFee, readonly target: unknown, readonly steps: unknown, readonly keep: unknown } | undefined {
   const fields = record(raw)
   const input = readWireUnits(fields?.['input'])
   const output = readWireUnits(fields?.['output'])
   const fee = feeOf(fields?.['fee'])
-  const target = checksumOf(fields?.['target'])
-  return fields === undefined || input === undefined || output === undefined || fee === undefined || target === undefined ? undefined : { prepared: { input, output, fee, target }, steps: fields['steps'] }
+  return fields === undefined || input === undefined || output === undefined || fee === undefined ? undefined : { input, output, fee, target: fields['target'], steps: fields['steps'], keep: fields['keep'] }
 }
 
 export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilitator {
@@ -174,83 +193,185 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
   const declared = declaredLegsOf(row)
   const mechanisms = [...new Set(declared.map((leg): Mechanism => leg.mechanism))]
   const self = { id: row.id, origin: row.origin, mechanisms }
+  const offered = (from: DeclaredLeg['from'], to: DeclaredLeg['to']): boolean => declared.some((leg) => sameAsset(leg.from, from) && sameAsset(leg.to, to) && (deps.offers?.(leg) ?? true))
+  /** A pair the row declared and that is not offered now is not asked about; one it did not declare is asked, and an answer for it counts against the row. */
+  const withheld = (from: DeclaredLeg['from'], to: DeclaredLeg['to']): boolean => !offered(from, to) && declared.some((leg) => sameAsset(leg.from, from) && sameAsset(leg.to, to))
   const usable = (): boolean => {
     const live = deps.entry()
     return live !== undefined && live.state === 'on'
   }
 
   async function quote (request: Parameters<Facilitator['quote']>[0], signal: AbortSignal | undefined): Promise<readonly QuotedLeg[]> {
-    if (!usable()) return []
-    const raw = await deps.call('quote', [wireRequest(request)], signal)
+    if (!usable() || withheld(request.from, request.to)) return []
+    const raw = record(await deps.call('quote', [wireRequest(request)], signal))?.['legs']
     if (!Array.isArray(raw)) return []
-    const legs: QuotedLeg[] = []
-    // A going fee that cannot be read, or that the browser would not pay, leaves no gas to reserve and no leg to offer: the direct transfer and the Boltz lockup hide a route the same way.
-    const fees = deps.ethereumFees === undefined ? undefined : await deps.ethereumFees(signal).catch((): null => null)
-    if (fees !== undefined && !ethFeesInBounds(fees)) throw new FeeUnreadable()
+    const reads: QuotedWire[] = []
     for (const item of raw.slice(0, MAX_RAW_LEGS)) {
       const read = readQuotedLeg(item, request, declared, self, deps.now())
       if (!read.ok) {
         if (read.drop === 'wrong-pair' || read.drop === 'not-declared') deps.strike(read.drop === 'wrong-pair' ? 'answered a leg for another pair than the one asked' : 'answered a leg it did not declare at install')
         continue
       }
-      deps.memory.remember(legKey(self.id, read.quoted.leg), { shape: 'calls', contracts: read.quoted.contracts, signs: read.quoted.signs, key: false }, read.quoted.leg.expiresAt)
-      legs.push({ ...read.quoted.leg, ...(fees === undefined ? {} : networkOf(read.quoted.signs, fees)) })
+      if (read.quoted.key && deps.takeKey === undefined) continue
+      reads.push(read.quoted)
     }
-    return legs
+    // A going fee that cannot be read, or that the browser would not pay, leaves nothing to reserve and no leg to offer: the direct transfer hides a route the same way. Each fee is read only for an answer that pays it.
+    const fees = deps.ethereumFees === undefined || !reads.some((read) => read.shape === 'calls') ? undefined : await deps.ethereumFees(signal).catch((): null => null)
+    if (fees !== undefined && !ethFeesInBounds(fees)) throw new FeeUnreadable()
+    const rate = deps.bitcoinFeeRate === undefined || !reads.some((read) => read.shape === 'deposit') ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
+    if (rate !== undefined && !btcRateInBounds(rate)) throw new FeeUnreadable()
+    return reads.map((read) => {
+      const { leg, ...memo } = read
+      deps.memory.remember(legKey(self.id, leg), memo, leg.expiresAt)
+      return { ...leg, ...networkOf(read, fees, rate) }
+    })
   }
 
-  async function prepare (leg: Leg, details: PrepareDetails, signal: AbortSignal | undefined): Promise<PreparedLeg> {
-    if (!usable()) throw new Error('the facilitator is not on')
-    const quoted = quotedOf(leg)
+  /** What the quote of a leg fixed. A quote the browser no longer remembers (a restart between two legs) is asked for again, and stands only if it is as it was. */
+  async function memoOf (leg: Leg, signal: AbortSignal | undefined): Promise<QuoteMemo> {
     const key = legKey(self.id, leg)
-    // A quote the browser no longer remembers (a restart between two legs) is asked for again, and prepared only if it stands as it was.
     let memo = deps.memory.recall(key)
     if (memo === undefined) {
       await quote({ from: leg.from, to: leg.to, amount: leg.output }, signal).catch((): undefined => undefined)
       memo = deps.memory.recall(key)
     }
     if (memo === undefined) throw new Error('the facilitator no longer offers this leg')
-    const answer = preparedOf(await deps.call('prepare', [wireLeg(quoted, memo.contracts, memo.signs), wireDetails(details)], signal))
-    if (answer === undefined || !memo.contracts.includes(answer.prepared.target)) throw new Error('the facilitator answered a leg that is not well formed')
-    const read = readSteps(answer.steps, { from: leg.from, input: leg.input, contracts: memo.contracts, signs: memo.signs })
-    if (!read.ok) {
-      deps.strike(stepWords(read.reason))
+    return memo
+  }
+
+  /** A call the facilitator refused (`invalid`) is its answer about this payee and this leg, which asking again cannot change. */
+  async function ask (fn: 'check' | 'prepare', args: readonly unknown[], signal: AbortSignal | undefined): Promise<unknown> {
+    try {
+      return await deps.call(fn, args, signal)
+    } catch (error) {
+      if (isOrivonErrorLike(error) && error.code === 'invalid') throw new PayeeRefused('the facilitator refused this payment')
+      throw error
+    }
+  }
+
+  async function checkDestination (leg: Leg, destination: string, signal: AbortSignal | undefined): Promise<string | undefined> {
+    if (!usable()) return 'the facilitator is not on'
+    const memo = await memoOf(leg, signal)
+    let answer: Record<string, unknown> | undefined
+    try {
+      answer = record(await ask('check', [wireLeg(quotedOf(leg), memo), destination], signal))
+    } catch (error) {
+      if (error instanceof PayeeRefused) return error.message
+      throw error
+    }
+    if (answer === undefined) throw new Error('the facilitator answered nothing that can be read')
+    if (answer['refused'] === undefined) return undefined
+    // The words go to the person's log, which names no address.
+    const words = readText(answer['refused'], MAX_REFUSED_WORDS) ?? 'the facilitator refused the payee'
+    return words.replace(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'the destination')
+  }
+
+  async function prepare (leg: Leg, details: PrepareDetails, signal: AbortSignal | undefined): Promise<PreparedLeg> {
+    if (!usable()) throw new Error('the facilitator is not on')
+    const key = legKey(self.id, leg)
+    const memo = await memoOf(leg, signal)
+    let legKeyMade: LegKey | undefined
+    if (memo.key) {
+      if (deps.takeKey === undefined) throw new Error('no key can be made for this leg')
+      legKeyMade = await deps.takeKey(signal ?? new AbortController().signal)
+    }
+    const answer = preparedOf(await ask('prepare', [wireLeg(quotedOf(leg), memo), wireDetails(details, legKeyMade)], signal))
+    if (answer === undefined) throw new Error('the facilitator answered a leg that is not well formed')
+    const { input, output, fee, keep } = answer
+    if (keep !== undefined && (typeof keep !== 'string' || !KEEP.test(keep))) {
+      deps.strike('asked the browser to keep a note that is not printable text of at most 2048 characters')
+      throw new Error('the facilitator answered a leg that is not well formed')
+    }
+    const refuse = (words: string): never => {
+      deps.strike(words)
       throw new Error('the facilitator asked for a signature its quote does not allow')
+    }
+    let target: string
+    let deposit: PreparedLeg['deposit']
+    if (memo.shape === 'deposit') {
+      const read = readDeposit(answer.steps, { input, memoBytes: memo.memoBytes, feeRate: memo.feeRate, now: deps.now() })
+      if (!read.ok) return refuse(DEPOSIT_WORDS[read.reason])
+      if (answer.target !== read.deposit.to) return refuse(DEPOSIT_WORDS['deposit-address'])
+      deposit = read.deposit
+      target = read.deposit.to
+    } else {
+      const named = checksumOf(answer.target)
+      if (named === undefined || !memo.contracts.includes(named)) throw new Error('the facilitator answered a leg that is not well formed')
+      const read = readSteps(answer.steps, { from: leg.from, input: leg.input, contracts: memo.contracts, signs: memo.signs, until: leg.expiresAt })
+      if (!read.ok) return refuse(stepWords(read.reason))
+      target = named
     }
     deps.memory.keep(stepsKey(key, details.destination), { ...memo, steps: answer.steps }, leg.expiresAt)
     // The leg the person sees next carries the prepared amounts: a sheet shown again for them, and a later leg whose stored amounts were
     // replaced by them, find the quote and the steps under the key of that leg.
-    const { input, output, fee, target } = answer.prepared
     const changed = legKey(self.id, { ...leg, input, output, fee, ...(leg.target === undefined ? {} : { target }) })
     if (changed !== key) {
-      deps.memory.remember(changed, { shape: memo.shape, contracts: memo.contracts, signs: memo.signs, key: memo.key }, leg.expiresAt)
+      deps.memory.remember(changed, memo, leg.expiresAt)
       deps.memory.keep(stepsKey(changed, details.destination), { ...memo, steps: answer.steps }, leg.expiresAt)
     }
-    return answer.prepared
+    return { input, output, fee, target, ...(deposit === undefined ? {} : { deposit }), ...(keep === undefined ? {} : { keep }), ...(legKeyMade === undefined ? {} : { key: legKeyMade }) }
   }
 
   return {
     id: self.id,
     origin: self.origin,
     mechanisms,
-    serves: (from, to) => declared.some((leg) => leg.from.code === from.code && leg.from.asset === from.asset && leg.to.code === to.code && leg.to.asset === to.asset),
+    serves: offered,
     quote: async (request, signal) => await quote(request, signal),
-    prepare: async (leg, details, signal) => await prepare(leg, details, signal)
+    prepare: async (leg, details, signal) => await prepare(leg, details, signal),
+    checkDestination: async (leg, destination, signal) => await checkDestination(leg, destination, signal)
   }
 }
 
-/** What a facilitator says of a leg whose first transaction the browser sent. `sent` names the transaction it says paid the destination; the browser reads that for itself. */
-export type FacilitatorStatus = { readonly state: 'waiting' } | { readonly state: 'failed' } | { readonly state: 'sent', readonly transaction: string }
+/**
+ * What a facilitator says of a leg whose first transaction the browser sent. `sent` names the transaction it says paid the destination, which the browser reads for itself, or for an
+ * invoice the proof it was paid; `returned` says the coins came back, `step` that a signature of the person's is due. `words` are the facilitator's own, shown under its name.
+ */
+export type FacilitatorStatus =
+  | { readonly state: 'waiting' | 'returned' | 'failed' | 'step', readonly words?: string }
+  | { readonly state: 'sent', readonly transaction?: string, readonly delivered?: string, readonly proof?: string, readonly words?: string }
 
-const TXID = /^0x[0-9a-f]{64}$/
+const TXID = /^(?:0x)?[0-9a-f]{64}$/
+const PROOF = /^[0-9a-f]{64}$/
+const UNITS = /^\d{1,40}$/
+const STATES = ['returned', 'failed', 'step'] as const
 
-/** The answer of `status`, or `waiting` for anything that is not one of the three: an answer the browser cannot read moves nothing. */
+/** The answer of `status`, or `waiting` for anything the browser cannot read: it moves nothing. */
 export function readStatus (raw: unknown): FacilitatorStatus {
   const fields = record(raw)
-  if (fields?.['state'] === 'failed') return { state: 'failed' }
-  const transaction = fields?.['transaction']
-  if (fields?.['state'] === 'sent' && typeof transaction === 'string' && TXID.test(transaction.toLowerCase())) return { state: 'sent', transaction: transaction.toLowerCase() }
-  return { state: 'waiting' }
+  const said = readText(fields?.['words'], MAX_STATUS_WORDS)
+  const words = said === undefined || said === '' ? {} : { words: said }
+  const state = STATES.find((known) => known === fields?.['state'])
+  if (state !== undefined) return { state, ...words }
+  if (fields?.['state'] !== 'sent') return { state: 'waiting', ...words }
+  const id = typeof fields['transaction'] === 'string' ? fields['transaction'].toLowerCase() : ''
+  const proof = typeof fields['proof'] === 'string' ? fields['proof'].toLowerCase() : ''
+  const delivered = fields['delivered']
+  if (!TXID.test(id) && !PROOF.test(proof)) return { state: 'waiting', ...words }
+  return {
+    state: 'sent',
+    ...(TXID.test(id) ? { transaction: id } : {}),
+    ...(typeof delivered === 'string' && UNITS.test(delivered) ? { delivered } : {}),
+    ...(PROOF.test(proof) ? { proof } : {}),
+    ...words
+  }
+}
+
+/** The most bytes of the transaction a later step asks the person to sign. */
+export const MAX_STEP_PSBT_BYTES = 10_000
+
+export interface NextStep {
+  readonly psbt: Uint8Array
+  readonly ends: 'returned' | 'sent'
+}
+
+/** The answer of `next`: a Bitcoin spend for the person to sign and how it ends the leg, or undefined for anything else. */
+export function readNextStep (raw: unknown): NextStep | undefined {
+  const fields = record(raw)
+  const psbt = fields?.['psbt']
+  const ends = fields?.['ends']
+  if (fields?.['kind'] !== 'spend' || fields['standard'] !== 'BTC_0_1' || !(psbt instanceof Uint8Array) || psbt.length === 0 || psbt.length > MAX_STEP_PSBT_BYTES || (ends !== 'returned' && ends !== 'sent')) return undefined
+  return { psbt, ends }
 }
 
 export { wireAsset }

@@ -1,15 +1,16 @@
-// What an installed facilitator answers, read into the values the planner works with. Everything on the wire is text or a plain number:
+// What an installed facilitator answers (`FACILITATOR_0_2`), read into the values the planner works with. Everything on the wire is text or a plain number:
 // amounts are strings of base units, and a field this reader does not know (a `score` among them) is never read. A leg must be for the
 // pair that was asked, by a mechanism and between assets the integration declared at install, and its numbers must be inside the
-// bounds below, and the contracts it names must be its own, none that the browser's tables already know as someone else's; one that is not
-// is dropped, with a fixed word for the reason. Pure.
+// bounds below. A leg is paid by calls, on Ethereum, to the contracts it names, or by one Bitcoin deposit to an address `prepare` names. One
+// that does not hold is dropped, with a fixed word for the reason. Pure.
 
-import { readDirectAsset } from './assets.js'
+import { BITCOIN_ASSET, ETHEREUM_CODE, readDirectAsset } from './assets.js'
 import { checkQuotedLeg, readAsset, readDuration, readFee, readStoppers, readText } from './check-quote.js'
 import type { DeclaredLeg } from './declared-legs.js'
 import { covers } from './declared-legs.js'
 import type { FacilitatorQuoter } from './facilitator.js'
-import { checksumOf, namesKnownContract, readContracts } from './facilitator-steps.js'
+import { checksumOf, MAX_SIGN_STEPS, namesKnownContract, readContracts } from './facilitator-steps.js'
+import { ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, STEP_GAS_LIMIT } from './fees.js'
 import type { AssetRef, Custody, LegFee, LegRequest, QuotedLeg } from './types.js'
 import { CUSTODIES, MECHANISMS, sameAsset } from './types.js'
 import { MAX_UNITS } from './units.js'
@@ -20,13 +21,27 @@ export const MAX_QUOTE_AHEAD_MS = 15 * 60_000
 export const MAX_WORST_SECONDS = 7 * 24 * 3600
 export const MAX_IF_IT_FAILS = 300
 
-export type WireDrop = 'malformed' | 'wrong-pair' | 'not-declared' | 'bad-bounds' | 'bad-contract' | 'refused'
+export type WireDrop = 'malformed' | 'wrong-pair' | 'not-declared' | 'bad-bounds' | 'bad-contract' | 'not-carried' | 'refused'
 
-/** A quoted leg with what the quote fixed beside it: the contracts a signature may go to and how many signatures it needs. */
-export interface QuotedWire {
-  readonly leg: QuotedLeg
+/** What the quote fixed for a leg. */
+export interface QuoteMemo {
+  /** Whether the leg is signed as contract calls or paid by one deposit. */
+  readonly shape: 'calls' | 'deposit'
+  /** The contracts a signature may go to; none for a deposit. */
   readonly contracts: readonly string[]
   readonly signs: number
+  /** The most gas each signature may be given, in signing order. */
+  readonly gas?: readonly number[]
+  readonly memoBytes?: number
+  /** The least satoshis per virtual byte a deposit pays. */
+  readonly feeRate?: number
+  /** The leg needs a key of the Account made for it. */
+  readonly key: boolean
+}
+
+/** A quoted leg with what the quote fixed beside it. */
+export interface QuotedWire extends QuoteMemo {
+  readonly leg: QuotedLeg
 }
 
 export type QuoteRead = { readonly ok: true, readonly quoted: QuotedWire } | { readonly ok: false, readonly drop: WireDrop }
@@ -55,6 +70,30 @@ function readWireFee (value: unknown): LegFee | undefined {
   const asset = readWireAsset(fields?.['asset'])
   const amount = readWireUnits(fields?.['amount'], true)
   return asset === undefined || amount === undefined ? undefined : readFee({ asset, amount })
+}
+
+const isCount = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
+
+/** How a leg is paid and what that needs, or the reason it is not one this build can carry out. */
+function readShape (answer: Record<string, unknown>, from: AssetRef): QuoteMemo | WireDrop {
+  const { shape = 'calls', contracts: named, target: payee, steps: signs, gas, memoBytes, feeRate, key = false } = answer
+  if ((shape !== 'calls' && shape !== 'deposit') || typeof key !== 'boolean' || !isCount(signs, 1, MAX_SIGN_STEPS)) return 'malformed'
+  if (shape === 'deposit') {
+    // A deposit is one payment to an address `prepare` names: it has no contracts, no target and one step. Only Bitcoin is sent that way here.
+    if (!sameAsset(from, BITCOIN_ASSET)) return 'not-carried'
+    if (!Array.isArray(named) || named.length !== 0 || payee !== undefined || signs !== 1 || gas !== undefined) return 'malformed'
+    if ((memoBytes !== undefined && !isCount(memoBytes, 1, 80)) || (feeRate !== undefined && !isCount(feeRate, 1, MAX_BTC_FEE_RATE))) return 'malformed'
+    return { shape, contracts: [], signs, key, ...(memoBytes === undefined ? {} : { memoBytes }), ...(feeRate === undefined ? {} : { feeRate }) }
+  }
+  if (from.code !== ETHEREUM_CODE) return 'not-carried'
+  if (memoBytes !== undefined || feeRate !== undefined) return 'malformed'
+  if (gas !== undefined && (!Array.isArray(gas) || gas.length > signs || !gas.every((cap) => isCount(cap, Number(ETHER_TRANSFER_GAS), Number(STEP_GAS_LIMIT))))) return 'malformed'
+  const contracts = readContracts(named)
+  const target = payee === undefined ? undefined : checksumOf(payee)
+  if (contracts === undefined || target === undefined || !contracts.includes(target)) return 'bad-contract'
+  const spent = readDirectAsset(from)
+  if (namesKnownContract(contracts, spent?.kind === 'token' ? spent.token.contract : undefined)) return 'bad-contract'
+  return { shape, contracts, signs, key, ...(gas === undefined ? {} : { gas: gas as number[] }) }
 }
 
 /** The request as it goes on the wire: the pair and the amount of the second asset wanted, nothing else. */
@@ -87,13 +126,8 @@ export function readQuotedLeg (raw: unknown, request: LegRequest, declared: read
   if (typeof custody !== 'string' || !CUSTODIES.includes(custody as never) || typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return drop('malformed')
   if (output < request.amount) return drop('bad-bounds')
   if (expiresAt <= now || expiresAt > now + MAX_QUOTE_AHEAD_MS || duration.worst > MAX_WORST_SECONDS) return drop('bad-bounds')
-  const contracts = readContracts(answer['contracts'])
-  const target = answer['target'] === undefined ? undefined : checksumOf(answer['target'])
-  const signs = answer['steps']
-  if (contracts === undefined || target === undefined || !contracts.includes(target)) return drop('bad-contract')
-  const spent = readDirectAsset(from)
-  if (namesKnownContract(contracts, spent?.kind === 'token' ? spent.token.contract : undefined)) return drop('bad-contract')
-  if (typeof signs !== 'number' || !Number.isSafeInteger(signs) || signs < 1 || signs > 4) return drop('malformed')
+  const paid = readShape(answer, from)
+  if (typeof paid === 'string') return drop(paid)
   const timelock = answer['timelockBlocks']
   const rate = answer['rate']
   const protocol = answer['protocol']
@@ -112,16 +146,16 @@ export function readQuotedLeg (raw: unknown, request: LegRequest, declared: read
     whoCanStop,
     ifItFails,
     ...(typeof protocol === 'string' ? { protocol } : {}),
-    target
+    ...(paid.shape === 'calls' ? { target: checksumOf(answer['target']) as string, contracts: paid.contracts } : {})
   }
   // The planner checks every answer once more; running the same check here keeps a leg it would drop out of the memory of what was quoted.
   const checked = checkQuotedLeg(quoted, request, { ...quoter, quote: async () => [] }, now, { maxQuoteLifetimeMs: MAX_QUOTE_AHEAD_MS })
   if ('drop' in checked) return drop('refused')
-  return { ok: true, quoted: { leg: quoted, contracts, signs } }
+  return { ok: true, quoted: { leg: quoted, ...paid } }
 }
 
-/** A leg as it goes back to the facilitator at `prepare`: the quote as it was read, so the facilitator can tell which of its quotes is meant. */
-export function wireLeg (leg: QuotedLeg, contracts: readonly string[], signs: number): Record<string, unknown> {
+/** A leg as it goes back to the facilitator at `check` and `prepare`: the quote as it was read, so the facilitator can tell which of its quotes is meant. */
+export function wireLeg (leg: QuotedLeg, paid: QuoteMemo): Record<string, unknown> {
   return {
     from: wireAsset(leg.from),
     to: wireAsset(leg.to),
@@ -138,7 +172,12 @@ export function wireLeg (leg: QuotedLeg, contracts: readonly string[], signs: nu
     ifItFails: leg.ifItFails,
     ...(leg.protocol === undefined ? {} : { protocol: leg.protocol }),
     ...(leg.target === undefined ? {} : { target: leg.target }),
-    contracts: [...contracts],
-    steps: signs
+    contracts: [...paid.contracts],
+    steps: paid.signs,
+    shape: paid.shape,
+    ...(paid.gas === undefined ? {} : { gas: [...paid.gas] }),
+    ...(paid.memoBytes === undefined ? {} : { memoBytes: paid.memoBytes }),
+    ...(paid.feeRate === undefined ? {} : { feeRate: paid.feeRate }),
+    ...(paid.key ? { key: true } : {})
   }
 }
