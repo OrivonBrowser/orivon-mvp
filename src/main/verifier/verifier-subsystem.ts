@@ -206,6 +206,8 @@ export function installCertificateCheck (target: Session): void {
 function installListeningGate (target: Session): void {
   const firstContact = installFirstContact(target)
   webRequestOwnerFor(target).onBeforeRequest(0, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+    // A page asked for (typed, reloaded, Try again) ends the wait after a failed checkpoint fetch.
+    if (details.resourceType === 'mainFrame') renewal.hurry()
     startHost()
     await listeningGate.whenSettled()
     await firstContact(details.url, details.id)
@@ -343,13 +345,14 @@ export function verifierView (): LightClientView {
     checkpoint: hostAsleep ? renewal.choose() : renewal.chosen ?? renewal.choose(),
     ...(fetchProblem !== undefined && { checkpointFetchProblem: fetchProblem }),
     ...(clockLeadMs !== undefined && { checkpointClockLeadMs: clockLeadMs }),
+    checkpointSilentServers: renewal.silent(),
     hostDown,
     hostAsleep: hostAsleep && hostDown === undefined,
     switchedOff: lightClientSwitchedOff(),
     ownServers: servers.own,
     ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
     ...(ipfsFromNode(ethTestSeam()) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
-    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
+    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: [...renewal.servers(), ...renewal.rootServers()], swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
   }, Date.now())
 }
 

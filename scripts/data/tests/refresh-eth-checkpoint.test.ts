@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
-import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/main/verifier/checkpoint-fetch.js'
+import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, DEFAULT_ROOT_APIS, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
+import { NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/main/verifier/checkpoint-fetch.js'
 import { DEFAULT_ENDPOINTS } from '../../../src/main/verifier/endpoints.js'
 import { slotTimestamp } from '../../../src/main/verifier/checkpoint.js'
 
@@ -29,12 +29,14 @@ function beacon (answers: Record<string, unknown>, world: World = SERVED): (url:
     let answer: unknown
     if (path === '/eth/v1/beacon/headers/finalized') {
       answer = answers[api]
-    } else if (path.endsWith('/root')) {
-      const named = world.roots?.[Number(path.split('/')[5])] ?? 'none'
-      answer = named === 'none' ? new NotFoundAnswer('404') : named instanceof Error ? named : { data: { root: named } }
-    } else {
+    } else if (path.includes('/bootstrap/')) {
       const served = world.bootstraps?.[path.split('/')[6]!] ?? 'missing'
       answer = served === 'missing' ? new NotFoundAnswer('404') : served instanceof Error ? served : { data: { header: { beacon: { slot: String(served) } } } }
+    } else {
+      // A header at a slot (`headers/<slot>`), or a checkpoint server's `blocks/<slot>/root`.
+      const slot = Number(path.split('/')[5])
+      const named = world.roots?.[slot] ?? 'none'
+      answer = named === 'none' ? new NotFoundAnswer('404') : named instanceof Error ? named : path.endsWith('/root') ? { data: { root: named.slice(2) } } : header(named, slot)
     }
     if (answer instanceof Error) throw answer
     return answer
@@ -105,18 +107,19 @@ describe('agreedCheckpoint', () => {
   })
 
   it('refuses when another API names another root at that slot', async () => {
-    const get = async (url: string): Promise<unknown> => url.startsWith('https://b') && url.endsWith(`/blocks/${String(SLOT)}/root`) ? { data: { root: OTHER } } : await forScript(beacon({ 'https://a': header(), 'https://b': header() }))(url)
+    const get = async (url: string): Promise<unknown> => url.startsWith('https://b') && url.endsWith(`/headers/${String(SLOT)}`) ? header(OTHER) : await forScript(beacon({ 'https://a': header(), 'https://b': header() }))(url)
     await expect(agreedCheckpoint(get, ['https://a', 'https://b'], 'https://a')).rejects.toThrow(/disagree on the block/)
   })
 })
 
 describe('the release script and the browser', () => {
-  it('ask the same two beacon APIs, and take the same server to be the consensus one', () => {
+  it('ask the same beacon APIs and checkpoint servers, and take the same server to be the consensus one', () => {
+    expect([...DEFAULT_ENDPOINTS.checkpointRootApis]).toEqual(DEFAULT_ROOT_APIS)
     expect([...DEFAULT_ENDPOINTS.checkpointBeaconApis]).toEqual(DEFAULT_BEACON_APIS)
     expect(DEFAULT_CONSENSUS_RPC).toBe(DEFAULT_ENDPOINTS.consensusRpc)
   })
 
-  it('reach the same verdict on the same answers', async () => {
+  it('reach the same verdict on the same answers when every server answers', async () => {
     const A = 'https://a.example'
     const B = 'https://b.example'
     const both = { [A]: header(), [B]: header() }
@@ -124,9 +127,6 @@ describe('the release script and the browser', () => {
       [both, SERVED],
       [{ [A]: header(ROOT), [B]: header(OTHER) }, SERVED],
       [{ [A]: header(ROOT, SLOT), [B]: header(ROOT, SLOT + 1) }, SERVED],
-      [{ [A]: header(), [B]: new Error('down') }, SERVED],
-      [{ [A]: header(), [B]: new MalformedAnswer('not json') }, SERVED],
-      [{ [A]: header(), [B]: { data: 1 } }, SERVED],
       [{ [A]: header(ROOT, SLOT, { finalized: false }), [B]: header(ROOT, SLOT, { finalized: false }) }, SERVED],
       [{ [A]: header(), [B]: header(ROOT, SLOT, { finalized: false }) }, SERVED],
       [{ [A]: header(ROOT, SLOT, { execution_optimistic: true }), [B]: header() }, SERVED],
@@ -137,7 +137,6 @@ describe('the release script and the browser', () => {
       [both, { roots: SERVED.roots!, bootstraps: { [ROOT]: SLOT - 1, [EARLIER]: SLOT - 32 } }],
       [both, {}],
       [both, { roots: SERVED.roots!, bootstraps: { [ROOT]: new Error('503') } }],
-      [both, { roots: { [SLOT]: new Error('503') }, bootstraps: SERVED.bootstraps! }]
     ]
     for (const [table, world] of cases) {
       const get = beacon(table, world)
@@ -150,8 +149,24 @@ describe('the release script and the browser', () => {
   it('also agree when the other server disagrees on the block at the first slot', async () => {
     const A = 'https://a.example'
     const B = 'https://b.example'
-    const get = async (url: string): Promise<unknown> => url.startsWith(B) && url.endsWith(`/blocks/${String(SLOT)}/root`) ? { data: { root: OTHER } } : await beacon({ [A]: header(), [B]: header() })(url)
+    const get = async (url: string): Promise<unknown> => url.startsWith(B) && url.endsWith(`/headers/${String(SLOT)}`) ? header(OTHER) : await beacon({ [A]: header(), [B]: header() })(url)
     expect(await fetchAgreedCheckpoint(get, [A, B], A, slotTimestamp(SLOT) + 3600)).toEqual({ ok: false, problem: 'disagree' })
     await expect(agreedCheckpoint(get, [A, B], A)).rejects.toThrow(/disagree/)
+  })
+
+  it('differ where one server is silent: the browser goes on with two that agree, a release does not', async () => {
+    const [A, B, C] = ['https://a.example', 'https://b.example', 'https://c.example']
+    const get = beacon({ [A]: header(), [B]: new Error('down'), [C]: header() })
+    const app = await fetchAgreedCheckpoint(get, [A, B], A, slotTimestamp(SLOT) + 3600, { rootOnly: [C] })
+    expect(app.ok && app.checkpoint.root).toBe(ROOT)
+    await expect(agreedCheckpoint(forScript(get), [A, B], A, [C])).rejects.toThrow(/down/)
+  })
+
+  it('asks a checkpoint server for the root alone, and refuses when it differs', async () => {
+    const [A, B, C] = ['https://a.example', 'https://b.example', 'https://c.example']
+    const get = beacon({ [A]: header(), [B]: header(), [C]: header() })
+    expect((await agreedCheckpoint(forScript(get), [A, B], A, [C])).agreedBy).toEqual([A, B, C])
+    const lying = async (url: string): Promise<unknown> => url.startsWith(C) ? { data: { root: OTHER.slice(2) } } : await get(url)
+    await expect(agreedCheckpoint(forScript(lying), [A, B], A, [C])).rejects.toThrow(/disagree on the block/)
   })
 })

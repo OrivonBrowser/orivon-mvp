@@ -34,11 +34,16 @@ const HEAD = `0x${'e'.repeat(64)}`
 const NOW_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000 + 24 * 3600 * 1000
 const EPOCH_FIRST = Math.floor((NOW_MS / 1000 - 1800 - MAINNET_GENESIS_SECONDS) / SECONDS_PER_SLOT / 32) * 32
 
+/** The header a server answers with for the block at a slot. */
+function headerAt (root: string, slot: number): unknown {
+  return { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } }
+}
+
 /** Both servers vouch for `root` as the first block of the newest epoch and the first serves its bootstrap. */
 function serve (root: string, slot = EPOCH_FIRST, head = EPOCH_FIRST + 31): void {
   for (const server of [CONSENSUS!, OTHER!]) {
     answers.set(`${server}/eth/v1/beacon/headers/finalized`, { execution_optimistic: false, finalized: true, data: { root: HEAD, canonical: true, header: { message: { slot: String(head) } } } })
-    answers.set(`${server}/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root } })
+    answers.set(`${server}/eth/v1/beacon/headers/${String(slot)}`, headerAt(root, slot))
   }
   answers.set(`${CONSENSUS!}/eth/v1/beacon/light_client/bootstrap/${root}`, { data: { header: { beacon: { slot: String(slot) } } } })
 }
@@ -170,7 +175,7 @@ describe('CheckpointRenewal', () => {
     renewal.chooseForStart()
     serve(SHIPPED_ROOT)
     serve(FRESH, EPOCH_FIRST - 32, EPOCH_FIRST + 31)
-    answers.set(`${CONSENSUS!}/eth/v1/beacon/blocks/${String(EPOCH_FIRST)}/root`, { data: { root: SHIPPED_ROOT } })
+    answers.set(`${CONSENSUS!}/eth/v1/beacon/headers/${String(EPOCH_FIRST)}`, headerAt(SHIPPED_ROOT, EPOCH_FIRST))
     renewal.recoverUnserved()
     await settle()
     expect(saved.map((s) => s.root)).toEqual([FRESH])
@@ -233,7 +238,7 @@ describe('CheckpointRenewal', () => {
   describe('with a beacon server of the person\'s', () => {
     /** The person's server vouches for `root` as the first block of the epoch at `slot` and serves its bootstrap. */
     function serveBeaconOf (server: string, root: string, slot = EPOCH_FIRST): void {
-      answers.set(`${server}/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root } })
+      answers.set(`${server}/eth/v1/beacon/headers/${String(slot)}`, headerAt(root, slot))
       answers.set(`${server}/eth/v1/beacon/light_client/bootstrap/${root}`, { data: { header: { beacon: { slot: String(slot) } } } })
     }
 

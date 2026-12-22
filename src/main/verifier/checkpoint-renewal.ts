@@ -6,10 +6,11 @@ import shippedCheckpoint from './mainnet-checkpoint.json'
 import { chooseCheckpoint, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 import type { Checkpoint, CheckpointChoice } from './checkpoint.js'
 import { CheckpointFetcher, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
-import type { FetchOutcome, FetchProblem } from './checkpoint-fetch.js'
+import type { FetchOutcome, FetchProblem, ToldSilence } from './checkpoint-fetch.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { shippedCheckpointAgeDays, testBeaconApis } from './test-seam.js'
+import { shippedCheckpointAgeDays, testBeaconApis, testRootApis } from './test-seam.js'
+import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
 import type { VerifierStore } from './verifier-store.js'
 
 const SHIPPED_CHECKPOINT = { root: shippedCheckpoint.root, timestamp: slotTimestamp(shippedCheckpoint.slot) }
@@ -79,6 +80,34 @@ export class CheckpointRenewal {
   /** The servers asked; a test build may name its own. */
   servers (): readonly string[] {
     return testBeaconApis() ?? DEFAULT_ENDPOINTS.checkpointBeaconApis
+  }
+
+  /** The checkpoint servers asked for a block root alongside them; a test build names its own, or none. */
+  rootServers (): readonly string[] {
+    return testBeaconApis() === undefined ? DEFAULT_ENDPOINTS.checkpointRootApis : testRootApis() ?? []
+  }
+
+  /**
+   * The servers that gave nothing to weigh in the last attempt, by the name a person is told: a host, or "your beacon server"
+   * for one they named, whose address may hold a key.
+   */
+  silent (): readonly ToldSilence[] {
+    const own = this.deps.consensus?.().url
+    const orivons = [...this.servers(), ...this.rootServers()]
+    return this.fetcher.lastSilent().map(({ server, problem }) => ({ name: server === own && !orivons.includes(server) ? 'your beacon server' : new URL(server).hostname, problem }))
+  }
+
+  /** When the servers may be asked again, in epoch ms; a past time when they may now. */
+  retryAt (): number {
+    return this.fetcher.nextAttemptAt()
+  }
+
+  /**
+   * A person asked for a name again, or the computer is back online: the wait after a failure ends, unless an attempt began
+   * moments ago.
+   */
+  hurry (): void {
+    this.fetcher.hurry()
   }
 
   /** The server the light client bootstraps from, and the one whose bootstrap a renewed checkpoint must have; a test build's first server stands in for it. It is the person's own when they named one. */
@@ -158,13 +187,17 @@ export class CheckpointRenewal {
     const consensus = this.consensusRpc()
     // Only the person's own server can be local; a test build's stand-in beacon servers are asked as they always were.
     const local = testBeaconApis() === undefined && this.deps.consensus?.().local === true ? consensus : undefined
+    const started = Date.now()
     const outcome = await fetchAgreedCheckpoint(async (url, heard) => await beaconJson(url, local, heard), this.servers(), consensus, Math.floor(Date.now() / 1000), {
+      rootOnly: this.rootServers(),
       unserved: this.unserved,
       onLead: (leadMs) => {
         this.measured = { leadMs, clock: Date.now() - performance.now() }
         if (Math.abs(leadMs) >= TOLD_LEAD_MS) console.log(`[verifier] this computer's clock is ${String(Math.round(leadMs / 1000))} s behind the beacon servers' (negative: ahead); the checkpoint is judged by their time`)
       }
     })
+    for (const { server, problem, detail } of outcome.silent ?? []) console.log(`[verifier] checkpoint: ${displayEndpoint(server)} gave nothing to use (${problem}: ${detail})`)
+    console.log(`[verifier] checkpoint: ${outcome.ok ? `agreed by ${outcome.checkpoint.servers.map((server) => displayEndpoint(server)).join(' and ')}` : `not fetched (${outcome.problem})`} after ${String(Date.now() - started)} ms`)
     if (!outcome.ok) {
       if (outcome.problem === 'clock-off') console.log(`[verifier] no checkpoint: this computer's clock is ${String(Math.round((outcome.leadMs ?? 0) / 1000))} s behind the beacon servers' (negative: ahead), more than is made up for`)
       return outcome
@@ -172,12 +205,12 @@ export class CheckpointRenewal {
     try {
       const { root, timestamp, servers } = outcome.checkpoint
       // The file is copied into every new profile and private session, so it names Orivon's servers only: the person's own address may hold a key.
-      const orivons = this.servers()
+      const orivons = [...this.servers(), ...this.rootServers()]
       this.deps.store().saveFetchedCheckpoint({ root, timestamp }, servers.filter((server) => orivons.includes(server)), this.nowSeconds(), this.unserved)
     } catch (error) {
       console.error('[verifier] could not keep the fetched checkpoint:', error)
     }
-    return this.choose().ok ? outcome : { ok: false, problem: 'no-bootstrap' }
+    return this.choose().ok ? outcome : { ok: false, problem: 'no-bootstrap', ...(outcome.silent !== undefined && { silent: outcome.silent }) }
   }
 
   /**
