@@ -47,6 +47,11 @@ takes; CI uses them to run only the specs a pull request can reach, in parallel 
 ([`scripts/ci/README.md`](../scripts/ci/README.md)). A new `src/` directory needs a rule in the map
 (`npm run check:impact-map`).
 
+A spec that needs the real network is opt-in by a variable and skips without it, so a pull request never fails on a public
+server: `web3/e2e-eth-live.test.ts` (`ORIVON_ETH_LIVE=1`) opens real `.eth` sites from a fresh profile with the product's
+own defaults, and `eth-canary.yml` runs it every night ([`scripts/ci/README.md`](../scripts/ci/README.md) section The eth
+canary).
+
 `vitest.e2e.config.ts` selects every `test/**/*.test.ts` except `apps/`; CI, `npm run test:e2e` and the
 scripts cite it by that path.
 

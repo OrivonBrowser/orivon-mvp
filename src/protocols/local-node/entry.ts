@@ -19,6 +19,7 @@ function main (): void {
     post(failure('run', reason instanceof Error ? reason.message : String(reason)))
   })
   let started = false
+  let clockLeadMs = 0
   const routeListeners: Array<(message: ToNode) => void> = []
   const route = createParentRouteSource({ post, listen: (listener) => { routeListeners.push(listener) } })
   process.parentPort.on('message', (event) => {
@@ -27,15 +28,20 @@ function main (): void {
       for (const listener of routeListeners) listener(message)
       return
     }
+    if (message.type === 'clock') {
+      clockLeadMs = message.leadMs
+      return
+    }
     if (message.type !== 'start' || started) return
     started = true
+    clockLeadMs = message.config.clockLeadMs ?? 0
     const kind = kindNamed(message.config.kind)
     if (kind === undefined) {
       post(failure('start', `this build has no local node named ${JSON.stringify(message.config.kind)}`))
       return
     }
     const log = process.env[envName(kind.name, 'LOG')] === '1'
-    startNode(kind, message.config, { post, route, ...(log ? { onLog: (line: string) => { console.log(`[${kind.name}] ${line}`) } } : {}) }).catch(() => {
+    startNode(kind, message.config, { post, route, clockLead: () => clockLeadMs, ...(log ? { onLog: (line: string) => { console.log(`[${kind.name}] ${line}`) } } : {}) }).catch(() => {
       // startNode posts the reason of every setup failure before it rethrows.
     })
   })

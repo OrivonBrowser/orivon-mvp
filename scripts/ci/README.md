@@ -13,6 +13,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `cross-os.mjs` | Starts `.github/workflows/cross-os.yml` (or `release.yml` with `--packaged`) on the pushed branch, waits, downloads what each system saw and prints a summary (section Other systems). Its `--matrix` mode is the workflow's own list of systems |
 | `fetch-release-package.mjs` | Downloads a published release's package for the system it runs on (the deb, the Windows installer, the dmg of the Mac's architecture), checks its SHA-256 against the digest GitHub reports and prints the path. `release.yml` runs it to time a baseline release (section Other systems) |
 | `live-session.mjs` | Starts `.github/workflows/live-session.yml` and drives Orivon on one runner step by step from a terminal (section Live sessions) |
+| `eth-canary.mjs` | Runs the live `.eth` spec once per setting a computer can have (clock, time zone, language, profile path) and writes the table of what opened; `eth-canary-packaged.mjs` opens one `.eth` site in an installed package over Chromium's DevTools port; `eth-canary-sites.mjs` is the list of sites (section The eth canary) |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
 ## The rules
@@ -144,3 +145,25 @@ prints, Orivon's own log included, is uploaded with the run's evidence, which an
 `stop`, after `--minutes` (60 by default, at most 300), or after 20 minutes without a request. A pull request that
 changes the live session's files starts one on each system and drives it once through the tunnel.
 
+## The eth canary
+
+[`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night, on demand, and on a pull request that changes
+the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Three kinds of job:
+
+- **default servers**: `src/main/verifier/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server
+  in the defaults resolves on Quad9 and answers. The job reads the `Tests` line, because a skipped test exits 0.
+- **from source**, one job per system: the e2e build, then `eth-canary.mjs`, which runs
+  [`test/web3/e2e-eth-live.test.ts`](../../test/web3/e2e-eth-live.test.ts) under each setting in turn, each on a fresh
+  profile. The table of seconds or failures is in the run's summary; each setting's `result.json`, screenshots, the
+  words of the page, Settings' light client and checkpoint rows and the verifier's log lines are in the artifact.
+- **newest release**, nightly and on demand: the published package installed and started, opening one site.
+
+The clock, time zone and language rows change the computer, so they run only on a GitHub runner. Anywhere else the
+script runs the rest and says which it left out:
+
+```bash
+node scripts/build/build-e2e.mjs
+node scripts/ci/eth-canary.mjs --settings default,profile-non-ascii,profile-long
+```
+
+Before publishing a release, run it on the release candidate's branch (Actions > Eth canary > Run workflow).

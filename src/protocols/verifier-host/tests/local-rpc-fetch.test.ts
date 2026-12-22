@@ -110,7 +110,7 @@ describe('createLocalRpcFetch', () => {
 
   it('refuses any other method', async () => {
     const fixture = await listening('127.0.0.1', ok)
-    await expect(createLocalRpcFetch()(`http://127.0.0.1:${String(fixture.port)}/`, { method: 'DELETE' })).rejects.toThrow(/GET, HEAD and POST/)
+    await expect(createLocalRpcFetch()(`http://127.0.0.1:${String(fixture.port)}/`, { method: 'DELETE' })).rejects.toThrow(/GET, HEAD, OPTIONS and POST/)
     expect(fixture.seen).toHaveLength(0)
   })
 
