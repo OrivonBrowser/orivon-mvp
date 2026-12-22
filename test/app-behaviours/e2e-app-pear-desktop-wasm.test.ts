@@ -96,9 +96,13 @@ describe.skipIf(!HERE)('a Pear desktop app with a WebAssembly worker in a tab', 
     const app_ = APP as string
     const manifest = JSON.parse(readFileSync(join(app_, '.well-known', 'orivon.json'), 'utf8')) as Manifest
     const net = manifest.capabilities?.net?.udp
+    // The template asks for `*:*`, which reaches public addresses only. The DHT of this test is on loopback, which a
+    // grant reaches only by naming it, so the served copy of the manifest names it too.
+    const send = [...(net?.send ?? []), '127.0.0.1:*']
+    const served = { ...manifest, capabilities: { ...manifest.capabilities, net: { ...manifest.capabilities?.net, udp: { ...net, send } } } } as Manifest
     const grants: ExtraGrant[] = [
       { capability: 'udp.bind.network', patterns: net?.bind?.network ?? [] },
-      { capability: 'udp.send', patterns: net?.send ?? [] }
+      { capability: 'udp.send', patterns: send }
     ]
     const peer = startPeer(dirname(MODULES as string))
     const { app, chrome } = await launchShell()
@@ -112,7 +116,7 @@ describe.skipIf(!HERE)('a Pear desktop app with a WebAssembly worker in a tab', 
       const there = await peer.next((event) => event.type === 'ready')
       expect(there, JSON.stringify(peer.events)).toBeDefined()
 
-      expect(await serveApp(app, ORIGIN, manifest, 'fs', siteFiles(app_), [], grants)).toEqual({ granted: true, registered: true })
+      expect(await serveApp(app, ORIGIN, served, 'fs', siteFiles(app_), [], grants)).toEqual({ granted: true, registered: true })
       const from = Date.now()
       page = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}&bootstrap=${testnet?.bootstrap ?? ''}`, manifest.name)
       page.on('console', (message) => { said.push(message.text()) })
