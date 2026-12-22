@@ -153,7 +153,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       await composedAsk.waitForSelector('.q:not(.arming)')
       const composedSaid = await readQuestion(composedAsk)
       check(`a read of a content id the agent was never shown asks, with the address in full and the asker named (${JSON.stringify([composedSaid.title, composedSaid.detail])})`,
-        composedSaid.title === 'Fetch this from IPFS?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.message.startsWith(`${NAME} from `) && !composedSaid.message.includes('comes with Orivon') && composedSaid.buttons.join() === 'Refuse,Allow once')
+        composedSaid.title === 'Fetch this from the IPFS network?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.message.startsWith(`${NAME} from `) && !composedSaid.message.includes('comes with Orivon') && composedSaid.buttons.join() === 'Refuse,Allow once')
       await delay(NO_QUESTION_MS / 10)
       check('and the node is asked nothing while the question is open', node.requests.length === requestsBefore)
       await answerQuestion(app, 'Refuse')
