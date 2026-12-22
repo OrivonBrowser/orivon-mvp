@@ -96,6 +96,12 @@ export interface PaymentCarry {
   readonly beside?: string
   /** One stored leg as this build reads it, `wait` when it cannot be told yet (the file cannot be read): the leg then stays as it is written and is tried at the next start. */
   readonly leg: (leg: Record<string, unknown>, beside: string | undefined) => Record<string, unknown> | 'wait'
+  /**
+   * Of a carry that writes what a signed record says of its chain and its place under other names: the `network`, `chainId` and `nonce` such a record says, undefined when it does
+   * not say them whole. The browser keeps the carried leg only when they are the stored ones, every other member of the record is as it was, and a `move` in place of `expected`
+   * moves the leg's asset to the same address for the same amount.
+   */
+  readonly earlier?: (held: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>> | undefined
 }
 
 export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry
