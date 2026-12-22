@@ -15,17 +15,20 @@ const listen = async (server: Server): Promise<number> => {
 describe('certifiesName', () => {
   let tlsPort = 0
   let plainPort = 0
+  let ca = ''
 
   beforeAll(async () => {
-    const { leafCert, leafKey } = generateTlsFixture('svc.example')
+    const { caCert, leafCert, leafKey } = generateTlsFixture('svc.example')
+    ca = caCert
     tlsPort = await listen(createTlsServer({ cert: leafCert, key: leafKey }, (socket) => { socket.on('error', () => {}) }))
     plainPort = await listen(createServer((socket) => { socket.end('hello') }))
   })
   afterAll(() => { for (const server of servers) server.close() })
 
-  it('is true for the name the certificate is for, whoever signed it, and false for another name', async () => {
-    expect(await certifiesName('127.0.0.1', 'svc.example', { port: tlsPort })).toBe(true)
-    expect(await certifiesName('127.0.0.1', 'delegated.example', { port: tlsPort })).toBe(false)
+  it('is true for the name a trusted certificate is for, and false for another name or a signer nobody trusts', async () => {
+    expect(await certifiesName('127.0.0.1', 'svc.example', { port: tlsPort, ca })).toBe(true)
+    expect(await certifiesName('127.0.0.1', 'delegated.example', { port: tlsPort, ca })).toBe(false)
+    expect(await certifiesName('127.0.0.1', 'svc.example', { port: tlsPort })).toBe(false)
   })
 
   it('cannot tell where no TLS handshake is had', async () => {
