@@ -330,11 +330,13 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     const rise = await laterFeeRise(facilitators, route, services.now(), signal)
     if (signal.aborted) return { kind: 'closed' }
     if (rise !== undefined) {
-      log(`[pay] the network fee of ${rise === 'unread' ? 'a later step' : `step ${String(rise + 1)}`} for ${origin} ${rise === 'unread' ? 'could not be read' : 'rose past what the route reserved'} at Pay; nothing was sent`)
+      log(rise === 'changed'
+        ? `[pay] a later step for ${origin} names other contracts at Pay than the ones it was scored by; nothing was sent`
+        : `[pay] the network fee of ${rise === 'unread' ? 'a later step' : `step ${String(rise + 1)}`} for ${origin} ${rise === 'unread' ? 'could not be read' : 'rose past what the route reserved'} at Pay; nothing was sent`)
       if (rise === 'unread') return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
       try { await replan(services, input, session) } catch { return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS } }
       selectRow(session, undefined)
-      return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: FEE_ROSE_WORDS }
+      return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: rise === 'changed' ? PRICE_CHANGED_WORDS : FEE_ROSE_WORDS }
     }
     let prepared: PreparedLeg
     try {

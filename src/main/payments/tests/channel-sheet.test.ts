@@ -133,5 +133,41 @@ describe('a sheet that is no longer the payment', () => {
     expect(d.world.strikes).toEqual([])
   })
 
+  it('is drawn again, scored again, when a later step names other contracts at Pay than the ones it was scored by', async () => {
+    const r = channelRig()
+    let named = [DAI_CONTRACT, CONTRACT]
+    r.world.quote = (request) => (request['from'] as { asset: string }).asset === 'DAI' ? [quoteFor('DAI', { contracts: named })] : []
+    const made = sheetOf([hop('hop-a', 'ETH', 'DAI', { expected: 60, worst: 600 }), r.facilitator])
+    const scored: string[][] = []
+    Object.assign(made.plan, { scores: { rate: async (routes: readonly Route[]) => { scored.push([...(routes[0]?.legs[1]?.contracts ?? [])]); return routes } } })
+    const result = made.shown()
+    await made.until(() => made.opens.length > 0)
+    named = [DAI_CONTRACT, CONTRACT, ATTACKER]
+    await press(made)
+    expect(made.begun).toHaveLength(0)
+    expect(made.bodyOf().notice).toBe(PRICE_CHANGED_WORDS)
+    expect(scored).toEqual([[DAI_CONTRACT, CONTRACT], [DAI_CONTRACT, CONTRACT, ATTACKER]])
+    await press(made)
+    await result
+    expect(made.begun[0]?.legs[1]?.contracts).toEqual([DAI_CONTRACT, CONTRACT, ATTACKER])
+  })
 })
 
+describe('the contracts a leg may be signed for', () => {
+  it('stay the ones of the quote the person was shown while it lasts, whatever a second quote of the same amounts names', async () => {
+    const r = channelRig()
+    r.world.from = 'DAI'
+    const { leg } = await r.confirm()
+    r.world.quote = () => [quoteFor('DAI', { contracts: [DAI_CONTRACT, CONTRACT, ATTACKER] })]
+    const again = (await r.facilitator.quote(r.request()))[0]
+    expect(again?.contracts).toContain(ATTACKER)
+    const toStranger = (contract: string) => { const answer = preparedFor('DAI'); const steps = answer['steps'] as Array<Record<string, unknown>>; return { ...answer, target: contract, steps: [steps[0], { ...steps[1], request: { ...(steps[1]?.['request'] as object), to: contract } }, steps[2]] } }
+    r.world.prepare = () => toStranger(ATTACKER)
+    await expect(r.facilitator.prepare(leg, { destination: ATTACKER })).rejects.toThrow()
+    r.world.prepare = () => preparedFor('DAI')
+    await expect(r.facilitator.prepare(leg, { destination: ATTACKER })).resolves.toBeDefined()
+    expect(r.world.calls.at(-1)?.args[0]).toMatchObject({ contracts: [DAI_CONTRACT, CONTRACT] })
+    r.world.prepare = () => toStranger(ATTACKER)
+    await expect(r.facilitator.prepare({ ...leg, contracts: again?.contracts ?? [] }, { destination: ATTACKER })).resolves.toBeDefined()
+  })
+})

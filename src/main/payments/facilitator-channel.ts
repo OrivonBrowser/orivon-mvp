@@ -73,9 +73,12 @@ export function createChannelMemory (now: () => number): ChannelMemory {
   }
 }
 
-/** What identifies a quote: the facilitator and the fields `prepare` is handed back, so the amounts the person saw are the ones prepared. */
-export const legKey = (facilitator: string, leg: Pick<QuotedLeg, 'from' | 'to' | 'mechanism' | 'input' | 'output' | 'fee' | 'target'>): string =>
-  [facilitator, assetKey(leg.from), assetKey(leg.to), leg.mechanism, leg.input.toString(), leg.output.toString(), assetKey(leg.fee.asset), leg.fee.amount.toString(), leg.target ?? ''].join('|')
+/**
+ * What identifies a quote: the facilitator, the fields `prepare` is handed back, and the contracts the quote named, so the amounts the person saw and the contracts the leg was
+ * scored by are the ones prepared. A leg kept over a restart names no contracts.
+ */
+export const legKey = (facilitator: string, leg: Pick<QuotedLeg, 'from' | 'to' | 'mechanism' | 'input' | 'output' | 'fee' | 'target' | 'contracts'>): string =>
+  [facilitator, assetKey(leg.from), assetKey(leg.to), leg.mechanism, leg.input.toString(), leg.output.toString(), assetKey(leg.fee.asset), leg.fee.amount.toString(), leg.target ?? '', [...leg.contracts ?? []].sort().join(',')].join('|')
 
 export const stepsKey = (key: string, destination: string): string => `${key}\n${destination}`
 

@@ -35,6 +35,9 @@ export function assetKey(asset: AssetRef): string {
   return `${asset.code}:${asset.asset}`
 }
 
+/** Whether two quotes named the same contracts, in any order. */
+export const sameContracts = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && [...a].sort().join() === [...b].sort().join()
+
 /** An asset the planner may ask quotes for, with the decimals that turn its decimal strings into units. */
 export interface SupportedAsset {
   readonly asset: AssetRef
@@ -144,14 +147,14 @@ export interface QuotedLeg {
   readonly fee: LegFee
   /** What the network charges on top of `input`, when the leg is paid from the person's holding. */
   readonly network?: NetworkCost
-  readonly rate?: string
-  /** Milliseconds since the epoch. */
-  readonly expiresAt: number
   /**
    * What the network charges for the leg's transactions when `fee` does not hold it: the leg costs the person the two together (`feesOf`). An installed facilitator's `fee` is
    * what it says it takes for itself, so the browser states this beside it. A direct transfer's `fee` is the network's already.
    */
   readonly networkFee?: LegFee
+  readonly rate?: string
+  /** Milliseconds since the epoch. */
+  readonly expiresAt: number
   readonly duration: Duration
   readonly custody: Custody
   readonly timelockBlocks?: number
