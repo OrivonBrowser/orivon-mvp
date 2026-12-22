@@ -157,7 +157,7 @@ async function featurePair (options: Record<string, unknown>): Promise<void> {
   await closeFeatures()
   const { featurePort, featureRawPort, cert, key } = setup()
   const web = https.createServer({ cert, key, ...options } as https.ServerOptions, (_req, res) => { res.end('ok') })
-  const echo = tls.createServer({ cert, key, ...options }, (socket) => { socket.on('error', () => {}); socket.end('ok\n') })
+  const echo = tls.createServer({ cert, key, ...options }, (socket) => { socket.on('error', () => {}); socket.resume(); socket.end('ok\n') })
   featureServers.push(web, echo)
   await listening(web, featurePort)
   await listening(echo, featureRawPort)
