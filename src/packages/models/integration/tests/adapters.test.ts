@@ -61,7 +61,7 @@ describe('where the plan\'s tokens go', () => {
         return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example.test/' } })
       }
     })
-    expect(await plan.revokeTokens({ clientId: 'oaiapp_private', refresh: 'refresh-private', access: 'access', subject: 'me', expiresAt: 0 })).toBe(false)
+    expect(await plan.revokeTokens({ clientId: 'oaiapp_private', refresh: 'refresh-private', access: 'access', subject: 'me', expiresAt: 0, scopes: [] })).toBe(false)
     expect(seen.length).toBeGreaterThan(0)
     for (const each of seen) expect([new URL(each.url).origin, each.redirect]).toEqual(['https://auth.openai.com', 'error'])
   })

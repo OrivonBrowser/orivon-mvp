@@ -54,8 +54,7 @@ export function createCarriedOffers (deps: CarriedOffersDeps): CarriedOffers {
       return planned.plan.items.flatMap((item): Carried[] => {
         const carried = { id: item.declaration.id, name: item.declaration.name }
         if (isCarried(item)) return deps.siteExtensions !== undefined && item.refusals.length === 0 ? [carried] : []
-        // An added one is refused as already added, and stays on the page as added.
-        return runsPrograms(item.declaration) && item.refusals.every((refusal) => refusal.code === 'already-added') ? [{ ...carried, program: true }] : []
+        return runsPrograms(item.declaration) && item.refusals.length === 0 ? [{ ...carried, program: true }] : []
       })
     } catch (error) {
       console.warn(`[integrations] the extensions ${origin} carries could not be read: ${String(error)}`)
