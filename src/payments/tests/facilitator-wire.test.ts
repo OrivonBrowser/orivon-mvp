@@ -5,7 +5,7 @@ import { MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
 import { UNISWAP_DEPLOYMENTS } from '../../wallet/eth/uniswap-contracts.js'
 import { readDeclaredLegs } from '../declared-legs.js'
 import type { DeclaredLeg } from '../declared-legs.js'
-import { MAX_QUOTE_AHEAD_MS, readQuotedLeg, wireLeg, wireRequest } from '../facilitator-wire.js'
+import { MAX_QUOTE_AHEAD_MS, MAX_WORST_SECONDS, readQuotedLeg, wireLeg, wireRequest } from '../facilitator-wire.js'
 import type { LegRequest } from '../types.js'
 
 const NOW = 1_800_000_000_000
@@ -97,7 +97,7 @@ describe('a quote an installed facilitator answers', () => {
   it('drops a duration whose worst case is below the expected one, negative or longer than a week', () => {
     expect(dropped({ duration: { expected: 600, worst: 120 } })).toBe('malformed')
     expect(dropped({ duration: { expected: -1, worst: 120 } })).toBe('malformed')
-    expect(dropped({ duration: { expected: 10, worst: 8 * 24 * 3600 } })).toBe('bad-bounds')
+    expect(dropped({ duration: { expected: 10, worst: MAX_WORST_SECONDS + 1 } })).toBe('bad-bounds')
     expect(dropped({ duration: { expected: 10 } })).toBe('malformed')
   })
 
