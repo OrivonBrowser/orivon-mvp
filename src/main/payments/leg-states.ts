@@ -9,7 +9,7 @@ export type RunState = (typeof RUN_STATES)[number]
  * `ask`: its turn came and its checks passed. `signed`: the signed bytes are on disk. `seen`: the network shows the transaction.
  * `finished`: the executor says the leg did what it was for. `broke`: a check, the network or a failed send ended it.
  * `rejected`: the person said no to a signature. `cancelled`: the sheet closed with no answer (its tab left, no window was there).
- * `refund-due`: the leg's funds are locked and come back only by the person's refund signature. `refunded`: they did.
+ * `refund-due`: a step of the person's is due (coins locked by the leg move on only by a signature of theirs). `refunded`: the coins came back.
  */
 export const RUN_EVENTS = ['ask', 'signed', 'seen', 'finished', 'broke', 'rejected', 'cancelled', 'refund-due', 'refunded'] as const
 export type RunEvent = (typeof RUN_EVENTS)[number]
@@ -17,8 +17,8 @@ export type RunEvent = (typeof RUN_EVENTS)[number]
 /**
  * There is no state between `awaiting-signature` and `broadcast`: the signed bytes are on disk before the first send, so a leg that holds
  * them is `broadcast` and is only ever sent again, and a leg without them is asked again. `refund-pending` leads to `refunded`, and to `done`
- * when the swap was claimed after all (the payee was paid), and to nowhere else, so a resumed refund can never lock funds a second time. A
- * refund signature answered `rejected` or `cancelled` leaves the leg `refund-pending`, and so does a forward signature answered `cancelled`;
+ * when the payee was paid after all or the person's step paid them, and to nowhere else, so a resumed step can never lock funds a second time. A
+ * step's signature answered `rejected` or `cancelled` leaves the leg `refund-pending`, and so does a forward signature answered `cancelled`;
  * only `rejected` on a forward leg ends it.
  */
 const NEXT: Readonly<Record<RunState, Readonly<Partial<Record<RunEvent, RunState>>>>> = {
