@@ -402,7 +402,7 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>, car
   // A record that writes a member twice at any depth is read as the last, and the earlier copy would be gone at the next save: it is kept as written, unread.
   const doubled = new Set(items.filter(repeatsInside).map((item) => item.value))
   const { records, layout } = scanKept(paymentShape(knownExecutors, roomFor(items, knownExecutors), doubled), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
-  return { payments: records, layout, whole: false, ...(carried ? { carried } : {}) }
+  return { payments: records, layout, whole: false, ...(carried ? { carried: true } : {}) }
 }
 
 /** The text of the file for `payments` and the records `kept` holds, and the layout that text has. */

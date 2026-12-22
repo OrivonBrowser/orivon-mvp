@@ -7,6 +7,7 @@ import { NOSTR_CODE } from '../../../wallet/nostr/nostr-code.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { createNostrCrypto } from './crypto.js'
 import { nostrFacts } from './facts.js'
+import { createNostrPage } from './page/nostr.js'
 
 /** The longest text a call or an answer carries: the standard's own bound. */
 const MAX_TEXT = 262_144
@@ -26,6 +27,8 @@ function operationOf (text: unknown): CryptoOperation | undefined {
 export function createNostrRules (): IntegrationImplementation {
   const crypto = createNostrCrypto()
   return {
+    page: createNostrPage(),
+
     addressFromKey: async (_context: IntegrationCallContext, coin: unknown, publicKey: unknown, path: unknown) =>
       coin === NOSTR_CODE && publicKey instanceof Uint8Array && typeof path === 'string' ? await crypto.addressFromKey(publicKey, { path }) : null,
 
