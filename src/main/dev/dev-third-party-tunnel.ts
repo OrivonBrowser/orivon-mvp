@@ -8,7 +8,7 @@ import type { RouteService } from '../route/route-service.js'
 import type { TunnelFallback } from '../route/route-switch.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { Profile } from '../route/site-partition.js'
-import { replaceActive } from '../../integrations/registry-edit.js'
+import { setState } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -36,7 +36,7 @@ export function installThirdPartyTunnelSeam (integrations: Pick<IntegrationsServ
     activate: (principal) => {
       const row = rowOf(principal)
       if (row === undefined) return { ok: false, reason: 'unknown-entry' }
-      const done = integrations.change((entries) => replaceActive(entries, { id: row.id, key: row.key }))
+      const done = integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'on'))
       return done.ok ? { ok: true } : { ok: false, reason: done.reason }
     },
     remove: (principal) => {
