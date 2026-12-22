@@ -201,6 +201,10 @@ A row on a slowed line waits 300 s for the whole page. A `known` mark is removed
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
 
+A `filtered` row gives the namespace a provider of its own, `eth-canary-filter.mjs`: its DNS server at 10.213.0.1 answers
+the names in `FILTERED` wrongly and passes the rest to the runner's upstream, and the names it takes to its own server
+meet a certificate for another name.
+
 A row's namespace is made by `setUp` in `eth-canary-network.mjs`, once per row, and removed after it:
 
 | Piece | What it is |

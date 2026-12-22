@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import type { Session } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 
-const held = vi.hoisted(() => ({ sessions: [] as unknown[] }))
+const held = vi.hoisted(() => ({ sessions: [] as unknown[], holds: [] as Array<(details: unknown) => unknown> }))
+const tabs = vi.hoisted(() => ({ created: [] as Array<(event: unknown, contents: unknown) => void> }))
+vi.mock('electron', () => ({ app: { on: (_name: string, listener: (event: unknown, contents: unknown) => void) => { tabs.created.push(listener) } } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({
-  webRequestOwnerFor: (target: unknown) => ({ holdBeforeRequest: () => { held.sessions.push(target) } })
+  webRequestOwnerFor: (target: unknown) => ({ holdBeforeRequest: (hold: (details: unknown) => unknown) => { held.sessions.push(target); held.holds.push(hold) } })
 }))
 const registry = vi.hoisted(() => ({ entries: [] as unknown[] }))
 vi.mock('../registry-runner.js', () => ({ readRegistry: () => registry.entries }))
@@ -33,5 +35,26 @@ describe('armFirstPageHold', () => {
   it('holds for a blocker that is on, and for a new profile about to get it', () => {
     expect(armed([bundled(true)], false)).toBe(true)
     expect(armed([], true)).toBe(true)
+  })
+
+  it('holds the blocker\'s own fetches until a web page of its session is whole, and no other extension\'s', async () => {
+    registry.entries = [bundled(true)]
+    held.holds = []
+    tabs.created = []
+    let loaded: (event: unknown, extension: unknown) => void = () => {}
+    const target = { extensions: { on: (name: string, listener: typeof loaded) => { if (name === 'extension-loaded') loaded = listener } } }
+    armFirstPageHold(target as unknown as Session, '/profile', dir, false)
+    loaded({}, { path: join(dir, 'extensions', 'blocker'), id: 'abc' })
+    const from = (page: string): unknown => ({ url: 'https://lists.example/list.txt', resourceType: 'xhr', webContents: { isDestroyed: () => false, getURL: () => page } })
+    const hold = held.holds[0] ?? (() => undefined)
+    expect(hold(from('chrome-extension://other/background.html'))).toBeUndefined()
+    const waiting = hold(from('chrome-extension://abc/background.html'))
+    expect(waiting).toBeInstanceOf(Promise)
+
+    let finished: () => void = () => {}
+    tabs.created[0]?.({}, { getType: () => 'window', session: target, getURL: () => 'https://a.example/', on: (_name: string, listener: () => void) => { finished = listener } })
+    finished()
+    await waiting
+    expect(hold(from('chrome-extension://abc/background.html'))).toBeUndefined()
   })
 })
