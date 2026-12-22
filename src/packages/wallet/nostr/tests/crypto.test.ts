@@ -121,7 +121,7 @@ describe('signing an event', () => {
     const good = signSchnorr(digest ?? new Uint8Array(), KEY)
     expect(schnorr.verify(good, digest ?? new Uint8Array(), PUBKEY)).toBe(true)
     for (const signature of [wrong, signedByOther, good.slice(1), new Uint8Array(64), good.subarray(0, 63)]) {
-      expect(await crypto.finish(operation, prepared.carry, signature)).toEqual({ ok: false, reason: 'failed' })
+      expect(await crypto.finish(operation, prepared.carry, signature)).toEqual({ ok: false, reason: 'bad-signature' })
     }
     expect((await crypto.finish(operation, prepared.carry, good)).ok).toBe(true)
   })
