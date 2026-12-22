@@ -31,3 +31,20 @@ export function followNodes (nodes: ReadonlyMap<string, LocalNodeSubsystem>, hos
     node.onEndpointChange(() => { host.idle() })
   }
 }
+
+/** Answers the host's asks for a node. `host` is read at each ask: the supervisor is built with this among its events. */
+export function answerNodeAsks (host: () => NodeHost, nodes: ReadonlyMap<string, LocalNodeSubsystem>): (name: string) => void {
+  /** The asks being answered, which later asks for the same node share. */
+  const asking = new Map<string, Promise<unknown>>()
+  return (name) => {
+    const node = nodes.get(name)
+    if (node === undefined) return
+    // Asks that arrive while one is being answered share its answer, each told it: the host asks on every mount and every few seconds of reading.
+    let pending = asking.get(name)
+    if (pending === undefined) {
+      pending = node.ensure().finally(() => { asking.delete(name) })
+      asking.set(name, pending)
+    }
+    pending.then(() => { tellHost(host(), name, node) }, (error: unknown) => { console.error(`[verifier] could not ask for the ${name}:`, error) })
+  }
+}

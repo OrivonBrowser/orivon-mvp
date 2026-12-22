@@ -40,7 +40,8 @@ import { chooseNameEvidence } from './name-evidence.js'
 import { lastProvenance } from './kept-provenance.js'
 import type { NameEvidence } from './name-evidence.js'
 import { lightClientLog, lightClientView } from './status-view.js'
-import { lightClientConfig } from './light-client-config.js'
+import { lightClientConfig, tellNoCheckpoint } from './light-client-config.js'
+import { verifierPageLoads } from './page-loads.js'
 import { EthServersSource } from './eth-servers-source.js'
 import { ipfsReadFromNode, nodeEndpointNames, swarmEndpoints } from './node-endpoints.js'
 import type { EthServers } from './eth-servers.js'
@@ -62,7 +63,7 @@ import type { RouteService } from '../route/route-service.js'
 import { configureNodeRoute, ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, hostShell, noteServesApplied, serveShell } from './shell-serves.js'
-import { followNodes, tellHost } from './node-notices.js'
+import { answerNodeAsks, followNodes } from './node-notices.js'
 
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
@@ -80,8 +81,6 @@ const ethReport = new EthReport(() => performance.now())
 let hostDown: string | undefined
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
-/** The node asks being answered, which later asks for the same node share. */
-const asking = new Map<string, Promise<unknown>>()
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
@@ -204,9 +203,12 @@ function consensusOf (): { readonly url: string, readonly local: boolean, readon
   return { url: consensusRpc, local: localEndpoints.includes(consensusRpc), fallbacks: consensusFallbackRpcs }
 }
 
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
+const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, stayedOff: () => { tellStillOff() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
+const pageLoads = verifierPageLoads({ renewal, hostComing: () => listeningGate.coming() })
 const ipfsFromNode = (seam: EthTestSeam | undefined): boolean => ipfsReadFromNode(seam, ipfsSourceChoice())
 
+/** Set with the host: tells it that a later attempt at a checkpoint gave none either. */
+let tellStillOff: () => void = () => {}
 async function hostConfig (): Promise<HostConfig> {
   // Started before anything is awaited, so the requests waiting for the host count their time to start from its end.
   const renewing = renewal.start()
@@ -237,7 +239,7 @@ async function hostConfig (): Promise<HostConfig> {
     ...(ipfsFromNode(seam) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
-    ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }) }),
+    ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }), ...(seam.needCheckpoint === true && { fixturesNeedCheckpoint: true }) }),
     shell: hostShell()
   }
 }
@@ -285,6 +287,7 @@ export async function verifierNameEvidence (origin: string, pin: PinRecord | nul
 export async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentAddress | undefined> {
   if (!servedByVerifier(origin)) return undefined
   startHost()
+  await pageLoads.waitsFor(origin)
   await listeningGate.whenSettled()
   if (supervisor === undefined) throw new Error('the verifier has not started')
   return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routeOf(origin), ...(latest ? { latest } : {}) }, mountCeilingMs(hostThroughTunnel || routeOf(origin).route !== undefined) + MOUNT_GRACE_MS))
@@ -375,7 +378,8 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, () => { renewal.hurry() }) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, pageLoads) })
+    pageLoads.watch(app)
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: hostConfig,
@@ -389,6 +393,7 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         idle: () => {
+          pageLoads.hostLost()
           resetFirstContacts()
           ledger.fold()
           fingerprint = undefined
@@ -411,13 +416,16 @@ export const verifierSubsystem: Subsystem = {
           listeningGate.listening()
           changed()
         },
-        down: (reason) => {
+        down: (reason, restarting) => {
+          pageLoads.hostLost()
           ledger.fold()
           fingerprint = undefined
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
-          listeningGate.down()
+          // A host forked again on its backoff is waited for, as one starting is; one that stays down is not.
+          if (restarting) listeningGate.starting()
+          else listeningGate.down()
           console.error(`[verifier] ${reason}`)
           changed()
         },
@@ -451,20 +459,11 @@ export const verifierSubsystem: Subsystem = {
         addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
         servesApplied: noteServesApplied,
         abandoned: () => { responder.abortAll() },
-        nodeWanted: (name) => {
-          const node = NODES.get(name)
-          if (node === undefined) return
-          // Asks that arrive while one is being answered share its answer, each told it: the host asks on every mount and every few seconds of reading.
-          let pending = asking.get(name)
-          if (pending === undefined) {
-            pending = node.ensure().finally(() => { asking.delete(name) })
-            asking.set(name, pending)
-          }
-          pending.then(() => { tellHost(host, name, node) }, (error: unknown) => { console.error(`[verifier] could not ask for the ${name}:`, error) })
-        }
+        nodeWanted: answerNodeAsks(() => host, NODES)
       }
     })
     supervisor = host
+    tellStillOff = () => { tellNoCheckpoint(host, renewal, ethServers.current()) }
     onNetworkReturn(() => { renewal.networkReturned(); host.send({ type: 'network-back' }) })
     const responder = serveShell(host)
     followNodes(NODES, host, changed)
@@ -477,8 +476,8 @@ export const verifierSubsystem: Subsystem = {
       privateSession: ctx.privateSession
     })
     startHost = () => {
-      // A running host started with no checkpoint, so without a light client: once the servers may be asked again, it sleeps and this start renews.
-      if (!hostAsleep && renewal.due()) idleHost()
+      // A running host started with no checkpoint, so without a light client: once the servers may be asked again, they are.
+      void renewal.renewForHost() // orivon:floating-ok -- it catches its own failure
       lifecycle.request()
     }
     provideVerifierAccess({

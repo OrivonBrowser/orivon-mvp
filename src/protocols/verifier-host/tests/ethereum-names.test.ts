@@ -11,7 +11,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import { createFixtureResolver } from '../fixture-resolver.js'
 import type { HostConfig } from '../protocol.js'
 import { ENS } from '../../ens/descriptor.js'
-import { ethereumNames, offResolver } from '../protocols.js'
+import { ethereumNames, noteStillOff, offResolver } from '../protocols.js'
 import type { HostDeps } from '../service.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -32,6 +32,16 @@ describe('the protocols a light client proves names for', () => {
     const protocols = ethereumNames(config(), deps(false), { provider, ccipRequest })
     expect(protocols.map((p) => p.descriptor.id)).toEqual(['ens', 'og'])
     expect(protocols.map((p) => p.resolvers.map((r) => [r.id, ...r.namespaces]))).toEqual([[['ens', '.eth']], [['og', '.og']]])
+  })
+
+  it('give the newest reason the shell sent for having no checkpoint, and leave a fixture name to it when the test asks', async () => {
+    const started = { ...config({ 'fixture.eth': `ipfs://${CID}` }), lightClientOff: 'first', fixturesNeedCheckpoint: true } as HostConfig
+    const registry = new ProtocolRegistry(ethereumNames(started, deps(true), { off: 'first' }))
+    await expect(registry.resolve('fixture.eth')).rejects.toThrow('first')
+    noteStillOff(started, { type: 'light-client-off', reason: 'second', retryAt: Date.now() + 60_000 })
+    const failure = await registry.resolve('fixture.eth').catch((error: unknown) => error)
+    expect((failure as ResolutionError).message).toContain('second')
+    expect((failure as ResolutionError).retryInMs).toBeGreaterThan(50_000)
   })
 
   it('answer every name with the reason when the light client is off, each under its own id', async () => {

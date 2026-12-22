@@ -25,7 +25,7 @@ import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.j
 import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { createFixtureResolver } from './fixture-resolver.js'
-import type { HostConfig } from './protocol.js'
+import type { HostConfig, LightClientOffNotice } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
@@ -97,12 +97,21 @@ export function feedIndexStore (initial: Readonly<Record<string, string>>, post:
 const OFF_RETRY_FLOOR_MS = 10_000
 
 /** What answers a name of `protocol` when the light client that would prove it is off or refused: `unavailable`, with the reason in words. */
-export function offResolver (reason: string, protocol: ProtocolDescriptor = ENS, retryAt?: number): NameResolver {
+export function offResolver (reason: string | (() => string), protocol: ProtocolDescriptor = ENS, retryAt?: number | (() => number | undefined)): NameResolver {
   return {
     id: protocol.id,
     namespaces: namespacesOf(protocol),
-    resolve: async () => { throw new ResolutionError('unavailable', reason, false, retryAt === undefined ? undefined : Math.max(OFF_RETRY_FLOOR_MS, retryAt - Date.now())) }
+    resolve: async () => {
+      const at = typeof retryAt === 'function' ? retryAt() : retryAt
+      throw new ResolutionError('unavailable', typeof reason === 'function' ? reason() : reason, false, at === undefined ? undefined : Math.max(OFF_RETRY_FLOOR_MS, at - Date.now()))
+    }
   }
+}
+
+/** Takes the shell's newer word into the config this host was started with, which every off resolver reads as it answers. */
+export function noteStillOff (config: HostConfig, notice: LightClientOffNotice): void {
+  if (config.lightClient !== undefined) return
+  Object.assign(config, { lightClientOff: notice.reason, lightClientOffRetryAt: notice.retryAt })
 }
 
 /** What the light client's state gives the protocols that prove a name by it. */
@@ -118,17 +127,19 @@ export const LIGHT_CLIENT_NOT_RUNNING = 'the Ethereum light client is not runnin
  * names in a test build, then the resolver the client's state allows, or the one that says why it cannot answer.
  */
 export function ethereumNames (config: HostConfig, deps: HostDeps, state: LightClientState): readonly Protocol[] {
-  const fixtures = config.fixtures !== undefined && deps.fixturesAllowed ? config.fixtures : undefined
+  const fixtures = config.fixtures !== undefined && deps.fixturesAllowed && !('off' in state && config.fixturesNeedCheckpoint === true) ? config.fixtures : undefined
   const resolversOf = (protocol: ProtocolDescriptor, real: NameResolver): NameResolver[] => {
     const [namespace] = namespacesOf(protocol)
     return [...(fixtures === undefined || namespace === undefined ? [] : [createFixtureResolver(fixtures, namespace, config.fixturesNotSyncedMs)]), real]
   }
   const off = 'off' in state
+  // Read at each answer: a host with no checkpoint is told of each later attempt that gave none (`noteStillOff`).
+  const offNow = (protocol: ProtocolDescriptor, said: string): NameResolver => offResolver(() => config.lightClient === undefined ? config.lightClientOff ?? said : said, protocol, () => config.lightClientOffRetryAt)
   // A load of a name the client proves waits for the client before its own deadline starts.
   const waiting = (resolver: NameResolver): NameResolver => off || state.ready === undefined ? resolver : { ...resolver, ready: state.ready }
   return [
-    defineProtocol(ENS, { resolvers: resolversOf(ENS, off ? offResolver(state.off, ENS, config.lightClientOffRetryAt) : waiting(createEnsResolver({ provider: state.provider, ccipRequest: state.ccipRequest }))) }),
-    defineProtocol(OG, { resolvers: resolversOf(OG, off ? offResolver(state.off, OG, config.lightClientOffRetryAt) : waiting(createOgResolver({ provider: state.provider, servers: state.servers }))) })
+    defineProtocol(ENS, { resolvers: resolversOf(ENS, off ? offNow(ENS, state.off) : waiting(createEnsResolver({ provider: state.provider, ccipRequest: state.ccipRequest }))) }),
+    defineProtocol(OG, { resolvers: resolversOf(OG, off ? offNow(OG, state.off) : waiting(createOgResolver({ provider: state.provider, servers: state.servers }))) })
   ]
 }
 

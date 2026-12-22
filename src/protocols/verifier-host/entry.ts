@@ -20,7 +20,8 @@ import { createLocalRpcFetch } from './local-rpc-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
 import { answerForFront } from './front-login.js'
 import { startHeliosLightClient } from './light-client/light-client.js'
-import type { FromHost, ToHost } from './protocol.js'
+import type { FromHost, HostConfig, ToHost } from './protocol.js'
+import { noteStillOff } from './protocols.js'
 import { createRelayedAddresses } from './relayed-addresses.js'
 import type { RelayedAddresses } from './relayed-addresses.js'
 import { startHost } from './service.js'
@@ -49,10 +50,12 @@ function main (): void {
   process.on('unhandledRejection', (reason) => { console.error('[verifier] unhandled rejection:', reason) })
   let host: Promise<RunningHost> | undefined
   let relayed: RelayedAddresses | undefined
+  let started: HostConfig | undefined
   process.parentPort.on('message', (event) => {
     const message = event.data as ToHost
     if (message.type === 'start') {
       if (host !== undefined) return
+      started = message.config
       const { front } = message.config
       const tunnelFetch = front === undefined ? undefined : createRequestFetch({ net, answer: answerForFront(front) })
       // A name is never resolved on this computer while the tunnel carries the host's requests: the far end resolves it.
@@ -100,6 +103,10 @@ function main (): void {
     }
     if (message.type === 'network-back') {
       host?.then((running) => { running.networkBack() }, () => {})
+      return
+    }
+    if (message.type === 'light-client-off') {
+      if (started !== undefined) noteStillOff(started, message)
       return
     }
     if (message.type === 'shell-serves') {

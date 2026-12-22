@@ -28,6 +28,12 @@ export function checkCertificates (target: Session, now: () => HostNow): void {
   })
 }
 
+/** What the gate tells of each page asked for, and what that page waits for before it may connect. */
+export interface PageLoads {
+  readonly asked: (details: { readonly url: string, readonly method: string, readonly webContentsId?: number | undefined }) => void
+  readonly waitsFor: (url: string) => Promise<void> | undefined
+}
+
 /**
  * Holds a request to a verifier-served host until the host listens, so a
  * page opened in the first moments after launch loads instead of landing on
@@ -35,12 +41,14 @@ export function checkCertificates (target: Session, now: () => HostNow): void {
  * connect before the others (first-contact.ts). Default session only, like the
  * partition stamp: the other sessions that reach the verifier register their own handlers.
  */
-export function installListeningGate (target: Session, startHost: () => void, gate: ListeningGate, pageAsked: () => void): void {
+export function installListeningGate (target: Session, startHost: () => void, gate: ListeningGate, pages: PageLoads): void {
   const firstContact = installFirstContact(target)
   webRequestOwnerFor(target).onBeforeRequest(0, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     // A page asked for (typed, reloaded, Try again) ends the wait after a failed checkpoint fetch.
-    if (details.resourceType === 'mainFrame') pageAsked()
+    const page = details.resourceType === 'mainFrame'
+    if (page) pages.asked(details)
     startHost()
+    if (page) await pages.waitsFor(details.url)
     await gate.whenSettled()
     await firstContact(details.url, details.id)
     return current
