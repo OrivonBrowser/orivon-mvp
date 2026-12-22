@@ -120,6 +120,7 @@ export async function collect<T> (asked: readonly string[], ask: (server: string
   let grace: ReturnType<typeof setTimeout> | undefined
   let closed = false
   for (const server of asked) {
+    // orivon:floating-ok -- `ask` never rejects: each caller turns a failed request into its answer
     void ask(server).then((answer) => {
       if (closed) return
       answers.set(server, answer)
