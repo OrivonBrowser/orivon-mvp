@@ -11,6 +11,11 @@ export const MODELS_CHANNEL = 'orivon.models.gui'
 /** The `id` of a message the host sends by itself: the state as it is now. */
 export const PUSHED = ''
 
+/** What the person reads, on the page and in the browser, while a removed connection's key is still here. */
+export const keysLeftWords = (count: number): string => count === 1
+  ? 'The key of a removed connection could not be deleted from this computer. Orivon tries again at the next start.'
+  : `The keys of ${String(count)} removed connections could not be deleted from this computer. Orivon tries again at the next start.`
+
 export type ConnectionState = 'connected' | 'needs-sign-in' | 'usage-limit' | 'failing'
 
 /** A model a connection offers, with the efforts it takes (none for one that takes no choice of effort). */
@@ -91,6 +96,8 @@ export interface ModelsState {
   readonly paid: boolean
   /** Whether a key outlives this run. */
   readonly keysPersist: boolean
+  /** Removed connections whose key or sign-in could not be deleted from this computer yet. */
+  readonly keysLeft: number
   readonly signIn: SignInState
 }
 

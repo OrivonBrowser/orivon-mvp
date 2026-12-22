@@ -10,6 +10,7 @@ import { changeChoice } from './model-choice.js'
 import type { ChoiceChange, ChoiceRefusal } from './model-choice.js'
 import type { ModelHealth } from './model-health.js'
 import type { PlanPort } from './plan-port.js'
+import type { Removals } from './removals.js'
 import type { UsageRecord } from './usage-record.js'
 
 /** How long a list of models is kept before the service is asked again, and how long after a list that failed. */
@@ -20,6 +21,7 @@ export interface ServiceDeps {
   readonly engine: ModelEngine
   readonly store: ConnectionStore
   readonly keys: KeyStore
+  readonly removals: Removals
   readonly health: ModelHealth
   readonly usage: UsageRecord
   readonly plan?: PlanPort
@@ -70,13 +72,12 @@ export function createModelService (deps: ServiceDeps): ModelService {
   const setSignIn = (next: SignInState): void => { signIn = next; deps.changed() }
   const efforts = async (kind: ConnectionKind): Promise<ReadonlyMap<string, readonly EffortLevel[]>> => await engine.effortLevels(kind).catch(() => new Map<string, readonly EffortLevel[]>())
 
-  function forget (id: string): void {
-    keys.remove(id)
+  async function forget (id: string): Promise<void> {
     engine.forget(id)
     health.forget(id)
     deps.usage.forget(id)
-    deps.plan?.forget(id)
     tried.delete(id)
+    await deps.removals.drop(id)
   }
 
   async function refresh (id: string): Promise<boolean> {
@@ -117,7 +118,7 @@ export function createModelService (deps: ServiceDeps): ModelService {
     if (!made.ok) return no(made.reason)
     if (key !== undefined && !await keys.put(made.connection.id, key)) {
       store.remove(made.connection.id)
-      forget(made.connection.id)
+      await forget(made.connection.id)
       return no('not-kept')
     }
     // The store's own change was told before the key was kept, so the state told then says the connection has none.
@@ -145,7 +146,7 @@ export function createModelService (deps: ServiceDeps): ModelService {
     if (!made.ok) return await discard(made.reason === 'too-many' ? 'there are as many connections as are kept' : 'the connection could not be made')
     if (!await plan.keep(made.connection.id, tokens)) {
       store.remove(made.connection.id)
-      forget(made.connection.id)
+      await forget(made.connection.id)
       return await discard('the sign-in could not be kept on this computer')
     }
     return { status: 'done' }
@@ -187,10 +188,12 @@ export function createModelService (deps: ServiceDeps): ModelService {
       if (connection.kind === PLAN_KIND && deps.plan !== undefined && !await deps.plan.revoke(id)) console.warn('the sign-in of a removed ChatGPT plan could not be revoked at the service')
       try {
         store.remove(id)
-        forget(id)
       } catch {
         return no('not-removed')
       }
+      await forget(id)
+      // A key that stayed is news for the page and for the browser.
+      if (deps.removals.count() > 0) deps.changed()
       return DONE
     },
     order: (id, direction) => store.move(id, direction) ? DONE : no('unknown-connection'),

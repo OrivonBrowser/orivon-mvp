@@ -10,6 +10,7 @@ import type { NewConnection } from '../connection.js'
 import { createKeyStore } from '../key-store.js'
 import { createModelHealth } from '../model-health.js'
 import { createProvider } from '../provider.js'
+import { createRemovals } from '../removals.js'
 import { createModelService } from '../service.js'
 import type { PlanPort } from '../plan-port.js'
 import type { KeptText } from '../storage.js'
@@ -103,7 +104,7 @@ export function fakePlan (over: Partial<PlanPort> = {}): PlanPort & { readonly s
     warm: async () => {},
     revoke: async (id) => { revoked.push(id); return true },
     revokeTokens: async () => true,
-    forget: () => {},
+    forget: async () => {},
     ...over
   }
 }
@@ -138,7 +139,8 @@ export function rig (over: { plan?: PlanPort, secrets?: OrivonSecrets, kept?: Ke
   const keys = createKeyStore({ secrets, kept })
   const health = createModelHealth(now, engine.failureWords)
   const usage = createUsageRecord({ kept, now })
-  const shared = { engine, store, keys, health, usage, fetchFor: () => async () => new Response('{}'), ...(over.plan === undefined ? {} : { plan: over.plan }) }
+  const removals = createRemovals({ kept, keys, listed: (id) => store.get(id) !== undefined, ...(over.plan === undefined ? {} : { plan: over.plan }) })
+  const shared = { engine, store, keys, removals, health, usage, fetchFor: () => async () => new Response('{}'), ...(over.plan === undefined ? {} : { plan: over.plan }) }
   const service = createModelService({ ...shared, now, changed: () => {} })
   const provider = createProvider({ ...shared, errors, now })
 
@@ -152,7 +154,7 @@ export function rig (over: { plan?: PlanPort, secrets?: OrivonSecrets, kept?: Ke
   const local = async (): Promise<string> => await add({ name: 'Home', baseUrl: 'http://127.0.0.1:11434/v1', billing: 'none' })
   const plan = async (): Promise<string> => await add({ kind: 'chatgpt-plan', name: 'Plan', baseUrl: 'https://api.openai.com/v1', billing: 'subscription', models: [PLAN_MODEL] })
 
-  return { engine, kept, store, keys, health, usage, service, provider, shared, add, local, plan, advance: (ms: number) => { clock += ms } }
+  return { engine, kept, store, keys, removals, health, usage, service, provider, shared, add, local, plan, advance: (ms: number) => { clock += ms } }
 }
 
 export interface Read { readonly items: EngineItem[], readonly final?: EngineFinal, readonly error?: Error & { readonly code?: string } }

@@ -54,7 +54,7 @@
 
   const texts = (message) => message.parts.filter((part) => part.type === 'text' && typeof part.text === 'string').map((part) => part.text)
 
-  /** The one payload each kind of part holds, and no other field: src/main/standards/model-providers/request-rules.ts holds the same table, and a test holds the two to each other. */
+  /** The one payload each kind of part holds, and no other field: src/standards/llm/request-rules.ts holds the same table, and a test holds the two to each other. */
   const PART_FIELDS = { text: ['text'], image: ['mediaType', 'data'], toolCall: ['id', 'name', 'arguments'] }
   const ALL_PART_FIELDS = ['text', 'mediaType', 'data', 'id', 'name', 'arguments']
 

@@ -6,6 +6,7 @@ the subsystem that starts them:
 
 | File | What it is |
 |---|---|
+| `earlier-call-record.ts` | deletes, at start, the record of model calls an earlier version kept in the profile, which names the sites that asked |
 | `live-registry.ts` | the one registry of the process: it starts with the official modules, each checked against its pinned hash, offers the broker the read side, and installs and removes the modules integrations bring after checking who may define the code |
 | `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves), and every provider call counted by principal and code until the provider's own work ends; `callInternal` and `streamInternal` for the browser's own code; `forBroker` is the router without them; `stream` serves a function that streams |
 | `router-candidates.ts` | what a function declares and who may answer one call of it, in order |

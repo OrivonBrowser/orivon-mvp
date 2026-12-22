@@ -1,7 +1,12 @@
 import { createModelService } from '../service.js'
+import { reportLeftKeys } from '../condition.js'
+import { keyName } from '../key-store.js'
+import { createRemovals } from '../removals.js'
+import { startModels } from '../start.js'
+import { modelsState } from '../view.js'
 import { describe, expect, it, vi } from 'vitest'
 import { REFRESH_MS, RETRY_MS } from '../service.js'
-import { fakePlan, fakeSecrets, model, rig } from './support.js'
+import { errors, fakePlan, fakeSecrets, memoryText, model, rig } from './support.js'
 
 const KEY = 'sk-service-key-0123456789'
 const HOSTED = { kind: 'openai', name: 'My service', key: KEY } as const
@@ -53,6 +58,33 @@ describe('adding a connection', () => {
 })
 
 describe('removing a connection', () => {
+  it('keeps the id of a key that could not be deleted, says so, and deletes it at the next start', async () => {
+    const kept = memoryText()
+    let stuck = true
+    const failing = { ...kept, remove: (name: string) => { if (stuck && name.startsWith('key:')) throw new Error('storage is busy'); kept.remove(name) } }
+    const r = rig({ kept: failing })
+    const id = await r.add()
+    expect(await r.service.remove(id)).toEqual({ ok: true })
+    expect([r.store.list(), kept.held.has(keyName(id)), r.removals.count()]).toEqual([[], true, 1])
+
+    stuck = false
+    const conditions: Array<[string, string | undefined]> = []
+    startModels({ surface: { ...errors, secrets: fakeSecrets(), provide: () => {}, condition: (name, words) => { conditions.push([name, words]) } } as unknown as Parameters<typeof startModels>[0]['surface'], engine: r.engine, kept: failing, fetchFor: () => async () => new Response('{}'), channel: { postMessage: () => {}, addEventListener: () => {} } })
+    await vi.waitFor(() => { expect(kept.held.has(keyName(id))).toBe(false) })
+    expect(createRemovals({ kept, keys: r.keys, listed: () => false }).count()).toBe(0)
+    await vi.waitFor(() => { expect(conditions).toContainEqual(['keys-left', undefined]) })
+  })
+
+  it('tells the page and the browser while a key is still kept', async () => {
+    const kept = memoryText()
+    const r = rig({ kept: { ...kept, remove: (name) => { if (name.startsWith('key:')) throw new Error('storage is busy'); kept.remove(name) } } })
+    await r.service.remove(await r.add())
+    expect((await modelsState(r.shared, r.service, { status: 'none' })).keysLeft).toBe(1)
+    const told: Array<string | undefined> = []
+    reportLeftKeys(r.removals.count(), (_name, words) => { told.push(words) })
+    expect(told).toEqual([expect.stringContaining('could not be deleted')])
+  })
+
   it('takes the key, the description, the health and the usage with it, and revokes a plan first', async () => {
     const plan = fakePlan()
     const r = rig({ plan })

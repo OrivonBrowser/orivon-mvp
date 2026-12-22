@@ -1,3 +1,5 @@
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration, WebsiteScore } from '../../../contracts/index.js'
@@ -60,7 +62,7 @@ function ethNode (): CodeProvider & { readonly call: ReturnType<typeof vi.fn> } 
   return { id: 'integration:fixture-eth#node', name: 'Fixture node', where: 'this computer', codes: ['ETH_NET_0_1'], call: vi.fn(async (_code: string, fn: string) => fn === 'sendRawTransaction' ? HASH : 1) }
 }
 
-function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false, withEthNode = true) {
+function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false, withEthNode = true, profileFolder?: string) {
   const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)
@@ -82,7 +84,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   }
   const lookup = vi.fn(score)
   const judged = integrationScoresOf()
-  installStandards(ctx, { websiteScore: { websiteScore: lookup }, integrationScores: judged.scores, verifier })
+  installStandards(ctx, { websiteScore: { websiteScore: lookup }, integrationScores: judged.scores, verifier, ...(profileFolder === undefined ? {} : { profileFolder }) })
   const node = ethNode()
   if (withEthNode) standards.providers.add(node)
   return { ctx, standards, verifier, lookup, integrations, judged, node }
@@ -91,6 +93,13 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
 const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
 
 describe('installing the standards', () => {
+  it('deletes the record of model calls an earlier version kept, which names the sites that asked, with a write it never finished', () => {
+    const folder = profile()
+    for (const name of ['model-calls.json', 'model-calls.json.4321.tmp', 'history.json']) writeFileSync(join(folder, name), '{}')
+    setup(undefined, undefined, false, true, folder)
+    expect(['model-calls.json', 'model-calls.json.4321.tmp', 'history.json'].map((name) => existsSync(join(folder, name)))).toEqual([false, false, true])
+  })
+
   it('adds the providers of the browser, the code only the browser answers, and rates the nodes', () => {
     const { standards } = setup(undefined, undefined, false, false)
     for (const code of ['WEB3_SCORE_0_1']) {

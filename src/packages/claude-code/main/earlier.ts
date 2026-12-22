@@ -1,9 +1,9 @@
 // What the browser drops of an earlier version's Claude Code connection at a start: the row it listed, whose choice by a grant goes to the package's integration, the folder its sessions ran
-// in and its record of calls. The model and the effort move into the package's page when the person adds it (`../packet.ts`'s listing, `../integration/carry.ts`). Tied to Electron through
+// in. The model and the effort move into the package's page when the person adds it (`../packet.ts`'s listing, `../integration/carry.ts`). Tied to Electron through
 // the profile folder alone.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { EARLIER_CALLS_FILE, EARLIER_ROW_ID, EARLIER_SESSIONS_FOLDER } from '../carry-wire.js'
+import { EARLIER_ROW_ID, EARLIER_SESSIONS_FOLDER } from '../carry-wire.js'
 import { CLAUDE_CODE_DECLARATION_ID, CLAUDE_CODE_ORIGIN } from '../integration/declaration.js'
 
 export interface EarlierInputs {
@@ -13,15 +13,13 @@ export interface EarlierInputs {
   readonly say: (line: string) => void
 }
 
-/** Removes the earlier files now, and returns the step that drops the row, for when the registry holds its rows. */
+/** Removes the earlier folder now, and returns the step that drops the row, for when the registry holds its rows. */
 export function dropEarlierConnection ({ folder, retireRows, say }: EarlierInputs): () => void {
   if (folder !== undefined) {
-    for (const name of [EARLIER_SESSIONS_FOLDER, EARLIER_CALLS_FILE]) {
-      try {
-        rmSync(join(folder, name), { recursive: true, force: true })
-      } catch (error) {
-        say(`[claude-code] an earlier version's files were not removed: ${String(error)}`)
-      }
+    try {
+      rmSync(join(folder, EARLIER_SESSIONS_FOLDER), { recursive: true, force: true })
+    } catch (error) {
+      say(`[claude-code] an earlier version's folder was not removed: ${String(error)}`)
     }
   }
   return () => {

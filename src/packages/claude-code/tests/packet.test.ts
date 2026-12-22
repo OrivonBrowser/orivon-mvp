@@ -32,6 +32,14 @@ describe('the Claude Code package as a packet', () => {
     if (read.ok) expect(read.manifest.integrations).toEqual([CLAUDE_CODE_DECLARATION])
   })
 
+  it('says whose terms apply where the person adds it: in the description the package states', async () => {
+    const read = await listedFiles(originOf(CLAUDE_CODE_PACKET), built?.files as ReadonlyMap<string, Uint8Array>)
+    const description = read.ok ? read.manifest.package?.description ?? '' : ''
+    expect(description).toMatch(/your own Claude Code, under your plan/)
+    expect(description).toMatch(/never reads, copies or keeps its sign-in/)
+    expect(description).toMatch(/does not permit third-party developers[^]*responsibility for how you use your plan is yours/)
+  })
+
   it('has page scripts that reach no network and nothing of Node or the browser: the hidden page fetches the browser\'s offer of the earlier choices on its own origin, and no address of another', () => {
     expect(Object.keys(CLAUDE_CODE_DECLARATION.capabilities ?? {})).toEqual(['native'])
     for (const path of [CLAUDE_CODE_SCRIPT_PATH, CLAUDE_CODE_GUI_SCRIPT_PATH]) {

@@ -4,7 +4,5 @@
 export const EARLIER_CONNECTION_FILE = 'claude-code-connection.json'
 /** The folder an earlier version ran the program's sessions in. */
 export const EARLIER_SESSIONS_FOLDER = 'claude-code'
-/** The record of calls an earlier version kept for the connection. */
-export const EARLIER_CALLS_FILE = 'model-calls.json'
 /** The row an earlier version listed for the connection in the load order. */
 export const EARLIER_ROW_ID = 'builtin:model-c1a0de0c0de0'
