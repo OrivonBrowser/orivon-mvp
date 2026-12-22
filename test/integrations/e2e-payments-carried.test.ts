@@ -1,25 +1,26 @@
 // Payments an earlier version of the browser left under way, at the first start of this one, in the real shell: the files are the ones the packages that took
 // the services over keep as recorded from that version. Each leg is written under the integration that took its service over and the one executor of
 // facilitators, with what was signed left byte for byte; the file of swaps is read and never written; the next start reads the same; and a leg whose swaps
-// file cannot be read stays exactly as it was written. Two of them are followed to their ends, a Lightning payment the service claimed and a Bitcoin deposit
-// THORChain paid out in a token, by the packages' own pages over chains and services on loopback: a payment that was paid leaves no record.
+// file cannot be read stays exactly as it was written. Two of them are followed to their ends by the packages' own pages, over chains and services on loopback:
+// a Lightning payment the service claimed, which leaves no record, and a Bitcoin deposit THORChain sent back. A payout on Ethereum is not followed here, because
+// nothing the fixture chain says is proven: `earlier-legs.test.ts` of the THORChain package ends one.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-carried.test.ts
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Transaction } from '@scure/btc-signer'
+import { RawTx, Transaction } from '@scure/btc-signer'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PREIMAGE } from '../../src/packages/boltz/integration/tests/swap-builder.js'
-import { transferOutLog } from '../../src/packages/thorchain/integration/calls.js'
-import { ROUTER } from '../../src/packages/thorchain/integration/tests/thorchain-support.js'
-import { TRANSFER_TOPIC } from '../../src/wallet/eth/eth-token-calls.js'
+import { decodeAddress } from '../../src/wallet/btc/btc-address.js'
+import { dataScriptOf } from '../../src/wallet/btc/btc-build.js'
+import { funding } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { startBoltzMock } from '../support/devnets/boltz-mock.js'
 import { startThorchainNames, THORCHAIN_NAMES } from '../support/devnets/thorchain-mock.js'
 import { ESPLORA_NAMES, startEsploraNames } from '../support/esplora-fixture.js'
-import { BLOCK_HASH, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import type { RpcCall, RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { serverIdentity } from '../support/integration-servers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -136,39 +137,42 @@ it('[app:payments-carried-to-integrations] ends a Lightning payment left under w
   }
 }, QA_TEST_TIMEOUT_MS * 6)
 
-it('[app:payments-carried-to-integrations] ends a Bitcoin deposit left under way as paid once Ethereum shows THORChain paid it out in the token, tied to the deposit', async () => {
+it('[app:payments-carried-to-integrations] ends a THORChain swap left under way as come back once Bitcoin shows the refund of its deposit at the address it was paid from', async () => {
   const before = recorded('thorchain', 'swapping-btc-usdc')
-  const held = legsOf(before)[0]?.held as unknown as { signedHex: string, txid: string, swap: { payout: { destination: string, token: string, minimum: string } } }
-  const { destination, token, minimum } = held.swap.payout
-  const outbound = 'cd'.repeat(32)
-  const memo = `OUT:${held.txid.toUpperCase()}`
-  const word = (value: string): string => `0x${value.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`
-  const event = transferOutLog({ vault: '0x4444444444444444444444444444444444444444', to: destination, asset: token, amount: BigInt(minimum), memo })
-  const logs = [
-    { address: token, topics: [TRANSFER_TOPIC, word(ROUTER), word(destination)], data: word(BigInt(minimum).toString(16)) },
-    { address: ROUTER, topics: event.topics, data: `0x${bytesToHex(event.data)}` }
-  ].map((log, at) => ({ ...log, blockNumber: '0xf0', blockHash: BLOCK_HASH, transactionHash: `0x${outbound}`, transactionIndex: '0x0', logIndex: `0x${String(at)}`, removed: false }))
-  const chain = await startEthRpcFixture({
-    handle: ({ method, params }: RpcCall) => {
-      if (params[0] !== `0x${outbound}`) return undefined
-      if (method === 'eth_getTransactionReceipt') return { result: { transactionHash: params[0], transactionIndex: '0x0', blockHash: BLOCK_HASH, blockNumber: '0xf0', from: '0x4444444444444444444444444444444444444444', to: ROUTER, status: '0x1', type: '0x2', gasUsed: '0x5208', cumulativeGasUsed: '0x5208', effectiveGasPrice: '0x3b9aca00', contractAddress: null, logsBloom: `0x${'00'.repeat(256)}`, logs } }
-      if (method === 'eth_getTransactionByHash') return { result: { hash: params[0], transactionIndex: '0x0', blockHash: BLOCK_HASH, blockNumber: '0xf0', from: '0x4444444444444444444444444444444444444444', to: ROUTER, nonce: '0x1', value: '0x0', gas: '0x30d40', maxFeePerGas: '0x3b9aca00', maxPriorityFeePerGas: '0x1', type: '0x2', chainId: '0x1', accessList: [], input: `0x${Buffer.from(memo).toString('hex')}`, v: '0x0', r: '0x1', s: '0x1' } }
-      return undefined
-    }
-  })
+  const { signedHex, txid, from } = legsOf(before)[0]?.held as unknown as { signedHex: string, txid: string, from: string }
+  const own = decodeAddress(from)?.script as Uint8Array
+  const spent = bytesToHex(Transaction.fromRaw(hexToBytes(signedHex), { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true }).getInput(0).txid as Uint8Array)
+  // The recorded deposit spends a coin of the fixtures': the transaction that made it is found by its id.
+  const coin = [...Array(40).keys()].map((salt) => funding([{ script: own, amount: 1_000_000n }], salt)).find((made) => made.txid === spent)
+  if (coin === undefined) throw new Error('the coin the recorded deposit spends is not one of the fixtures\'')
+  // As every transaction a block holds, it is served signed; a witness leaves its id as it was.
+  const paying = RawTx.encode({ ...RawTx.decode(coin.raw), segwitFlag: true, witnesses: [[new Uint8Array(71).fill(5), new Uint8Array(33).fill(2)]] })
+  const refund = new Transaction({ allowUnknownOutputs: true, disableScriptCheck: true })
+  refund.addInput({ txid, index: 0, witnessUtxo: { script: own, amount: 50_000n } })
+  refund.addOutput({ script: own, amount: 40_000n })
+  refund.addOutput({ script: dataScriptOf(new TextEncoder().encode(`REFUND:${txid.toUpperCase()}`)), amount: 0n })
+  refund.updateInput(0, { finalScriptWitness: [new Uint8Array(71).fill(5), new Uint8Array(33).fill(2)] }, true)
+
   const identity = serverIdentity([...ESPLORA_NAMES, ...THORCHAIN_NAMES])
-  const names = await startEsploraNames({ identity, coins: [{ address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', txid: held.txid, hex: held.signedHex, sats: 51_013 }] })
+  const names = await startEsploraNames({
+    identity,
+    coins: [
+      { address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', txid, hex: signedHex, sats: 51_013 },
+      { address: from, txid: coin.txid, hex: bytesToHex(paying), sats: 1_000_000 },
+      { address: from, txid: refund.id, hex: bytesToHex(refund.extract()), sats: 40_000 }
+    ]
+  })
   const thorchain = await startThorchainNames({ identity })
-  thorchain.mock.paidOut.set(held.txid.toUpperCase(), outbound.toUpperCase())
+  thorchain.mock.sentBack.set(txid.toUpperCase(), refund.id.toUpperCase())
   try {
     await start(before, undefined, async (app, dir) => {
-      expect(await waitFor(async () => await paid(app, dir), 90_000)).toBe(true)
-      expect(thorchain.mock.requests.some((request) => request.url.endsWith(held.txid.toUpperCase()))).toBe(true)
-    }, { ...paymentsEnv(chain.url), ...identity.env({ ...names.servers, ...thorchain.servers }) })
+      expect(await waitFor(() => legsOf(read(dir))[0]?.state === 'refunded', 90_000)).toBe(true)
+      expect((await view(app)).items).toMatchObject([{ status: 'stopped', now: 'Your funds came back to your wallet' }])
+      expect(names.first.requests.filter((request) => request.method === 'POST')).toEqual([])
+    }, { ...paymentsEnv(rpc.url), ...identity.env({ ...names.servers, ...thorchain.servers }) })
   } finally {
     await thorchain.close()
     await names.close()
-    await chain.close()
     identity.close()
   }
 }, QA_TEST_TIMEOUT_MS * 4)
