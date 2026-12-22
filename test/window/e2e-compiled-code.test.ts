@@ -19,7 +19,10 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** Starts the browser, waits for its start-up line and returns where it says the compiled code came from, with all it printed. */
+/**
+ * Starts the browser, waits for its start-up line and returns where it says the compiled code came from, with what it
+ * printed. The loader's warning is not in that: it is printed before the harness listens (the unit tests assert it).
+ */
 async function start (): Promise<{ compiled: unknown, output: string }> {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
@@ -36,7 +39,6 @@ async function start (): Promise<{ compiled: unknown, output: string }> {
 it('loads the bundle with the data made for it', async () => {
   const { compiled, output } = await start()
   expect(compiled).toBe('shipped')
-  expect(output).not.toContain('shipped compiled code not used')
   expect(output).not.toContain('USE_MAIN_CONTEXT_DEFAULT_LOADER')
   expect(output).not.toContain('uncaught exception')
 }, TEST_TIMEOUT_MS)
@@ -48,6 +50,5 @@ it('opens all the same with one byte of the data changed, compiling the bundle i
   writeFileSync(path, data)
   const { compiled, output } = await start()
   expect(compiled).toBe('folder')
-  expect(output).toContain('[orivon] shipped compiled code not used: its data is damaged')
   expect(output).not.toContain('uncaught exception')
 }, TEST_TIMEOUT_MS)
