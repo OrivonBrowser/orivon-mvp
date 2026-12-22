@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { PROFILES } from '../../route/site-partition.js'
+import { allProfiles } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
 import { CodePartitions, KeepingFull, MAX_KEEPING_TOTAL, MAX_RETIRED_PARTITIONS } from '../code-partitions.js'
@@ -64,7 +64,7 @@ describe('the generation of a principal\'s partition', () => {
     expect(parts.retirementsOf(SITE)).toBe(0)
     parts.retire(SITE)
     expect(parts.retirementsOf(SITE)).toBe(1)
-    parts.retire(SITE, PROFILES[0])
+    parts.retire(SITE, allProfiles()[0])
     expect(parts.retirementsOf(SITE)).toBe(2)
     expect(parts.retirementsOf(INTEGRATION)).toBe(0)
   })
@@ -249,7 +249,7 @@ describe('the list of who asked the node to announce a root, which an earlier ve
 })
 
 /** Every partition the browser names for a principal: the shared one, then each profile's. */
-const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
+const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...allProfiles()]
 
 /** The key the file holds a principal's generation under, as `CodePartitions` makes it for the salt the tests use. */
 const keyOf = (principal: string, profile?: Profile): string => createHash('sha256').update(`orivon-code-partition\0${'a'.repeat(64)}\0${profile ?? ''}\0${principal}`).digest('hex')
@@ -455,7 +455,7 @@ describe('what the file holds that this build does not hold', () => {
       seedNewer(dir)
       const parts = opened(dir)
       await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION })(SITE)).rejects.toThrow('code storage is stopped for this principal')
-      for (const profile of PROFILES) expect(parts.generationOf(SITE, profile)).toBe(1)
+      for (const profile of allProfiles()) expect(parts.generationOf(SITE, profile)).toBe(1)
       expect(() => parts.generationOf(SITE)).toThrow('code storage is stopped for this principal')
       expect(textOf(dir)).toContain(`"${keyFor(SITE)}":${NEWER}`)
     })

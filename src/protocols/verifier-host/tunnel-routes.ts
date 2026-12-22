@@ -3,4 +3,4 @@
 
 /** The tunnels a website can have: the built-in anonymity network, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
 export const TUNNEL_ROUTES = ['nym', 'socks5', 'integration'] as const
-export type TunnelRoute = (typeof TUNNEL_ROUTES)[number]
+export type TunnelRoute = string

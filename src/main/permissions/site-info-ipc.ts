@@ -129,11 +129,11 @@ export type SiteInfoCommand =
   /** The "Change the order for every site" link: opens Settings at the load order. No argument: this handler is the only place that names where the table is. */
   | { type: 'openLoadOrder' }
   /** The tunnel of a website or an installed app: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. On the popup of a tab, `shownOrigin` is the website the rows were drawn for: main acts on the one the tab shows now, and refuses a move of that website's entry when the two differ. */
-  | { type: 'setTunnel'; kind: 'nym' | 'socks5' | 'integration' | null; shownOrigin?: string }
+  | { type: 'setTunnel'; kind: string | null; shownOrigin?: string }
   /** "Always use for this site", on the popup of a tab only: keeps what the panel shows as the website's own choice, or lets it go. No origin to act on: main reads the website from the tab, and refuses when it is not `shownOrigin`, the one the panel was drawn for. */
   | { type: 'setSiteAlways'; on: boolean; shownOrigin: string }
   /** The tunnel of the whole browser: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. */
-  | { type: 'setBrowserTunnel'; kind: 'nym' | 'socks5' | 'integration' | null }
+  | { type: 'setBrowserTunnel'; kind: string | null }
   /** Whether the network nodes follow the tunnel too. Answers whether it was done, with the popup's info as it is after. */
   | { type: 'setNodesTunnel'; on: boolean }
   /** The address of the person's proxy, typed in the menu: main checks it as Settings does and saves it. Refused in a window held to Nym. */

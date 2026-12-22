@@ -247,7 +247,7 @@ export interface DiagnosticsFacts {
     readonly tabs: number
     readonly privateSession: boolean
     /** How many tabs carry each tunnel choice: counts only. */
-    readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number, readonly integration: number } }
+    readonly tunnels: { readonly tabs: Readonly<Record<string, number>> }
     /** How often Chromium's network service ended in this run, and how the latest hold ended: counts and one fixed word. The log ring forgets the lines of an early restart in a long run; this does not. */
     readonly networkService: RestartCounts
     /** How often the main process stopped answering for 1 s or more in this run, and the longest time: counts and milliseconds, so a report shows whether it stalled before a window ended. */

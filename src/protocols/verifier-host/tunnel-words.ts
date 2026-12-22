@@ -8,7 +8,7 @@ const TUNNEL_NAMES: Readonly<Record<TunnelRoute, string>> = { nym: 'Nym', socks5
 
 /** What `tunnel` is called in a sentence about it: the words the Settings page and the error pages use. */
 export function tunnelNameOf (tunnel: TunnelRoute): string {
-  return TUNNEL_NAMES[tunnel]
+  return TUNNEL_NAMES[tunnel] ?? tunnel
 }
 
 /** What the whole browser's tunnel is called, which the host is told no more of than that its front exists. */
@@ -16,5 +16,5 @@ const BROWSER_TUNNEL = 'the tunnel'
 
 /** The tunnel a table of loads leaves through, for the step that waits on it. */
 export function tunnelOfTable (latch: TunnelLatch, tunnel: TunnelRoute | 'browser'): TunnelOfTable {
-  return { name: tunnel === 'browser' ? BROWSER_TUNNEL : TUNNEL_NAMES[tunnel], latch }
+  return { name: tunnel === 'browser' ? BROWSER_TUNNEL : tunnelNameOf(tunnel), latch }
 }

@@ -6,7 +6,7 @@ import { partitionFor } from '../../../broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createSubsystemContext } from '../../registry.js'
 import { hostPartition, isHostPartition } from '../../integration-host/host-partition.js'
-import { isProfilePartition, profileOfPartition, profilePartition, PROFILES } from '../../route/site-partition.js'
+import { isProfilePartition, profileOfPartition, profilePartition, allProfiles } from '../../route/site-partition.js'
 
 const { served } = vi.hoisted(() => ({ served: new Set<string>() }))
 vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: (origin: string) => served.has(origin) }))
@@ -93,7 +93,7 @@ describe('senderAttributed and the sessions of integration hosts', () => {
 
   it('tells a profile\'s partition and a host\'s apart, whichever way the question is asked', () => {
     const attributed = attribution()
-    const profiles = PROFILES.flatMap((profile) => [profilePartition(profile, true), profilePartition(profile, false)])
+    const profiles = allProfiles().flatMap((profile) => [profilePartition(profile, true), profilePartition(profile, false)])
     for (const name of [...profiles, 'persist:third-party-tunnel-profile', 'third-party-tunnel-profile-memory']) {
       expect(isHostPartition(name), name).toBe(false)
       expect(attributed({ session: session.fromPartition(name), on: () => {} }, SITE), name).toBe(false)

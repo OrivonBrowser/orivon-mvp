@@ -10,7 +10,7 @@ import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { appManifest, grantApp, startAppServer } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { fileLedger } from '../../../main/integration-host/forget-ledger.js'
-import { PROFILES } from '../../../main/route/site-partition.js'
+import { allProfiles } from '../../../main/route/site-partition.js'
 import { codePartition } from '../../../main/verifier/verifier-requests.js'
 import { PARTITION_HEADER } from '../node/protocol.js'
 import { partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
@@ -39,7 +39,7 @@ it('lets go of the pins a site kept in the shared partition and in each profile\
     const first = await startAppServer()
     const second = await startAppServer()
     const salt = 'cd'.repeat(32)
-    const profiles = [undefined, ...PROFILES]
+    const profiles = [undefined, ...allProfiles()]
     /** The stamp the node's page is handed for a partition of `origin`, which the node keeps its pins under. */
     const stampOf = (origin: string, profile: (typeof profiles)[number]): string => partitionStoreKey(salt, codePartition(origin, 0, profile))
     const stampsOf = (origin: string): string[] => profiles.map((profile) => stampOf(origin, profile))

@@ -189,7 +189,7 @@ describe('two tunnels at once', () => {
     const spied = deps({
       routedFetch: (tunnel) => {
         made.push(tunnel)
-        return async (url, init) => { through[tunnel].push(url); return await gw.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }) }
+        return async (url, init) => { through[tunnel]!.push(url); return await gw.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }) }
       }
     })
     return { spied, made, through }

@@ -29,7 +29,7 @@ import { forgetCodeFilesForDelete, loadChoices, principalsKeepingFor, siteDataFo
 import { madeSiteSessions } from '../route/site-routes.js'
 import { modelsSlot } from '../registry-models.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
+import { allProfiles, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { pickFolder, pickOpenFile, pickSaveFile } from '../shell/file-dialogs.js'
 import { askQuestion } from '../shell/question/ask-question.js'
@@ -150,11 +150,11 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
         // The default session and the sessions of the tunnel profiles the store names the origin in, made this run or not (they outlive a run).
         sharedSessions: (origin) => {
-          const apart = PROFILES.filter((profile) => routes.store.isApart(origin, profile))
+          const apart = allProfiles().filter((profile) => routes.store.isApart(origin, profile))
           return [session.defaultSession, ...profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions()).map((name) => session.fromPartition(name))]
         },
         removeCookies: removeHostCookies,
-        cleared: (origin) => { for (const profile of PROFILES) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile) }
+        cleared: (origin) => { for (const profile of allProfiles()) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile) }
       }),
       files: {
         name: 'files and offline copy',

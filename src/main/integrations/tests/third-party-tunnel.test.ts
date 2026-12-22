@@ -90,7 +90,7 @@ describe('the tunnels handed to the routes', () => {
   })
 
   it('are none for a window that has no registry or is held to Nym', async () => {
-    expect(NO_THIRD_PARTY_TUNNELS.active()).toBeUndefined()
+    expect(NO_THIRD_PARTY_TUNNELS.on()).toEqual([])
     await expect(NO_THIRD_PARTY_TUNNELS.endpoint(PRINCIPAL)).rejects.toThrow()
     expect(() => NO_THIRD_PARTY_TUNNELS.onChange(() => {})()).not.toThrow()
   })

@@ -5,8 +5,8 @@
 import { TUNNEL_ROUTES } from './tunnel-routes.js'
 
 /** The tunnels of a profile, and the one the whole browser is on while it is on one: every route there is, so a tunnel added to `TUNNEL_ROUTES` is answered for with no line here. */
-export const ANSWERED_ROUTES = [...TUNNEL_ROUTES, 'browser'] as const
-export type AnsweredRoute = (typeof ANSWERED_ROUTES)[number]
+export const ANSWERED_ROUTES: readonly string[] = [...TUNNEL_ROUTES, 'browser']
+export type AnsweredRoute = string
 
 /** The routes that had carried a response back when the host started, so a host built after the first byte does not wait for one more. */
 export interface TunnelAnsweredConfig {

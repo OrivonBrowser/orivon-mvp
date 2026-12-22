@@ -11,7 +11,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelEntry, TunnelKind } from './route-state.js'
-import { PROFILES, profileOf } from './site-partition.js'
+import { allProfiles, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 
 const FILE_VERSION = 1
@@ -69,9 +69,9 @@ export function parseRoutes (raw: string, legacyKind: TunnelKind = 'nym'): Parse
   if (file.version !== FILE_VERSION || !Array.isArray(file.origins)) return undefined
   const on = originsOf(file.origins)
   const off = originsOf(file.off)
-  const kept = {} as Record<Profile, Set<string>>
-  for (const profile of PROFILES) {
-    const listed = originsOf(file[APART_KEY[profile]])
+  const kept = emptyApart()
+  for (const profile of allProfiles()) {
+    const listed = originsOf(file[APART_KEY[profile] ?? ''])
     if (listed === undefined) return undefined
     kept[profile] = listed
   }
@@ -140,16 +140,16 @@ export class RouteStore {
 
   /** The websites that have storage in `profile`, whether or not they have an entry now. */
   apart (profile: Profile): string[] {
-    return [...this.#loaded().apart[profile]]
+    return [...apartOf(this.#loaded(), profile)]
   }
 
   isApart (origin: string, profile: Profile): boolean {
-    return this.#loaded().apart[profile].has(origin)
+    return apartOf(this.#loaded(), profile).has(origin)
   }
 
   /** Whether the website has storage in any profile. */
   isApartAnywhere (origin: string): boolean {
-    return PROFILES.some((profile) => this.isApart(origin, profile))
+    return allProfiles().some((profile) => this.isApart(origin, profile))
   }
 
   /**
@@ -164,7 +164,7 @@ export class RouteStore {
   /** The websites whose old sessions of their own hold data: every one the old file listed as having storage. */
   legacySites (): string[] {
     const routes = this.#loaded()
-    return routes.profiles ? [] : [...routes.apart.nym]
+    return routes.profiles ? [] : [...apartOf(routes, 'nym')]
   }
 
   /**
@@ -176,9 +176,9 @@ export class RouteStore {
     if (routes.profiles || this.#unreadable) return
     // A website that had an entry now lives in the profile the entry names, so the notice about its storage is not asked again; one with no entry left has nothing.
     const apart = emptyApart()
-    for (const origin of routes.apart.nym) {
+    for (const origin of apartOf(routes, 'nym')) {
       const profile = profileOf(routes.entries.get(origin))
-      if (profile !== undefined) apart[profile].add(origin)
+      if (profile !== undefined) listOf(apart, profile).add(origin)
     }
     const next: ParsedRoutes = { ...routes, apart, profiles: true }
     this.#save(next)
@@ -207,14 +207,14 @@ export class RouteStore {
     const routes = this.#loaded()
     if (routes.kinds || this.#unreadable) return
     const apart = emptyApart()
-    for (const profile of PROFILES) for (const origin of routes.apart[profile]) apart[profile].add(origin)
+    for (const profile of allProfiles()) for (const origin of apartOf(routes, profile)) listOf(apart, profile).add(origin)
     const foreign = new Set<string>()
     if (this.#legacyKind === 'socks5' && routes.profiles) {
       if (storageMoved) {
-        for (const origin of routes.apart.nym) apart.socks5.add(origin)
-        apart.nym.clear()
+        for (const origin of apartOf(routes, 'nym')) listOf(apart, 'socks5').add(origin)
+        listOf(apart, 'nym').clear()
       } else {
-        for (const origin of routes.apart.nym) foreign.add(origin)
+        for (const origin of apartOf(routes, 'nym')) foreign.add(origin)
       }
     }
     const next: ParsedRoutes = { ...routes, apart, kinds: true, moveAttempts: 0, foreign }
@@ -245,7 +245,7 @@ export class RouteStore {
   isForeignToNym (origin: string): boolean {
     const routes = this.#loaded()
     if (this.#unreadable) return false
-    return routes.foreign.has(origin) || (!routes.kinds && this.#legacyKind === 'socks5' && routes.profiles && routes.apart.nym.has(origin))
+    return routes.foreign.has(origin) || (!routes.kinds && this.#legacyKind === 'socks5' && routes.profiles && apartOf(routes, 'nym').has(origin))
   }
 
   /** The storage the website has in Nym's profile was cleared, so it is Nym's own again. */
@@ -313,11 +313,11 @@ export class RouteStore {
 
   #changeApart (origin: string, profile: Profile, apart: boolean): void {
     const routes = this.#loaded()
-    if (routes.apart[profile].has(origin) === apart || originFromUrl(origin) !== origin) return
+    if (apartOf(routes, profile).has(origin) === apart || originFromUrl(origin) !== origin) return
     const kept = emptyApart()
-    for (const each of PROFILES) for (const listed of routes.apart[each]) kept[each].add(listed)
-    if (apart) kept[profile].add(origin)
-    else kept[profile].delete(origin)
+    for (const each of allProfiles()) for (const listed of apartOf(routes, each)) listOf(kept, each).add(listed)
+    if (apart) listOf(kept, profile).add(origin)
+    else listOf(kept, profile).delete(origin)
     const foreign = new Set(routes.foreign)
     if (!apart && profile === 'nym') foreign.delete(origin)
     const next: ParsedRoutes = { ...routes, apart: kept, foreign }
@@ -379,10 +379,10 @@ export class RouteStore {
         via,
         pendingVia: routes.kinds ? undefined : pendingVia,
         off: written(entries.filter(([, entry]) => entry === 'off').map(([origin]) => origin)),
-        apart: written(routes.apart.nym),
-        apartProxy: written(routes.apart.socks5),
-        apartIntegration: written(routes.apart.integration),
-        apartDirect: written(routes.apart.direct),
+        apart: written(apartOf(routes, 'nym')),
+        apartProxy: written(apartOf(routes, 'socks5')),
+        apartIntegration: written(apartOf(routes, 'integration')),
+        apartDirect: written(apartOf(routes, 'direct')),
         apartForeign: routes.foreign.size === 0 ? undefined : written(routes.foreign),
         moveAttempts: routes.moveAttempts === 0 ? undefined : routes.moveAttempts
       }, null, 2))
@@ -394,5 +394,9 @@ export class RouteStore {
 }
 
 function emptyApart (): Record<Profile, Set<string>> {
-  return { nym: new Set(), socks5: new Set(), integration: new Set(), direct: new Set() }
+  return Object.fromEntries(allProfiles().map((profile) => [profile, new Set<string>()]))
 }
+
+const NONE: ReadonlySet<string> = new Set()
+const apartOf = (routes: ParsedRoutes, profile: Profile): ReadonlySet<string> => routes.apart[profile] ?? NONE
+const listOf = (apart: Record<Profile, Set<string>>, profile: Profile): Set<string> => (apart[profile] ??= new Set())

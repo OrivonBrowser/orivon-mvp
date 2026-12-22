@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { PROFILES } from '../../route/site-partition.js'
+import { allProfiles } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from '../code-files-forget.js'
 import { CodePartitions, KeepingFull, MAX_KEEPING_TOTAL, PartitionUnnamed } from '../code-partitions.js'
@@ -14,7 +14,7 @@ import { createKeptInTheNode } from '../kept-in-the-node.js'
 const SITE = 'https://tracker.example'
 const OTHER = 'https://other.example'
 const INTEGRATION = 'integration:https://tracker.example#feed'
-const EVERY: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
+const EVERY: readonly (Profile | undefined)[] = [undefined, ...allProfiles()]
 const dirs: string[] = []
 const noted: NewProblem[] = []
 setProblemNoter((problem) => { noted.push(problem); return 'note' })

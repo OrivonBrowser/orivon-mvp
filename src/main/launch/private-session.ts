@@ -12,7 +12,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readF
 import { tmpdir, uptime } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { BUILTINS_FILE, INTEGRATIONS_DIR } from '../integrations/stored-file.js'
-import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
+import { forceSettingsFile, heldSettings } from '../settings/settings-file.js'
 import { copyPackagePreferences } from './package-preferences.js'
 import { copyPublicSeed } from './public-seed.js'
 import type { PrivateTunnel } from './launch-context.js'
@@ -54,7 +54,7 @@ export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tu
     // What the packages keep for the person (`./package-preferences.ts`): a private window reads the profile's choices there, as it reads the settings.
     if (preferenceFiles !== undefined) copyPackagePreferences(from, dir, preferenceFiles)
     copyPublicSeed(home, dir)
-    if (tunnel === 'nym') forceSettingsFile(join(dir, 'settings.json'), NYM_HELD_SETTINGS)
+    if (tunnel === 'nym') forceSettingsFile(join(dir, 'settings.json'), heldSettings(tunnel))
   } catch (error) {
     removePrivateDir(dir, tmp)
     throw error

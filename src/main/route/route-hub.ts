@@ -75,7 +75,7 @@ export function answeredRouteOf (identity: string): AnsweredRoute | undefined {
 
 /** The identity a profile's session is prepared under. */
 export function profileOrigin (profile: Profile): string {
-  return PROFILE_ORIGINS[profile]
+  return PROFILE_ORIGINS[profile] ?? `orivon-${profile}-profile`
 }
 
 /**

@@ -1,7 +1,7 @@
 // Turning an origin's tunnel on or off: the one path the app card's switch, the site-info popover's switch, the Settings
 // list and the question a routed app's page raises ("use my tunnel for this app too") all take. Electron-free.
 
-import { canTunnel, profileOf, profilePartitionFor, PROFILES } from './site-partition.js'
+import { canTunnel, profileOf, profilePartitionFor, allProfiles } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 import type { RouteState } from './route-hub.js'
 import type { RouteService } from './route-service.js'
@@ -144,7 +144,7 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
     },
     rows: () => {
       const entries = new Map(store.entries())
-      const origins = new Set([...entries.keys(), ...PROFILES.flatMap((profile) => store.apart(profile))])
+      const origins = new Set([...entries.keys(), ...allProfiles().flatMap((profile) => store.apart(profile))])
       return [...origins].map((origin) => ({
         origin,
         kind: store.isApartAnywhere(origin) || !world.isPinned(origin) ? 'site' : 'app',
@@ -152,13 +152,13 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
         state: routes.hub.state(origin),
         profile: profileOf(entries.get(origin)),
         apart: store.isApartAnywhere(origin),
-        apartIn: PROFILES.filter((profile) => store.isApart(origin, profile))
+        apartIn: allProfiles().filter((profile) => store.isApart(origin, profile))
       }))
     },
     removeSiteStorage: async (origin) => {
       if (!store.isApartAnywhere(origin) || world.removeSiteStorage === undefined) return false
       let remains: unknown
-      for (const profile of PROFILES) {
+      for (const profile of allProfiles()) {
         if (!store.isApart(origin, profile)) continue
         let forgotten = true
         try {

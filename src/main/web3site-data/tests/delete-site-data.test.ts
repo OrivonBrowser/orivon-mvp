@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PROFILES } from '../../route/site-partition.js'
+import { allProfiles } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-files-forget.js'
 import { CodePartitions } from '../../verifier/code-partitions.js'
@@ -274,7 +274,7 @@ describe('a site that kept files, deleted and visited again', () => {
       read: (principal: string, cid: string, profile?: Profile) => at(cached, principal, profile).has(cid),
       list: (principal: string, profile?: Profile) => [...at(pinned, principal, profile)]
     }
-    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES] }) })
+    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...allProfiles()] }) })
     const forgetInProfile = createOriginProfileForgetter({ partitions: () => parts })
     return { parts, site, step, forgetInProfile }
   }

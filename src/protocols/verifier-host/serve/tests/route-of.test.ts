@@ -64,7 +64,7 @@ describe('the pace of a route', () => {
     const nym = { id: 'nym' } as RoutePace
     const proxy = { id: 'socks5' } as RoutePace
     const third = { id: 'integration' } as RoutePace
-    const routes = { direct: DIRECT_ROUTE, tunnel: (route: 'nym' | 'socks5' | 'integration') => route === 'nym' ? nym : route === 'socks5' ? proxy : third }
+    const routes = { direct: DIRECT_ROUTE, tunnel: (route: string) => route === 'nym' ? nym : route === 'socks5' ? proxy : third }
     expect(paceOf('direct', routes)).toBe(DIRECT_ROUTE)
     expect(paceOf('nym', routes)).toBe(nym)
     expect(paceOf('socks5', routes)).toBe(proxy)

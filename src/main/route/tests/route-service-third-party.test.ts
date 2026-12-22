@@ -30,7 +30,7 @@ function tunnels (first: ActiveTunnel | undefined, endpoint: (principal: string)
   const listeners = new Set<() => void>()
   const asked: string[] = []
   const source: ThirdPartyTunnels = {
-    active: () => current,
+    on: () => current === undefined ? [] : [{ ...current, key: 'integration' }],
     endpoint: async (principal) => { asked.push(principal); return await endpoint(principal) },
     onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     ...(installed === undefined ? {} : { installed: (principal: string) => installed.includes(principal) })

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS, isSettingKey } from '../schema.js'
-import { NYM_HELD_SETTINGS, everywhereBeforeReady, forceSettingsFile, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
+import { heldSettings, everywhereBeforeReady, forceSettingsFile, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
 
 let dir: string
 let file: string
@@ -145,7 +145,7 @@ describe('everywhereBeforeReady', () => {
 describe('forceSettingsFile', () => {
   it('holds the forced choices and keeps the rest, the values an earlier version left for what took a setting over included, so a private session reads them as its profile does', async () => {
     await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.ipfsLookupService': false, 'web3.loadOrder': '[]', 'appearance.theme': 'dark', 'unknown.key': 1 } }))
-    forceSettingsFile(file, NYM_HELD_SETTINGS)
+    forceSettingsFile(file, heldSettings('nym'))
     const written: unknown = JSON.parse(readFileSync(file, 'utf8'))
     expect(retiredFromFile(written).get('web3.ipfsLookupService')).toBe(false)
     expect(retiredFromFile(written).get('web3.loadOrder')).toBe('[]')

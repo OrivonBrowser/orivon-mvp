@@ -91,7 +91,7 @@ export function routeDomain (deps: RouteDomainDeps): InternalDomain {
         // The tunnel asked about, or the one chosen for everything when the page names none. A tunnel integration is not tested from here: it answers when a site uses it.
         case 'test': {
           const asked = request.kind === 'nym' || request.kind === 'socks5' ? request.kind : deps.kind()
-          return asked === 'integration' ? undefined : await testTunnel(asked, deps)
+          return asked === 'nym' || asked === 'socks5' ? await testTunnel(asked, deps) : undefined
         }
         case 'list':
           return { rows: deps.routeSwitch.rows() }

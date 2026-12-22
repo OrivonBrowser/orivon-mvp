@@ -14,7 +14,7 @@ import { normalizePrefs, parsePrefsFile, serializePrefs } from '../extensions/ex
 import type { ExtensionPrefs } from '../extensions/extension-prefs.js'
 import { parseRegistry, serializeRegistry } from '../extensions/registry.js'
 import type { InstalledExtension } from '../extensions/registry.js'
-import { PROFILES, profilePartition } from '../route/site-partition.js'
+import { allProfiles, profilePartition } from '../route/site-partition.js'
 
 const EXTENSION_ID = /^[a-p]{32}$/
 
@@ -56,7 +56,7 @@ function dataFolders (id: string): readonly string[] {
 
 /** The folders that hold sessions of the profile: the default session's is the profile's own, the others are the tunnels'. */
 function sessionRoots (profileDir: string): readonly string[] {
-  return [profileDir, ...PROFILES.map((profile) => join(profileDir, 'Partitions', profilePartition(profile, true).replace(/^persist:/, '')))]
+  return [profileDir, ...allProfiles().map((profile) => join(profileDir, 'Partitions', profilePartition(profile, true).replace(/^persist:/, '')))]
 }
 
 /** Runs at most `limit` tasks at a time, in the order they were asked for. */
