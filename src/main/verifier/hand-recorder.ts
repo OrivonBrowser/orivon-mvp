@@ -1,6 +1,6 @@
 // The recorder an answerer of the verifier host's calls gives the provider it asks (`InternalCallOptions.hostAsked`) for a `mount`: the provider says which host it asked, once it knows, and the space the
 // mount hands is recorded for that host and no other, before the call is sent. One recorder serves a protocol row's mount and a source's, so every writer of what was handed keys it by the host asked. No Electron.
-import { isTunnelKind } from '../route/route-state.js'
+import { isKnownTunnel } from '../route/tunnel-keys.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import type { HandedTo } from './retired-spaces.js'
 
@@ -14,7 +14,7 @@ export type SpaceHanded = (provider: string, space: string, to: HandedTo) => voi
 export function handRecorder (handed: SpaceHanded | undefined, provider: string, space: string, site: string | undefined): InternalCallOptions['hostAsked'] {
   if (handed === undefined || space === '') return undefined
   return async (route) => {
-    if (route !== undefined && !isTunnelKind(route)) throw new Error('the host asked is on a route no host runs on')
+    if (route !== undefined && !isKnownTunnel(route)) throw new Error('the host asked is on a route no host runs on')
     await handed(provider, space, { ...(site === undefined ? {} : { site }), ...(route === undefined ? {} : { route }) })
   }
 }

@@ -24,7 +24,7 @@ describe('RouteStore', () => {
     const path = fileIn()
     new RouteStore(path).setEntry(APP, 'nym')
     expect(new RouteStore(path).has(APP)).toBe(true)
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [APP], via: {}, off: [], apart: [], apartProxy: [], apartIntegration: [], apartDirect: [] })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [APP], via: {}, off: [], apart: [], apartProxy: [], apartIntegration: [], apartDirect: [], tunnels: {} })
   })
 
   it('turns a route off, says whether anything changed, and tells listeners only when something did', () => {
@@ -322,7 +322,7 @@ describe('each origin names its own tunnel', () => {
     store.setEntry(OTHER, 'socks5')
     store.setEntry(APP, 'off')
     const written = JSON.parse(readFileSync(path, 'utf8'))
-    expect(written).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, OTHER], via: { [OTHER]: 'socks5' }, off: [APP], apart: [], apartProxy: [], apartIntegration: [], apartDirect: [] })
+    expect(written).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, OTHER], via: { [OTHER]: 'socks5' }, off: [APP], apart: [], apartProxy: [], apartIntegration: [], apartDirect: [], tunnels: {} })
     const again = new RouteStore(path)
     expect([again.stateOf(SITE), again.stateOf(OTHER), again.stateOf(APP)]).toEqual(['nym', 'socks5', 'off'])
     expect(again.has(OTHER)).toBe(true)
@@ -350,10 +350,10 @@ describe('each origin names its own tunnel', () => {
     expect(new RouteStore(path).apart('socks5')).toEqual([SITE])
   })
 
-  it('reads an origin as going through Nym unless via names the proxy for it, and ignores a via for an origin not listed', () => {
+  it('keeps the tunnel via names for an origin, one nobody answers to among them, and ignores a via for an origin not listed', () => {
     const raw = `{ "version": 1, "profiles": 1, "kinds": 1, "origins": ["${SITE}", "${OTHER}"], "via": { "${OTHER}": "socks5", "${SITE}": "tor", "https://unlisted.example": "socks5", "__proto__": "socks5" } }`
     const parsed = parseRoutes(raw)
-    expect([...(parsed?.entries ?? [])]).toEqual([[SITE, 'nym'], [OTHER, 'socks5']])
+    expect([...(parsed?.entries ?? [])]).toEqual([[SITE, 'tor'], [OTHER, 'socks5']])
   })
 
   it('keeps a third-party tunnel entry across a restart and its storage in a profile of its own, and an older build reads the entry as Nym', () => {
@@ -412,7 +412,7 @@ describe('migrating a file written before each origin named its own tunnel', () 
     const store = new RouteStore(path, { legacyKind: 'nym' })
     expect(store.stateOf(SITE)).toBe('nym')
     store.migrateToKinds(true)
-    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: {}, off: [KEPT], apart: [SITE], apartProxy: [], apartIntegration: [], apartDirect: [KEPT] })
+    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: {}, off: [KEPT], apart: [SITE], apartProxy: [], apartIntegration: [], apartDirect: [KEPT], tunnels: {} })
   })
 
   it('puts every origin on the proxy and moves the record of storage with its folder when the choice was the proxy', () => {
@@ -421,7 +421,7 @@ describe('migrating a file written before each origin named its own tunnel', () 
     const store = new RouteStore(path, { legacyKind: 'socks5' })
     expect(store.stateOf(SITE)).toBe('socks5')
     store.migrateToKinds(true)
-    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: { [SITE]: 'socks5', [APP]: 'socks5' }, off: [KEPT], apart: [], apartProxy: [SITE], apartIntegration: [], apartDirect: [KEPT] })
+    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: { [SITE]: 'socks5', [APP]: 'socks5' }, off: [KEPT], apart: [], apartProxy: [SITE], apartIntegration: [], apartDirect: [KEPT], tunnels: {} })
     const again = new RouteStore(path, { legacyKind: 'nym' })
     expect([again.stateOf(SITE), again.stateOf(APP)]).toEqual(['socks5', 'socks5'])
     expect(again.apart('socks5')).toEqual([SITE])

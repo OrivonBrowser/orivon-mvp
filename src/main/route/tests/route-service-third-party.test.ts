@@ -309,7 +309,7 @@ describe('which tunnel integration is active, as the pages read it', () => {
     expect(routes.activeTunnel()).toBeUndefined()
     const asked = tunnels(TOR)
     routes.followThirdPartyTunnels(asked.source)
-    expect(routes.activeTunnel()).toEqual(TOR)
+    expect(routes.activeTunnel()).toEqual({ ...TOR, key: 'integration' })
     asked.set(undefined)
     expect(routes.activeTunnel()).toBeUndefined()
   })

@@ -39,9 +39,9 @@ describe('the entry that makes a website go through a tunnel or off', () => {
 })
 
 describe('the tunnels', () => {
-  it('are nym, socks5 and the active third-party tunnel, and nothing else', () => {
-    expect(knownTunnels()).toEqual(['nym', 'socks5', 'integration'])
-    expect(['nym', 'socks5', 'integration'].every(isTunnelKind)).toBe(true)
-    for (const other of ['off', 'on', 'tor', '', undefined, null, 1]) expect(isTunnelKind(other), String(other)).toBe(false)
+  it('are named by any well-formed key, known or not, and never by a word that stands for something else', () => {
+    for (const key of ['nym', 'socks5', 'integration', 't-0123456789abcdef', 'gone']) expect(isTunnelKind(key), key).toBe(true)
+    for (const word of ['off', 'direct', 'held', 'own', 'browser', '', 'Nym', '../x', 5, undefined]) expect(isTunnelKind(word), String(word)).toBe(false)
+    expect(knownTunnels()).toEqual(expect.arrayContaining(['nym', 'socks5', 'integration']))
   })
 })
