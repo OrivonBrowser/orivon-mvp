@@ -9,7 +9,7 @@
 // resources/wit/orivon-integration.wit.
 
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
-import type { Datagram } from './handles.js',
+import type { Datagram } from './handles.js'
 import type { OrivonNative } from './integration-host-native.js'
 import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
