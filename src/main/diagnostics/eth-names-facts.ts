@@ -2,6 +2,7 @@
 // is a number, a flag, or a word from a fixed list here: whatever the input holds, no site name, address, path or free
 // text reaches the report. Pure. `ethNamesWords` says the same group in plain words.
 
+import { FETCH_PROBLEMS } from '../verifier/checkpoint-fetch.js'
 import { LIGHT_CLIENT_FAILURES } from '../../protocols/verifier-host/light-client/helios-errors.js'
 import { SERVER_OUTCOMES, SERVER_ROLES } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { ServerCounts, ServerRole } from '../../protocols/verifier-host/light-client/server-tally.js'
@@ -35,7 +36,6 @@ export interface EthNames {
 const STATES = ['off', 'switched-off', 'asleep', 'down', 'starting', 'syncing', 'synced', 'failed'] as const
 const CHECKPOINT_SOURCES = ['release', 'this-install', 'fetched'] as const
 const CHECKPOINT_PROBLEMS = ['clock-behind', 'too-old', 'not-served'] as const
-const FETCH_PROBLEMS = ['unreachable', 'malformed', 'not-finalized', 'disagree', 'future', 'too-old', 'clock-off', 'wrong-date', 'too-few-servers', 'no-bootstrap'] as const
 const DNS_SETTINGS = ['quad9Fallback', 'off', 'automatic', 'cloudflare', 'quad9'] as const
 const DNS_ANSWERING = ['quad9', 'cloudflare', 'automatic', 'system', 'unknown'] as const
 const NODE_STATES = ['off', 'starting', 'ready', 'failed'] as const

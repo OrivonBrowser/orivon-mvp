@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from '../checkpoint.js'
-import { CheckpointFetcher, FIRST_BACKOFF_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, SLOTS_PER_EPOCH, fetchAgreedCheckpoint, readFinalizedHeader } from '../checkpoint-fetch.js'
+import { BACKOFF_STEPS_MS, CheckpointFetcher, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
+import { GRACE_MS, readHeader } from '../checkpoint-answers.js'
 import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
 
 const A = 'https://a.example'
@@ -35,15 +36,26 @@ function servers (table: Record<string, unknown>, world: World = SERVED): (url: 
     const server = Object.keys(table).find((s) => url.startsWith(s))
     if (server === undefined) throw new Error(`unexpected ${url}`)
     const path = url.slice(server.length)
-    const answer = path === '/eth/v1/beacon/headers/finalized' ? table[server] : path.endsWith('/root') ? rootAnswer(roots(server, Number(path.split('/')[5]))) : bootstrapAnswer(bootstraps(path.split('/')[6]!))
+    const [, last = ''] = /\/([^/]+)$/.exec(path) ?? []
+    const answer = path === '/eth/v1/beacon/headers/finalized'
+      ? table[server]
+      : path.includes('/headers/')
+        ? headerAnswer(roots(server, Number(last)), Number(last))
+        : path.endsWith('/root') ? rootAnswer(roots(server, Number(path.split('/')[5]))) : bootstrapAnswer(bootstraps(last))
     if (answer instanceof Error) throw answer
     return answer
   }
 }
 
+function headerAnswer (answer: string | Error, slot: number): unknown {
+  if (answer === 'none') return new NotFoundAnswer('404')
+  return answer instanceof Error ? answer : header(answer, slot)
+}
+
+/** As a checkpoint server writes it: no `0x`. */
 function rootAnswer (answer: string | Error): unknown {
   if (answer === 'none') return new NotFoundAnswer('404')
-  return answer instanceof Error ? answer : { execution_optimistic: false, finalized: true, data: { root: answer } }
+  return answer instanceof Error ? answer : { data: { root: answer.replace(/^0x/, '') } }
 }
 
 function bootstrapAnswer (answer: number | 'missing' | Error): unknown {
@@ -51,13 +63,13 @@ function bootstrapAnswer (answer: number | 'missing' | Error): unknown {
   return answer instanceof Error ? answer : { version: 'fulu', data: { header: { beacon: { slot: String(answer) } } } }
 }
 
-describe('readFinalizedHeader', () => {
+describe('readHeader', () => {
   it('reads the root and slot of a finalized header', () => {
-    expect(readFinalizedHeader(header())).toEqual({ root: ROOT, slot: SLOT, finalized: true })
+    expect(readHeader(header())).toEqual({ root: ROOT, slot: SLOT, finalized: true })
   })
 
   it('accepts a server that leaves out the finalized flag, which the request itself asked for', () => {
-    expect(readFinalizedHeader({ data: { root: ROOT, canonical: true, header: { message: { slot: String(SLOT) } } } })).toEqual({ root: ROOT, slot: SLOT })
+    expect(readHeader({ data: { root: ROOT, canonical: true, header: { message: { slot: String(SLOT) } } } })).toEqual({ root: ROOT, slot: SLOT })
   })
 
   it.each([
@@ -72,14 +84,14 @@ describe('readFinalizedHeader', () => {
     ['a negative slot', header(ROOT, '-5')],
     ['a fractional slot', header(ROOT, '1.5')]
   ])('calls %s malformed', (_name, body) => {
-    expect(readFinalizedHeader(body)).toBe('malformed')
+    expect(readHeader(body)).toBe('malformed')
   })
 
   it.each([
     ['optimistic', header(ROOT, SLOT, { execution_optimistic: true })],
     ['off the canonical chain', { finalized: true, data: { root: ROOT, canonical: false, header: { message: { slot: String(SLOT) } } } }]
   ])('refuses a header %s', (_name, body) => {
-    expect(readFinalizedHeader(body)).toBe('not-finalized')
+    expect(readHeader(body)).toBe('not-finalized')
   })
 })
 
@@ -91,24 +103,35 @@ describe('fetchAgreedCheckpoint', () => {
   })
 
   it('refuses when the servers name different roots', async () => {
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(ROOT), [B]: header(OTHER) }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'disagree' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: header(ROOT), [B]: header(OTHER) }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'disagree' })
   })
 
   it('refuses when they name the same root with different slots', async () => {
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(ROOT, SLOT), [B]: header(ROOT, SLOT + 1) }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'disagree' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: header(ROOT, SLOT), [B]: header(ROOT, SLOT + 1) }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'disagree' })
   })
 
   it('refuses when one is unreachable, never settling for the other alone', async () => {
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: new Error('ECONNREFUSED') }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'unreachable' })
+    const get = servers({ [A]: header(), [B]: header() })
+    const down = async (url: string): Promise<unknown> => {
+      if (url.startsWith(B)) throw new Error('ECONNREFUSED')
+      return await get(url)
+    }
+    expect(await fetchAgreedCheckpoint(down, [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'unreachable', silent: [{ server: B }] })
   })
 
   it('refuses when both are unreachable', async () => {
-    expect(await fetchAgreedCheckpoint(servers({ [A]: new Error('x'), [B]: new Error('y') }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'unreachable' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: new Error('x'), [B]: new Error('y') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'unreachable' })
   })
 
-  it('refuses a body that is not JSON of the right shape', async () => {
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: new MalformedAnswer('not json') }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'malformed' })
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: { data: 1 } }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'malformed' })
+  it('takes nothing from a server that only answers with something else, so the other is alone', async () => {
+    for (const answer of [new MalformedAnswer('not json'), { data: 1 }]) {
+      const get = servers({ [A]: header(), [B]: answer })
+      const nonsense = async (url: string): Promise<unknown> => {
+        if (url.startsWith(B) && !url.endsWith('/finalized')) throw new MalformedAnswer('not json')
+        return await get(url)
+      }
+      expect(await fetchAgreedCheckpoint(nonsense, [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed', silent: [{ server: B }] })
+    }
   })
 
   it('accepts a server that flags the agreed block not finalized when another flags it finalized (Lodestar does)', async () => {
@@ -120,17 +143,17 @@ describe('fetchAgreedCheckpoint', () => {
 
   it('refuses a flagged-open header when the other server leaves the flag out', async () => {
     const bare = { data: { root: ROOT, canonical: true, header: { message: { slot: String(SLOT) } } } }
-    expect(await fetchAgreedCheckpoint(servers({ [A]: bare, [B]: header(ROOT, SLOT, { finalized: false }) }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'not-finalized' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: bare, [B]: header(ROOT, SLOT, { finalized: false }) }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'not-finalized' })
   })
 
   it('refuses a header that is not finalized, even when both say so', async () => {
     const open = header(ROOT, SLOT, { finalized: false })
-    expect(await fetchAgreedCheckpoint(servers({ [A]: open, [B]: open }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'not-finalized' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: open, [B]: open }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'not-finalized' })
   })
 
   it('refuses a checkpoint dated beyond the tolerance after this computer\'s clock', async () => {
     const clock = slotTimestamp(SLOT) - FUTURE_TOLERANCE_SECONDS - 1
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header() }), [A, B], A, clock)).toEqual({ ok: false, problem: 'future' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header() }), [A, B], A, clock)).toMatchObject({ ok: false, problem: 'future' })
   })
 
   it('accepts a checkpoint dated within the tolerance after the clock', async () => {
@@ -140,7 +163,7 @@ describe('fetchAgreedCheckpoint', () => {
 
   it('refuses a checkpoint older than the limit itself', async () => {
     const clock = slotTimestamp(SLOT) + MAX_CHECKPOINT_AGE_SECONDS + 1
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header() }), [A, B], A, clock)).toEqual({ ok: false, problem: 'too-old' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header() }), [A, B], A, clock)).toMatchObject({ ok: false, problem: 'too-old' })
   })
 
   it('accepts a checkpoint exactly at the limit', async () => {
@@ -151,14 +174,14 @@ describe('fetchAgreedCheckpoint', () => {
   it('needs two servers at least and asks nobody with fewer', async () => {
     let asked = 0
     const get = async (): Promise<unknown> => { asked += 1; return header() }
-    expect(await fetchAgreedCheckpoint(get, [A], A, NOW)).toEqual({ ok: false, problem: 'too-few-servers' })
-    expect(await fetchAgreedCheckpoint(get, [A, A], A, NOW)).toEqual({ ok: false, problem: 'too-few-servers' })
+    expect(await fetchAgreedCheckpoint(get, [A], A, NOW)).toMatchObject({ ok: false, problem: 'too-few-servers' })
+    expect(await fetchAgreedCheckpoint(get, [A, A], A, NOW)).toMatchObject({ ok: false, problem: 'too-few-servers' })
     expect(asked).toBe(0)
   })
 
-  it('with three servers, wants all three to agree', async () => {
+  it('with three servers that all answer, refuses when any one differs', async () => {
     const C = 'https://c.example'
-    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header(), [C]: header(OTHER) }), [A, B, C], A, NOW)).toEqual({ ok: false, problem: 'disagree' })
+    expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header(), [C]: header(OTHER) }), [A, B, C], A, NOW)).toMatchObject({ ok: false, problem: 'disagree' })
     expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header(), [C]: header() }), [A, B, C], A, NOW)).toMatchObject({ ok: true })
   })
 
@@ -182,7 +205,8 @@ describe('fetchAgreedCheckpoint', () => {
 describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap from', () => {
   const EPOCH = SLOTS_PER_EPOCH
   const ROOT_BEFORE = '0x' + 'c'.repeat(64)
-  const both = (slot: number): Record<string, unknown> => ({ [A]: header(OTHER, slot), [B]: header(OTHER, slot) })
+  // A head on an epoch boundary would name that slot's own block, so it is put a slot past it.
+  const both = (slot: number): Record<string, unknown> => { const head = slot % EPOCH === 0 ? slot + 1 : slot; return { [A]: header(OTHER, head), [B]: header(OTHER, head) } }
   const rootsAt = (table: Record<number, string>): RootAnswers => (_server, slot) => table[slot] ?? 'none'
   const served = (table: Record<string, number>): BootstrapAnswers => (root) => table[root] ?? 'missing'
 
@@ -190,7 +214,7 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
     const seen: string[] = []
     const result = await fetchAgreedCheckpoint(servers(both(SLOT + 31), { seen, roots: rootsAt({ [SLOT]: ROOT }), bootstraps: served({ [ROOT]: SLOT }) }), [A, B], A, NOW)
     expect(result).toEqual({ ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A, B] } })
-    expect(seen.some((url) => url.includes(`/blocks/${String(SLOT + 31)}/`))).toBe(false)
+    expect(seen.some((url) => url.endsWith(`/headers/${String(SLOT + 31)}`))).toBe(false)
   })
 
   it('steps back an epoch when the newest epoch\'s first slot holds no block', async () => {
@@ -211,8 +235,8 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
   it('gives up after the epochs it may step back through, asking each once', async () => {
     const seen: string[] = []
     const result = await fetchAgreedCheckpoint(servers(both(SLOT), { seen, roots: () => 'none', bootstraps: () => 'missing' }), [A, B], A, NOW)
-    expect(result).toEqual({ ok: false, problem: 'no-bootstrap' })
-    expect(seen.filter((url) => url.startsWith(`${A}/eth/v1/beacon/blocks/`))).toHaveLength(MAX_EPOCHS_BACK)
+    expect(result).toMatchObject({ ok: false, problem: 'no-bootstrap' })
+    expect(seen.filter((url) => /\/headers\/\d+$/.test(url) && url.startsWith(A))).toHaveLength(MAX_EPOCHS_BACK)
   })
 
   it('finds a block as far back as the last epoch it may try', async () => {
@@ -220,14 +244,14 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
     const world = { roots: rootsAt({ [last]: ROOT_BEFORE }), bootstraps: served({ [ROOT_BEFORE]: last }) }
     expect(await fetchAgreedCheckpoint(servers(both(SLOT), world), [A, B], A, NOW)).toMatchObject({ ok: true, checkpoint: { slot: last } })
     const beyond = { roots: rootsAt({ [last - EPOCH]: ROOT_BEFORE }), bootstraps: served({ [ROOT_BEFORE]: last - EPOCH }) }
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), beyond), [A, B], A, NOW)).toEqual({ ok: false, problem: 'no-bootstrap' })
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), beyond), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'no-bootstrap' })
   })
 
   it('asks only the consensus server for a bootstrap, and the others only for the root', async () => {
     const seen: string[] = []
     await fetchAgreedCheckpoint(servers(both(SLOT), { seen }), [A, B], A, NOW)
     expect(seen.filter((url) => url.includes('/bootstrap/'))).toEqual([`${A}/eth/v1/beacon/light_client/bootstrap/${ROOT}`])
-    expect(seen).toContain(`${B}/eth/v1/beacon/blocks/${String(SLOT)}/root`)
+    expect(seen).toContain(`${B}/eth/v1/beacon/headers/${String(SLOT)}`)
   })
 
   it('takes the consensus server to be the one asked first, wherever the list puts it', async () => {
@@ -242,35 +266,38 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
     const all = { ...both(SLOT), [C]: header(OTHER, SLOT) }
     expect(await fetchAgreedCheckpoint(servers(all), [A, B], C, NOW)).toMatchObject({ ok: true, checkpoint: { servers: [C, A, B] } })
     const odd = { roots: (server: string, slot: number) => server === A && slot === SLOT ? OTHER : ROOT }
-    expect(await fetchAgreedCheckpoint(servers(all, { ...SERVED, ...odd }), [A, B], C, NOW)).toEqual({ ok: false, problem: 'disagree' })
+    expect(await fetchAgreedCheckpoint(servers(all, { ...SERVED, ...odd }), [A, B], C, NOW)).toMatchObject({ ok: false, problem: 'disagree' })
   })
 
-  it('refuses when another server names a different root, or none, at that slot', async () => {
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: (server, slot) => server === B ? OTHER : SERVED.roots(server, slot) }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'disagree' })
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: (server, slot) => server === B ? 'none' : SERVED.roots(server, slot) }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'disagree' })
+  it('refuses when another server names a different root at that slot', async () => {
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: (server, slot) => server === B ? OTHER : SERVED.roots(server, slot) }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'disagree' })
+  })
+
+  it('takes no slot that only one server names', async () => {
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: (server, slot) => server === B ? 'none' : SERVED.roots(server, slot) }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'no-bootstrap' })
   })
 
   it('refuses, rather than stepping back, when a server cannot be reached or answers nonsense', async () => {
     const down = (server: string): RootAnswers => (s, slot) => s === server ? new Error('ECONNRESET') : SERVED.roots(s, slot)
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: down(B) }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'unreachable' })
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: down(A) }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'unreachable' })
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, bootstraps: () => new Error('503') }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'unreachable' })
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, bootstraps: () => new MalformedAnswer('not json') }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'malformed' })
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: () => new MalformedAnswer('not json') }), [A, B], A, NOW)).toEqual({ ok: false, problem: 'malformed' })
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: down(B) }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'unreachable' })
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: down(A) }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'unreachable' })
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, bootstraps: () => new Error('503') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'unreachable' })
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, bootstraps: () => new MalformedAnswer('not json') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed' })
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: () => new MalformedAnswer('not json') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed' })
   })
 
   it('refuses a bootstrap without a slot, and a root that is not one', async () => {
     const get = servers(both(SLOT))
     const noSlot = async (url: string): Promise<unknown> => url.includes('/bootstrap/') ? { data: {} } : await get(url)
-    expect(await fetchAgreedCheckpoint(noSlot, [A, B], A, NOW)).toEqual({ ok: false, problem: 'malformed' })
-    const badRoot = async (url: string): Promise<unknown> => url.endsWith('/root') ? { data: { root: '0xabc' } } : await get(url)
-    expect(await fetchAgreedCheckpoint(badRoot, [A, B], A, NOW)).toEqual({ ok: false, problem: 'malformed' })
+    expect(await fetchAgreedCheckpoint(noSlot, [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed' })
+    const badRoot = async (url: string): Promise<unknown> => /\/headers\/\d+$/.test(url) ? header('0xabc') : await get(url)
+    expect(await fetchAgreedCheckpoint(badRoot, [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed' })
   })
 
   it('refuses a checkpoint past the age limit even when the head is inside it', async () => {
     const clock = slotTimestamp(SLOT - EPOCH) + MAX_CHECKPOINT_AGE_SECONDS + 1
     const world = { roots: rootsAt({ [SLOT - EPOCH]: ROOT_BEFORE }), bootstraps: served({ [ROOT_BEFORE]: SLOT - EPOCH }) }
-    expect(await fetchAgreedCheckpoint(servers(both(SLOT), world), [A, B], A, clock)).toEqual({ ok: false, problem: 'too-old' })
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), world), [A, B], A, clock)).toMatchObject({ ok: false, problem: 'too-old' })
   })
 
   it('passes over a root it was told the consensus server has no bootstrap for, to the epoch before', async () => {
@@ -283,31 +310,19 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
 
   it('finds nothing when every root it walks to is one it was told to pass over', async () => {
     const result = await fetchAgreedCheckpoint(servers(both(SLOT)), [A, B], A, NOW, { unserved: new Set([ROOT]) })
-    expect(result).toEqual({ ok: false, problem: 'no-bootstrap' })
+    expect(result).toMatchObject({ ok: false, problem: 'no-bootstrap' })
   })
 
-  it('asks the other servers for the root at the slot while the bootstrap is still being fetched', async () => {
-    const started: string[] = []
-    let release: () => void = () => {}
-    const answer = servers(both(SLOT))
-    const get = async (url: string): Promise<unknown> => {
-      started.push(url)
-      if (url.includes('/bootstrap/')) await new Promise<void>((resolve) => { release = resolve })
-      return await answer(url)
-    }
-    const pending = fetchAgreedCheckpoint(get, [A, B], A, NOW)
-    for (let i = 0; i < 10; i++) await Promise.resolve()
-    expect(started).toContain(`${A}/eth/v1/beacon/light_client/bootstrap/${ROOT}`)
-    expect(started).toContain(`${B}/eth/v1/beacon/blocks/${String(SLOT)}/root`)
-    release()
-    expect(await pending).toMatchObject({ ok: true })
-  })
-
-  it('refuses a block root flagged optimistic as not finalized, the way the head is', async () => {
-    const optimistic = (server: string, slot: number): unknown => server === B ? { execution_optimistic: true, data: { root: ROOT } } : SERVED.roots(server, slot)
+  it('refuses a header at the slot flagged optimistic as not finalized, the way the head is', async () => {
     const get = servers(both(SLOT))
-    const wrap = async (url: string): Promise<unknown> => url.startsWith(B) && url.endsWith('/root') ? optimistic(B, SLOT) : await get(url)
-    expect(await fetchAgreedCheckpoint(wrap, [A, B], A, NOW)).toEqual({ ok: false, problem: 'not-finalized' })
+    const wrap = async (url: string): Promise<unknown> => url.startsWith(B) && url.endsWith(`/headers/${String(SLOT)}`) ? header(ROOT, SLOT, { execution_optimistic: true }) : await get(url)
+    expect(await fetchAgreedCheckpoint(wrap, [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'not-finalized' })
+  })
+
+  it('takes a header that is not the one at the slot asked as no answer', async () => {
+    const get = servers(both(SLOT))
+    const wrap = async (url: string): Promise<unknown> => url.startsWith(B) && url.endsWith(`/headers/${String(SLOT)}`) ? header(ROOT, SLOT + 1) : await get(url)
+    expect(await fetchAgreedCheckpoint(wrap, [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed', silent: [{ server: B }] })
   })
 
   it('gives up when the whole attempt outlasts its deadline, and asks no further once it has', async () => {
@@ -317,16 +332,16 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
       const answer = servers(both(SLOT), { roots: () => 'none', bootstraps: () => 'missing' })
       const get = async (url: string): Promise<unknown> => {
         started.push(url)
-        if (url.includes('/blocks/')) await new Promise<void>((resolve) => setTimeout(resolve, 6_000))
+        if (/\/headers\/\d+$/.test(url)) await new Promise<void>((resolve) => setTimeout(resolve, 6_000))
         return await answer(url)
       }
       const pending = fetchAgreedCheckpoint(get, [A, B], A, NOW, { deadlineMs: 20_000 })
       await vi.advanceTimersByTimeAsync(20_000)
-      expect(await pending).toEqual({ ok: false, problem: 'unreachable' })
+      expect(await pending).toMatchObject({ ok: false, problem: 'unreachable' })
       const askedAtDeadline = started.length
       await vi.advanceTimersByTimeAsync(60_000)
       expect(started).toHaveLength(askedAtDeadline)
-      expect(started.filter((url) => url.includes('/blocks/'))).toHaveLength(4)
+      expect(started.filter((url) => /\/headers\/\d+$/.test(url))).toHaveLength(8)
     } finally {
       vi.useRealTimers()
     }
@@ -383,25 +398,40 @@ describe('CheckpointFetcher', () => {
     expect(f.mayAttempt()).toBe(true)
   })
 
-  it('doubles the wait with each failure up to a ceiling', async () => {
-    const { fetcher: f, clock } = fetcher(Array.from({ length: 12 }, () => failure))
+  it('waits 10 s, 30 s, 1 min, 5 min and then 15 min after failures in a row', async () => {
+    const { fetcher: f, clock } = fetcher(Array.from({ length: 7 }, () => failure))
     const waits: number[] = []
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 7; i++) {
       await f.renew()
       const before = clock.now
       while (!f.mayAttempt()) clock.now += 1000
       waits.push(clock.now - before)
     }
-    expect(waits[0]).toBe(FIRST_BACKOFF_MS)
-    expect(waits[1]).toBe(FIRST_BACKOFF_MS * 2)
-    expect(waits[2]).toBe(FIRST_BACKOFF_MS * 4)
-    expect(waits[11]).toBe(MAX_BACKOFF_MS)
-    expect(Math.max(...waits)).toBe(MAX_BACKOFF_MS)
+    expect(BACKOFF_STEPS_MS).toEqual([10_000, 30_000, 60_000, 300_000, 900_000])
+    expect(waits).toEqual([10_000, 30_000, 60_000, 300_000, 900_000, 900_000, 900_000])
+  })
+
+  it('ends a wait at once when hurried, but starts no two attempts within the floor', async () => {
+    const { fetcher: f, clock, runs } = fetcher([failure, failure, failure, failure, success])
+    await f.renew()
+    clock.now += FIRST_BACKOFF_MS
+    await f.renew()
+    clock.now += HURRY_FLOOR_MS - 1
+    f.hurry()
+    expect(f.mayAttempt()).toBe(false)
+    clock.now += 1
+    f.hurry()
+    expect(f.mayAttempt()).toBe(true)
+    await f.renew()
+    expect(runs()).toBe(3)
+    // The hurry kept the count of failures: the wait after this one is the third step.
+    clock.now += 60_000 - 1
+    expect(f.mayAttempt()).toBe(false)
   })
 
   it('counts a run that throws as unreachable', async () => {
     const { fetcher: f } = fetcher([new Error('boom')])
-    expect(await f.renew()).toEqual({ ok: false, problem: 'unreachable' })
+    expect(await f.renew()).toMatchObject({ ok: false, problem: 'unreachable' })
     expect(f.mayAttempt()).toBe(false)
   })
 
@@ -474,7 +504,7 @@ describe('fetchAgreedCheckpoint by the servers\' time', () => {
 
   it.each([['ahead of', 15 * 24 * HOUR], ['behind', -15 * 24 * HOUR]])('says how far off a clock fifteen days %s the servers\' is, past what is made up for', async (_side, off) => {
     const { outcome, leads } = await fetchAt(REAL_NOW + off)
-    expect(outcome).toEqual({ ok: false, problem: 'clock-off', leadMs: -off * 1000 })
+    expect(outcome).toMatchObject({ ok: false, problem: 'clock-off', leadMs: -off * 1000 })
     expect(leads).toEqual([])
   })
 
@@ -490,7 +520,7 @@ describe('fetchAgreedCheckpoint by the servers\' time', () => {
     ['are one with a date and one without', { [A]: REAL_NOW }]
   ])('judges by this computer\'s clock when the servers %s', async (_name, clocks) => {
     const { outcome, leads } = await fetchAt(REAL_NOW - HOUR, clocks as Record<string, number>)
-    expect(outcome).toEqual({ ok: false, problem: 'future' })
+    expect(outcome).toMatchObject({ ok: false, problem: 'future' })
     expect(leads).toEqual([])
   })
 })
@@ -526,6 +556,136 @@ describe('fetchAgreedCheckpoint with a clock days off', () => {
 
   it('says the date is wrong when both servers are refused for their certificates\' dates', async () => {
     const get: BeaconGet = async () => { throw new Error('net::ERR_CERT_DATE_INVALID') }
-    await expect(fetchAgreedCheckpoint(get, [ONE, TWO], ONE, REAL_NOW)).resolves.toEqual({ ok: false, problem: 'wrong-date' })
+    await expect(fetchAgreedCheckpoint(get, [ONE, TWO], ONE, REAL_NOW)).resolves.toMatchObject({ ok: false, problem: 'wrong-date' })
+  })
+
+  it('needs no other server when the checkpoint servers are three operators themselves', async () => {
+    const local = REAL_NOW - 30 * DAY
+    const third = 'https://root.three.example'
+    const roots = beacons(local)
+    const get: BeaconGet = async (url, heard) => {
+      if (!url.startsWith(third)) return await roots(url, heard)
+      heard?.({ serverMs: REAL_NOW * 1000, sentAt: local * 1000, receivedAt: local * 1000, server: 'root.three.example' })
+      return { data: { root: ROOT.slice(2) } }
+    }
+    const otherClocks = vi.fn()
+    expect(await fetchAgreedCheckpoint(get, [ONE, TWO], ONE, local, { rootOnly: [third], otherClocks })).toMatchObject({ ok: true })
+    expect(otherClocks).not.toHaveBeenCalled()
+  })
+})
+
+describe('fetchAgreedCheckpoint with two beacon servers and a checkpoint server', () => {
+  const C = 'https://c.example'
+  const EPOCH = SLOTS_PER_EPOCH
+  const table = (a: unknown = header(), b: unknown = header()): Record<string, unknown> => ({ [A]: a, [B]: b, [C]: new Error('a checkpoint server has no head') })
+  const down = new Error('ECONNREFUSED')
+
+  /** `silent` answer nothing at all; `get` counts what was asked. */
+  function world (silent: readonly string[] = [], over: World = SERVED, heads: Record<string, unknown> = table()): (url: string) => Promise<unknown> {
+    const get = servers(heads, over)
+    return async (url) => {
+      if (silent.some((server) => url.startsWith(server))) throw down
+      return await get(url)
+    }
+  }
+  const fetch = async (get: (url: string) => Promise<unknown>): Promise<FetchOutcome> => await fetchAgreedCheckpoint(get, [A, B], A, NOW, { rootOnly: [C], bootstrapFallbacks: [B] })
+
+  it('asks the checkpoint server for a root only, and names all three when all agree', async () => {
+    const seen: string[] = []
+    expect(await fetch(world([], { ...SERVED, seen }))).toEqual({ ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A, B, C] } })
+    expect(seen.filter((url) => url.startsWith(C))).toEqual([`${C}/eth/v1/beacon/blocks/${String(SLOT)}/root`])
+    expect(seen.some((url) => url.startsWith(A) && url.endsWith('/root'))).toBe(false)
+  })
+
+  it.each([[A, [B, C]], [B, [A, C]], [C, [A, B]]])('uses the checkpoint when %s cannot be reached', async (silent, agreed) => {
+    expect(await fetch(world([silent]))).toMatchObject({ ok: true, checkpoint: { root: ROOT, servers: agreed }, silent: [{ server: silent, problem: 'unreachable' }] })
+  })
+
+  it.each([[[A, B]], [[A, C]], [[B, C]]])('refuses when only one answers: %s silent', async (silent) => {
+    expect(await fetch(world(silent))).toMatchObject({ ok: false, problem: 'unreachable' })
+  })
+
+  it.each([A, B, C])('refuses when %s names another root than the two that agree', async (liar) => {
+    const roots: RootAnswers = (server, slot) => server === liar ? OTHER : SERVED.roots(server, slot)
+    expect(await fetch(world([], { ...SERVED, roots }))).toMatchObject({ ok: false, problem: 'disagree' })
+  })
+
+  it('takes the older head\'s epoch when finality moved between the two heads', async () => {
+    const seen: string[] = []
+    const roots: RootAnswers = (_server, slot) => slot === SLOT ? ROOT : slot === SLOT + EPOCH ? OTHER : 'none'
+    const outcome = await fetch(world([], { ...SERVED, roots, seen }, table(header(OTHER, SLOT + EPOCH), header(ROOT, SLOT))))
+    expect(outcome).toMatchObject({ ok: true, checkpoint: { root: ROOT, slot: SLOT } })
+    expect(seen.some((url) => url.endsWith(`/headers/${String(SLOT + EPOCH)}`))).toBe(false)
+  })
+
+  it('is not dragged back by a head further behind than the search goes', async () => {
+    const stale = header(OTHER, SLOT - (MAX_EPOCHS_BACK + 1) * EPOCH)
+    expect(await fetch(world([], SERVED, table(header(), stale)))).toMatchObject({ ok: true, checkpoint: { slot: SLOT } })
+  })
+
+  it('takes a second bootstrap server when the first does not answer for one', async () => {
+    const get = world()
+    const noFirst = async (url: string): Promise<unknown> => {
+      if (url.startsWith(A) && url.includes('/bootstrap/')) throw down
+      return await get(url)
+    }
+    expect(await fetch(noFirst)).toMatchObject({ ok: true })
+  })
+
+  it('waits out a 429 and asks that server again', async () => {
+    vi.useFakeTimers()
+    try {
+      const get = world([C])
+      let limited = 1
+      const once = async (url: string): Promise<unknown> => {
+        if (url.startsWith(B) && url.endsWith(`/headers/${String(SLOT)}`) && limited-- > 0) throw new RateLimited('429', 2_000)
+        return await get(url)
+      }
+      const pending = fetch(once)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await pending).toMatchObject({ ok: true, checkpoint: { servers: [A, B] } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says a server is rate limiting when the wait it asks for does not fit the attempt', async () => {
+    const get = world([C])
+    const always = async (url: string): Promise<unknown> => {
+      if (url.startsWith(B)) throw new RateLimited('429', 3_600_000)
+      return await get(url)
+    }
+    expect(await fetch(always)).toMatchObject({ ok: false, problem: 'rate-limited' })
+  })
+
+  it('does not wait for a server that says nothing once two agree', async () => {
+    vi.useFakeTimers()
+    try {
+      const get = world()
+      const hung = async (url: string): Promise<unknown> => url.startsWith(B) ? await new Promise(() => {}) : await get(url)
+      let outcome: FetchOutcome | undefined
+      void fetch(hung).then((value) => { outcome = value })
+      // The head waits one grace period for the other beacon server; a server that missed it is not waited for again.
+      await vi.advanceTimersByTimeAsync(GRACE_MS)
+      expect(outcome).toMatchObject({ ok: true, checkpoint: { servers: [A, C] }, silent: [{ server: B }] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hears a contradiction that arrives shortly after two agree', async () => {
+    vi.useFakeTimers()
+    try {
+      const get = world([], { ...SERVED, roots: (server, slot) => server === C ? OTHER : SERVED.roots(server, slot) })
+      const late = async (url: string): Promise<unknown> => {
+        if (url.startsWith(C)) await new Promise<void>((resolve) => setTimeout(resolve, GRACE_MS - 1))
+        return await get(url)
+      }
+      const pending = fetch(late)
+      await vi.advanceTimersByTimeAsync(GRACE_MS)
+      expect(await pending).toMatchObject({ ok: false, problem: 'disagree' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -99,6 +99,7 @@ describe('the verifier subsystem', () => {
 
   describe('renewing a checkpoint that has aged out', () => {
     const SERVERS = ['https://ethereum-beacon-api.publicnode.com', 'https://lodestar-mainnet.chainsafe.io']
+    const ROOT_SERVER = 'https://mainnet-checkpoint-sync.stakely.io'
     const ROOT = `0x${'c'.repeat(64)}`
     type Start = { type: string, config?: { lightClient?: { checkpoint: string }, lightClientOff?: string } }
     const starts = (index: number): Start[] => (forks()[index]?.sent as Start[]).filter((message) => message.type === 'start')
@@ -118,8 +119,10 @@ describe('the verifier subsystem', () => {
       for (const server of SERVERS) {
         beacon.origins.add(server)
         beacon.answers.set(server, finalizedHeader(root, now, ageSeconds))
-        beacon.answers.set(`${server}/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root } })
+        beacon.answers.set(`${server}/eth/v1/beacon/headers/${String(slot)}`, finalizedHeader(root, now, ageSeconds))
       }
+      beacon.origins.add(ROOT_SERVER)
+      beacon.answers.set(`${ROOT_SERVER}/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root: root.slice(2) } })
       beacon.answers.set(`${SERVERS[0]!}/eth/v1/beacon/light_client/bootstrap/${root}`, { data: { header: { beacon: { slot: String(slot) } } } })
     }
     const BOOTSTRAP_404 = 'could not fetch bootstrap: rpc error on method: bootstrap, message: status: 404, message: NOT_FOUND: Sync committee branch for block root not found'
@@ -135,9 +138,9 @@ describe('the verifier subsystem', () => {
       expect(beacon.asked.filter((url) => url.endsWith('/headers/finalized')).sort()).toEqual(SERVERS.map((server) => `${server}/eth/v1/beacon/headers/finalized`).sort())
       expect(beacon.asked.filter((url) => url.includes('/bootstrap/'))).toEqual([`${SERVERS[0]!}/eth/v1/beacon/light_client/bootstrap/${ROOT}`])
       expect(starts(0)[0]?.config?.lightClient?.checkpoint).toBe(ROOT)
-      expect(verifierView().checkpoint).toMatch(/^Checkpoint 1 hours? old, dated .* UTC\. It was fetched while a \.eth or \.og name was opened.*ethereum-beacon-api\.publicnode\.com and lodestar-mainnet\.chainsafe\.io gave the same answer\.$/)
+      expect(verifierView().checkpoint).toMatch(/^Checkpoint 1 hours? old, dated .* UTC\. It was fetched while a \.eth or \.og name was opened.*ethereum-beacon-api\.publicnode\.com, lodestar-mainnet\.chainsafe\.io and mainnet-checkpoint-sync\.stakely\.io gave the same answer\.$/)
       const stored = JSON.parse(readFileSync(join(electron.userData, 'verifier', 'checkpoint.json'), 'utf8')) as { root: string, fetchedFrom: string[] }
-      expect(stored).toMatchObject({ root: ROOT, fetchedFrom: SERVERS })
+      expect(stored).toMatchObject({ root: ROOT, fetchedFrom: [...SERVERS, ROOT_SERVER] })
     })
 
     it('asks nobody while the release\'s checkpoint is within the limit', async () => {
@@ -168,13 +171,13 @@ describe('the verifier subsystem', () => {
       expect(beacon.asked).toHaveLength(2)
       void request()
       await vi.advanceTimersByTimeAsync(0)
-      await vi.advanceTimersByTimeAsync(2 * MIN)
+      await vi.advanceTimersByTimeAsync(5_000)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       expect(beacon.asked).toHaveLength(2)
       expect(forks()[0]?.killed).toBe(false)
-      serve(ROOT, Date.now() + 4 * MIN, 3600)
-      await vi.advanceTimersByTimeAsync(4 * MIN)
+      serve(ROOT, Date.now() + MIN, 3600)
+      await vi.advanceTimersByTimeAsync(MIN)
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.emit('exit', 0)
@@ -183,6 +186,33 @@ describe('the verifier subsystem', () => {
       expect(forks()[0]?.killed).toBe(true)
       expect(beacon.asked.filter((url) => url.endsWith('/headers/finalized'))).toHaveLength(4)
       expect(starts(1)[0]?.config?.lightClient?.checkpoint).toBe(ROOT)
+    })
+
+    it('asks again at once when a page is asked for, and no sooner than ten seconds after the last try', async () => {
+      const { gate } = await launch(OLD_RELEASE)
+      const page = async (): Promise<void> => {
+        void gate({ url: 'https://vitalik.eth/', resourceType: 'mainFrame' }, {})
+        await vi.advanceTimersByTimeAsync(0)
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      await page()
+      forks()[0]?.listens()
+      await vi.advanceTimersByTimeAsync(10_000)
+      await page()
+      forks()[0]?.emit('exit', 0)
+      await vi.advanceTimersByTimeAsync(0)
+      forks()[1]?.listens()
+      // Two failures in a row: the next wait is thirty seconds.
+      expect(beacon.asked).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(9_000)
+      await page()
+      expect(beacon.asked).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await page()
+      forks()[1]?.emit('exit', 0)
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(beacon.asked).toHaveLength(6)
     })
 
     /** Many awaits deep: the renewal asks the servers one request after another. */
@@ -235,7 +265,7 @@ describe('the verifier subsystem', () => {
       }
       expect(beacon.asked).toHaveLength(2)
       expect(forks()).toHaveLength(1)
-      expect(verifierView().checkpoint).toMatch(/^No usable checkpoint: the beacon server would not start the light client from the newest checkpoint \(shipped with this release\)\. A fresh one could not be fetched from the beacon servers: a beacon server did not answer/)
+      expect(verifierView().checkpoint).toMatch(/^No usable checkpoint: the beacon server would not start the light client from the newest checkpoint \(shipped with this release\)\. A fresh one could not be fetched from the beacon servers: too few beacon servers answered \(ethereum-beacon-api\.publicnode\.com did not answer/)
     })
 
     it('does not restart the host on every .eth request when the servers only name roots already given up', async () => {
