@@ -32,10 +32,8 @@ export const hostIdOf = (principal: Principal, route?: TunnelKind): string => ro
 /** What starts one host: the declaration it runs for and the files it is allowed to read. */
 export interface HostSpec {
   readonly principal: Principal
-  /**
-   * The tunnel this instance's own requests leave by, whatever route its offering site has; absent for the declaration's own host, which takes
-   * its offering site's. Only an installed integration has an instance on a route, and one never runs in the background.
-   */
+  /** The tunnel this instance's own requests leave by, whatever route its offering site has; absent for the declaration's own host, which takes its
+   * offering site's. Only an installed integration has an instance on a route, and one never runs in the background. */
   readonly route?: TunnelKind
   readonly origin: string
   readonly declarationId: string
@@ -50,6 +48,8 @@ export interface HostSpec {
   readonly background: boolean
   /** Whether its declaration declares a socket kind: only its host is given `orivonIntegration.net`, and each socket is still the broker's to allow by what the person granted. A change of it ends the host, which starts again with what the declaration now says. */
   readonly egress: boolean
+  /** How long it may go unused before it sleeps, by what its declaration holds (`idleMsFor`); absent is ten minutes. */
+  readonly idleMs?: number
   /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** Whether its row is an AI agent's: only its host is given `orivonIntegration.agent`, and the browser asks the person before its calls that write or spend (src/main/agent-floor/). */

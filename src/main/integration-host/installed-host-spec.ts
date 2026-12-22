@@ -7,6 +7,7 @@ import type { LoaderStorage } from '../../loader/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
 import { hostCodesOf } from '../../integrations/dependency-graph.js'
 import { declaredIdOf, libraryRefOf } from '../../integrations/library-ref.js'
+import { idleMsFor } from '../../integrations/lifetime.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -167,6 +168,7 @@ export function readInstalledHostSpec (integrations: Pick<IntegrationsService, '
     allowedInPrivate: rows.filter((row) => runsHost(row, agentsOn)).every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
+    idleMs: idleMsFor(declaration),
     tunnel: egress && first.type === 'tunnel' && hosting === 'page',
     ...(first.type === 'ai-agent' ? { agent: true as const } : {})
   }

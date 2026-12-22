@@ -53,8 +53,11 @@ Which hosts run, and when:
 
 - **In the background, or on demand.** A declaration the person gave Background execution is started when the browser starts,
   once the standards' providers exist, with or without a tab of its site, and runs until the browser quits or it is switched off. Any other host starts
-  when something asks for it and sleeps after ten minutes without a call (`IDLE_MS`); the next call starts it afresh. A host that
-  stops is started again on the supervisor's backoff, one second doubling to a minute.
+  when something asks for it and sleeps once it goes unused; the next call starts it afresh. How long it is kept is read from its
+  declaration, never from who it is (`idleMsFor`): one minute (`SHORT_IDLE_MS`) when a start has nothing to win back (no
+  `capabilities` at all, not a tunnel, no `runner`, no `panel`), ten (`IDLE_MS`) otherwise. A host answering a call is in use however
+  long the call takes, and the time counts from the end of its last answer; a stream is a call until it ends. A host that stops is
+  started again on the supervisor's backoff, one second doubling to a minute.
 - **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
   ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
   private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).

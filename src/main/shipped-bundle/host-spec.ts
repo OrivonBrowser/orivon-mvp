@@ -4,6 +4,7 @@
 // for every row), no background run, a session of its own and the seal that session puts on every page.
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { idleMsFor } from '../../integrations/lifetime.js'
 import { allowedInPrivateWindows, runsHost } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
@@ -77,6 +78,7 @@ export function shippedHost<Input> (config: ShippedHostConfig<Input>): ShippedHo
         egress: hostHasNet(integrations, principal),
         provides: provides(declaration, input),
         tunnel: false,
+        idleMs: idleMsFor(declaration),
         ...(agent === true ? { agent } : {}),
         entryUrl: `${origin}${path}`,
         source: from()
