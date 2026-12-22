@@ -24,7 +24,7 @@ export type ChannelCall = (fn: 'quote' | 'prepare' | 'status', args: readonly un
 
 /** What the quote fixed for a leg. */
 export interface QuoteMemo {
-  /** Whether the leg is signed as Ethereum calls or paid as a Bitcoin deposit. */
+  /** Whether the leg is signed as contract calls or paid as a deposit. */
   readonly shape: 'calls' | 'deposit'
   readonly contracts: readonly string[]
   readonly signs: number
@@ -184,7 +184,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const raw = await deps.call('quote', [wireRequest(request)], signal)
     if (!Array.isArray(raw)) return []
     const legs: QuotedLeg[] = []
-    // A going fee that cannot be read, or that the browser would not pay, leaves no gas to reserve and no leg to offer: the direct transfer and the Boltz lockup hide a route the same way.
+    // A going fee that cannot be read, or that the browser would not pay, leaves no gas to reserve and no leg to offer: the direct transfer and the lockup swap hide a route the same way.
     const fees = deps.ethereumFees === undefined ? undefined : await deps.ethereumFees(signal).catch((): null => null)
     if (fees !== undefined && !ethFeesInBounds(fees)) throw new FeeUnreadable()
     for (const item of raw.slice(0, MAX_RAW_LEGS)) {

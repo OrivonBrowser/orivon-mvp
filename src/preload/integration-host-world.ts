@@ -84,8 +84,6 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       else bridge.condition(idText, wordsText)
     } catch { /* a report never fails what the page was doing */ }
   }
-  /** `orivonIntegration.report(facts, detail?)`: this browser keeps no facts, so whatever it is given is dropped. Never throws and returns nothing. */
-  const report = (): void => {}
   /**
    * `orivonIntegration.report(facts, detail?)`: hands a bounded copy to the bridge, which judges it; a huge value never crosses, and what is no plain object of facts is sent as none,
    * which the browser logs and drops. Returns nothing and never throws, whatever it is given.

@@ -1023,6 +1023,7 @@ and the spec replaces the line.
 | `ETH_NET_0_1` | `eth-net-readonly-allowlist`, `eth-net-0-1-reads-balances-after-the-grant`, `eth-net-0-1-broadcast-sends-once`, `use-call-shape-checked`, `net-amount-wrong-form-is-refused` |
 | `ETH_PRICE_0_1` | `eth-price-0-1-reads-chainlink` |
 | `FACILITATOR_0_1` | `pay-third-party-facilitator-quotes-without-addresses` |
+| `FACILITATOR_0_2` | not covered: the browser asks a facilitator through `FACILITATOR_0_1` only, so no flow reaches this code |
 | `GNOSIS_NET_0_1` | `gnosis-net-0-1-unavailable-without-a-checkpoint`, `gnosis-net-0-1-reads-are-proven`, `gnosis-net-0-1-refuses-a-changed-answer`, `gnosis-net-0-1-checks-a-wide-log-range-in-pieces`, `net-amount-wrong-form-is-refused` |
 | `INTEGRATION_LIST_0_1` | `integration-list-0-1-is-a-severe-grant` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-stat-kind`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
