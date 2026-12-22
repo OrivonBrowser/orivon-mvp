@@ -389,6 +389,20 @@ describe('how a leg of an installed facilitator ends', () => {
     }
   })
 
+  it('waits, shown the page\'s words, when a step is asked for a leg that holds no key or no note to take one with, and still ends paid', async () => {
+    for (const prepared of [{}, { keep: 'v1:abc' }, { key: KEYED.prepared.key }]) {
+      const r = channelRig()
+      r.ports.btc.legKey = async () => KEY
+      const s = await sent(r, { prepared })
+      r.world.status = () => ({ state: 'step', words: 'Take your coins back' })
+      const waiting = await s.step()
+      expect(waiting).toMatchObject({ phase: 'confirming', words: 'Take your coins back' })
+      r.world.status = () => ({ state: 'sent', transaction: PAYOUT_TX, delivered: OUTPUT.toString() })
+      r.eth.world.receipts.set(PAYOUT_TX, { receipt: { transactionHash: PAYOUT_TX, status: 1, blockNumber: 10, logs: [] }, verified: true })
+      expect((await s.step(waiting)).phase).toBe('done')
+    }
+  })
+
   it('keeps a leg whose step is due, sends nothing for it, and ends it when the coins come back', async () => {
     const r = channelRig()
     r.ports.btc.legKey = async () => KEY

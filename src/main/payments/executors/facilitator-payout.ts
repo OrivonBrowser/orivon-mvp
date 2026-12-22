@@ -161,8 +161,10 @@ export async function payout (deps: PayoutDeps, claims: Set<string>, facilitator
   const ports = deps.portsFor(state.payer)
   const said = readAnswer(await deps.statusOf(facilitator, state.payer, state.txid, signal, state.keep).catch(() => undefined))
   const words = said.words === undefined ? {} : { words: said.words }
-  if (said.state === 'failed' || said.state === 'returned') return { outcome: said.state }
-  if (said.state === 'step') return { outcome: 'step', ...words }
+  if (said.state === 'returned') return { outcome: 'returned' }
+  if (said.state === 'failed') return { outcome: 'failed', ...words }
+  // A step is taken with the leg's key and from its note: a leg that lacks either can take none, so it goes on being followed as one that waits.
+  if (said.state === 'step') return { outcome: state.key === undefined || state.keep === undefined ? 'waiting' : 'step', ...words }
   if (said.state === 'waiting') return { outcome: 'waiting', ...words }
   const paid = state.expected.kind === 'token' ? await tokenPayout(ports.eth, claims, state, said, ownBlock, signal) : await sentPayout(ports, state, said, ownBlock, signal)
   return paid.outcome === 'waiting' ? { outcome: 'waiting', ...words } : paid
