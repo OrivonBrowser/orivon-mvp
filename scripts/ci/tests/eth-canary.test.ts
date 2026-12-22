@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SETTINGS, UTC, changesSystem, chosenSettings, clockCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, zoneCommands } from '../eth-canary.mjs'
+import { SETTINGS, UTC, busyShare, changesSystem, chosenSettings, clockCommands, clockMoveCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, waitForQuiet, wakesOnRestore, wakesOnSet, zoneCommands } from '../eth-canary.mjs'
 import { siteTarget } from '../eth-canary-packaged.mjs'
 
 const AT = Date.UTC(2027, 0, 2, 3, 4, 5)
@@ -13,6 +13,10 @@ describe('the eth canary\'s settings', () => {
     expect(clockCommands('linux', AT).at(-1)).toEqual(['sudo', ['date', '-u', '-s', `@${String(AT / 1000)}.000`]])
     expect(clockCommands('darwin', AT).at(-1)).toEqual(['sudo', ['date', '-u', '010203042027.05']])
     expect(clockCommands('win32', AT).at(-1)?.[1]?.at(-1)).toContain(`FromUnixTimeMilliseconds(${String(AT)})`)
+  })
+
+  it('moves a Windows clock from its own reading', () => {
+    expect(clockMoveCommands(18_000.4)[0]?.[1]?.at(-1)).toContain('Set-Date -Adjust ([TimeSpan]::FromMilliseconds(18000))')
   })
 
   it('names the zone each system knows', () => {
@@ -42,6 +46,32 @@ describe('the eth canary\'s settings', () => {
   it('refuses a setting it does not have', () => {
     expect(() => chosenSettings('default,nope')).toThrow('nope')
     expect(chosenSettings('default').map((setting) => setting.id)).toEqual(['default'])
+  })
+})
+
+describe('the wait for a quiet machine after the clock is set', () => {
+  const limits = { busy: 0.15, sampleMs: 10, samples: 3, leastMs: 60, mostMs: 100 }
+  const readings = (shares: number[]) => () => shares.shift() ?? 0
+
+  it('waits the least time, then for quiet in a row', () => {
+    expect(waitForQuiet(readings([]), limits)).toMatchObject({ waitedMs: 60, quiet: true })
+    expect(waitForQuiet(readings([0, 0, 0, 1, 1, 0]), limits)).toMatchObject({ waitedMs: 80, quiet: true })
+  })
+
+  it('waits only for a jump of hours forward, on the way in or back, and runs those rows last', () => {
+    expect(SETTINGS.filter(wakesOnSet).map((setting) => setting.id)).toEqual(['clock-2d-ahead'])
+    expect(SETTINGS.filter(wakesOnRestore).map((setting) => setting.id)).toEqual(['clock-1h-behind', 'clock-2d-behind'])
+    expect(SETTINGS.slice(-3).map((setting) => setting.id)).toEqual(['clock-1h-behind', 'clock-2d-ahead', 'clock-2d-behind'])
+  })
+
+  it('gives up at the limit and says so', () => {
+    expect(waitForQuiet(() => 1, limits)).toMatchObject({ waitedMs: 100, quiet: false })
+  })
+
+  it('reads the busy share from the processors\' times', () => {
+    const at = (user: number, idle: number) => [{ times: { user, nice: 0, sys: 0, idle, irq: 0 } }]
+    expect(busyShare(at(0, 0), at(25, 75))).toBe(0.25)
+    expect(busyShare(at(1, 1), at(1, 1))).toBe(0)
   })
 })
 

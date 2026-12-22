@@ -10,10 +10,15 @@
  * only on a GitHub runner (GITHUB_ACTIONS=true) and are reported as not run anywhere else. `--restore` puts the
  * clock, the time zone and the language back to a runner's own (network time, UTC, en-US), for the workflow's
  * `always()` step: a runner left with a wrong clock loses its connection to GitHub.
+ *
+ * A clock that jumps hours or days forward makes Windows start every task that is now overdue (Defender's update among
+ * them), which keeps a runner's processors and disk full for a while. A person whose clock has always been wrong has
+ * none of that, so on Windows the row after such a jump starts only once the processors are calm, and says how long it
+ * waited.
  */
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpus, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { SITES } from './eth-canary-sites.mjs'
@@ -25,6 +30,10 @@ const CLOCK_TOLERANCE_MS = 15_000
 const LONG_PATH_LENGTH = 120
 /** A page whose last file came this long after its own title is told apart in the table. */
 const LATE_MS = 5_000
+/** Calm is the processors this idle in this many samples in a row, after at least this long for the work to begin. */
+export const QUIET = { busy: 0.15, sampleMs: 5_000, samples: 2, leastMs: 20_000, mostMs: 8 * 60_000 }
+/** A jump forward this long or longer wakes the work that is now overdue. */
+const WAKING_JUMP_S = 3600
 
 export const SETTINGS = [
   { id: 'default' },
@@ -33,16 +42,17 @@ export const SETTINGS = [
   { id: 'clock-90s-ahead', clockSeconds: 90 },
   { id: 'clock-3m-behind', clockSeconds: -180 },
   { id: 'clock-5m-ahead', clockSeconds: 300 },
-  { id: 'clock-1h-behind', clockSeconds: -3600 },
-  { id: 'clock-2d-behind', clockSeconds: -2 * 86_400 },
-  { id: 'clock-2d-ahead', clockSeconds: 2 * 86_400 },
   { id: 'tz-kiritimati', zone: { iana: 'Pacific/Kiritimati', windows: 'Line Islands Standard Time' } },
   { id: 'tz-gmt-minus-12', zone: { iana: 'Etc/GMT+12', windows: 'Dateline Standard Time' } },
   { id: 'locale-th-TH', language: { tag: 'th-TH', calendar: 'buddhist' } },
   { id: 'locale-ar-SA', language: { tag: 'ar-SA', calendar: 'islamic-umalqura' } },
   { id: 'locale-tr-TR', language: { tag: 'tr-TR' } },
   { id: 'profile-non-ascii', profile: 'non-ascii' },
-  { id: 'profile-long', profile: 'long' }
+  { id: 'profile-long', profile: 'long' },
+  // The rows that jump the clock by hours come last: what such a jump starts must not run into another row.
+  { id: 'clock-1h-behind', clockSeconds: -3600 },
+  { id: 'clock-2d-ahead', clockSeconds: 2 * 86_400 },
+  { id: 'clock-2d-behind', clockSeconds: -2 * 86_400 }
 ]
 
 export const UTC = { iana: 'Etc/UTC', windows: 'UTC' }
@@ -79,6 +89,12 @@ export function clockCommands (platform, epochMs) {
     powershell(`Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds(${String(Math.round(epochMs))}).LocalDateTime) | Out-Null`)
   ]
 }
+
+/**
+ * Moves a Windows clock by `ms` from where it is. PowerShell can take many seconds to start on a busy runner, and a
+ * time worked out before it did is that much stale when set; a move from the clock's own reading is not.
+ */
+export const clockMoveCommands = (ms) => [powershell(`Set-Date -Adjust ([TimeSpan]::FromMilliseconds(${String(Math.round(ms))})) | Out-Null`)]
 
 /** The commands that hand the clock back to network time. */
 export function clockRestoreCommands (platform) {
@@ -132,6 +148,53 @@ export function settingSeen (setting, seen) {
 /** Whether the setting changes the computer itself, which only a throwaway runner may. */
 export const changesSystem = (setting) => setting.clockSeconds !== undefined || setting.zone !== undefined || setting.language !== undefined
 
+/** The share of time the processors were busy between two readings of os.cpus(). */
+export function busyShare (before, after) {
+  const total = (list) => list.reduce((sum, { times }) => sum + times.user + times.nice + times.sys + times.idle + times.irq, 0)
+  const idle = (list) => list.reduce((sum, { times }) => sum + times.idle, 0)
+  const passed = total(after) - total(before)
+  return passed <= 0 ? 0 : 1 - (idle(after) - idle(before)) / passed
+}
+
+/**
+ * Waits until the machine is quiet, at most `QUIET.mostMs`.
+ * @param {(ms: number) => number} sample the busy share over the next `ms`
+ * @returns {{ waitedMs: number, quiet: boolean, busy: number[] }}
+ */
+export function waitForQuiet (sample, limits = QUIET) {
+  const busy = []
+  let waitedMs = 0
+  let calm = 0
+  while (waitedMs < limits.mostMs) {
+    const share = sample(limits.sampleMs)
+    waitedMs += limits.sampleMs
+    busy.push(share)
+    calm = share <= limits.busy ? calm + 1 : 0
+    if (calm >= limits.samples && waitedMs >= limits.leastMs) return { waitedMs, quiet: true, busy }
+  }
+  return { waitedMs, quiet: false, busy }
+}
+
+function sampleProcessors (ms) {
+  const before = cpus()
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  return busyShare(before, cpus())
+}
+
+/**
+ * Whether setting the clock for this row jumps far enough forward to wake overdue work.
+ * @param {{ clockSeconds?: number }} setting
+ */
+export const wakesOnSet = ({ clockSeconds }) => clockSeconds !== undefined && clockSeconds >= WAKING_JUMP_S
+/**
+ * The same for putting the clock right again after the row.
+ * @param {{ clockSeconds?: number }} setting
+ */
+export const wakesOnRestore = ({ clockSeconds }) => clockSeconds !== undefined && clockSeconds <= -WAKING_JUMP_S
+
+/** What a clock row's note says of the wait. */
+export const quietNote = ({ waitedMs, quiet }) => `waited ${String(waitedMs / 1000)} s for a quiet machine${quiet ? '' : ', which was still busy'}`
+
 function run (commands) {
   for (const [file, args] of commands) {
     const { status, error, stdout, stderr } = spawnSync(file, args, { encoding: 'utf8', timeout: 120_000 })
@@ -164,7 +227,8 @@ const systemNow = () => Number(spawnSync(process.execPath, ['-p', 'Date.now()'],
 /** Whether the clock was as far off as the row asked when the spec began and when it ended. */
 export const clockHeld = (offByMs) => offByMs.every((ms) => Math.abs(ms) < CLOCK_TOLERANCE_MS)
 
-function runSetting (setting, out, platform, onRunner, trueNow) {
+/** @param {{ calm: boolean }} owed set when an earlier row's restore jumped the clock forward and nothing has waited since */
+function runSetting (setting, out, platform, onRunner, trueNow, owed) {
   const row = { id: setting.id }
   if (changesSystem(setting) && !onRunner) return { ...row, skipped: 'changes the computer, so it runs only on a GitHub runner' }
   const env = { ORIVON_ETH_LIVE: '1', ORIVON_ETH_LIVE_SETTING: setting.id, ORIVON_ETH_LIVE_OUT: join(out, setting.id) }
@@ -189,7 +253,14 @@ function runSetting (setting, out, platform, onRunner, trueNow) {
       // Stopping a time service can take many seconds, so the time to set is read after it.
       run(clockCommands(platform, 0).slice(0, -1))
       run(clockCommands(platform, trueNow() + setting.clockSeconds * 1000).slice(-1))
+      if (platform === 'win32' && !clockHeld([offBy()])) run(clockMoveCommands(-offBy()))
       row.clockOffByMs = [offBy()]
+    }
+    if (platform === 'win32' && (owed.calm || wakesOnSet(setting))) {
+      owed.calm = false
+      const waited = waitForQuiet(sampleProcessors)
+      row.quiet = quietNote(waited)
+      console.log(`[eth-canary] ${setting.id}: ${row.quiet}; processors busy ${waited.busy.map((share) => `${String(Math.round(share * 100))}%`).join(' ')}`)
     }
     row.status = runSpec(env)
     if (setting.clockSeconds !== undefined) row.clockOffByMs.push(offBy())
@@ -199,6 +270,7 @@ function runSetting (setting, out, platform, onRunner, trueNow) {
     // The right time first, so it holds with no network; then network time takes over.
     if (setting.clockSeconds !== undefined) restore(clockCommands(platform, trueNow()).slice(-1))
     restore(undo)
+    if (wakesOnRestore(setting)) owed.calm = true
   }
   try {
     row.result = JSON.parse(readFileSync(join(out, setting.id, 'result.json'), 'utf8'))
@@ -238,7 +310,7 @@ export function table (system, rows) {
     const seen = row.result?.seen
     const saw = seen === undefined ? '' : `${seen.timeZone}, language ${seen.appLocale}, region ${seen.systemLocale}, ${seen.calendar}`
     const clock = row.clockOffByMs === undefined || clockHeld(row.clockOffByMs) ? '' : `the clock was ${row.clockOffByMs.map((ms) => `${(ms / 1000).toFixed(0)} s`).join(', then ')} from what was asked; `
-    const note = `${clock}${row.error === undefined ? '' : `${row.error}; `}`
+    const note = `${clock}${row.quiet === undefined ? '' : `${row.quiet}; `}${row.error === undefined ? '' : `${row.error}; `}`
     return `| ${system} | ${row.id} | ${sites.join(' | ')} | ${cell(`${note}${saw}`)} |`
   })
   return `${head}\n${lines.join('\n')}\n\n${firstTries(rows)}\n`
@@ -282,9 +354,10 @@ if (isInvokedDirectly(import.meta.url)) {
   const system = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' }[process.platform] ?? process.platform
   const rows = []
   const trueNow = rightTime()
+  const owed = { calm: false }
   for (const setting of chosenSettings(flag('--settings'))) {
     console.log(`[eth-canary] ${system}: ${setting.id}`)
-    rows.push(runSetting(setting, out, process.platform, onRunner, trueNow))
+    rows.push(runSetting(setting, out, process.platform, onRunner, trueNow, owed))
     writeFileSync(join(out, 'matrix.md'), table(system, rows))
   }
   const summary = table(system, rows)
