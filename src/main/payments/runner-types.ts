@@ -10,6 +10,12 @@ import type { StoreProblem } from './kept-file.js'
 import type { PendingPayment, Problem } from './runner-problems.js'
 import type { BoltzSwapStore } from './swap-store.js'
 
+/** An integration a payment needs and cannot reach: the site it is added from, and whether it is only turned off. */
+export interface AwayIntegration {
+  readonly site: string
+  readonly off: boolean
+}
+
 export type BeginResult =
   | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
   | { readonly ok: false, readonly reason: 'private' | 'busy' | 'full' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable', /** With `busy`: the file is full of payments that each keep a send or a swap that is still read, and none can be dropped. */ readonly kept?: true }
@@ -21,6 +27,8 @@ export interface RunnerDeps {
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
   readonly knownExecutors: ReadonlySet<string>
   readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
+  /** The integration a facilitator's row came from, when that integration is off or gone; undefined while its page can be asked, and for a row of the browser's own. */
+  readonly awayOf?: (facilitatorId: string) => AwayIntegration | undefined
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
   /** Whether the tab with this web contents id is alive and its page is still on `origin`. */

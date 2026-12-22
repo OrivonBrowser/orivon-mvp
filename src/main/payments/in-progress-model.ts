@@ -20,6 +20,7 @@ import { MAX_REFUND_ADDRESSES } from './executors/thorchain-state.js'
 import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { isFinishedState, RUN_STATES } from './leg-states.js'
+import { readHeldNotes, readPreparedNotes } from './leg-notes.js'
 import { legacyItems, repeatsAnywhere, repeatsMember, sameJson } from './kept-file.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
@@ -94,7 +95,8 @@ function readPrepared (value: unknown): PreparedLeg | undefined {
   const output = unitsOf(value['output'])
   const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
   const target = readText(value['target'], 128)
-  return input === undefined || output === undefined || fee === undefined || target === undefined ? undefined : { input, output, fee, target }
+  const notes = readPreparedNotes(value)
+  return input === undefined || output === undefined || fee === undefined || target === undefined || notes === undefined ? undefined : { input, output, fee, target, ...notes }
 }
 
 function readLeg (value: unknown): Leg | undefined {
@@ -270,7 +272,10 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
   const kept: Ending | undefined = ending !== undefined ? ending as Ending : legacyEndingOf(value)
+  const notes = readHeldNotes(value)
+  if (notes === undefined) return undefined
   const held: LegState = {
+    ...notes,
     executor,
     phase: phase as LegPhase,
     network,

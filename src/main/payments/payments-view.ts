@@ -12,6 +12,8 @@ import { putBackWords } from './kept-file.js'
 import { addressWaitWords, requestWords } from './address-wait-words.js'
 import { heldSteps, letGoOf, siteHoldOf, stuckBehind } from './payment-holds.js'
 import type { HoldsRead } from './payment-holds.js'
+import { awayWords, holdsKeptKey, KEPT_DISMISS_RISK, saidWords, STEP_IF_IT_STOPS, STEP_NOW, stepAccountWords } from './payments-step-words.js'
+import type { AwayIntegration } from './runner-types.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
 import { titleOf } from './payment-title.js'
 
@@ -179,7 +181,7 @@ export function nowWords (stored: StoredLeg, index: number): string {
     }
     case 'done': return 'Done'
     case 'failed': return 'It stopped'
-    case 'refund-pending': return 'Now: your refund is waiting for your signature'
+    case 'refund-pending': return stored.held?.key === undefined ? 'Now: your refund is waiting for your signature' : STEP_NOW
     case 'refunded': return 'Your funds came back to your wallet'
   }
 }
@@ -188,6 +190,7 @@ export function nowWords (stored: StoredLeg, index: number): string {
 export function ifItStopsWords (stored: StoredLeg): string {
   const block = stored.held?.refundAfterBlock
   if (block !== undefined) return `If it stops: refund after block ${String(block)}`
+  if (stored.state === 'refund-pending' && stored.held?.key !== undefined) return STEP_IF_IT_STOPS
   const blocks = stored.leg.inputs.timelockBlocks
   if (blocks !== null && blocks > 0) {
     const seconds = BLOCK_SECONDS[stored.leg.from.code]
@@ -386,6 +389,8 @@ export interface ViewContext {
   readonly swapsCanSetAside?: boolean
   /** Why a payment parked for its network fee waits, by payment id. */
   readonly feeWaits?: ReadonlyMap<string, FeeWait>
+  /** The integration each payment waits for, by payment id, when it is off or gone. */
+  readonly away?: ReadonlyMap<string, AwayIntegration>
   /** The time now: a payment that waits for the person past its deadline is told as ended, not offered Ask again. */
   readonly now?: number
 }
@@ -419,7 +424,7 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   if (failedAt !== -1) {
     const kept = keptWords(current)
     const holding = heldSteps(payment, context.holds).length > 0
-    const risk = [kept?.dismissRisk, holding ? SURE_WORDS : undefined].filter((words) => words !== undefined).join(' ')
+    const risk = [kept?.dismissRisk, holdsKeptKey(payment) ? KEPT_DISMISS_RISK : undefined, holding ? SURE_WORDS : undefined].filter((words) => words !== undefined).join(' ')
     return {
       id: payment.id,
       title,
@@ -445,17 +450,19 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   const late = lateLeg === undefined ? undefined : lateWords(lateLeg)
   // A lockup parked as lost (its swap is not in the file) is a tried send too: it is let go with Dismiss, never asked for again, since no asking finds the swap.
   const tried = (!parked || lost) && isTriedSend(current)
+  const away = finished ? undefined : context.away?.get(payment.id)
+  const risks = [tried ? dismissRiskOf(current) : dismissable && heldSteps(payment, context.holds).length > 0 ? SURE_WORDS : undefined, (tried || dismissable) && holdsKeptKey(payment) ? KEPT_DISMISS_RISK : undefined].filter((words) => words !== undefined).join(' ')
   // Not yet signed, parked and past what the site accepts: the runner ends it at its deadline, and until it does it is not offered a second asking.
   const lapsed = parked && !finished && payment.deadlineAt !== undefined && context.now !== undefined && context.now >= payment.deadlineAt && (current.state === 'quoted' || current.state === 'awaiting-signature')
   return {
     id: payment.id,
     title,
-    status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile || inCopy ? 'waiting' : 'active',
+    status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile || inCopy || away !== undefined ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy ? swapInCopyWords(copiesKept.at(-1), refunding, copiesKept.length) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? (siteSure ? SITE_SURE_WORDS : `It is waiting: ${reasonWordsOf(reason, context.requests?.get(payment.id))}.`) : nowWords(current, at)),
+    now: late?.now ?? (away !== undefined ? awayWords(away) : waitsOnFile ? SWAPS_WAIT_WORDS : inCopy ? swapInCopyWords(copiesKept.at(-1), refunding, copiesKept.length) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? (current.held?.key === undefined ? refundAccountWords : stepAccountWords)(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? (siteSure ? SITE_SURE_WORDS : `It is waiting: ${reasonWordsOf(reason, context.requests?.get(payment.id))}.`) : nowWords(current, at)) + saidWords(current),
     ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : siteLetGo ? `${ifItStopsWords(current)} ${SITE_HOLD_WORDS}` : ifItStopsWords(current)),
-    actions: lapsed ? [] : parked && !lost ? ['ask-again', ...siteLetGo ? ['let-go' as const] : []] : dismissable || tried ? ['dismiss'] : [],
-    ...(tried ? { dismissRisk: dismissRiskOf(current) } : dismissable && heldSteps(payment, context.holds).length > 0 ? { dismissRisk: SURE_WORDS } : {})
+    actions: lapsed || away !== undefined ? (tried ? ['dismiss'] : []) : parked && !lost ? ['ask-again', ...siteLetGo ? ['let-go' as const] : []] : dismissable || tried ? ['dismiss'] : [],
+    ...(risks === '' ? {} : { dismissRisk: risks })
   }
 }
 
