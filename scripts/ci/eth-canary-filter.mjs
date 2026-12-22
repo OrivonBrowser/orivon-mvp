@@ -42,7 +42,12 @@ export function question (packet) {
   return { name: labels.join('.').toLowerCase(), type: packet.readUInt16BE(at + 1), end: at + 5 }
 }
 
-/** The filter's answer to `packet`, or undefined for a name it leaves alone. A name mapped to null does not exist (NXDOMAIN); otherwise a type other than `A` is answered with nothing. */
+/**
+ * The filter's answer to `packet`, or undefined for a name it leaves alone. A name mapped to null does not exist
+ * (NXDOMAIN); otherwise a type other than `A` is answered with nothing.
+ * @param {Buffer} packet
+ * @param {Record<string, string | null>} [filtered]
+ */
 export function filteredAnswer (packet, filtered = FILTERED) {
   const asked = question(packet)
   if (asked === undefined || !Object.hasOwn(filtered, asked.name)) return undefined
