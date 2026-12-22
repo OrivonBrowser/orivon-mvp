@@ -131,6 +131,18 @@ describe('a door\'s events', () => {
   })
 })
 
+describe('the installer crossing into the page\'s world', () => {
+  it('runs from its own source alone, as executeInMainWorld evaluates it', async () => {
+    const rebuilt = new Function(`return (${installPageDoors.toString()})`)() as typeof installPageDoors
+    const target = pageWindow()
+    rebuilt(bridgeOf(ok('r'), [{ kind: 'events', events: [{ name: 'accountsChanged', value: [] }] }]).bridge, [door()], target)
+    await expect(target.fixture.sign()).resolves.toBe('r')
+    const heard = vi.fn()
+    target.fixture.on('accountsChanged', heard)
+    await vi.waitFor(() => { expect(heard).toHaveBeenCalled() })
+  })
+})
+
 describe('the announce', () => {
   it('says the provider at load and again whenever the page asks', () => {
     const target = pageWindow({ events: true })
