@@ -251,7 +251,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
   }
 
   function askedOf (reply: Fields, from: SigningSource, about: About): Asked {
-    const kind = reply['kind'] ?? 'sign'
+    const kind: unknown = reply['kind'] ?? 'sign'
     const allowed = typeof kind === 'string' && Object.hasOwn(REPLY, kind) ? REPLY[kind] as readonly string[] : undefined
     if (allowed === undefined || !onlyKeys(reply, allowed)) return broke('answered a field the standard does not give that kind of answer')
     const words = { ...optional('asks', line(reply['asks'], 80)), ...optional('confirm', line(reply['confirm'], 24)) }
