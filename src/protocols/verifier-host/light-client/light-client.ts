@@ -9,7 +9,7 @@ import { withTimeout } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
 import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
 import type { ClockLead } from './clock.js'
-import { certificateDates, wrongDateReason } from './cert-dates.js'
+import { UNTRUSTED_REASON, certificateDates, wrongDateReason } from './cert-dates.js'
 import { checkMainnet, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from './endpoint-mask.js'
 import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, noBlockGiven, outOfSync, serverBehindReason } from './helios-errors.js'
@@ -388,10 +388,12 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       const wrongDate = dates.dateLooksWrong()
       // With no block there is no age to speak of, so no sentence about an old one stands.
       const said = noBlockGiven(error) ? NO_BLOCK_REASON : plain
-      const reason = wrongDate ? wrongDateReason() : said ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
+      // Servers signed by nobody trusted are why nothing answered too.
+      const untrusted = !wrongDate && dates.signerUntrusted()
+      const reason = wrongDate ? wrongDateReason() : untrusted ? UNTRUSTED_REASON : said ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
-      const theirs = !wrongDate && plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
-      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code: wrongDate ? 'wrong-date' : failureCode(error, measured, noMainnet), ...(measured !== undefined && { clockLeadMs: measured }) })
+      const theirs = !wrongDate && !untrusted && plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
+      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code: wrongDate ? 'wrong-date' : untrusted ? 'certificate-refused' : failureCode(error, measured, noMainnet), ...(measured !== undefined && { clockLeadMs: measured }) })
       failedAt = performance.now()
       const timer = setTimeout(() => {
         next = undefined

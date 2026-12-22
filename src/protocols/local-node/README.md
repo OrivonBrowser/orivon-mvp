@@ -6,7 +6,7 @@ loopback port; the protocol that uses it reads from that endpoint and verifies w
 here is trusted for content. [`entry.ts`](entry.ts) is the one process entry and [`kinds.ts`](kinds.ts)
 finds the kind a start message names; [`service.ts`](service.ts) is the work, [`component.ts`](component.ts)
 loads jco's output from a directory (it reads each file through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net.ts`](node-net.ts) and [`node-fs.ts`](node-fs.ts) are the only
-network and files the component reaches ([`node-dns.ts`](node-dns.ts) is how `node-net.ts` finds a name's addresses; `name-certificate.ts` checks the system resolver's answers ([`DESIGN.md`](DESIGN.md)); [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and this process say to
+network and files the component reaches ([`node-dns.ts`](node-dns.ts) is how `node-net.ts` finds a name's addresses; `name-certificate.ts` checks the system resolver's answers, against the roots [`../system-roots.ts`](../system-roots.ts) adds to Node's ([`DESIGN.md`](DESIGN.md)); [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and this process say to
 each other. The main process's side (starting on demand, the pinned-file check, the idle stop, the backoff and
 the refusal memory) is [`../../main/verifier/local-node-controller.ts`](../../main/verifier/local-node-controller.ts)
 and its neighbours.

@@ -13,6 +13,7 @@ describe('ethNamesFacts', () => {
 
   it('states each thing as a number, a flag or a word, under these names only', () => {
     expect(eth).toEqual({
+      extraRoots: null,
       lightClient: { state: 'failed', failure: 'clock-behind', failedStarts: 2, msToFirstSync: null },
       checkpoint: { source: 'release', ageHours: 25, problem: null, fetchProblem: null },
       clock: { measured: true, secondsBehind: 31 },
@@ -44,6 +45,12 @@ describe('ethNamesFacts', () => {
     const text = `${JSON.stringify(out)}\n${ethNamesWords(out).join('\n')}`
     expect(text).not.toMatch(/secret|mine|ann|abc123|https/)
     expect(out.ipfsNode.reason).toBe('files-missing')
+  })
+
+  it('counts the roots the computer adds, once they were read', () => {
+    const counted = ethNamesFacts({ ...FACTS.ethNames, extraRoots: 3 }, DNS)
+    expect(counted.extraRoots).toBe(3)
+    expect(ethNamesWords(counted)).toContain('Certificate roots this computer\'s store adds to Orivon\'s list: 3.')
   })
 
   it('says nothing of a server the person set', () => {

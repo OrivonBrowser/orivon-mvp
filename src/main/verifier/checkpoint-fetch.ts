@@ -8,7 +8,7 @@
 
 import { clockLead, judgeClock, MAX_LEAD_MS } from '../../protocols/verifier-host/light-client/clock.js'
 import type { ClockLead, ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
-import { isCertificateDateError } from '../../protocols/verifier-host/light-client/cert-dates.js'
+import { isCertificateDateError, isUntrustedCertificateError } from '../../protocols/verifier-host/light-client/cert-dates.js'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 import { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, blockRootPath, bootstrapPath, collect, headerPath, patient, readBlockRoot, readHeader, silence } from './checkpoint-answers.js'
 import type { BeaconGet, Header, Silence, SilentServer } from './checkpoint-answers.js'
@@ -17,7 +17,7 @@ export { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, RateLimited, bl
 export type { BeaconGet, SilentServer, ToldSilence } from './checkpoint-answers.js'
 
 /** Every way an attempt can fail. A bug report names one of these and nothing else (`diagnostics/eth-names-facts.ts`). */
-export const FETCH_PROBLEMS = ['unreachable', 'rate-limited', 'malformed', 'not-finalized', 'disagree', 'future', 'too-old', 'clock-off', 'wrong-date', 'too-few-servers', 'no-bootstrap'] as const
+export const FETCH_PROBLEMS = ['unreachable', 'rate-limited', 'malformed', 'not-finalized', 'disagree', 'future', 'too-old', 'clock-off', 'wrong-date', 'certificate-refused', 'too-few-servers', 'no-bootstrap'] as const
 export type FetchProblem = typeof FETCH_PROBLEMS[number]
 
 export interface FetchedCheckpoint {
@@ -138,17 +138,21 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
   const silent = new Map<string, SilentServer>()
   /** Servers Chromium refused for their certificate's dates. */
   const misdated = new Set<string>()
+  const untrusted = new Set<string>()
   const ask = async (server: string, path: string): Promise<unknown> => {
     try {
       return await get(`${server}${path}`, (reading) => { if (!readings.has(server)) readings.set(server, reading) })
     } catch (error) {
       if (isCertificateDateError(error)) misdated.add(server)
+      if (isUntrustedCertificateError(error)) untrusted.add(server)
       throw error
     }
   }
   const failed = (problem: FetchProblem, extra: { leadMs?: number } = {}): FetchOutcome => {
     // Two servers refused for their certificates' dates at once is this computer's date, not their being down.
-    const told = problem === 'unreachable' && misdated.size >= 2 ? 'wrong-date' : problem
+    // Two signed by nobody trusted is a program answering in their place.
+    const refusal = misdated.size >= 2 ? 'wrong-date' : untrusted.size >= 2 ? 'certificate-refused' : undefined
+    const told = problem === 'unreachable' && refusal !== undefined ? refusal : problem
     return { ok: false, problem: told, ...extra, ...(silent.size > 0 && { silent: [...silent.values()] }) }
   }
 
