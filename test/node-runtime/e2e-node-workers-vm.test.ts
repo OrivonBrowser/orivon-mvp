@@ -19,6 +19,12 @@ import { bundleForApp, serveApp } from './pinned-app.js'
 import type { WorkerThreadsResults } from './worker-threads-entry.js'
 import type { VmResults } from './vm-module-entry.js'
 import type { Manifest } from '../../src/contracts/index.js'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { shimRoot } from '../../scripts/build/shim-package.js'
+
+// A shim that enforces `vm`'s `timeout` stops the run as Node does; one that only checks the option lets the run end by itself.
+const ENFORCES_TIMEOUT = existsSync(join(shimRoot, 'src/shim/polyfills/vm-timeout.ts'))
 
 let app: ElectronApplication | undefined
 let workers: WorkerThreadsResults
@@ -190,14 +196,15 @@ it('[app:node-vm-contexts-scripts-timeout-and-this-context] vm.runInNewContext r
     runInContextRefused: { name: 'TypeError', code: 'ERR_INVALID_ARG_TYPE', message: 'The "contextifiedObject" argument must be an vm.Context. Received an instance of Object' },
     createContextRefused: { name: 'TypeError', code: 'ERR_INVALID_ARG_TYPE', message: 'The "object" argument must be of type object. Received type number (5)' }
   })
-  // Orivon's: `timeout` is checked and never enforced, because a page cannot interrupt a synchronous run, so the 200 ms loop under a 20 ms timeout ends by itself
-  // (Node stops it with `Error` `ERR_SCRIPT_EXECUTION_TIMEOUT`, "Script execution timed out after 20ms").
   expect(vm.timeout, vmDetail).toEqual({
     inTime: 2,
     scriptInTime: 6,
     zero: { name: 'RangeError', code: 'ERR_OUT_OF_RANGE', message: 'The value of "options.timeout" is out of range. It must be >= 1 && <= 4294967295. Received 0' },
     notNumber: { name: 'TypeError', code: 'ERR_INVALID_ARG_TYPE', message: 'The "options.timeout" property must be of type number. Received type string (\'soon\')' },
-    overrun: { returned: 'finished' }
+    overrun: ENFORCES_TIMEOUT
+      ? { thrown: { name: 'Error', code: 'ERR_SCRIPT_EXECUTION_TIMEOUT', message: 'Script execution timed out after 20ms' } }
+      : { returned: 'finished' },
+    reachedEnd: !ENFORCES_TIMEOUT
   })
   expect(vm.thisContext, vmDetail).toEqual({
     seen: 42,

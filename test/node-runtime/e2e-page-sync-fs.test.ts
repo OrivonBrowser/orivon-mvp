@@ -1,11 +1,14 @@
 // The page's synchronous path-based fs calls (mkdirSync, writeFileSync, copyFileSync, statSync, readdirSync,
 // renameSync, readFileSync, rmSync) work through a bundled shim over the broker's blocking channel: the symbol-keyed
 // synchronous twin reaches the page's main world, what the calls write is what the async reads see, a write past the
-// declared quota is refused on the same ledger, and a handle-based call still refuses by name.
+// declared quota is refused on the same ledger. A descriptor from `openSync` is held to what the installed shim's
+// support table says: it writes and reads as in Node, or `openSync` refuses by name.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-page-sync-fs.test.ts
 import { afterAll, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
@@ -23,6 +26,15 @@ const MANIFEST: Manifest = {
   entry: 'index.html',
   assets: ['app.js'],
   capabilities: { fs: { quotaBytes: 65_536 } }
+}
+
+/** Whether the installed shim has a page's `openSync`: its support table says `partial` of one that only a Worker has. */
+function pageHasOpenSync (): boolean {
+  const path = createRequire(import.meta.url).resolve('@orivon/shim/support.json')
+  const table = JSON.parse(readFileSync(path, 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ level: string, members: string[] }> }> }
+  const row = table.modules.find((entry) => entry.runtime === 'node' && entry.name === 'fs')?.rows.find((entry) => entry.members.includes('openSync'))
+  if (row === undefined) throw new Error('the shim\'s support table has no row for fs.openSync')
+  return row.level !== 'partial'
 }
 
 afterAll(async () => {
@@ -57,7 +69,13 @@ it('[app:page-sync-fs-writes-land] the page makes synchronous path-based fs call
         JSON.stringify(results.asyncSees['dir']) === JSON.stringify(['b', 'moved.txt']), detail)
       check('rmSync removed the tree', results.ops?.['removed'] === true, detail)
       check('a synchronous write past the quota is refused as limit and nothing lands', results.quota?.orivonCode === 'limit' && results.quota.landed === false, detail)
-      check('a handle-based call refuses by name', results.openSync?.code === 'ERR_ORIVON_FS_SYNC_UNSUPPORTED', detail)
+      if (pageHasOpenSync()) {
+        check('openSync, writeSync, fstatSync, readSync and closeSync work on a descriptor, as in Node', results.openSync?.code === undefined &&
+          results.openSync?.fdType === 'number' && results.openSync.written === 11 && results.openSync.size === 11 && results.openSync.read === 'by the page', detail)
+        check('the async reads see what was written through the descriptor', results.openSync?.asyncSees === 'by the page', detail)
+      } else {
+        check('a handle-based call refuses by name', results.openSync?.code === 'ERR_ORIVON_FS_SYNC_UNSUPPORTED', detail)
+      }
     })
   } finally {
     await closeElectronApp(app)

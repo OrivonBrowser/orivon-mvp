@@ -3,7 +3,7 @@
 // `createContext` with a sandbox and `isContext` before and after, the `timeout` option, and `runInThisContext`. Each step
 // returns its own error rather than throwing, so a red test names the call that failed. Run under Node 24 itself this file gives
 // the same answers to every case but the ones the spec marks Orivon's (a name of the page's global that a context reads as
-// `undefined`, the intrinsics a context shares with the page, and a `timeout` that is checked and never enforced).
+// `undefined`, and the intrinsics a context shares with the page).
 
 import { Script, createContext, isContext, runInContext, runInNewContext, runInThisContext } from 'vm'
 
@@ -49,13 +49,14 @@ export interface VmResults {
     runInContextRefused: Failure
     createContextRefused: Failure
   }>
-  /** The `timeout` option: checked as Node checks it, a run that ends in time gives its value, and a run that outlasts it (Orivon's: it is not enforced). */
+  /** The `timeout` option: checked as Node checks it, a run that ends in time gives its value, and a run that outlasts it, and whether that run reached its end. */
   readonly timeout?: Outcome<{
     inTime: unknown
     scriptInTime: unknown
     zero: Failure
     notNumber: Failure
     overrun: unknown
+    reachedEnd: boolean
   }>
   /** `runInThisContext`: the page's own globals, a `var` that lands on them, `this`, an error of the page's own class, and a syntax error. */
   readonly thisContext?: Outcome<{
@@ -158,14 +159,16 @@ function contexts (): NonNullable<VmResults['contexts']> {
 }
 
 function timeout (): NonNullable<VmResults['timeout']> {
-  // A page cannot interrupt a synchronous run: the loop below ends by itself after 200 ms, ten times the timeout.
-  const overrunCode = 'var end = Date.now() + 200; while (Date.now() < end) {} "finished"'
+  // The loop runs for 200 ms, ten times the timeout: a run stopped in it never sets `reachedEnd`.
+  const overrunCode = 'var end = Date.now() + 200; while (Date.now() < end) {} reachedEnd = true; "finished"'
+  const overrunSandbox: { reachedEnd?: boolean } = {}
   return {
     inTime: runInNewContext('1 + 1', {}, { timeout: 5000 }),
     scriptInTime: new Script('2 * 3').runInNewContext({}, { timeout: 5000 }),
     zero: thrownBy(() => runInNewContext('1', {}, { timeout: 0 })),
     notNumber: thrownBy(() => runInNewContext('1', {}, { timeout: 'soon' as unknown as number })),
-    overrun: outcomeOf(() => runInNewContext(overrunCode, {}, { timeout: 20 }))
+    overrun: outcomeOf(() => runInNewContext(overrunCode, overrunSandbox, { timeout: 20 })),
+    reachedEnd: overrunSandbox.reachedEnd === true
   }
 }
 
