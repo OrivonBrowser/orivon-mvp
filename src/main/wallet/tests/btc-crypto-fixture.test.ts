@@ -198,10 +198,10 @@ describe('the fixture Bitcoin Crypto finishes', () => {
     if (!prepared.ok) throw new Error('prepare refused')
     const other = buildPsbt([{ script: ownScript(RECEIVE, 'p2wpkh'), amount: 100_000n, path: RECEIVE, fingerprint: MASTER_FINGERPRINT, proof: true }], [{ script: OUTSIDE, amount: 99_000n }]).bytes
     const otherRequest = { ...prepared.request, payload: other }
-    expect(await crypto.finish(call(psbt), prepared.carry, deviceSigns(otherRequest), keysOf(RECEIVE))).toEqual({ ok: false, reason: 'failed' })
-    expect(await crypto.finish(call(psbt), prepared.carry, psbt, keysOf(RECEIVE))).toEqual({ ok: false, reason: 'failed' })
-    expect(await crypto.finish(call(psbt), prepared.carry, deviceSigns(prepared.request), keysOf(CHANGE))).toEqual({ ok: false, reason: 'failed' })
-    expect(await crypto.finish(call(psbt), prepared.carry, Uint8Array.of(1, 2, 3), keysOf(RECEIVE))).toEqual({ ok: false, reason: 'failed' })
+    expect(await crypto.finish(call(psbt), prepared.carry, deviceSigns(otherRequest), keysOf(RECEIVE))).toEqual({ ok: false, reason: 'bad-signature' })
+    expect(await crypto.finish(call(psbt), prepared.carry, psbt, keysOf(RECEIVE))).toEqual({ ok: false, reason: 'bad-signature' })
+    expect(await crypto.finish(call(psbt), prepared.carry, deviceSigns(prepared.request), keysOf(CHANGE))).toEqual({ ok: false, reason: 'bad-signature' })
+    expect(await crypto.finish(call(psbt), prepared.carry, Uint8Array.of(1, 2, 3), keysOf(RECEIVE))).toEqual({ ok: false, reason: 'bad-signature' })
     expect(await crypto.finish(call(psbt), undefined, deviceSigns(prepared.request), keysOf(RECEIVE))).toEqual({ ok: false, reason: 'failed' })
   })
 

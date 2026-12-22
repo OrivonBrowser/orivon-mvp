@@ -4,6 +4,11 @@
 // `ETH_NET_0_1_READONLY`, by one fixed rule, so a spec can state the bytes of the answer. `window.cryptoState()` counts what it was asked (`calls`), lists the calls `prepare` was handed (`prepared`), the functions of the
 // node it read through (`reads`) and the behaviours now on (`behaviour`), and says how many public keys the browser handed the last `finish` (`lastKeys`). `window.cryptoBehaviour(change)` makes it dishonest
 // (`wrongAddress`, `otherPath`, `extraField`), unable to read (`noFacts`), or makes `read` answer four danger chips (`chips`); `window.cryptoDefaults` (written by `site.mjs`) is how it starts.
+//
+// Asked with an `about` (as the one provider of the crypto codes asks), it answers each call of ETH_0_1 by its kind: the address and the chain themselves, the request to sign with its words and the
+// keys to ask, a series as several requests read together (`readMany`), and what became of one as a record. Its `finish` refuses with `bad-signature` a signature of a transaction or a personal
+// message that no key it was handed made. Asked without one, it answers as the wallet asks today.
+// `window.fixturePage` (handed in by a spec) answers the pages of `window.ethereum` as the browser's own Crypto of the code does.
 const COIN = 'ETH_0_1'
 const READ_CODE = 'ETH_NET_0_1_READONLY'
 const KIND = { 'eth-transaction': 1, 'eth-personal-message': 2, 'eth-typed-data': 3 }
@@ -15,7 +20,7 @@ const MAX_TEXT = 262_144
 const UINT256 = (1n << 256n) - 1n
 const FIELDS = ['from', 'to', 'gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value', 'data', 'nonce', 'chainId']
 
-const { addressOfKey, bytesOfHex, bytesOfInteger, checksum, concat, hex, integerOf, keccak256, parseAddress, rlp, unrlp } = window.fixtureEthereum
+const { addressOfKey, bytesOfHex, bytesOfInteger, checksum, concat, hex, integerOf, keccak256, parseAddress, rlp, signedBy, unrlp } = window.fixtureEthereum
 const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, prepared: [], reads: [], lastKeys: 0, behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, chips: false, ...(window.cryptoDefaults ?? {}) } }
 window.cryptoState = () => state
 window.cryptoBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
@@ -208,6 +213,13 @@ function factsOf (payload) {
 /** Four cautions, every one a danger: the most a sheet has slots for. */
 const DANGERS = [1, 2, 3, 4].map((number) => ({ kind: 'danger', text: `Test Ethereum warns ${String(number)}` }))
 
+/** The bytes a signature of this call is made over, or null for one this fixture does not hash (typed data). */
+function digestOf (call, carry) {
+  if (call.name === 'signTransaction') return typeof carry === 'string' ? keccak256(unsignedBytes(fieldsOf(carry))) : null
+  if (call.name !== 'signMessage' || !(call.args[0] instanceof Uint8Array)) return null
+  return keccak256(concat(new TextEncoder().encode(`\x19Ethereum Signed Message:\n${String(call.args[0].length)}`), call.args[0]))
+}
+
 function finishOperation (call, carry, signature) {
   const type = Object.hasOwn(OPERATIONS, call.name) ? OPERATIONS[call.name] : undefined
   if (type === undefined) return refuse('unsupported-operation')
@@ -222,7 +234,45 @@ function finishOperation (call, carry, signature) {
   return encodeBytes(signedBytes(fieldsOf(carry), r, s, recovery))
 }
 
+const answer = (value) => ({ ok: true, kind: 'answer', value: JSON.stringify(value) })
+const RECORD_CALLS = { seriesStatus: ['status', null], seriesCancel: ['cancel', false] }
+const SERIES_FIELDS = ['chainId', 'title', 'steps']
+const STEP_FIELDS = ['to', 'data', 'value', 'gas', 'label']
+
+/** One confirmation for several transactions of a series: each as the call `signTransaction` with no nonce, which the browser fills in. */
+async function seriesOf (context, ask) {
+  if (!isRecord(ask) || Object.keys(ask).some((key) => !SERIES_FIELDS.includes(key)) || !Array.isArray(ask.steps) || ask.steps.length === 0 || ask.steps.length > 8) return refused('bad-arguments')
+  if (ask.title !== undefined && typeof ask.title !== 'string') return refused('bad-arguments')
+  if (BigInt(ask.chainId) !== await chainOf(context)) return refused('bad-arguments')
+  const many = []
+  for (const [at, step] of ask.steps.entries()) {
+    if (!isRecord(step) || Object.keys(step).some((key) => !STEP_FIELDS.includes(key)) || parseAddress(step.to) === null || whole(step.gas, MAX_GAS) === undefined) return refused('bad-arguments')
+    const data = step.data === undefined ? undefined : typeof step.data === 'string' ? { $bytes: step.data.slice(2) } : step.data instanceof Uint8Array ? { $bytes: hex(step.data) } : refuse('bad-arguments')
+    const transaction = { to: step.to, gas: step.gas, chainId: ask.chainId, ...(step.value === undefined ? {} : { value: step.value }), ...(data === undefined ? {} : { data }) }
+    many.push(JSON.stringify({ name: 'signTransaction', args: [transaction], ...(step.label === undefined ? {} : { label: step.label }), ...(at === 0 && ask.title !== undefined ? { title: ask.title } : {}) }))
+  }
+  return { ok: true, kind: 'many', many, checks: many.map(() => JSON.stringify({ conditions: [], pointer: null })), asks: `send ${String(many.length)} transactions, one after another`, confirm: 'Send all' }
+}
+
+/** A call that is not a signature, or undefined for one that signs. */
+async function otherOperation (context, call, from) {
+  if (call.name === 'getAddresses') return answer([from.address])
+  if (call.name === 'chainId') return answer(Number(await chainOf(context)))
+  if (Object.hasOwn(RECORD_CALLS, call.name)) {
+    const [kind, none] = RECORD_CALLS[call.name]
+    const [id] = call.args
+    return typeof id === 'string' && id.length <= 128 ? { ok: true, kind: 'record', record: { do: kind, id } } : answer(none)
+  }
+  return call.name === 'sendSeries' ? await seriesOf(context, call.args[0]) : undefined
+}
+
+const ASKS = { signMessage: 'sign a message', signTypedData: 'sign typed data', signTransaction: 'sign a transaction' }
+
 window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
+  page: (context, coin, door, event, held) => window.fixturePage?.ethereum === undefined
+    ? { do: 'fail', error: JSON.stringify({ code: -32603, message: 'Internal error' }) }
+    : window.fixturePage.ethereum(context, coin, door, event, held),
+
   addressFromKey: (_context, coin, publicKey) => {
     state.calls.addressFromKey += 1
     if (coin !== COIN) return null
@@ -232,28 +282,47 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     return checksum(address)
   },
 
-  prepare: async (context, coin, text, from) => {
+  prepare: async (context, coin, text, from, _keys = null, about = null) => {
     state.calls.prepare += 1
     const call = operationOf(text)
     if (coin !== COIN || call === undefined || !isRecord(from) || typeof from.path !== 'string' || typeof from.scheme !== 'string' || typeof from.address !== 'string') return refused('bad-arguments')
     state.prepared.push(call.name)
     try {
-      return await prepareOperation(context, call, from)
+      if (about === null) return await prepareOperation(context, call, from)
+      const other = await otherOperation(context, call, from)
+      if (other !== undefined) return other
+      const prepared = await prepareOperation(context, call, from)
+      return { ...prepared, kind: 'sign', asks: ASKS[call.name], confirm: 'Sign', keys: [{ scheme: from.scheme, path: from.path }] }
     } catch (error) {
       return error instanceof Refusal ? refused(error.reason) : refused('failed')
     }
   },
 
-  read: (_context, coin, request) => {
+  read: (_context, coin, request, _keys = null, about = null) => {
     state.calls.read += 1
     const payload = request?.payload
     if (coin !== COIN || !(payload instanceof Uint8Array) || payload.length === 0) return refused('bad-arguments')
     if (state.behaviour.noFacts) return refused('unavailable')
     try {
       const facts = factsOf(payload)
-      return facts === null ? refused('bad-arguments') : { ok: true, facts: { ...facts, chips: state.behaviour.chips ? DANGERS : [] } }
+      return facts === null ? refused('bad-arguments') : { ok: true, facts: { ...facts, chips: state.behaviour.chips ? DANGERS : [] }, ...(about === null ? {} : { risk: 5 }) }
     } catch {
       return refused('bad-arguments')
+    }
+  },
+
+  readMany: (_context, coin, requests, _keys, _about, soFar) => {
+    if (coin !== COIN || !Array.isArray(requests) || requests.length === 0) return refused('bad-arguments')
+    const before = typeof soFar === 'string' ? JSON.parse(soFar) : { steps: 0, chain: '' }
+    const facts = requests.map((request) => factsOf(request.payload))
+    if (facts.some((each) => each === null || each.headline !== 'Send a transaction')) return refused('bad-arguments')
+    const steps = before.steps + facts.length
+    const chain = before.chain === '' ? facts[0].rows[0].value : before.chain
+    return {
+      ok: true,
+      facts: { headline: `Send ${String(steps)} transactions in a row`, rows: [{ label: 'Chain', value: chain }, { label: 'Steps', value: String(steps) }], chips: [] },
+      risk: 5,
+      soFar: JSON.stringify({ steps, chain })
     }
   },
 
@@ -263,6 +332,8 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     if (coin !== COIN || call === undefined) return refused('bad-arguments')
     state.lastKeys = Array.isArray(keys) ? keys.length : 0
     try {
+      const digest = digestOf(call, carry)
+      if (digest !== null && state.lastKeys > 0 && !keys.some((key) => signedBy(digest, signature, key.publicKey))) return refused('bad-signature')
       return { ok: true, result: finishOperation(call, carry, signature) }
     } catch (error) {
       return error instanceof Refusal ? refused(error.reason) : refused('failed')

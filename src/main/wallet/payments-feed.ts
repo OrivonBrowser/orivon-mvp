@@ -15,7 +15,7 @@ export interface PaymentsFeed {
   readonly dismiss: (id: string) => boolean
   /** The person's word to stop waiting for a transaction a site sent from the address that held a payment back, in two presses. */
   readonly letGo: (id: string) => boolean
-  /** Moves aside the file of payments in progress (`payments-file`) or of Lightning swaps (`swaps-file`) that this version does not read. */
+  /** Moves aside the file of payments in progress (`payments-file`) that this version does not read. */
   readonly setAside: (id: string) => boolean
   /** The stuck payment a facilitator's row tells of, if one is. */
   readonly stuckOf: (facilitatorId: string) => StuckPayment | undefined

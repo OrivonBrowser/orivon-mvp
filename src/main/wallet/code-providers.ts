@@ -17,24 +17,27 @@ import { finishNostrCipher, prepareNostrCipher } from '../../wallet/nostr/nostr-
 import { nostrKeyAnswer } from '../../wallet/nostr/nostr-code.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import { failedSaying } from '../standards/failure-words.js'
-import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
+import type { CodeProvider, ProviderContext } from '../standards/standard-router.js'
 import { finishing } from './answer-finish.js'
 import { activeCrypto } from './active-crypto.js'
 import { adaptCoreCrypto } from './builtin-adapter.js'
 import { ETH_SERIES_WALLET_PROVIDER_ID, builtinCryptoBy, walletProviderIdOf } from './builtins.js'
-import { isOwnSend, payerOf, rootOf } from './asking-place.js'
+import { rootOf } from './asking-place.js'
+import { createCryptoCoreProviders, createCryptoProviders, ONE_CRYPTO_PATH } from './crypto-provider.js'
+import type { OnePathDeps } from './crypto-provider.js'
+import { ownSendOf, sendChecks } from './own-send-check.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NameCalls } from './name-call-context.js'
 import type { NetReads } from './net-reads.js'
-import type { SendBook, SendEntry } from './send-book.js'
+import type { SendBook } from './send-book.js'
 import { planCall, PLAN_FUNCTIONS } from './plan-call.js'
 import { seriesCall } from './series-call.js'
 import type { SeriesGrantWatch } from './series-grant.js'
 import type { SeriesStore } from './series-store.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
-import type { SignFlowDeps, SignJob } from './sign-flow.js'
+import type { SignFlowDeps } from './sign-flow.js'
 import type { SiteNonces } from './site-nonces.js'
 import { placeTransaction, placingOf } from './site-transaction.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
@@ -42,7 +45,7 @@ import type { Session, SessionDeps } from './wallet-session.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
 import type { WalletService } from './wallet-service.js'
 
-export interface WalletProvidersDeps extends SessionDeps {
+export interface WalletProvidersDeps extends SessionDeps, OnePathDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction' | 'series'>
   readonly flow: SignFlowDeps
@@ -51,7 +54,7 @@ export interface WalletProvidersDeps extends SessionDeps {
   /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
   readonly log?: (message: string) => void
   /** The Crypto the person installed in place of the build's, or the one that answers for a coin the build ships none of, when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
-  readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
+  readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'> & Partial<Pick<InstalledCryptos, 'clientFor'>>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   /** The sends the wallet's own page is making, for the one signature each asks. Left out, a signature asked for the wallet's own send is denied. */
   readonly sends?: SendBook
@@ -101,34 +104,6 @@ const unknownFunction = (): never => { throw fail('invalid', 'not a function of 
 const ETH_VERBS: Readonly<Record<string, string>> = { signMessage: 'sign a message', signTypedData: 'sign typed data', signTransaction: 'sign a transaction' }
 
 const HASH_TYPE_REFUSED_LINE = 'wallet: a transaction was refused before any sheet, because an input to sign names a hash type the wallet does not sign'
-
-const OWN_SEND_MISS = 'wallet: a signature was asked for the wallet page\'s own send and the bytes matched no send the wallet holds, so it was denied'
-
-/**
- * What the send book holds for a signature the payments ask for on behalf of the wallet page's own send, found from the bytes about to be signed; the call is
- * denied, before the Account is used, when it holds nothing. A miss leaves a line in the log and a report note, fixed words with no account, name or amount,
- * because the person is shown nothing for it. A call made for any other root is not an own send and is left as it was.
- */
-function ownSendOf (deps: WalletProvidersDeps, parties: ServedParties, code: string, request: SignRequest, owns?: (script: Uint8Array) => boolean): SendEntry | undefined {
-  if (!isOwnSend(parties)) return undefined
-  const held = deps.sends?.find(payerOf(parties), code, request, owns)
-  if (held === undefined) {
-    const say = deps.log ?? ((message: string) => { console.warn(message) })
-    say(OWN_SEND_MISS)
-    noteProblem({ area: 'wallet', summary: 'A send from your wallet was not signed: what was to be signed matched no send your wallet was making.', code: 'own-send-not-held', detail: 'the bytes matched no held send' })
-    throw fail('denied', 'this call is not allowed')
-  }
-  return held
-}
-
-/**
- * What an own send adds to the signature job: the caution chips, whether the send is still held (asked again just before the key is used), and for a name the
- * check that reads it again and what the sheet says meanwhile; its rows join the others by the caller.
- */
-const sendChecks = (deps: WalletProvidersDeps, send: SendEntry | undefined): Pick<SignJob, 'cautions' | 'recheck' | 'rechecking' | 'stillHeld'> =>
-  send === undefined
-    ? {}
-    : { cautions: send.cautions, stillHeld: () => deps.sends?.holds(send) === true, ...(send.kind === 'name' ? { recheck: send.recheck, ...(send.reading === undefined ? {} : { rechecking: send.reading }) } : {}) }
 
 /** The functions of the `series` group of ETH_0_1: a series of transactions the person confirms once, sent by the browser (`series-call.ts`). */
 const SERIES_FUNCTIONS: ReadonlySet<string> = new Set(['sendSeries', 'seriesStatus', 'seriesCancel'])
@@ -267,6 +242,7 @@ function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
 
 /** The three providers, each of which answers only while the registry lists its Crypto as active. */
 export function createWalletProviders (deps: WalletProvidersDeps): readonly CodeProvider[] {
+  if (deps.onePath ?? ONE_CRYPTO_PATH) return createCryptoProviders(deps)
   return [ethProvider(deps), btcProvider(deps), nostrProvider(deps)]
 }
 
@@ -275,5 +251,6 @@ export function createWalletProviders (deps: WalletProvidersDeps): readonly Code
  * integration that provides the code never answers them. It is the Ethereum provider's own call, held while that provider is and apart from the order of providers.
  */
 export function createWalletCoreProviders (deps: WalletProvidersDeps): readonly CodeProvider[] {
+  if (deps.onePath ?? ONE_CRYPTO_PATH) return createCryptoCoreProviders(deps)
   return [{ ...ethProvider(deps), id: ETH_SERIES_WALLET_PROVIDER_ID, groups: { ETH_0_1: ['series', 'plan'] } }]
 }

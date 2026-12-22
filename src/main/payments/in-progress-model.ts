@@ -164,8 +164,6 @@ function readExpected (value: unknown): Expected | undefined {
 const LEGACY_ENDINGS: ReadonlyMap<string, Ending> = new Map([
   ['a coin it spends was spent by another transaction that a block has, so it can no longer be mined', 'superseded'],
   ['the network did not show the transaction for three days; it may still arrive, and if it does it is this payment', 'may-arrive'],
-  ['the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear', 'watched-lockup'],
-  ['the coins were not on the chain three days after they were last seen; the swap is kept, but Orivon no longer watches it', 'watched-lockup'],
   ['a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended', 'lockup-refunded'],
   ['the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended', 'lockup-spent-elsewhere']
 ])
@@ -404,7 +402,7 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>, car
   // A record that writes a member twice at any depth is read as the last, and the earlier copy would be gone at the next save: it is kept as written, unread.
   const doubled = new Set(items.filter(repeatsInside).map((item) => item.value))
   const { records, layout } = scanKept(paymentShape(knownExecutors, roomFor(items, knownExecutors), doubled), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
-  return { payments: records, layout, whole: false, ...(carried ? { carried } : {}) }
+  return { payments: records, layout, whole: false, ...(carried ? { carried: true } : {}) }
 }
 
 /** The text of the file for `payments` and the records `kept` holds, and the layout that text has. */

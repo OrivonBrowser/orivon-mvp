@@ -1,10 +1,10 @@
 // The refund of a Boltz swap against real chains. Opt-in and skipped, with the reason printed, unless ORIVON_DEVNETS=1 is set and Docker
-// answers (test/support/devnets/README.md); it drives the durable swap code over Node's own fetch and a real bitcoind, so it needs no
+// answers (test/support/devnets/README.md); it drives the swap code of the Boltz package over Node's own fetch and a real bitcoind, so it needs no
 // Electron build.
 //
 // The first block runs on the Bitcoin regtest of the Esplora image and proves what the refund depends on: a signed refund is refused as
 // non-final one block before the swap's refund height, the same bytes are accepted at it, and they pay the person's own address. The second
-// block needs Boltz's regtest image (ORIVON_BOLTZ_REGTEST_IMAGE, an image that serves the Boltz API; the public boltz/regtest has only the nodes): the real service makes the swap the browser
+// block needs Boltz's regtest image (ORIVON_BOLTZ_REGTEST_IMAGE, an image that serves the Boltz API; the public boltz/regtest has only the nodes): the real service makes the swap the package
 // rebuilds, pays an invoice of the second Lightning node when the exact amount is locked, and holds an under-paid lockup until the refund.
 //
 //   ORIVON_DEVNETS=1 npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-boltz-regtest.test.ts
@@ -13,12 +13,13 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { Transaction } from '@scure/btc-signer'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createBoltzClient } from '../../src/payments/clients/boltz.js'
-import { checkQuotedLeg } from '../../src/payments/check-quote.js'
-import { BITCOIN, createBoltzFacilitator, LIGHTNING } from '../../src/payments/facilitators/boltz.js'
-import type { BoltzSwapRecord } from '../../src/payments/facilitators/boltz.js'
-import { rebuildSwap } from '../../src/payments/facilitators/boltz-record.js'
-import { claimLeafScript, refundLeafScript, swapOutput } from '../../src/payments/facilitators/boltz-tree.js'
+import type { IntegrationCallContext } from '../../src/contracts/index.js'
+import { createBoltzClient } from '../../src/packages/boltz/integration/client.js'
+import { BOLTZ_CODE, BTC_READ_CODE } from '../../src/packages/boltz/integration/declaration.js'
+import { readKeep } from '../../src/packages/boltz/integration/keep.js'
+import type { Lock } from '../../src/packages/boltz/integration/keep.js'
+import { claimLeafScript, refundLeafScript, swapOutput } from '../../src/packages/boltz/integration/lock-tree.js'
+import { BITCOIN, createSwapRow, LIGHTNING } from '../../src/packages/boltz/integration/swap-row.js'
 import { decodeAddress, encodeAddress } from '../../src/wallet/btc/btc-address.js'
 import { buildSwapRefund, finishRefund, inspectSwapRefund, refundDigest } from '../../src/wallet/btc/swap-refund.js'
 import type { Lockup, RefundTree } from '../../src/wallet/btc/swap-refund.js'
@@ -120,32 +121,31 @@ describe('a swap made by a real Boltz', () => {
   }, 400_000)
   afterAll(async () => { await boltz?.stop() })
 
-  /** The record the facilitator keeps after the real service made a swap for a new invoice of the second node. */
-  async function swapFor (sats: number): Promise<{ record: BoltzSwapRecord, paymentHash: string, id: string }> {
-    const kept: BoltzSwapRecord[] = []
-    const service = createBoltzClient({ fetch: async (url, init) => await fetch(url, init), endpoint: boltz.api })
-    const facilitator = createBoltzFacilitator({
-      service,
-      network: 'regtest',
-      now: Date.now,
-      tipHeight: async () => Number(await boltz.cli('getblockcount')),
-      refundKeys: { reserve: async () => ({ index: kept.length, publicKey: REFUND_PUBLIC }) },
-      swaps: { save: async (record) => { kept.push(record) } }
-    })
-    const request = { from: BITCOIN, to: LIGHTNING, amount: BigInt(sats) }
-    const [quoted] = await facilitator.quote(request)
-    const checked = checkQuotedLeg(quoted, request, facilitator, Date.now(), { maxQuoteLifetimeMs: 300_000 })
-    if (!('leg' in checked)) throw new Error(`the quote was dropped: ${checked.drop}`)
+  /** A client of the real service, over Node's own fetch. */
+  const serviceOf = (): ReturnType<typeof createBoltzClient> => createBoltzClient({ fetch: async (url, init) => await fetch(url, init as RequestInit), endpoint: boltz.api })
+
+  /** What the facilitator keeps after the real service made a swap for a new invoice of the second node. */
+  async function swapFor (sats: number): Promise<{ lock: Lock, paymentHash: string }> {
+    const service = serviceOf()
+    const answers: Record<string, Record<string, unknown>> = {
+      [BOLTZ_CODE]: { pairs: async () => await service.pairs(), createSubmarine: async (request: Parameters<typeof service.createSubmarine>[0]) => await service.createSubmarine(request) },
+      [BTC_READ_CODE]: { getBlockHeight: async () => Number(await boltz.cli('getblockcount')) }
+    }
+    const context = { use: async (code: string) => answers[code], signal: new AbortController().signal } as unknown as IntegrationCallContext
+    const row = createSwapRow({ refusal: (words) => new Error(words) }, { network: 'regtest' })
+    const call = async (fn: string, ...args: unknown[]): Promise<Record<string, unknown>> => await (row[fn] as (...all: unknown[]) => Promise<Record<string, unknown>>)(context, ...args)
+    const quoted = await call('quote', { from: BITCOIN, to: LIGHTNING, amount: String(sats) })
+    const [leg] = quoted['legs'] as unknown[]
+    if (leg === undefined) throw new Error('nothing was quoted')
     const made = await boltz.invoice(sats)
-    await facilitator.prepare(checked.leg, { destination: made.invoice })
-    const record = kept[0]
-    if (record === undefined) throw new Error('the facilitator kept no swap')
-    expect(rebuildSwap(record)).not.toBeNull()
-    return { record, paymentHash: made.paymentHash, id: record.id }
+    const prepared = await call('prepare', leg, { destination: made.invoice, refundKey: bytesToHex(REFUND_PUBLIC) })
+    const lock = readKeep(prepared['keep'])
+    if (lock === null) throw new Error(`the facilitator kept no swap: ${JSON.stringify(prepared)}`)
+    return { lock, paymentHash: made.paymentHash }
   }
 
   async function statusOf (id: string, until: (status: string) => boolean): Promise<string> {
-    const service = createBoltzClient({ fetch: async (url, init) => await fetch(url, init), endpoint: boltz.api })
+    const service = serviceOf()
     let status = ''
     for (let attempt = 0; attempt < 60; attempt++) {
       status = (await service.swapStatus(id))?.status ?? ''
@@ -158,10 +158,10 @@ describe('a swap made by a real Boltz', () => {
 
   it.skipIf(SKIP_BOLTZ !== undefined)('pays the invoice when the exact amount is locked, and the preimage its node reveals is the payment hash\'s', async () => {
     await boltz.mine(1)
-    const { record, paymentHash } = await swapFor(100_000)
-    await boltz.cli('sendtoaddress', record.address, (record.expectedAmount / 100_000_000).toFixed(8))
+    const { lock, paymentHash } = await swapFor(100_000)
+    await boltz.cli('sendtoaddress', lock.address, (lock.lock / 100_000_000).toFixed(8))
     await boltz.mine(1)
-    expect(['invoice.paid', 'transaction.claim.pending', 'transaction.claimed']).toContain(await statusOf(record.id, (status) => status.startsWith('invoice.paid') || status.startsWith('transaction.claim')))
+    expect(['invoice.paid', 'transaction.claim.pending', 'transaction.claimed']).toContain(await statusOf(lock.id, (status) => status.startsWith('invoice.paid') || status.startsWith('transaction.claim')))
     const preimage = await boltz.preimageOf(paymentHash)
     expect(preimage).not.toBeNull()
     expect(bytesToHex(sha256(hexToBytes(preimage ?? '')))).toBe(paymentHash)
@@ -169,12 +169,10 @@ describe('a swap made by a real Boltz', () => {
 
   it.skipIf(SKIP_BOLTZ !== undefined)('holds a lockup that is a satoshi short until the refund height, and the refund is final only then', async () => {
     await boltz.mine(1)
-    const { record } = await swapFor(100_000)
-    const rebuilt = rebuildSwap(record)
-    if (rebuilt === null) throw new Error('the record does not rebuild')
-    const txid = await boltz.cli('sendtoaddress', record.address, ((record.expectedAmount - 1) / 100_000_000).toFixed(8))
+    const { lock } = await swapFor(100_000)
+    const txid = await boltz.cli('sendtoaddress', lock.address, ((lock.lock - 1) / 100_000_000).toFixed(8))
     await boltz.mine(1)
-    expect(await statusOf(record.id, (status) => status === 'transaction.lockupFailed')).toBe('transaction.lockupFailed')
-    await proveRefundHeight(boltz, rebuilt.tree, rebuilt.outputKey, await lockupOf(boltz, txid, record.address))
+    expect(await statusOf(lock.id, (status) => status === 'transaction.lockupFailed')).toBe('transaction.lockupFailed')
+    await proveRefundHeight(boltz, lock.tree, lock.outputKey, await lockupOf(boltz, txid, lock.address))
   }, 400_000)
 })

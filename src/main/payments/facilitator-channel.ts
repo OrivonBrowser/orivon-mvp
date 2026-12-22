@@ -2,7 +2,7 @@
 // after Pay, but every call goes over the integration channel to a page that has no network of its own, and every answer is believed only
 // as far as the quote that came first allows. `quote` carries the pair and the amount and nothing else; `check` and `prepare` are the two
 // calls that carry where the leg's output goes, and neither carries the address that pays. What the quote fixed is kept here until the leg
-// is prepared, and what `prepare` answered for the steps is kept until the executor signs them. `status` and `next` are read here too.
+// is prepared, and what `prepare` answered for the steps is kept until the executor signs them. `next` is read here too.
 
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
@@ -176,7 +176,6 @@ const wireDetails = (details: PrepareDetails, key: LegKey | undefined): Record<s
 /** The note a facilitator asks the browser to keep: printable ASCII, so that it can go into the payments file and back unchanged. */
 const KEEP = /^[\x20-\x7e]{0,2048}$/
 const MAX_REFUSED_WORDS = 160
-const MAX_STATUS_WORDS = 160
 
 /** What a prepared answer says, before the target and the steps in it are held to the quote. */
 function preparedOf (raw: unknown): { readonly input: bigint, readonly output: bigint, readonly fee: LegFee, readonly target: unknown, readonly steps: unknown, readonly keep: unknown } | undefined {
@@ -320,40 +319,6 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     quote: async (request, signal) => await quote(request, signal),
     prepare: async (leg, details, signal) => await prepare(leg, details, signal),
     checkDestination: async (leg, destination, signal) => await checkDestination(leg, destination, signal)
-  }
-}
-
-/**
- * What a facilitator says of a leg whose first transaction the browser sent. `sent` names the transaction it says paid the destination, which the browser reads for itself, or for an
- * invoice the proof it was paid; `returned` says the coins came back, `step` that a signature of the person's is due. `words` are the facilitator's own, shown under its name.
- */
-export type FacilitatorStatus =
-  | { readonly state: 'waiting' | 'returned' | 'failed' | 'step', readonly words?: string }
-  | { readonly state: 'sent', readonly transaction?: string, readonly delivered?: string, readonly proof?: string, readonly words?: string }
-
-const TXID = /^(?:0x)?[0-9a-f]{64}$/
-const PROOF = /^[0-9a-f]{64}$/
-const UNITS = /^\d{1,40}$/
-const STATES = ['returned', 'failed', 'step'] as const
-
-/** The answer of `status`, or `waiting` for anything the browser cannot read: it moves nothing. */
-export function readStatus (raw: unknown): FacilitatorStatus {
-  const fields = record(raw)
-  const said = readText(fields?.['words'], MAX_STATUS_WORDS)
-  const words = said === undefined || said === '' ? {} : { words: said }
-  const state = STATES.find((known) => known === fields?.['state'])
-  if (state !== undefined) return { state, ...words }
-  if (fields?.['state'] !== 'sent') return { state: 'waiting', ...words }
-  const id = typeof fields['transaction'] === 'string' ? fields['transaction'].toLowerCase() : ''
-  const proof = typeof fields['proof'] === 'string' ? fields['proof'].toLowerCase() : ''
-  const delivered = fields['delivered']
-  if (!TXID.test(id) && !PROOF.test(proof)) return { state: 'waiting', ...words }
-  return {
-    state: 'sent',
-    ...(TXID.test(id) ? { transaction: id } : {}),
-    ...(typeof delivered === 'string' && UNITS.test(delivered) ? { delivered } : {}),
-    ...(PROOF.test(proof) ? { proof } : {}),
-    ...words
   }
 }
 

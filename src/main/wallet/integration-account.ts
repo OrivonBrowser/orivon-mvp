@@ -5,6 +5,8 @@
 // each answer by the rules of its payload type against the keys this Account gave, before the person's sheet closes, and counts an
 // answer that fails against the Account (`sign-flow.ts`, `../../wallet/answer-check.ts`). Several signatures in one call (`accountOperateMany`) are asked only
 // of an Account whose descriptor for each request lists `sign-many`; each request passes what one does alone, and the reply must be one string of bytes for each.
+// Where the installed Crypto alone reads and checks its coin (`onePath`), nothing of a coin is read here: a key, a peer's key and a cipher text are held to their size, and a payload type to
+// being a word, since the Crypto refuses a key it cannot spell and an answer that is not the signature it asked for.
 import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { ACCOUNT_STATES, CIPHER_DIRECTIONS, CIPHER_SCHEME, MAX_BATCH_REQUESTS, MAX_PLAINTEXT_BYTES, MAX_SIGN_PAYLOAD_BYTES } from '../../wallet/account.js'
@@ -34,6 +36,8 @@ export interface IntegrationAccountDeps {
   readonly strike: (reason: string) => void
   /** The keys this Account answered first, kept outside the provider so that a new provider for the same Account (an update, a restart) is held to them. Without it they are held in memory for this provider alone. */
   readonly pins?: KeyPins
+  /** The installed Crypto alone reads and checks its coin: keys, cipher texts and payload types are held to size and shape alone. */
+  readonly onePath?: boolean
 }
 
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$/
@@ -44,6 +48,10 @@ const MAX_PATH = 1024
 const MAX_ANSWER_BYTES = MAX_SIGN_PAYLOAD_BYTES
 /** The most a NIP-44 conversation decrypts to and the most it encrypts. */
 const MAX_UTF8 = MAX_PLAINTEXT_BYTES
+/** The most bytes a public key or a peer's key may be: an uncompressed key, the longest the standards carry. */
+const MAX_KEY_BYTES = 65
+/** The longest a cipher text of the cipher an Account offers may be, as `ACCOUNT_0_1` bounds it. */
+const MAX_CIPHERTEXT_BYTES = 87_472
 const REFUSALS: readonly string[] = ['unknown-account', 'locked', 'needs-setup', 'unsupported', 'path-not-served', 'payload-too-large', 'rejected', 'not-removable', 'failed']
 
 type Refusal = { readonly ok: false, readonly reason: AccountRefusal }
@@ -52,6 +60,7 @@ const isWord = (value: unknown): value is string => typeof value === 'string' &&
 const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array
 const isRefusal = (value: unknown): value is AccountRefusal => typeof value === 'string' && REFUSALS.includes(value)
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+const isKey = (value: unknown): value is Uint8Array => isBytes(value) && value.length > 0 && value.length <= MAX_KEY_BYTES
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
 
 /** One request that passed what is settled before the Account is asked, and what the Account is sent of it. */
@@ -128,7 +137,7 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     // A payload type is the wallet's to name and to check: this serves any of them the descriptor lets the Account sign, and none it does not list.
     const found = entries
       ? descriptors().find((descriptor) => descriptor.algorithm.scheme === request.scheme && isVaultDescriptor(descriptor)) ?? refused('unsupported')
-      : isPayloadType(request.payloadType)
+      : deps.onePath === true || isPayloadType(request.payloadType)
         ? serving(request.scheme, request.path, (descriptor) => descriptor.algorithm.capabilities.includes('sign') && wants(descriptor))
         : refused('unsupported')
     if ('ok' in found) return found
@@ -145,14 +154,17 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     return { entries, sent: { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload, context, ...(indexes.length === 0 ? {} : { ownIndexes: indexes }) } }
   }
 
+  /** A key the wallet can hold the Account to: of its scheme's curve, or where the Crypto alone reads its coin, of a key's size. */
+  const acceptsKey = (scheme: string, key: unknown): key is Uint8Array => deps.onePath === true ? isKey(key) : isPublicKey(scheme, key)
+
   async function keyOf (accountId: string, scheme: string, path: string, scope: CallScope | undefined): Promise<{ readonly ok: true, readonly publicKey: Uint8Array } | Refusal> {
     // A key the browser cannot read cannot be held to, and the wallet signs nothing it cannot check the Account's key of.
-    if (!isKeyScheme(scheme)) return refused('unsupported')
+    if (deps.onePath !== true && !isKeyScheme(scheme)) return refused('unsupported')
     const reply = record(await ask('accountGetKey', [accountId, { scheme, path }], scope))
     if (reply === undefined) return refused('failed')
     if (reply['ok'] !== true) return reasonOf(reply)
     const publicKey = reply['publicKey']
-    if (!isPublicKey(scheme, publicKey)) {
+    if (!acceptsKey(scheme, publicKey)) {
       deps.strike('answered a public key that is not one of its scheme')
       return refused('failed')
     }
@@ -268,7 +280,7 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
       const found = serving(descriptors().find(offersCipher)?.algorithm.scheme, request.path, offersCipher)
       if ('ok' in found) return found
       if (!CIPHER_DIRECTIONS.includes(request.direction)) return refused('unsupported')
-      if (!isPublicKey(SCHNORR_SCHEME, request.peerPublicKey) || !isBytes(request.payload) || request.payload.length === 0) return refused('failed')
+      if (!(deps.onePath === true ? isKey(request.peerPublicKey) : isPublicKey(SCHNORR_SCHEME, request.peerPublicKey)) || !isBytes(request.payload) || request.payload.length === 0) return refused('failed')
       if (request.payload.length > Math.min(found.context.maxPayloadSize, MAX_SIGN_PAYLOAD_BYTES)) return refused('payload-too-large')
       const { direction } = request
       const reply = record(await ask('accountCipher', [accountId, { scheme: request.scheme, direction, path: request.path, peerPublicKey: request.peerPublicKey, payload: request.payload }], scope))
@@ -276,7 +288,7 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
       if (reply['ok'] !== true) return reasonOf(reply)
       const out = reply[direction === 'encrypt' ? 'ciphertext' : 'plaintext']
       const wrong = reply['direction'] !== direction || reply[direction === 'encrypt' ? 'plaintext' : 'ciphertext'] !== undefined || !isBytes(out) ||
-        (direction === 'encrypt' ? !hasPayloadShape(out) : out.length === 0 || out.length > MAX_UTF8 || !isUtf8(out))
+        (direction === 'encrypt' ? !(deps.onePath === true ? out.length > 0 && out.length <= MAX_CIPHERTEXT_BYTES : hasPayloadShape(out)) : out.length === 0 || out.length > MAX_UTF8 || !isUtf8(out))
       if (wrong || !isBytes(out)) {
         deps.strike('answered a message that is not in the shape its direction defines')
         return refused('failed')

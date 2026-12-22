@@ -399,37 +399,37 @@ describe('the payments in progress', () => {
   })
 
   describe('the button that sets a file aside', () => {
-    const FILE: PaymentsView = { items: [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped', legs: [], now: 'x', ifItStops: 'y', actions: ['set-aside'] }], active: 0 }
+    const FILE: PaymentsView = { items: [{ id: 'payments-file', title: 'Saved payments', status: 'stopped', legs: [], now: 'x', ifItStops: 'y', actions: ['set-aside'] }], active: 0 }
 
     it('does nothing on one press, and marks the row armed for the second', async () => {
       const ctx = setup()
       ctx.setPayments(FILE)
-      const view = await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      const view = await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       expect(ctx.setAside).not.toHaveBeenCalled()
-      expect(view).toMatchObject({ state: 'payments', payments: { items: [{ id: 'swaps-file', armed: true }] } })
+      expect(view).toMatchObject({ state: 'payments', payments: { items: [{ id: 'payments-file', armed: true }] } })
     })
 
     it('does it on a second press after the guard, and only once', async () => {
       const ctx = setup()
       ctx.setPayments(FILE)
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       ctx.wait(600)
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       expect(ctx.setAside).toHaveBeenCalledTimes(1)
-      expect(ctx.setAside).toHaveBeenCalledWith('swaps-file')
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      expect(ctx.setAside).toHaveBeenCalledWith('payments-file')
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       expect(ctx.setAside).toHaveBeenCalledTimes(1)
     })
 
     it('does not count a second press that comes at once, as a double click does, nor one that comes too late', async () => {
       const ctx = setup()
       ctx.setPayments(FILE)
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       ctx.wait(100)
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       expect(ctx.setAside).not.toHaveBeenCalled()
       ctx.wait(20_000)
-      expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+      expect(await ctx.ask({ type: 'setAside', payment: 'payments-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
       expect(ctx.setAside).not.toHaveBeenCalled()
     })
 
@@ -437,19 +437,19 @@ describe('the payments in progress', () => {
       for (const leave of [{ type: 'back' }, { type: 'close' }] as const) {
         const ctx = setup()
         ctx.setPayments(FILE)
-        await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+        await ctx.ask({ type: 'setAside', payment: 'payments-file' })
         ctx.wait(600)
         await ctx.ask(leave)
         await ctx.ask({ type: 'payments' })
-        expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+        expect(await ctx.ask({ type: 'setAside', payment: 'payments-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
         expect(ctx.setAside).not.toHaveBeenCalled()
       }
     })
 
     it.each([
-      [{ type: 'askAgain', payment: 'swaps-file' }],
-      [{ type: 'dismiss', payment: 'swaps-file' }],
-      [{ type: 'armDismiss', payment: 'swaps-file' }],
+      [{ type: 'askAgain', payment: 'payments-file' }],
+      [{ type: 'dismiss', payment: 'payments-file' }],
+      [{ type: 'armDismiss', payment: 'payments-file' }],
       [{ type: 'switchAccount', account: refOf(MAIN) }],
       [{ type: 'setNetwork', network: 'mainnet' }],
       [{ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }]
@@ -457,20 +457,20 @@ describe('the payments in progress', () => {
       const ctx = setup()
       ctx.setPayments(FILE)
       await ctx.ask({ type: 'summary' })
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       ctx.wait(600)
       await ctx.ask(other)
-      expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+      expect(await ctx.ask({ type: 'setAside', payment: 'payments-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
       expect(ctx.setAside).not.toHaveBeenCalled()
     })
 
     it('stays armed through the popover reporting its height, which the page does after every draw', async () => {
       const ctx = setup()
       ctx.setPayments(FILE)
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       await ctx.ask({ type: 'contentHeight', height: 300 })
       ctx.wait(600)
-      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'setAside', payment: 'payments-file' })
       expect(ctx.setAside).toHaveBeenCalledTimes(1)
     })
 
@@ -481,7 +481,7 @@ describe('the payments in progress', () => {
         const ctx = setup({ now: () => at })
         ctx.setPayments(FILE)
         await ctx.ask({ type: 'payments' })
-        await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+        await ctx.ask({ type: 'setAside', payment: 'payments-file' })
         const before = ctx.sent.length
         at += 9_000
         vi.advanceTimersByTime(9_000)
@@ -490,7 +490,7 @@ describe('the payments in progress', () => {
         vi.advanceTimersByTime(1_100)
         const drawn = ctx.sent.slice(before).map((each) => each.payload as { state: string, payments?: PaymentsView })
         expect(drawn.length).toBeGreaterThan(0)
-        expect(drawn.at(-1)).toMatchObject({ state: 'payments', payments: { items: [{ id: 'swaps-file' }] } })
+        expect(drawn.at(-1)).toMatchObject({ state: 'payments', payments: { items: [{ id: 'payments-file' }] } })
         expect(drawn.at(-1)?.payments?.items[0]?.armed).toBeUndefined()
         const settled = ctx.sent.length
         vi.advanceTimersByTime(60_000)

@@ -1,6 +1,7 @@
 // What an install holds a Crypto and an Address list to. The wallet asks an installed Crypto through `CRYPTO_RULES_0_1` and an Address
 // list through `ADDRESS_LIST_0_1`, so the tests of the coin's own module (`ETH_0_1`, `NOSTR_0_1`) run through the proxy the wallet would use,
 // over a test Account that holds a published key and a test network that answers the chain only; the person's Account is never reached.
+// Where the installed Crypto alone reads and checks its coin (`ConformanceDeps.onePath`), it is held to the published addresses of the coin through `addressFromKey`, and to no signature.
 // A list is asked what it describes and held to the coin's keys and to the lists the wallet offers already. Nothing here writes.
 import { parseStandardCode, moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { AddressListIntegration, CryptoIntegration, Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
@@ -17,8 +18,8 @@ import { listFits } from '../../wallet/compatibility.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import { createConformanceAccount, nostrConformanceInvoke } from '../../wallet/nostr/conformance.js'
 import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
-import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
-import { formatsOf } from '../../standards/coins/index.js'
+import { addressRowsOf } from '../../standards/coins/address-rows.js'
+import { formatsOf, payloadTypesOf } from '../../standards/coins/index.js'
 import { CRYPTO_REQUIRES } from '../wallet/builtins.js'
 import { BTC_READ_CODE, ETH_READ_CODE } from '../wallet/net-reads.js'
 import { createIntegrationAddressList, declaredListCall, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
@@ -34,8 +35,8 @@ import type { CheckNetworks } from './node-hosting.js'
 /** The refusal of a declaration that lists a coin the build cannot hold an installed Crypto or Address list to. */
 export function walletCodeRefusals (declaration: { readonly type: string, readonly codes?: readonly StandardCode[] }): readonly Refusal[] {
   if (declaration.type !== 'crypto' && declaration.type !== 'address-list') return []
-  const shipped = declaration.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.filter((code) => Object.hasOwn(CONFORMANCE_DRIVERS, code)) : LISTABLE_CODES
-  const wrong = (declaration.codes ?? []).filter((code) => !shipped.includes(code) || payloadTypesFor(code).length === 0)
+  const shipped = declaration.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.filter((code) => addressRowsOf(code).length > 0) : LISTABLE_CODES
+  const wrong = (declaration.codes ?? []).filter((code) => !shipped.includes(code) || payloadTypesOf(code).length === 0)
   return wrong.length === 0 ? [] : [walletCoin(declaration.type, shipped, wrong)]
 }
 
@@ -107,6 +108,12 @@ async function checkCrypto (declaration: CryptoIntegration, invoke: (code: strin
     if (report.failed.length > 0) return { refusal: conformanceFailed(declaration.name, CRYPTO_RULES_CODE, report.failed.length, report.ran) }
   }
   for (const code of declaration.codes) {
+    if (deps.onePath === true) {
+      const spelled = await checkAddresses(declaration, code, invoke(CRYPTO_RULES_CODE), deps)
+      if ('refusal' in spelled) return spelled
+      total = add(total, spelled)
+      continue
+    }
     const module = deps.registry.lookup(code)
     const through = cryptoInvoke(code, invoke(CRYPTO_RULES_CODE))
     if (module === null || through === undefined) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
@@ -118,6 +125,27 @@ async function checkCrypto (declaration: CryptoIntegration, invoke: (code: strin
     total = add(total, report)
   }
   return { report: total }
+}
+
+/** What one code's published addresses hold a Crypto to: every row spelled as published, asked through `addressFromKey`. */
+async function checkAddresses (declaration: CryptoIntegration, code: StandardCode, call: ConformanceInvoke, deps: ConformanceDeps): Promise<ConformanceReport | { readonly refusal: RunRefusal }> {
+  const rows = addressRowsOf(code)
+  if (deps.registry.lookup(code) === null || rows.length === 0) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
+  const wrong: string[] = []
+  for (const row of rows) {
+    let spelled: unknown
+    try {
+      spelled = await call('addressFromKey', [code, row.publicKey.slice(), row.path, row.format ?? null])
+    } catch {
+      spelled = undefined
+    }
+    if (spelled !== row.address) wrong.push(`${row.path} ${row.format ?? ''}`.trim())
+  }
+  if (wrong.length > 0) {
+    console.warn(`[integrations] ${declaration.name} did not spell the published addresses of ${code}: ${wrong.join('; ')}`)
+    return { refusal: conformanceFailed(declaration.name, code, wrong.length, rows.length) }
+  }
+  return { passed: rows.length, answered: rows.length, ran: rows.length, skipped: 0, failed: [] }
 }
 
 /** What holds an Address list's description to the coin's keys and to the lists the wallet offers already: the pin it is recorded under, or why it is refused. Reads the description and the profile, and starts nothing. */
@@ -182,7 +210,8 @@ async function checkDeclaredList (declaration: AddressListIntegration, call: Add
 /** A Crypto the build carries is held to what its host path reads without a host: the module of each code and the coin's test driver must be in this build. */
 function checkCarriedCrypto (declaration: CryptoIntegration, deps: ConformanceDeps): Outcome {
   for (const code of declaration.codes) {
-    if (deps.registry.lookup(code) === null || CRYPTO_REQUIRES[code] === undefined || !Object.hasOwn(CONFORMANCE_DRIVERS, code)) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
+    const tested = deps.onePath === true ? addressRowsOf(code).length > 0 : Object.hasOwn(CONFORMANCE_DRIVERS, code)
+    if (deps.registry.lookup(code) === null || CRYPTO_REQUIRES[code] === undefined || !tested) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
   }
   return { report: undefined }
 }
@@ -198,7 +227,8 @@ export async function checkWalletCode (declaration: CryptoIntegration | AddressL
   if (declaration.type === 'address-list' && declared !== undefined) return await checkDeclaredList(declaration, declared, deps)
   if (declaration.type === 'crypto' && deps.carried === true) return checkCarriedCrypto(declaration, deps)
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
-  const started = await deps.startNode(declaration, checkNetworksOf(declaration))
+  // A Crypto held to its addresses alone reads no chain, so its host is given no network.
+  const started = await deps.startNode(declaration, deps.onePath === true ? undefined : checkNetworksOf(declaration))
   if (!started.ok) return { refusal: nodeNotStarted(name, started.reason) }
   let checked: Outcome
   try {

@@ -51,7 +51,7 @@ export async function siteCryptoState<State> (app: ElectronApplication, principa
 }
 
 /** Makes the host of the Crypto at `principal` dishonest or unable to read (`wrongAddress`, `otherPath`, `extraField`, `noFacts`, `chips`), or honest again. */
-export async function misbehaveSiteCrypto (app: ElectronApplication, principal: string, change: Record<string, boolean>): Promise<void> {
+export async function misbehaveSiteCrypto (app: ElectronApplication, principal: string, change: Record<string, boolean | number>): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'cryptoBehaviour', change)
 }

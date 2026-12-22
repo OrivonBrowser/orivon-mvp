@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlainValue } from '../crypto.js'
-import { decodePlain, encodePlain, MAX_PLAIN_DEPTH } from '../plain-wire.js'
+import { decodePlain, encodePlain, encodePlainParts, MAX_PLAIN_DEPTH } from '../plain-wire.js'
 
 const ROUND_TRIPS: readonly PlainValue[] = [
   null, true, 'text', 0, -1.5, 'ü€𝄞',
@@ -61,5 +61,33 @@ describe('the text a Crypto is handed plain data as', () => {
     expect(Object.getPrototypeOf(read)).toBe(Object.prototype)
     expect(Object.hasOwn(read, '__proto__')).toBe(true)
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined()
+  })
+})
+
+describe('bytes written beside the text', () => {
+  const value = { name: 'sendPlan', args: [{ data: new Uint8Array([1, 2]), more: [new Uint8Array([3])], $part: 0 }] }
+
+  it('are read back as they were, and the text holds none of them', () => {
+    const written = encodePlainParts(value, 1_000, 4)
+    expect(written?.parts).toHaveLength(2)
+    expect(written?.text).not.toContain('$bytes')
+    expect(decodePlain(written?.text, 1_000, written?.parts)).toEqual(value)
+  })
+
+  it('are refused when there are more than the reader takes, or the text is too long', () => {
+    expect(encodePlainParts(value, 1_000, 1)).toBeNull()
+    expect(encodePlainParts(value, 10, 4)).toBeNull()
+  })
+
+  it('cannot be named by a text without them, past their end or by anything but a whole number', () => {
+    expect(decodePlain('{"$part":0}', 100)).toBeUndefined()
+    expect(decodePlain('{"$part":1}', 100, [new Uint8Array()])).toBeUndefined()
+    for (const index of ['"0"', '-1', '0.5', '"length"']) expect(decodePlain(`{"$part":${index}}`, 100, [new Uint8Array()])).toBeUndefined()
+  })
+
+  it('cannot be forged by an object of a site\'s own, which keeps its key', () => {
+    const written = encodePlainParts({ $part: 0 }, 100, 4)
+    expect(written).toEqual({ text: '{"$$part":0}', parts: [] })
+    expect(decodePlain(written?.text, 100, [new Uint8Array([9])])).toEqual({ $part: 0 })
   })
 })

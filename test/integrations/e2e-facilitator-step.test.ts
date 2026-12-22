@@ -14,7 +14,7 @@ import { buildSwapRefund, refundOutput } from '../../src/wallet/btc/swap-refund.
 import type { RefundTree } from '../../src/wallet/btc/swap-refund.js'
 import { BIP84, funding, ownScript } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { validInvoice } from '../../src/payments/tests/invoice-builder.js'
-import { keyOf } from '../../src/payments/facilitators/tests/swap-builder.js'
+import { keyOf } from '../../src/packages/boltz/integration/tests/swap-builder.js'
 import { EVERY_LEG } from '../apps/integrations/swap-facilitator/site.mjs'
 import { confirmGone, pressConfirm } from '../support/confirm-support.js'
 import { entryPath, openIntegrations, pressArmed } from '../support/integrations-page-support.js'
