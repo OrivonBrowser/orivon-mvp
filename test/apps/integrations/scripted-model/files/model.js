@@ -26,6 +26,10 @@
   }
   const FORCED = { refuse: 'fail-before', drop: 'fail-after' }
 
+  /** By a model's own id, the maker's public id and name this copy says the model is. */
+  let known = {}
+  const listed = () => MODELS.map((model) => Object.hasOwn(known, model.id) ? { ...model, known: known[model.id] } : model)
+
   const state = { name: window.nodeName, started: [], cancelled: [], left: [], requests: [] }
   let mode = 'serve'
   let queue = []
@@ -36,6 +40,9 @@
   window.setMode = (next) => { mode = next; return mode }
   /** The scripts the next calls answer from, one each, in order; a call after the last answers as it would have. */
   window.queueScripts = (scripts) => { queue = [...scripts]; return queue.length }
+
+  /** Says which model each of these is, to `models`; an id left out says nothing. */
+  window.setKnown = (next) => { known = { ...next }; return true }
 
   const refuse = (code, message) => Object.assign(new Error(message), { code })
 
@@ -144,10 +151,10 @@
     })()
   }
 
-  window.scriptedModel = { MODELS, SCRIPTS, respond, models: () => MODELS }
+  window.scriptedModel = { MODELS, SCRIPTS, respond, models: listed }
   if (window.orivonIntegration !== undefined) {
     window.orivonIntegration.provide(CODE, {
-      models: (context) => { state.started.push('models'); return MODELS },
+      models: (context) => { state.started.push('models'); return listed() },
       respond
     })
   }
