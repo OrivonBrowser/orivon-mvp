@@ -20,6 +20,15 @@ interface Shape { readonly name: string, readonly isDirent?: boolean, readonly f
 /** What a call that should have thrown threw, in the fields an app branches on; `threw: false` when it returned. */
 export type Raised = { threw: false } | { threw: true, name: string, code: string | undefined, message: string }
 
+export interface SharedFile {
+  readonly nlink: number[]
+  readonly sameIno: boolean
+  readonly throughFirst: string
+  readonly left: string
+  readonly linkCountLeft: number
+  readonly synchronous: string
+}
+
 export interface FsSurfaceResults {
   /** The folder of the app's files this run worked in. */
   readonly root?: string
@@ -59,8 +68,8 @@ export interface FsSurfaceResults {
   readonly truncate?: Outcome<{ shorter: string, longer: number[], none: number, missing: string }>
   /** What `exists` calls back with for a file and for a path that is not there, and how many arguments it passes. */
   readonly exists?: Outcome<{ file: boolean, missing: boolean, argumentCount: number }>
-  /** Orivon's: `link` checks its arguments and the files, then fails `EPERM` and makes no second name. */
-  readonly link?: Outcome<{ code: string, syscall: string, names: boolean, madeNothing: boolean, missingSource: string, taken: string, badExistingPath: Raised, badNewPath: Raised }>
+  /** `link` checks its arguments and the files; then it makes the second name (`shared`), or with a shim that has no hard links fails `EPERM`. */
+  readonly link?: Outcome<{ code: string, syscall: string, names: boolean, madeNothing: boolean, missingSource: string, taken: string, badExistingPath: Raised, badNewPath: Raised, shared: SharedFile | null }>
   /** `openAsBlob` of a file, with and without a `type`, and of a path that is not there. */
   readonly blob?: Outcome<{ isBlob: boolean, size: number, text: string, type: string, typed: string, missing: string }>
   /** The keys of `fs.constants`, sorted, and the value of every key. */
@@ -277,21 +286,43 @@ async function existsCase (): Promise<NonNullable<FsSurfaceResults['exists']>> {
   return { file: file.exists, missing: missing.exists, argumentCount: file.argumentCount }
 }
 
+/** What two names of one file answer, once `link` and `linkSync` made them. */
+async function sharedFile (source: string, second: string): Promise<SharedFile> {
+  const [first, other] = [await fs.promises.stat(at(source)), await fs.promises.stat(at(second))]
+  await fs.promises.writeFile(at(second), 'written through the second name')
+  const throughFirst = await fs.promises.readFile(at(source), 'utf8')
+  await fs.promises.unlink(at(source))
+  const left = await fs.promises.readFile(at(second), 'utf8')
+  fs.linkSync(at(second), at('links/synchronous-name.txt'))
+  return {
+    nlink: [first.nlink, other.nlink],
+    sameIno: first.ino === other.ino,
+    throughFirst,
+    left,
+    linkCountLeft: (await fs.promises.stat(at(second))).nlink,
+    synchronous: fs.readFileSync(at('links/synchronous-name.txt'), 'utf8')
+  }
+}
+
 async function linkCase (): Promise<NonNullable<FsSurfaceResults['link']>> {
   await put('links/source.txt', 'linked')
   await put('links/taken.txt', 'in the way')
   const failed = await call((done) => { fs.link(at('links/source.txt'), at('links/second-name.txt'), done) }).then(() => null, (error: NodeJS.ErrnoException) => error)
   const exists = async (name: string): Promise<boolean> => await new Promise((resolve) => { fs.exists(at(name), resolve) })
+  const madeNothing = !(await exists('links/second-name.txt'))
+  const missingSource = await failure(async () => { await call((done) => { fs.link(at('links/not-there.txt'), at('links/other.txt'), done) }) })
+  const taken = await failure(async () => { await call((done) => { fs.link(at('links/source.txt'), at('links/taken.txt'), done) }) })
   return {
     code: failed === null ? 'no error' : codeOf(failed),
     syscall: failed?.syscall ?? '',
     names: failed !== null && failed.message.includes(at('links/source.txt')) && failed.message.includes(at('links/second-name.txt')),
-    madeNothing: !(await exists('links/second-name.txt')),
-    missingSource: await failure(async () => { await call((done) => { fs.link(at('links/not-there.txt'), at('links/other.txt'), done) }) }),
-    taken: await failure(async () => { await call((done) => { fs.link(at('links/source.txt'), at('links/taken.txt'), done) }) }),
+    madeNothing,
+    missingSource,
+    taken,
     // A path that is not a string, a Buffer or a URL is refused at once, before any file is looked at.
     badExistingPath: raises(() => { fs.link(5 as unknown as string, at('links/other.txt'), () => {}) }),
-    badNewPath: raises(() => { fs.link(at('links/source.txt'), 5 as unknown as string, () => {}) })
+    badNewPath: raises(() => { fs.link(at('links/source.txt'), 5 as unknown as string, () => {}) }),
+    shared: failed === null ? await sharedFile('links/source.txt', 'links/second-name.txt') : null
   }
 }
 

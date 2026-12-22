@@ -12,9 +12,11 @@
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-node-module.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -31,6 +33,13 @@ let detail = ''
 let outsideFolder = ''
 
 /** The fixture app of `name` at an origin of its own, with the entry bundled as its page script, shown once its `moduleE2e` is set. */
+const shim = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
+/** Whether the installed shim's bundler gives each module of a bundle its own file's name (`import.meta.url` for `createRequire`). */
+const modulesKnowTheirNames = existsSync(join(shim, 'src/shim/bundler/program-identity.ts'))
+/** Whether its `require` evaluates an ES module, as its support table says of `require.extensions`. */
+const requiresEsModules = (JSON.parse(readFileSync(join(shim, 'src/shim/support.json'), 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ note: string, members: string[] }> }> })
+  .modules.find((entry) => entry.runtime === 'node' && entry.name === 'module')?.rows.find((entry) => entry.members.includes('_extensions'))?.note.includes('evaluates it as an ES module') === true
+
 async function openFixture (name: string, bundle: Uint8Array): Promise<Awaited<ReturnType<typeof navigateToFixture>>> {
   const origin = `https://${name}.orivon.test`
   const title = `${name} fixture`
@@ -337,22 +346,26 @@ it('[app:node-module-require-packages-resolve-hooks-typescript-and-source-maps] 
     evaluated: false
   })
   expect(results.refusals, detail).toEqual({
-    // Orivon's: the page's own address names '/page.js', a folder outside the app's own, so a relative `require` from it finds no file of the app (Node, with the page's file next to the app's, loads it: `{ returned: 42 }`).
+    // `import.meta.url` names the module's own file, as in Node, where the shim's bundler step gives each module its name, and
+    // the page's own address otherwise. Either is a folder outside the app's own, so a relative `require` from it finds no file
+    // of the app (Node, with that file next to the app's, loads it: `{ returned: 42 }`).
     viaImportMetaUrl: {
       thrown: {
         name: 'Error',
         code: 'MODULE_NOT_FOUND',
-        message: "Cannot find module './app/plain.js'\nRequire stack:\n- /page.js",
-        requireStack: ['/page.js']
+        message: `Cannot find module './app/plain.js'\nRequire stack:\n- ${modulesKnowTheirNames ? '/test/node-runtime/module-loader-entry.ts' : '/page.js'}`,
+        requireStack: [modulesKnowTheirNames ? '/test/node-runtime/module-loader-entry.ts' : '/page.js']
       }
     },
-    // Orivon's: a `require` cannot load an ES module, and names the call that can (Node 24 returns its namespace: `{ returned: ['answer'] }`).
-    esModule: {
-      thrown: {
-        name: 'OrivonShimError',
-        message: "orivon-node-shim: require('/app/esm.mjs') is an ES module, which a CommonJS require cannot evaluate here: import it"
-      }
-    },
+    // Node 24 returns an ES module's namespace; a shim that cannot evaluate one in a `require` names the call that can.
+    esModule: requiresEsModules
+      ? { returned: ['answer'] }
+      : {
+          thrown: {
+            name: 'OrivonShimError',
+            message: "orivon-node-shim: require('/app/esm.mjs') is an ES module, which a CommonJS require cannot evaluate here: import it"
+          }
+        },
     badArgument: {
       name: 'TypeError',
       code: 'ERR_INVALID_ARG_VALUE',
