@@ -17,6 +17,8 @@ export interface VerbatimDeps {
   isInternal: (text: string) => boolean
   /** The engine's name for "Search <engine>"; empty for the person's own address. */
   engineName: string
+  /** Whether web pages may not load yet, when an engine a package brings may still be on its way. */
+  awaitingEngines?: () => boolean
   /** The engine a keyword in `query` names and what it will be asked, or null when `query` has no keyword. */
   keyword?: (query: string) => { name: string, terms: string } | null
 }
@@ -35,6 +37,10 @@ export function verbatimRow (text: string, deps: VerbatimDeps): SuggestionRow | 
   }
   const result = deps.classify(trimmed)
   if (result.kind === 'reject') {
+    // The row carries the typed text, which the tab reads once web pages may load.
+    if (result.reason === NO_SEARCH_ENGINE && deps.awaitingEngines?.() === true) {
+      return { kind: 'search', title: forcedQuery(trimmed) ?? trimmed, address: '', url: trimmed, unread: true, favicon: null, meta: 'Search the web', match: [] }
+    }
     return result.reason === NO_SEARCH_ENGINE ? { kind: 'verbatim', title: forcedQuery(trimmed) ?? trimmed, address: '', url: SEARCH_ENGINES_PAGE, favicon: null, meta: NO_ENGINE_WORDS, match: [] } : null
   }
   if (result.kind === 'url') {

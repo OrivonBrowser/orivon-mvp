@@ -4,7 +4,7 @@
 ranking (pure), `suggest-sources.ts` reads the bookmarks, the history and the open tabs into scored rows and
 lists the sources that wait, `suggest-fetch.ts` (with `suggest-parse.ts`) is the one of those that asks the default
 engine for suggestions, `verbatim-row.ts` is the first row ("Go to address" or "Search
-<engine>", decided by the same classifier Enter uses), `omnibox-service.ts` holds one window's rows and what
+<engine>", decided by the same classifier Enter uses; while web pages may not load yet and no engine is open, "Search the web", with the text read once they may), `omnibox-service.ts` holds one window's rows and what
 choosing one means, `omnibox-window.ts` hands that service the window's stores (and reads typed text that names a file on this computer as an address, ahead of the web classifier), `omnibox-actions.ts` is what the
 chrome asks (`omnibox.query`, `select`, `pick`, `close`) and what a choice does to the window, and
 `omnibox-overlay.ts` declares the dropdown, drawn by

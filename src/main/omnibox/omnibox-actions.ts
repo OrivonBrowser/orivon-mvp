@@ -126,6 +126,9 @@ function perform (ctx: WindowContext, outcome: Outcome): void {
   if (outcome.disposition === 'current') {
     const active = tabs.getState().activeTabId
     if (active !== null) void navigateFromBrowser(tabs, active, outcome.target).catch((error: unknown) => { console.error('[omnibox] navigate from browser failed:', error) })
+  } else if (outcome.unread === true) {
+    // A new tab reads the text as Enter in a tab does, which waits for web pages to be let in.
+    if (tabs.hasRoom()) tabs.navigate(tabs.createTab(undefined, outcome.disposition === 'tab', undefined, tabs.activeTunnelChoice()), outcome.target)
   } else if (internal !== null) {
     tabs.openInternal(internal.page, internal.path)
   } else if (source !== null) {
