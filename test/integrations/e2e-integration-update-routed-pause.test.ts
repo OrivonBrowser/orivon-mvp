@@ -1,6 +1,5 @@
 // Looking for a new version of the integrations a site offered pauses where the person's route requires a tunnel: a site routed
-// through one is never looked at, and neither is the site of a tunnel integration while the whole browser is on a tunnel, since
-// that look could run through the tunnel the integration is, or around it. A paused look asks the gateway, the verifier and the
+// through one is never looked at, the site of a tunnel integration as any other, and one the person set to direct is looked at. A paused look asks the gateway, the verifier and the
 // tunnel nothing, so a new owner of the name or a new version is not seen, and the same look made again where the route allows it
 // is seen. The install is the real one, the look is the standing watch's, started through the test hook.
 //
@@ -79,7 +78,7 @@ const siteFiles = async (version: string, widened: boolean): Promise<Record<stri
   })
 })
 
-it('[app:integration-update-routed-pause] the look for a new version pauses for a site routed through a tunnel and for a tunnel integration while the browser is on one, and asks nothing', async () => {
+it('[app:integration-update-routed-pause] the look for a new version pauses for a site routed through a tunnel, a tunnel integration\'s among them, and asks nothing', async () => {
   await runPhase('integration-update-routed-pause', async (check) => {
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
@@ -123,14 +122,14 @@ it('[app:integration-update-routed-pause] the look for a new version pauses for 
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      // The whole browser is on a tunnel, and the two sites are set to go direct: the plain one is looked at, the tunnel integration's is not.
-      routeProfile(userData, { 'network.tunnel.everywhere': true, 'network.route.proxy': proxy, 'network.route.kind': 'socks5' }, { off: [PLAIN_ORIGIN, TUNNEL_ORIGIN] })
+      // The whole browser is on a tunnel, and the plain site is set to go direct: it is looked at, the tunnel integration's, which has no entry, is not.
+      routeProfile(userData, { 'network.tunnel.everywhere': true, 'network.route.proxy': proxy, 'network.route.kind': 'socks5' }, { off: [PLAIN_ORIGIN] })
       app = await launchPhase(settled, { names: { [PLAIN]: 'p2', [TUNNEL]: 't2' }, owners: { [PLAIN]: BOB, [TUNNEL]: BOB }, reuse: userData })
       await stubNativeDialogs(app)
       userData = profileOf(app)
       const before = settled.gateway.requests.length
       await call(app, 'update', TUNNEL_ORIGIN)
-      check('the site of a tunnel integration is not looked at while the browser is on a tunnel', (await last(app, 'updated', 1)).outcome === 'paused')
+      check('the site of a tunnel integration is not looked at while it is on the tunnel', (await last(app, 'updated', 1)).outcome === 'paused')
       check('and nothing was asked of the gateway', settled.gateway.requests.length === before)
       check('so its integration still runs', readStoredGrants(userData).filter((record) => record.declarationId === 'probe').every((record) => record.stopped === undefined))
       await call(app, 'update', PLAIN_ORIGIN)
