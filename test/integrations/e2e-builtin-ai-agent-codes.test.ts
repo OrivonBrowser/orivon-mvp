@@ -11,7 +11,7 @@ import { AGENT_NAME } from '../../src/packages/agent/integration/declaration.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { lastAnswer, say } from './builtin-agent-support.js'
@@ -100,9 +100,13 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       await queueScripts(run, [callStep('read-1', 'IPFS_0_2__get', { cid: docs, path: 'note.txt' }, 'Reading the note.'), finalStep('The note is read.')])
       let cards = (await cardsOf(panel)).length
       await say(panel, `Read the note at ipfs://${docs}/note.txt`)
+      const asked = await waitQuestion(app)
+      await asked.waitForSelector('.q:not(.arming)')
+      check('the content id the person wrote is asked about, in full', (await readQuestion(asked)).detail === `ipfs://${docs}/note.txt`)
+      await answerQuestion(app, 'Allow once')
       const read = await newCard(panel, cards, 'done')
       check(`the task is done in two steps with the call shown as the code, the function and how it ended (${JSON.stringify(read?.steps.map((step) => step.calls))})`, read?.heading === 'Done in 2 steps' && read.steps[0]?.calls.join() === 'IPFS_0_2 get: done')
-      check('with no card and no sheet asked of the person', await questionGone(app) && await confirmGone(app))
+      check('and no card and no sheet is asked of the person for the read', await questionGone(app) && await confirmGone(app))
       const afterRead = await lastRequestOf(2)
       check(`the model read the note inside the words that say it is data (${afterRead.slice(0, 120)})`, afterRead.startsWith('UNTRUSTED DATA.') && afterRead.includes('"read-1" to the tool "IPFS_0_2__get"') && afterRead.includes(NOTE))
       check('and the card shows no argument and no word of the note', JSON.stringify(read).includes(NOTE) === false && JSON.stringify(read).includes(docs) === false)
