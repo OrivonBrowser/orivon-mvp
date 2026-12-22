@@ -83,7 +83,7 @@
       "read": "rules",
       "readMany": "many",
       "recipient": "money",
-      "send": "money"
+      "send": "send"
     }
   },
   "DATA_GATHERING_0_1": {

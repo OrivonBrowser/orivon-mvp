@@ -41,6 +41,13 @@
       "section": "addresses",
       "learns": "your addresses, your balances and the payments you make",
       "privacy": "nothing: only the browser calls it"
+    },
+    "send": {
+      "words": "Put a payment you signed on its network",
+      "risk": 8,
+      "section": "write",
+      "learns": "the signed transactions of your payments",
+      "privacy": "the network of the coin sees the transaction it is sent"
     }
   },
   "functions": {
@@ -2188,7 +2195,7 @@
       "effect": "none"
     },
     "send": {
-      "group": "money",
+      "group": "send",
       "args": [
         {
           "name": "coin",
