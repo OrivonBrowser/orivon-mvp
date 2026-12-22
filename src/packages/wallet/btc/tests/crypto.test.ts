@@ -180,7 +180,7 @@ describe('signTransaction', () => {
     expect(readPsbt(result.psbt)?.getInput(0).finalScriptWitness).toHaveLength(2)
     expect(result.txHex).toBe(hex.encode(readPsbt(signed.signature)?.extract() ?? new Uint8Array()))
     expect(Transaction.fromRaw(hex.decode(result.txHex), { allowUnknownOutputs: true }).getOutput(0).amount).toBe(90_000n)
-    expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, built.bytes, keys)).toEqual({ ok: false, reason: 'failed' })
+    expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, built.bytes, keys)).toEqual({ ok: false, reason: 'bad-signature' })
     expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, signed.signature, [])).toEqual({ ok: false, reason: 'failed' })
     expect(structuredClone(done.result)).toEqual(done.result)
   })

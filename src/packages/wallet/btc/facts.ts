@@ -4,11 +4,10 @@
 // characters is cut to a chip with its whole text kept as a `Warning` row, so no word of the reading is lost to a bound. Pure.
 import { hex } from '@scure/base'
 import type { AnsweredKey, CryptoFacts } from '../../../wallet/crypto.js'
-import { scriptOfKey } from '../../../wallet/btc/btc-address.js'
 import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
 import { createBtcDecoder } from '../../../wallet/btc/btc-decoder.js'
-import { KIND_OF_PURPOSE, parseBtcPath } from '../../../wallet/btc/btc-paths.js'
 import { TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
+import { ownedScripts } from './own.js'
 
 const WARNING = 'Warning: '
 const MAX_HEADLINE = 160
@@ -29,20 +28,9 @@ function chunk (text: string, max: number): [string, string] {
   return [text.slice(0, at).trimEnd(), text.slice(at).trimStart()]
 }
 
-/** The scripts the keys the Account gave pay to, each of the kind its own path's purpose names. */
-function ownedBy (keys: readonly AnsweredKey[]): ReadonlySet<string> {
-  const found = new Set<string>()
-  for (const { path, publicKey } of keys) {
-    const parts = parseBtcPath(path)
-    const script = parts === null ? null : scriptOfKey(publicKey, KIND_OF_PURPOSE[parts.purpose])
-    if (script !== null) found.add(hex.encode(script))
-  }
-  return found
-}
-
 /** The facts of `payload` for a request on `network` (mainnet when it names none the build knows), or null when it is no payload of the Bitcoin Crypto. */
 export function btcFacts (payload: Uint8Array, network: string | undefined, keys: readonly AnsweredKey[]): CryptoFacts | null {
-  const owned = ownedBy(keys)
+  const owned = ownedScripts(keys)
   const line = createBtcDecoder({ ...(network !== undefined && NETWORKS.includes(network) ? { network: network as BtcNetwork } : {}), owns: (script) => owned.has(hex.encode(script)) })(payload)
   if (line === null) return null
   const chips: { kind: 'caution', text: string }[] = []
