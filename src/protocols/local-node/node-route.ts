@@ -180,7 +180,8 @@ export function routedFetch (source: RouteSource, tls: ConnectionOptions = {}, h
   }
   let loaded: ReturnType<typeof load> | undefined
   return async (url, init) => {
-    const { request, dispatcher } = await (loaded ??= load())
+    loaded ??= load().catch((error: unknown) => { loaded = undefined; throw error })
+    const { request, dispatcher } = await loaded
     return await (request(url, { ...init, dispatcher } as Parameters<typeof request>[1]) as unknown as Promise<Response>)
   }
 }

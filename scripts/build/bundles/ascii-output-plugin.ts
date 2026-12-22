@@ -7,7 +7,7 @@ import type { Plugin, Rollup } from 'vite'
  * line numbers, names and layout stay as the bundler wrote them.
  */
 
-const NON_ASCII = /[\u0080-\uffff]/u
+const NON_ASCII = /[\u0080-\u{10ffff}]/u
 const NON_ASCII_CHARACTERS = /[\u0080-\u{10ffff}]/gu
 
 type Kind = 'string' | 'regex' | 'unicodeRegex' | 'template' | 'taggedTemplate' | 'identifier'

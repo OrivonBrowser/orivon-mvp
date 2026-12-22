@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { parseAst } from 'rollup/parseAst'
 import { describe, expect, it } from 'vitest'
 import config from '../../../electron.vite.config.js'
-import { asciiSource } from '../bundles/ascii-output-plugin.js'
+import { asciiOutput, asciiSource } from '../bundles/ascii-output-plugin.js'
 
 const escaped = (code: string): string => asciiSource(code, (source) => parseAst(source), 'out.js')
 
@@ -38,6 +38,19 @@ describe('the ASCII output step', () => {
   it('refuses a tagged template it would change, and leaves an ASCII one alone', () => {
     expect(() => escaped('String.raw`\u2026`')).toThrow(/out\.js.*tagged template/u)
     expect(escaped('String.raw`\\n`; "\u2026"')).toBe('String.raw`\\n`; "\\u2026"')
+  })
+
+  it('rewrites a chunk whose only such character is above U+FFFF, and fails the build when one is left', () => {
+    const plugin = asciiOutput() as unknown as {
+      generateBundle: { handler: (this: unknown, options: unknown, bundle: unknown) => void }
+      writeBundle: (this: unknown, options: unknown, bundle: unknown) => void
+    }
+    const context = { parse: parseAst, error: (message: string) => { throw new Error(message) } }
+    const chunk = { type: 'chunk', fileName: 'out.js', code: 'const result = "\u{1f600}"' }
+    expect(() => { plugin.writeBundle.call(context, {}, { chunk }) }).toThrow(/out\.js has a character outside ASCII/u)
+    plugin.generateBundle.handler.call(context, {}, { chunk })
+    expect(chunk.code).toBe('const result = "\\ud83d\\ude00"')
+    expect(() => { plugin.writeBundle.call(context, {}, { chunk }) }).not.toThrow()
   })
 
   it('runs in all three builds', () => {
