@@ -2,7 +2,7 @@
 // the two operators the node declares, reached under their real names over https: a quote that names the pair and the amount sends nothing of who pays, the destination reaches the first
 // operator only in the request that names it, the vaults come back only where both operators name them and a deposit's status in the
 // shapes the module declares, a request that is not well formed never leaves this computer, and a node that is down, or one operator
-// of the two that is, is `unavailable`. A site cannot ask for the code: it is the browser's own.
+// of the two that is, is `unavailable`. A site may ask for the code, with the question every code draws.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/thorchain/e2e/e2e-thornode-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
