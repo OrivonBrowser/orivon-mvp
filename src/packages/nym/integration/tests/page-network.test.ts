@@ -34,6 +34,13 @@ describe('what a gateway and the directory are told', () => {
     socket.close()
   })
 
+  it('passes a socket\'s protocols on', async () => {
+    const stand = await serve(upgrade())
+    const socket = new (pageNetwork(stand.connect).WebSocket)('wss://gateway.example/', ['nym'])
+    await opened(socket)
+    expect(stand.requests[0]?.at(-1)).toBe('sec-websocket-protocol: nym')
+  })
+
   it('lets the client\'s own header replace one of the same name, and adds what else it asks', async () => {
     const stand = await serve(answerText('200 OK', ['Content-Length: 0'], ''))
     await pageNetwork(stand.connect).fetch('https://directory.example/', { headers: [['accept', 'application/json'], ['x-module', '1']] })
