@@ -6,7 +6,7 @@ import type { Plugin } from 'vite'
 import { HELIOS_FRAME } from '../../../src/packages/helios/integration/light-client/clock.js'
 
 /** The wasm-bindgen glue through which Helios reads the time, with the name its stack frame carries. */
-export const CLOCK_GLUE = /([\w$]+\.wbg\.__wbg_now_\w+)\s*=\s*(function\s*\(\)\s*\{\s*return Date\.now\(\);?\s*\})/g
+export const CLOCK_GLUE = /([\w$]+\.wbg\.__wbg_now_\w+)\s*=\s*(function\s*\(\)\s*\{\s*(?:return Date\.now\(\);?|const (\w+) = Date\.now\(\);\s*return \3;?)\s*\})/g
 
 /** One built script: `url` is what a stack frame of it names (a page's address, or a path under `out/`). */
 export interface BuiltScript { readonly url: string, readonly code: string }

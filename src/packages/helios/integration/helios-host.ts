@@ -1,6 +1,7 @@
 // The Helios package's hidden page, as the browser serves it from the files it ships: it provides the Ethereum and Gnosis Chain read codes from the light clients it runs, like any network
 // node a site offers. Nothing starts at load: a client starts at the first call of a code and is given back when it has been idle for a while. Ethereum's and Gnosis Chain's clients ask the servers
 // the person set on the package's page, once the carry of the earlier settings has ended; the test networks' clients ask Orivon's.
+import { initSync } from 'orivon:helios-glue'
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { pinGnosisClock } from './light-client/clock.js'
 import { GNOSIS_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
@@ -12,6 +13,7 @@ import { CLIENT_CONDITION, createClientCondition } from './client-condition.js'
 import { storedCheckpoints } from './checkpoints.js'
 import type { NetworkServers } from './checkpoints.js'
 import { ETHEREUM_CODE, GNOSIS_CODE, HOODI_CODE, SEPOLIA_CODE } from './declaration.js'
+import { pageEthereumFactory } from './ethereum-build.js'
 import { pageGnosisFactory } from './gnosis-build.js'
 import { choiceUnder, heldChains, keepHeld } from './held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
@@ -72,7 +74,9 @@ const serverNotes = createServerReporters({ ownFetch: async (url, init) => await
 const factsOf = (chain: ServerChain, reading: () => ReturnType<ReturnType<typeof createChainSource>['checkpointReading']>): ChainFactsNotes => createFactsReporter({ chain, reading, ownFetch: async (url, init) => await routed(url, init) })
 const ethereumFacts = factsOf('ethereum', () => ethereum.checkpointReading())
 const gnosisFacts = factsOf('gnosis', () => gnosis.checkpointReading())
-const ethereum = createChainSource({ network: 'mainnet', fetch, store, onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', ETHEREUM_ENDPOINTS), notes: serverNotes.ethereum, facts: ethereumFacts })
+// Ethereum's WebAssembly is a file of this package, compiled when a first client of any of its three networks starts.
+const ethereumBuild = pageEthereumFactory(routed, initSync)
+const ethereum = createChainSource({ network: 'mainnet', factory: ethereumBuild('mainnet'), fetch, store, onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', ETHEREUM_ENDPOINTS), notes: serverNotes.ethereum, facts: ethereumFacts })
 // Gnosis Chain's client is Orivon's own build of Helios, served beside this page; a test build may set the instant it reads as the time, so answers recorded from the chain are replayed.
 const gnosisClock = test?.gnosisClockMs
 if (gnosisClock !== undefined) pinGnosisClock(gnosisClock)
@@ -92,5 +96,5 @@ window.addEventListener('storage', (event) => {
 const noteLogRead = logReadReporter(async (url, init) => await routed(url, init))
 surface.provide(ETHEREUM_CODE, createChainImplementation({ host: surface, source: ethereum, noteLogRead }))
 surface.provide(GNOSIS_CODE, createChainImplementation({ host: surface, network: 'gnosis', source: gnosis, noteLogRead }))
-surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', fetch, store, onState: clientOf('sepolia') }) }))
-surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', fetch, store, onState: clientOf('hoodi') }) }))
+surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', factory: ethereumBuild('sepolia'), fetch, store, onState: clientOf('sepolia') }) }))
+surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', factory: ethereumBuild('hoodi'), fetch, store, onState: clientOf('hoodi') }) }))
