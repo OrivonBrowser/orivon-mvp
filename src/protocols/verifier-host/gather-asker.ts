@@ -8,6 +8,8 @@ import type { FromHost, GatherCall, GatherFailure, ToHost, TunnelRoute } from '.
 
 /** How long past its own deadline a call waits for main's answer before it counts as lost. */
 const REPLY_GRACE_MS = 2_000
+/** The most often a source's line counts as the call working. */
+const MOVED_EVERY_MS = 1_000
 
 /** Main's answer to a call was a failure, or none came in time. */
 export class GatherCallFailed extends Error {
@@ -31,6 +33,13 @@ export interface GatherAsk {
   /** The tunnel the load's profile uses, on every call of the load; absent for the direct route. */
   readonly route?: TunnelRoute
   readonly deadlineMs: number
+  /**
+   * Set on a call whose source may take longer while it says it is working: `deadlineMs` is then how long it may go without a line, and this the most
+   * the call takes, never past `MAX_GATHER_MS`. It counts only with `report`, without which main is not asked for the lines.
+   */
+  readonly longestMs?: number
+  /** Told of each line that counted, on a call with `longestMs`. */
+  readonly moved?: () => void
   /** The step the load lists for this call: the source's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }
@@ -48,6 +57,8 @@ interface Pending {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: unknown) => void
   readonly report: StepReport | undefined
+  /** A line of the call arrived: moves its deadline on, on a call that has a `longestMs`. */
+  readonly working: () => void
 }
 
 export function createGatherAsker (post: (message: FromHost) => void): GatherAsker {
@@ -57,7 +68,9 @@ export function createGatherAsker (post: (message: FromHost) => void): GatherAsk
     async ask (ask, signal) {
       signal?.throwIfAborted()
       const id = next++
-      const deadlineMs = Math.max(1, Math.min(MAX_GATHER_MS, Math.floor(ask.deadlineMs)))
+      const quietMs = Math.max(1, Math.min(MAX_GATHER_MS, Math.floor(ask.deadlineMs)))
+      // What main is told: the most the call may take. Silence is judged here, and ends it with a cancel.
+      const deadlineMs = ask.longestMs === undefined || ask.report === undefined ? quietMs : Math.max(quietMs, Math.min(MAX_GATHER_MS, Math.floor(ask.longestMs)))
       return await new Promise<unknown>((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined
         const onAbort = (): void => {
@@ -71,20 +84,35 @@ export function createGatherAsker (post: (message: FromHost) => void): GatherAsk
           signal?.removeEventListener('abort', onAbort)
           finish()
         }
-        pending.set(id, { report: ask.report, resolve: (value) => { settle(() => { resolve(value) }) }, reject: (error) => { settle(() => { reject(error) }) } })
-        timer = setTimeout(() => {
-          if (!pending.delete(id)) return
-          post({ type: 'gather-cancel', id })
-          settle(() => { reject(new GatherCallFailed('timeout', 'the source did not answer in time')) })
-        }, deadlineMs + REPLY_GRACE_MS)
+        const startedAt = Date.now()
+        let movedAt = Number.NEGATIVE_INFINITY
+        const arm = (ms: number): void => {
+          clearTimeout(timer)
+          timer = setTimeout(() => {
+            if (!pending.delete(id)) return
+            post({ type: 'gather-cancel', id })
+            settle(() => { reject(new GatherCallFailed('timeout', 'the source did not answer in time')) })
+          }, ms + REPLY_GRACE_MS)
+        }
+        const working = (): void => {
+          const now = Date.now()
+          if (deadlineMs === quietMs || now - movedAt < MOVED_EVERY_MS) return
+          movedAt = now
+          arm(Math.max(0, Math.min(quietMs, startedAt + deadlineMs - now)))
+          ask.moved?.()
+        }
+        pending.set(id, { report: ask.report, working, resolve: (value) => { settle(() => { resolve(value) }) }, reject: (error) => { settle(() => { reject(error) }) } })
+        arm(quietMs)
         signal?.addEventListener('abort', onAbort, { once: true })
         post({ type: 'gather-call', id, row: ask.row, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.origin === undefined ? {} : { origin: ask.origin }), ...(ask.unspaced === true ? { unspaced: true as const } : {}), ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
     },
     progress (message) {
       if (message.kind !== 'gather') return
+      const held = pending.get(message.id)
       try {
-        pending.get(message.id)?.report?.(message.detail, message.fraction)
+        held?.working()
+        held?.report?.(message.detail, message.fraction)
       } catch {
         // A step that cannot take a line is not the call's failure.
       }

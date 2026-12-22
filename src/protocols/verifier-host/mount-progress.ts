@@ -18,6 +18,11 @@ export async function watchMount<T> (progress: MountProgress, mount: () => Promi
   return await current.run(progress, mount)
 }
 
+/** The mount under way, for what hears of its content outside the mount's own async context (a message from a source that runs as a page). */
+export function currentMount (): MountProgress | undefined {
+  return current.getStore()
+}
+
 /** Bytes of the content arrived, for the mount under way. */
 export function bytesArrived (): void {
   current.getStore()?.received()
