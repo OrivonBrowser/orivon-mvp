@@ -7,6 +7,7 @@ import { contentCid } from '../../broker/policy/pin.js'
 import { integrationPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration, ProtocolIntegration } from '../../contracts/index.js'
+import { idleMsFor } from '../../integrations/lifetime.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import { reachesNode } from './declared-sockets.js'
 import type { FirstManifestApp } from '../../loader/index.js'
@@ -280,6 +281,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       background: false,
       egress: false,
       tunnel: false,
+      idleMs: idleMsFor(declaration),
       provides: deps.provides(declaration),
       entryUrl: `${origin}${entry}`,
       source: { storage: deps.bundles.bundleStorageFor(origin), bundleHash: pinned.bundleHash }
