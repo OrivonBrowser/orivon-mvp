@@ -21,7 +21,8 @@ describe('the eth canary\'s network rows', () => {
   })
 
   it('takes the rows asked for, two to a job, and refuses one it does not have', () => {
-    expect(chosenRows('').map((row) => row.id)).toEqual(ROWS.map((row) => row.id))
+    expect(chosenRows('').map((row) => row.id)).toEqual(ROWS.filter((row) => row.onDemand !== true).map((row) => row.id))
+    expect(chosenRows('').map((row) => row.id)).not.toContain('mem-3g')
     expect(chosenRows('all')).toHaveLength(ROWS.length)
     expect(groupsOf(chosenRows('plain, drop-quad9,delay-300'))).toEqual(['plain,drop-quad9', 'delay-300'])
     expect(() => chosenRows('nope')).toThrow('nope')

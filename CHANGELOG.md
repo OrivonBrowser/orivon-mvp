@@ -45,6 +45,9 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
+  `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
+  IPv4 peers through the translator.
 - A `.eth` site opens on a line that is slow as Orivon starts, also where the internet provider filters DNS: Orivon asks Quad9 again within seconds after falling back to the computer's DNS, the IPFS and Swarm nodes no longer give up on every address of a slow line, and they drop a filtering provider's answer and ask over DNS-over-HTTPS again. Settings and the bug report say when Quad9 does not answer.
 - A start no longer downloads the spelling dictionary several times beside the first page: it is fetched once, when you type in a page or after the first page has loaded, and not at all with spell checking off.
 - When no beacon server gives a block, the failed light client says so, instead of naming a block billions of seconds old.

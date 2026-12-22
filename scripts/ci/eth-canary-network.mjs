@@ -10,16 +10,14 @@
  *   node scripts/ci/eth-canary-network.mjs --table <folder>     one table from every job's rows.json
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { createSocket } from 'node:dgram'
-import { Resolver, lookup } from 'node:dns/promises'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { connect } from 'node:net'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
 import { NAT64_PREFIX, OUTER_V6, deadDials, dualStack, hostsIn, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
+import { CONTROL_HOST, addressesOf, probe } from './eth-canary-probe.mjs'
 import { removeCgroup, sampleCgroup, setUpCgroup, standIn, usageNote } from './eth-canary-weak.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
@@ -35,7 +33,6 @@ const INNER = 'veth-ns'
 const OUTER_IP = '10.213.0.1'
 const INNER_IP = '10.213.0.2'
 const TABLE = 'ethnet'
-const CONTROL_HOST = 'github.com'
 const DOH_HOSTS = ['dns.quad9.net', 'cloudflare-dns.com', 'mozilla.cloudflare-dns.com', 'chrome.cloudflare-dns.com', 'one.one.one.one', 'dns.google']
 const DOH_IPS = ['9.9.9.9', '149.112.112.112', '1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4']
 const BEACON_1 = 'ethereum-beacon-api.publicnode.com'
@@ -49,10 +46,10 @@ const NARROW = 'the page is there to read, and its files are still arriving when
  * One row is one load. `block` is what the network refuses, `netem` how slow it is, `gone` a total loss that begins
  * when the page asks for its first file, `filtered` what a provider's own DNS answers some names with (eth-canary-filter.mjs),
  * `known` why a row is expected to fail today, `limit` a weaker computer and its use measured (eth-canary-weak.mjs),
- * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs).
+ * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs). `onDemand` rows measure, and run only when asked for.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
  *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, known?: string,
- *   limit?: { cpu?: number, memoryMb?: number, swapMb?: number, diskMBs?: number }, ipv6?: boolean }>}
+ *   limit?: { cpu?: number, memoryMb?: number, swapMb?: number, diskMBs?: number }, ipv6?: boolean, onDemand?: boolean }>}
  */
 export const ROWS = [
   { id: 'plain' },
@@ -87,15 +84,15 @@ export const ROWS = [
   { id: 'site-olivida', site: 'olivida.eth', known: 'a gateway answers 404 for a block that is there, and is not asked again' },
 
   // A weak computer. `measured` limits nothing: it is what the others are read against.
-  { id: 'measured', limit: {} },
-  { id: 'cpu-1', limit: { cpu: 1 } },
-  { id: 'cpu-half', limit: { cpu: 0.5 } },
-  { id: 'mem-3g', limit: { memoryMb: 3072, swapMb: 1024 } },
+  { id: 'measured', onDemand: true, limit: {} },
+  { id: 'cpu-1', onDemand: true, limit: { cpu: 1 } },
+  { id: 'cpu-half', onDemand: true, limit: { cpu: 0.5 } },
+  { id: 'mem-3g', onDemand: true, limit: { memoryMb: 3072, swapMb: 1024 } },
   { id: 'weak-pc', limit: { cpu: 0.5, memoryMb: 3072, swapMb: 1024 } },
-  { id: 'disk-slow', limit: { diskMBs: 30 } },
+  { id: 'disk-slow', onDemand: true, limit: { diskMBs: 30 } },
 
   // Only IPv6, with DNS64 and NAT64.
-  { id: 'site-swarm-docs', site: 'docs.swarm.eth' },
+  { id: 'site-swarm-docs', onDemand: true, site: 'docs.swarm.eth' },
   { id: 'ipv6-nat64', ipv6: true },
   { id: 'ipv6-nat64-id', ipv6: true, site: 'id.orivon.eth' },
   { id: 'ipv6-nat64-swarm-docs', ipv6: true, site: 'docs.swarm.eth' }
@@ -103,12 +100,13 @@ export const ROWS = [
 
 /**
  * The rows asked for, each `repeat` times: a repeated row is named `id.2`, `id.3`, so each keeps its own folder.
- * @param {string | undefined} list row ids, comma separated; every row without one, or for `all`
+ * @param {string | undefined} list row ids, comma separated; the nightly rows without one, every row for `all`
  * @param {number} [repeat]
  */
 export function chosenRows (list, repeat = 1) {
-  const all = list === undefined || list.trim() === '' || list.trim() === 'all'
-  const named = (all ? ROWS.map((row) => row.id) : list.split(',')).map((name) => {
+  const nightly = list === undefined || list.trim() === ''
+  const whole = nightly ? ROWS.filter((row) => row.onDemand !== true) : list.trim() === 'all' ? ROWS : undefined
+  const named = (whole?.map((row) => row.id) ?? list.split(',')).map((name) => {
     const [id, run] = name.trim().split('.')
     const found = ROWS.find((row) => row.id === id)
     if (found === undefined) throw new Error(`no row ${id}: use ${ROWS.map((row) => row.id).join(', ')}`)
@@ -257,22 +255,6 @@ function sh (command, { input, optional = false } = {}) {
 }
 const sudo = (command, options) => sh(['sudo', ...command], options)
 
-async function addressesOf (hosts) {
-  const found = new Set()
-  for (const host of hosts) {
-    const asked = [lookup(host, { all: true, family: 4 }).then((list) => list.map((entry) => entry.address))]
-    for (const server of ['9.9.9.9', '1.1.1.1', '8.8.8.8']) {
-      const resolver = new Resolver({ timeout: 3000, tries: 2 })
-      resolver.setServers([server])
-      asked.push(resolver.resolve4(host))
-    }
-    const answers = (await Promise.allSettled(asked)).flatMap((answer) => answer.status === 'fulfilled' ? answer.value : [])
-    if (answers.length === 0) throw new Error(`no address for ${host}`)
-    for (const address of answers) found.add(address)
-  }
-  return [...found]
-}
-
 function tearDown () {
   const pids = sudo(['ip', 'netns', 'pids', NS], { optional: true }).split(/\s+/).filter((pid) => pid !== '')
   if (pids.length > 0) sudo(['kill', '-9', ...pids], { optional: true })
@@ -324,45 +306,6 @@ export const passedOn = (env) => Object.entries(env).filter(([name, value]) => v
 const inNamespace = (command, env = {}, assignments = []) => {
   const { uid, gid } = userInfo()
   return ['ip', 'netns', 'exec', NS, 'setpriv', `--reuid=${uid}`, `--regid=${gid}`, '--init-groups', 'env', ...passedOn({ ...process.env, ...env }), ...assignments, ...command]
-}
-
-function dial (address, port, timeoutMs, family = 4) {
-  return new Promise((done) => {
-    const socket = connect({ host: address, port, family })
-    const end = (got) => { socket.destroy(); done(got) }
-    socket.setTimeout(timeoutMs, () => end('timed out'))
-    socket.once('connect', () => end('connected'))
-    socket.once('error', (error) => end(error.code ?? error.message))
-  })
-}
-
-/** A DNS question for `github.com` sent to `server` over UDP. */
-function askUdp (server) {
-  const question = Buffer.from('12340100000100000000000006676974687562' + '03636f6d0000010001', 'hex')
-  return new Promise((done) => {
-    const socket = createSocket('udp4')
-    const end = (got) => { clearTimeout(timer); socket.close(); done(got) }
-    const timer = setTimeout(() => end('no answer'), 4000)
-    socket.once('message', () => end('answered'))
-    socket.once('error', (error) => end(error.code ?? error.message))
-    socket.send(question, 53, server)
-  })
-}
-
-/** Run inside the namespace: what can be reached from there. */
-async function probe ({ drop, reject, udp, filtered, ipv6, resolver, timeoutMs }) {
-  const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
-    .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
-  const started = performance.now()
-  const control = await dial(CONTROL_HOST, 443, 20_000, ipv6 ? 6 : 4)
-  const controlMs = Math.round(performance.now() - started)
-  const extra = udp ? { udpResolver: await askUdp(resolver), udpOther: await askUdp(resolver === '1.1.1.1' ? '9.9.9.9' : '1.1.1.1') } : {}
-  if (ipv6) {
-    extra.v4Literal = await dial('1.1.1.1', 443, timeoutMs)
-    extra.synthesized = await lookup('ipv4only.arpa', { family: 6 }).then((found) => found.address, (error) => error.code)
-  }
-  if (filtered) extra.filtered = await lookup(Object.keys(filtered)[0], { family: 4 }).then((found) => found.address, (error) => error.code)
-  return { blocked, control, controlMs, ...extra }
 }
 
 function probeInside (spec) {
