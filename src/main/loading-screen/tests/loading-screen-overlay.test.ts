@@ -3,6 +3,7 @@ import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceEthereumConnecting } from '../../verifier/ethereum-signals.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
+import { announceNodeStarting } from '../../verifier/node-signals.js'
 import { loadingScreenOverlay } from '../loading-screen-overlay.js'
 
 const slotClosed = vi.hoisted(() => vi.fn())
@@ -162,5 +163,20 @@ describe('the loading screen while the light client connects', () => {
     announceEthereumConnecting(true)
     expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: CONNECTING }) })
     expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/` })).toMatchObject({ detail: 'Every block is checked against its content address before it is shown.' })
+  })
+})
+
+describe('the loading screen while a node is starting', () => {
+  afterEach(() => { announceNodeStarting('swarm-node', false) })
+
+  it('says Orivon is connecting to Swarm over an address that node serves, until it is ready', () => {
+    const { handler, send } = rig()
+    handler.show?.({ url: 'https://name.eth/' })
+    announceNodeStarting('swarm-node', true)
+    expect(send).not.toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
+    learn({ 'name.eth': 'bzz' })
+    expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
+    announceNodeStarting('swarm-node', false)
+    expect(send).not.toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
   })
 })

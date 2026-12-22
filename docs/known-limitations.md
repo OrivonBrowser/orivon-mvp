@@ -114,6 +114,9 @@ servers for data. None of them is trusted to be right; each of them sees what it
   settings file as typed, since the file is not encrypted; Orivon hides it wherever it shows or
   records it, a private window held to Nym starts without your addresses, and an address on your
   home network over `http` sends its key in the clear on that network.
+- **Slow content has a limit.** A `.eth` or content-addressed page whose content gives nothing for 45 s, or is still
+  arriving after 135 s (longer through a tunnel), ends on an error page. A tab's page then loads again three times and
+  stops; Try again starts anew.
 - **Servers can withhold, not lie.** A server can refuse to answer or answer slowly. It cannot
   hand you a wrong name record or a wrong byte without the check failing. The light client's root
   of trust is a chain checkpoint shipped with each release, or one fetched at run time that two of three servers
