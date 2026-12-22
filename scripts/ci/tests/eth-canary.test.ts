@@ -54,6 +54,7 @@ describe('the eth canary\'s table', () => {
     expect(siteCell([failed, shown])).toBe('12.3 s (try 2)')
     expect(siteCell([failed])).toContain('Cannot verify this name yet')
     expect(table('Linux', [row([failed])])).toContain('a \\| b')
+    expect(table('Linux', [row([failed, shown])])).toContain('First tries that did not open: 1 of 2.')
   })
 
   it('says how far the clock was from the one asked for, and that a clock put right again was not held', () => {
