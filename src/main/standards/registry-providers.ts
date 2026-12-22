@@ -14,6 +14,7 @@ import type { IntegrationsService } from '../integrations/integrations-service.j
 import { noteRefusedCall } from './answer-form-notes.js'
 import { answersAlone, hasAloneFunction } from './call-rules.js'
 import { liveRegistry } from './live-registry.js'
+import type { LiveRegistry } from './live-registry.js'
 import type { CodeProvider, ProviderTable } from './standard-router.js'
 
 /** The code the verifier loads a site through when a source that runs as a page serves it. */
@@ -31,7 +32,7 @@ export interface RegistryProvidersOptions {
   readonly coreFor: (code: string) => readonly CodeProvider[]
   /**
    * The provider of an installed row whose integration runs as a page or a component in its own host, or undefined for any other row. It is asked
-   * for each row each time the order is read, and the answer is kept while the row's pinned declaration is the same.
+   * for each row each time the order is read, and the answer is kept while the row's pinned declaration is the same and the registry of standards is unchanged.
    */
   readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined
   /**
@@ -50,6 +51,8 @@ export interface RegistryProvidersOptions {
    * the code, in any state of health. Asked at every read; a caller outside an entry's scope is given none.
    */
   readonly scoped?: (code: string, caller: Principal | undefined, wide: (key: string | undefined) => boolean) => readonly CodeProvider[]
+  /** Tells of each standard installed or removed, at which the hosted providers are made again: what one answers of a code is read from the registry as it is made. The process's one registry when left out. */
+  readonly changes?: Pick<LiveRegistry, 'onChange'>
   /** The registry of modules a call is read against, to tell a name resolver's answer that says who gave it. The process's one registry when left out. */
   readonly registry?: Pick<StandardRegistryView, 'lookup'>
 }
@@ -129,11 +132,13 @@ interface Placed {
   readonly standIn: boolean
 }
 
-export function createRegistryProviders ({ integrations, held, coreFor, hosted, shared, skip, scoped, registry = liveRegistry().view }: RegistryProvidersOptions): RegistryProviders {
+export function createRegistryProviders ({ integrations, held, coreFor, hosted, shared, skip, scoped, registry = liveRegistry().view, changes = liveRegistry() }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
   const hostedKept = new Map<string, { readonly hash: string | undefined, readonly provider: CodeProvider | undefined }>()
+  // A provider made before the standard it provides is defined answers no group of it.
+  changes.onChange(() => { hostedKept.clear() })
 
-  /** The provider of a hosted row, made once for the declaration the person accepted: an update the person accepted makes a new one. */
+  /** The provider of a hosted row, made once for the declaration the person accepted and the standards held: an update the person accepted, or a standard installed or removed, makes a new one. */
   function hostedFor (entry: IntegrationEntry): CodeProvider | undefined {
     // A built-in that runs a bundle of the browser's own (`NewBuiltIn.hosted`) has a principal and a declaration, and is a hosted row like an installed one.
     if (hosted === undefined || entry.principal === undefined) return undefined
