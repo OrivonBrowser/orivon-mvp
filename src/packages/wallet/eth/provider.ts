@@ -28,10 +28,10 @@ const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
 const refused = (reason: CryptoRefusal, words?: string): { readonly ok: false, readonly reason: CryptoRefusal, readonly words?: string } => ({ ok: false, reason, ...(words === undefined ? {} : { words }) })
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Uint8Array) ? value as Record<string, unknown> : undefined
 
-/** The call of ETH_0_1 as the wallet wrote it, or undefined for text that is not a name and its arguments. */
-function operationOf (text: unknown): CryptoOperation | undefined {
+/** The call of ETH_0_1 as the wallet wrote it, with the bytes it wrote beside the text, or undefined for text that is not a name and its arguments. */
+function operationOf (text: unknown, parts?: unknown): CryptoOperation | undefined {
   if (typeof text !== 'string') return undefined
-  const read = record(decodePlain(text, MAX_TEXT))
+  const read = record(decodePlain(text, MAX_TEXT, Array.isArray(parts) && parts.every((each) => each instanceof Uint8Array) ? parts as Uint8Array[] : undefined))
   return read !== undefined && typeof read['name'] === 'string' && Array.isArray(read['args']) ? { name: read['name'], args: read['args'] as readonly PlainValue[] } : undefined
 }
 
@@ -117,8 +117,8 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
 
     addressFromKey: (_context: IntegrationCallContext, coin: unknown, publicKey: unknown) => coin === ETH_CODE && publicKey instanceof Uint8Array ? ethAddressFromKey(publicKey) : null,
 
-    prepare: async (context: IntegrationCallContext, coin: unknown, text: unknown, from: unknown, _keys?: unknown, about?: unknown) => {
-      const operation = operationOf(text)
+    prepare: async (context: IntegrationCallContext, coin: unknown, text: unknown, from: unknown, _keys?: unknown, about?: unknown, parts?: unknown) => {
+      const operation = operationOf(text, parts)
       const given = record(from)
       if (coin !== ETH_CODE || operation === undefined || given === undefined || typeof given['path'] !== 'string' || typeof given['scheme'] !== 'string' || typeof given['address'] !== 'string') return refused('bad-arguments')
       const source: SigningSource = { accountId: 'host', path: given['path'], scheme: given['scheme'], address: given['address'] }
