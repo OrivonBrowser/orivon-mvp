@@ -1,11 +1,14 @@
 // The network of the tunnel's Worker. A Worker of an integration's page has no way out of its own: the browser gives sockets to the page
 // alone and refuses what a Worker asks for itself. So the mixnet client's two ways out, `fetch` (Nym's directory) and `WebSocket` (its
-// gateways), are these, and each request is carried to the page over a port (relay-page.ts), which makes it with its own.
+// gateways), are these, and each request is carried to the page over a port (relay-page.ts), which makes it with its own. The client
+// wraps each packet it sends in a `Blob`, which is this module's as well: Chromium's is kept by the browser's process, and each packet
+// would go there and back before it is sent.
 import type { HeaderPairs, RelayPort, ToPage, ToWorker } from './relay-messages.js'
 
 export interface RelayedNetwork {
   readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
   readonly WebSocket: new (url: string | URL, protocols?: string | string[]) => EventTarget
+  readonly Blob: new (parts: ReadonlyArray<ArrayBuffer | ArrayBufferView<ArrayBuffer>>) => object
 }
 
 const CONNECTING = 0
@@ -22,6 +25,23 @@ interface PendingFetch {
 }
 
 type SocketMessage = Extract<ToWorker, { type: 'socket-opened' | 'socket-message' | 'socket-ended' }>
+
+/** A copy of `data`: the client may hand a view of its own memory, which it writes over later. */
+function copyOf (data: ArrayBuffer | ArrayBufferView<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  return (ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data)).slice()
+}
+
+/** The client's packet: the bytes it was made of, kept in this Worker. */
+class Packet {
+  readonly bytes: Uint8Array<ArrayBuffer>
+
+  constructor (parts: ReadonlyArray<ArrayBuffer | ArrayBufferView<ArrayBuffer>>) {
+    const copies = parts.map(copyOf)
+    this.bytes = new Uint8Array(copies.reduce((total, part) => total + part.byteLength, 0))
+    let at = 0
+    for (const part of copies) { this.bytes.set(part, at); at += part.byteLength }
+  }
+}
 
 function responseOf (message: Extract<ToWorker, { type: 'fetch-answer' }>): Response {
   const response = new Response(NO_BODY.has(message.status) ? null : message.body, { status: message.status, statusText: message.statusText, headers: message.headers })
@@ -107,12 +127,11 @@ export function relayedNetwork (port: RelayPort): RelayedNetwork {
       }
     }
 
-    send (data: string | ArrayBuffer | ArrayBufferView<ArrayBuffer> | Blob): void {
+    send (data: string | ArrayBuffer | ArrayBufferView<ArrayBuffer> | Packet): void {
       if (this.readyState === CONNECTING) throw new DOMException('the socket is still connecting', 'InvalidStateError')
       if (this.readyState !== OPEN) return
-      // The client sends its packets as Blobs, which cross as they are: neither they nor text can change after this returns. Bytes can, so they are copied now.
-      if (typeof data === 'string' || data instanceof Blob) { post({ type: 'socket-send', id: this.#id, data }); return }
-      const bytes = (ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data)).slice().buffer
+      if (typeof data === 'string') { post({ type: 'socket-send', id: this.#id, data }); return }
+      const bytes = copyOf(data instanceof Packet ? data.bytes : data).buffer
       post({ type: 'socket-send', id: this.#id, data: bytes }, [bytes])
     }
 
@@ -123,5 +142,5 @@ export function relayedNetwork (port: RelayPort): RelayedNetwork {
     }
   }
 
-  return { fetch: relayedFetch, WebSocket: RelayedWebSocket }
+  return { fetch: relayedFetch, WebSocket: RelayedWebSocket, Blob: Packet }
 }

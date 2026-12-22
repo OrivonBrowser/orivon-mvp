@@ -77,14 +77,16 @@ describe('the relay of a tunnel\'s Worker', () => {
     expect([...new Uint8Array(page.sent[0] as ArrayBuffer)]).toEqual([1, 2, 3])
   })
 
-  it('carries a Blob with its bytes, which is how the client sends a packet', async () => {
+  it('sends a packet the client made of parts of its memory with the bytes they held', async () => {
     const { worker } = relayed()
     const { client, page } = await socketOf(worker)
     page.dispatchEvent(new Event('open'))
     await next(client, 'open')
-    client.send(new Blob([new Uint8Array([7, 8, 9])]))
+    const memory = new Uint8Array([0, 7, 8, 9])
+    client.send(new worker.Blob([memory.subarray(1, 3), memory.slice(3).buffer]))
+    memory.fill(0)
     await vi.waitFor(() => { expect(page.sent).toHaveLength(1) })
-    expect([...new Uint8Array(await (page.sent[0] as Blob).arrayBuffer())]).toEqual([7, 8, 9])
+    expect([...new Uint8Array(page.sent[0] as ArrayBuffer)]).toEqual([7, 8, 9])
   })
 
   it('ends every connection of a Worker when the page closes the relay', async () => {
