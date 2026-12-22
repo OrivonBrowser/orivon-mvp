@@ -3,6 +3,8 @@
 // redirect, tells the service nothing of this computer that the vendors' client libraries add on their own (their platform, architecture and runtime
 // headers), and keeps the status and the start of the body of a response that was not a success, since the library reports a failure as text only.
 // That evidence stays in this process: it goes to the failure kind and nowhere else.
+import { joined } from '../../../standards/llm/bytes.js'
+
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /** The shape the library calls its `fetch` with. A request made as a `Request` object is refused: the library makes none, and its method, headers and body would be lost on the way. */
@@ -39,17 +41,6 @@ export interface GuardedFetch {
   evidence (): WireEvidence | undefined
   /** How many requests went out. */
   count (): number
-}
-
-/** The chunks of a body as one array. */
-export function joined (chunks: readonly Uint8Array[]): Uint8Array {
-  const whole = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0))
-  let at = 0
-  for (const chunk of chunks) {
-    whole.set(chunk, at)
-    at += chunk.byteLength
-  }
-  return whole
 }
 
 async function head (response: Response): Promise<string> {
