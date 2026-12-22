@@ -4,7 +4,7 @@
 `ipfs://` addresses): the resolver rules that send them to the verifier's loopback port, the
 certificate check each session applies, starting and restarting the verifier host (and what a request waits for until it listens)
 ([`../../protocols/verifier-host/`](../../protocols/verifier-host/)), the light client's
-checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-client.md)) and its renewal at run time from two beacon servers that agree ([`ADR-0092`](../../../docs/decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)), what the
+checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-client.md)) and its renewal at run time when two of three servers agree ([`ADR-0121`](../../../docs/decisions/ADR-0121-a-run-time-checkpoint-needs-two-of-three-servers-to-name-it-and-none-to-say-otherwise.md)), what the
 host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp, the gateway proxy check, the answers to the requests the host hands the shell for a host the shell serves from a copy it keeps ([`shell-responder.ts`](shell-responder.ts), [`shell-serves.ts`](shell-serves.ts)), what the host is told of each local node ([`node-notices.ts`](node-notices.ts)), the addresses it is given for a CCIP-Read check while the name relay runs ([`address-lookup.ts`](address-lookup.ts): the relay's lookup, or none to say the host looks the name up itself), and the
 wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log and, added up by `eth-report.ts`, as facts of a bug report. Every host is forked through [`host-fork.ts`](../diagnostics/host-fork.ts), so its lines reach that log.
 Which Ethereum servers the light client asks is decided here: Orivon's ([`endpoints.ts`](endpoints.ts)), or the ones the person named in Settings > Web3 ([`eth-servers.ts`](eth-servers.ts) reads the three settings; [`eth-servers-source.ts`](eth-servers-source.ts) remembers what the running host was started with, so only a change to the servers restarts it; [`light-client-config.ts`](light-client-config.ts) builds the light client's part of the host's configuration from them, and the one log line that says the person's servers are asked).
@@ -43,14 +43,12 @@ on, which imports only Node and the broker's address policy) and the types of `e
 ## Design notes
 
 **The checkpoint rule is written twice, on purpose.** [`checkpoint-fetch.ts`](checkpoint-fetch.ts) decides, from the
-servers' answers, whether a fresh checkpoint may be used (every server answers, all give the same finalized head, the
-checkpoint is the block at the first slot of the head's epoch, or of one of the seven before it, that the consensus
-server serves a bootstrap for with a header at that slot (the others are asked for the root meanwhile and must name the
-same one), the whole attempt takes at most 20 s, and the time
-is within the clock's tolerance and the age limit); `scripts/data/refresh-eth-checkpoint.mjs`
-applies the same rule when a release's checkpoint is chosen. A script cannot import TypeScript, so
-`scripts/data/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares verdicts and server
-lists. A change to either rule is a change to both. The renewal starts as the host's configuration is built
+servers' answers, whether a fresh checkpoint may be used
+([`ADR-0121`](../../../docs/decisions/ADR-0121-a-run-time-checkpoint-needs-two-of-three-servers-to-name-it-and-none-to-say-otherwise.md);
+each answer is read and waited for in [`checkpoint-answers.ts`](checkpoint-answers.ts)).
+`scripts/data/refresh-eth-checkpoint.mjs` applies it when a release's checkpoint is chosen, except that there every
+server must answer. A script cannot import TypeScript, so `scripts/data/tests/refresh-eth-checkpoint.test.ts` feeds both
+the same answers and compares verdicts and server lists. A change to either rule is a change to both. The renewal starts as the host's configuration is built
 (`verifier-subsystem.ts`'s `hostConfig`), and requests held for the host count their time to start from its end
 (`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.
 
@@ -247,9 +245,9 @@ cache or all history forgets them (`forgetKeptProvenance`).
 **A page that is not whole says so** ([`failed-files.ts`](failed-files.ts), [`failed-files-store.ts`](failed-files-store.ts), `partition-stamp.ts`'s `installFileFailureWatch`, [`ADR-0088`](../../../docs/decisions/ADR-0088-every-wait-on-the-load-path-comes-from-the-route-it-travels.md)). Chromium stops a tab's loading indicator when every request has ended, whether or not each was answered, so a stylesheet the verifier could not read (a `5xx`) leaves a page with text and no colours that looks finished. Each website session notes, per tab, the files (not a document or a frame; a `404` is a file the site lacks) answered with a failure, forgets one when the same address later arrives and all of them when the tab loads another document, and the shell state's `filesFailed` count shows the address bar's mark. Only pages the verifier serves are watched.
 
 **The person's servers replace Orivon's field by field, and nothing falls back.** A custom choice with an empty field keeps
-Orivon's for that field (`eth-servers.ts`'s `effectiveEthServers`). The checkpoint renewal still asks Orivon's two beacon
-servers for the finalized head and for each block root, so a block that only the person's server vouches for is never used;
-the person's beacon server is asked for the block root at the slot and for the bootstrap (`CheckpointRenewal`'s
+Orivon's for that field (`eth-servers.ts`'s `effectiveEthServers`). The checkpoint renewal still asks Orivon's
+servers, and a block that only the person's server vouches for is never used;
+the person's beacon server is asked for the header at the slot and for the bootstrap (`CheckpointRenewal`'s
 `consensusRpc`), and the roots recorded as unserved are forgotten when that server changes. The status page says what to
 do about a failure (`status-view.ts`'s `OWN_FAILED`, never an address) only when the host puts the failure on the
 person's servers (the `ownServersFailed` field of its failed status: every execution server they named is in trouble or

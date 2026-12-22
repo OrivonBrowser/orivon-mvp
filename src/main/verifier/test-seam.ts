@@ -121,6 +121,11 @@ export function testBeaconApis (): readonly string[] | undefined {
   return SEAM_ENABLED ? list(process.env['ORIVON_TEST_BEACON_APIS']) : undefined
 }
 
+/** Test builds only: checkpoint servers (a block root and nothing else) asked alongside `testBeaconApis`; undefined in an ordinary build. */
+export function testRootApis (): readonly string[] | undefined {
+  return SEAM_ENABLED ? list(process.env['ORIVON_TEST_CHECKPOINT_ROOT_APIS']) : undefined
+}
+
 /** Test builds only: how many days old the release's own checkpoint is taken to be, so a suite reaches the state of an old release at any date; undefined in an ordinary build. */
 export function shippedCheckpointAgeDays (): number | undefined {
   if (!SEAM_ENABLED) return undefined
