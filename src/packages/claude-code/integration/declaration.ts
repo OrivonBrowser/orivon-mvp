@@ -1,6 +1,6 @@
 // How the Claude Code package declares itself: one `network-node` integration that answers `LLM_0_1`, a hidden page that runs the person's Claude Code through the
-// browser's `native`, and a page of the package's own drawn in its session. The program, its three commands, the folders it is looked for in, the names of the
-// environment variables passed on and the places a managed policy is looked for are all stated here, and the browser starts nothing the manifest does not state.
+// browser's `native`, and a page of the package's own drawn in its session. The program, its three commands, the folders it is looked for in and the
+// places a managed policy is looked for are all stated here, and the browser starts nothing the manifest does not state.
 import type { NativeProgram, NetworkNodeIntegration, PackageInfo } from '../../../contracts/index.js'
 import { SERVER_NAME } from './limits.js'
 
@@ -27,14 +27,6 @@ const SESSION = [
   '--no-session-persistence', '--disable-slash-commands', '--allowedTools', `mcp__${SERVER_NAME}`
 ] as const
 
-/** The environment the program is given beside the browser's own short list: never an API key, a token, a base address, a provider switch or a `CLAUDE_*` name, so the plan login is the only one it can use. */
-const ENV = [
-  'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'ALL_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'all_proxy',
-  'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME',
-  'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', '__CF_USER_TEXT_ENCODING', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA',
-  'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'TEMP', 'TMP', 'PATHEXT', 'COMSPEC', 'USERNAME', 'USERDOMAIN', 'PROCESSOR_ARCHITECTURE'
-] as const
-
 /** A managed policy of the computer: the program is not run while any of these is there. */
 const POLICIES = [
   '/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-mcp.json', '/etc/claude-code/managed-settings.d',
@@ -44,13 +36,13 @@ const POLICIES = [
   'HKLM\\SOFTWARE\\Policies\\ClaudeCode', 'HKCU\\SOFTWARE\\Policies\\ClaudeCode'
 ] as const
 
+/** The program is given the browser's own short list of environment names and no more: never a key, a token, a base address, a provider switch or a `CLAUDE_*` name, so the plan login is the only one it can use. */
 export const PROGRAM: NativeProgram = {
   name: 'claude-code',
   title: 'Claude Code',
   file: 'claude',
   places: ['~/.local/bin', '~/AppData/Local/Microsoft/WinGet/Links', '/opt/homebrew/bin', '/usr/local/bin'],
   commands: { version: ['--version'], login: ['auth', 'status', '--json'], session: SESSION },
-  env: ENV,
   refuseWhile: POLICIES
 }
 
