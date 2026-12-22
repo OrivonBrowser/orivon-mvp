@@ -7,6 +7,7 @@ The package is not yet listed among the pre-installed ones: in this build core's
 | Path | What it is |
 |---|---|
 | `gui-wire.ts` | The messages between the package's page and its host |
+| `gui/` | The package's own page: the connections as rows (order, on or off, model and effort, health, today's use), the sheets that connect a key, a server or the ChatGPT plan, and the switch for calls that cost money. It draws what the host sends and keeps nothing |
 | `engine-port.ts` | What the connections need of the engine that speaks to a model service |
 | `integration/` | The connections and the host page: the store, order, choice, who pays, health, usage, report facts, the declaration, and the joining of the engine and the sign-in to them |
 | `engine/` | One call to a service: the kinds of connection, the model library's bridge, the service's model list, the event mapping, the guarded `fetch`, the signed thinking kept between steps and the catalogue's model ids. Page code, and the only place that imports the library |
