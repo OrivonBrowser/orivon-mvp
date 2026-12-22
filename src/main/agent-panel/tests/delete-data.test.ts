@@ -5,7 +5,7 @@ import { builtIn, seeded } from '../../integrations/tests/support.js'
 import { rowActionsOf } from '../../integrations/row-actions.js'
 import type { SubsystemContext } from '../../registry.js'
 import { registerAgentClear, seatDataDeleted } from '../delete-data.js'
-import { AGENT_PRINCIPAL } from '../host-spec.js'
+import { AGENT_PRINCIPAL } from '../../builtin-agent/host-spec.js'
 
 const { closed } = vi.hoisted(() => ({ closed: [] as string[] }))
 vi.mock('../../integration-host/panel-view.js', () => ({ closePanelsOf: (principal: string) => { closed.push(principal) } }))

@@ -8,18 +8,18 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-thinking.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
-import { profileOf } from '../web3/app-update-support.js'
-import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { ABSENCE_SETTLE_MS, delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { profileOf } from '../../../../test/web3/app-update-support.js'
+import { panelPage, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
 import { AGENT_PANEL_URL, connected, lastAnswer, say } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, cardsOf, lastCard, queueScripts, startAgent, thoughtFinal, thoughtStep } from './builtin-agent-task-support.js'
 import type { Script } from './builtin-agent-task-support.js'
 import { launchModelsWithNode } from './builtin-agent-codes-support.js'
-import { modelWhen } from './model-support.js'
-import type { ModelRun } from './model-support.js'
+import { modelWhen } from '../../../../test/integrations/model-support.js'
+import type { ModelRun } from '../../../../test/integrations/model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 6 + 600_000
 

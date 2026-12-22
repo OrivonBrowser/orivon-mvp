@@ -16,12 +16,12 @@ import { confirmGone } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { reportedAgent } from './ai-agent-panel-support.js'
-import { callStep, startAgentWithout } from './builtin-agent-codes-support.js'
-import { finalStep, startAgent } from './builtin-agent-task-support.js'
+import { callStep, startAgentWithout } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import { finalStep, startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
 import {
   BEFORE_HEX, IPFS_WHY, KEEP_PLAN, NAME, NAME_WHY, SWARM_WHY, builtFiles, describedSite, keepAndPreview, PUBLISH_PLAN, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, publishStep, sendTask
-} from './builtin-agent-journey-support.js'
-import type { Journey, Sheet } from './builtin-agent-journey-support.js'
+} from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+import type { Journey, Sheet } from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
 import { modelWhen } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000

@@ -2,14 +2,14 @@
 // through the page, and the first run that gets the agent allowed and its panel open.
 import type { Page } from 'playwright'
 import { AGENT_PANEL_URL, AGENT_PRINCIPAL, AGENT_ROW, connected, pressAgentSwitch } from './builtin-agent-support.js'
-import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
-import { storedSetting } from './ai-agent-support.js'
-import { principalOf, seam } from './model-support.js'
-import type { ModelRun } from './model-support.js'
-import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
-import { answerQuestion, readSwitches, switchRow, waitQuestion } from '../support/question-support.js'
-import { profileOf } from '../web3/app-update-support.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { panelPage, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
+import { storedSetting } from '../../../../test/integrations/ai-agent-support.js'
+import { principalOf, seam } from '../../../../test/integrations/model-support.js'
+import type { ModelRun } from '../../../../test/integrations/model-support.js'
+import { entryPath, openIntegrations } from '../../../../test/support/integrations-page-support.js'
+import { answerQuestion, readSwitches, switchRow, waitQuestion } from '../../../../test/support/question-support.js'
+import { profileOf } from '../../../../test/web3/app-update-support.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 
 /** A script in the format of the scripted model (test/apps/integrations/scripted-model/README.md). */
 export interface Script {

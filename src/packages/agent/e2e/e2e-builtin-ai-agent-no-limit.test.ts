@@ -5,18 +5,18 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-no-limit.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { describeFailure } from '../../src/packages/agent/integration/answer.js'
-import { runPhase } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { readReportPreview } from '../support/report-preview.js'
+import { describeFailure } from '../integration/answer.js'
+import { runPhase } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { readReportPreview } from '../../../../test/support/report-preview.js'
 import { say } from './builtin-agent-support.js'
 import { LIMIT_ROW, cardIn, finalStep, openLimitPage, queueScripts, setDailyLimit, startAgent, toolStep } from './builtin-agent-task-support.js'
 import type { Script } from './builtin-agent-task-support.js'
-import { launchModels } from './model-support.js'
-import type { ModelRun } from './model-support.js'
+import { launchModels } from '../../../../test/integrations/model-support.js'
+import type { ModelRun } from '../../../../test/integrations/model-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 

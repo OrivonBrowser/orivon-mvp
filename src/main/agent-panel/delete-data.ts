@@ -4,7 +4,7 @@ import { AGENT_ROW_ID } from '../../packages/agent/integration/declaration.js'
 import type { SubsystemContext } from '../registry.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { rowActionsOf } from '../integrations/row-actions.js'
-import { AGENT_PRINCIPAL } from './host-spec.js'
+import { AGENT_PRINCIPAL } from '../builtin-agent/host-spec.js'
 
 let told: () => void = () => {}
 

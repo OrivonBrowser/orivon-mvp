@@ -6,17 +6,17 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { runPhase } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { say } from '../integrations/builtin-agent-support.js'
-import { BUILD_PROMPT, buildScripts, lodashScripts } from '../integrations/builtin-agent-build-support.js'
-import { cardIn, queueScripts, startAgent } from '../integrations/builtin-agent-task-support.js'
-import { launchModels } from '../integrations/model-support.js'
-import type { ModelRun } from '../integrations/model-support.js'
+import { runPhase } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
+import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../../../../test/support/qa-visual.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { say } from './builtin-agent-support.js'
+import { BUILD_PROMPT, buildScripts, lodashScripts } from './builtin-agent-build-support.js'
+import { cardIn, queueScripts, startAgent } from './builtin-agent-task-support.js'
+import { launchModels } from '../../../../test/integrations/model-support.js'
+import type { ModelRun } from '../../../../test/integrations/model-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')

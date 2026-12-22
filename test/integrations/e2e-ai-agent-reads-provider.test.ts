@@ -17,9 +17,9 @@ import { holdsAgentWords } from './agent-leak-words-support.js'
 import { launchWithOtherNode } from './agent-reads-provider-support.js'
 import type { OtherNodeRun } from './agent-reads-provider-support.js'
 import { reportPreview } from './agent-reads-support.js'
-import { say } from './builtin-agent-support.js'
-import { callStep, newCard } from './builtin-agent-codes-support.js'
-import { cardsOf, finalStep, queueScripts, startAgent } from './builtin-agent-task-support.js'
+import { say } from '../../src/packages/agent/e2e/builtin-agent-support.js'
+import { callStep, newCard } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import { cardsOf, finalStep, queueScripts, startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
 import { modelWhen } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 6 + 600_000

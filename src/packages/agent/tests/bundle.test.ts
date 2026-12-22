@@ -1,15 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { builtinAgentBundle } from '../../../../scripts/build/bundles/builtin-agent-bundle.js'
-import { TOOL_CODES } from '../../../packages/agent/integration/codes/uses.js'
-import { AGENT_DECLARATION, AGENT_ORIGIN, BUILD_WORKER_PATH } from '../../../packages/agent/integration/declaration.js'
+import { TOOL_CODES } from '../integration/codes/uses.js'
+import { AGENT_DECLARATION, AGENT_ORIGIN, BUILD_WORKER_PATH } from '../integration/declaration.js'
 import { REACHES } from '../../../../scripts/build/bundles/agent-build-data.js'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { resolveVerifiedBundle } from '../../../loader/serve/serve.js'
-import { HOST_SANDBOX, createHostHandler, sealVerdict } from '../../integration-host/host-handler.js'
-import { assembleBundle } from '../assemble.js'
-import type { EmbeddedBundle } from '../../shipped-bundle/assemble.js'
-import { embeddedStorage } from '../../shipped-bundle/storage.js'
+import { HOST_SANDBOX, createHostHandler, sealVerdict } from '../../../main/integration-host/host-handler.js'
+import { assembleBundle } from '../../../main/builtin-agent/assemble.js'
+import type { EmbeddedBundle } from '../../../main/shipped-bundle/assemble.js'
+import { embeddedStorage } from '../../../main/shipped-bundle/storage.js'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const text = (bundle: EmbeddedBundle, path: string, replacement: string): EmbeddedBundle => ({ ...bundle, files: { ...bundle.files, [path]: replacement } })

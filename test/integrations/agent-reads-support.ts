@@ -2,8 +2,8 @@
 // scripted models and a fixture IPFS node with those names let through, and the question the browser asks when the agent composes an address read back.
 import type { ElectronApplication, Page } from 'playwright'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
-import { launchWithNode } from './builtin-agent-codes-support.js'
-import type { CodesRun } from './builtin-agent-codes-support.js'
+import { launchWithNode } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import type { CodesRun } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
 import { HOST_A, HOST_B, HOST_C, startPageServer } from './web-fetch-support.js'
 import type { PageServer } from './web-fetch-support.js'
 

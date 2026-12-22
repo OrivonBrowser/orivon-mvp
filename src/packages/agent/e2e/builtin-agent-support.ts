@@ -3,10 +3,10 @@
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
-import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { AGENT_DECLARATION_ID, AGENT_ORIGIN } from '../../src/packages/agent/integration/declaration.js'
-import { openSettings } from '../support/web3sites-kept-support.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { AGENT_DECLARATION_ID, AGENT_ORIGIN } from '../integration/declaration.js'
+import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 
 export const AGENT_PANEL_URL = `${AGENT_ORIGIN}/panel.html`
 export const AGENT_HOST_URL = `${AGENT_ORIGIN}/index.html`

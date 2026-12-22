@@ -7,19 +7,19 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-build.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
-import { reportedAgent } from './ai-agent-panel-support.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { ABSENCE_SETTLE_MS, delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { reportedAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
 import { AGENT_HOST_URL, say, startCounter } from './builtin-agent-support.js'
 import { BUILD_PROMPT, buildScripts, failScripts, pathsOfFiles, refusedScripts, sizeOf } from './builtin-agent-build-support.js'
 import { ALL_TOOLS, cardsOf, lastCard, queueScripts, startAgent } from './builtin-agent-task-support.js'
 import type { Card } from './builtin-agent-task-support.js'
 import { closeFiles, openFiles, pointsOf } from './builtin-agent-workspace-support.js'
 import { launchModelsWithNode } from './builtin-agent-codes-support.js'
-import { modelWhen } from './model-support.js'
-import type { ModelRun } from './model-support.js'
+import { modelWhen } from '../../../../test/integrations/model-support.js'
+import type { ModelRun } from '../../../../test/integrations/model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
 

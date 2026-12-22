@@ -21,12 +21,12 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { activeTabInfo, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
-import { startAgent } from './builtin-agent-task-support.js'
+import { startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
 import {
   BEFORE_HEX, FOLDER, IPFS_WHY, NAME, NAME_WHY, STORE_WHY, SWARM_WHY, builtFiles, describedSite, keepAndPreview, keptAs, lastRequestOf, launchJourney, peerHas,
   printing, publishSteps, reportPreview, sendTask, PAGE
-} from './builtin-agent-journey-support.js'
-import type { Journey, Sheet } from './builtin-agent-journey-support.js'
+} from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+import type { Journey, Sheet } from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
 import { filesOfTar, BATCH } from './swarm-publish-support.js'
 
 /** What the gate asks, from the IPFS standard's own words: the question is made of them and the browser's, never the agent's. */

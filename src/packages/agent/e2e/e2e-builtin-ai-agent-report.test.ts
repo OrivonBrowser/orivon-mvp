@@ -7,19 +7,19 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-report.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { MAX_INCLUDED_TASK_BYTES } from '../../src/packages/agent/integration/last-task.js'
-import { TASK_BEGIN, TASK_END } from '../../src/main/diagnostics/agent-task-text.js'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { reportedAgent } from './ai-agent-panel-support.js'
+import { MAX_INCLUDED_TASK_BYTES } from '../integration/last-task.js'
+import { TASK_BEGIN, TASK_END } from '../../../main/diagnostics/agent-task-text.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { reportedAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
 import { NOTE, WHY, launchWithNode } from './builtin-agent-codes-support.js'
 import type { CodesRun } from './builtin-agent-codes-support.js'
 import { ANSWER, ASKED, LONG, PLAIN, STEP_WORDS, TASK_WORDS, previewText, reportPageOf, runReportTask, sayAndWait, useFixtureModel } from './builtin-agent-report-support.js'
 import { startAgent } from './builtin-agent-task-support.js'
-import type { ModelServer } from './model-server.js'
-import { KEYRING_ENV, hook } from './model-provider-support.js'
+import type { ModelServer } from '../../../../test/integrations/model-server.js'
+import { KEYRING_ENV, hook } from '../../../../test/integrations/model-provider-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
 
