@@ -81,13 +81,13 @@ describe('provideTunnel standing in a tunnel host\'s main world', () => {
 
   it('is taken by the surface as orivonIntegration.provideTunnel and removed, so no script of the page finds the slot', () => {
     const { target, provideTunnel } = stand(bridgeWith([]))
-    const hostBridge: HostBridge = { provide: () => {}, onForget: () => {}, use: async () => await Promise.resolve([]), callCode: async () => await Promise.resolve(null), callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }), progress: () => {}, condition: () => {} }
+    const hostBridge: HostBridge = { provide: () => {}, onForget: () => {}, use: async () => await Promise.resolve([]), callCode: async () => await Promise.resolve(null), callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }), progress: () => {}, condition: () => {}, report: () => {} }
     const surface: { orivonIntegration?: Record<symbol | string, unknown> } = {}
     Reflect.defineProperty(surface, TUNNEL, { value: target[TUNNEL], configurable: true })
     installApi(hostBridge, surface)
     expect(surface.orivonIntegration?.['provideTunnel']).toBe(provideTunnel)
     expect(Object.getOwnPropertyDescriptor(surface, TUNNEL)).toBeUndefined()
-    expect(Object.keys(surface.orivonIntegration ?? {}).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'provideTunnel', 'refusal', 'unavailable', 'unsent', 'use', 'version'])
+    expect(Object.keys(surface.orivonIntegration ?? {}).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'provideTunnel', 'refusal', 'report', 'unavailable', 'unsent', 'use', 'version'])
   })
 
   it('refuses what is not a function, as a real Error carrying the code', () => {

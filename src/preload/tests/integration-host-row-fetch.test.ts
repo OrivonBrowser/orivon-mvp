@@ -28,6 +28,7 @@ function standing (rowFetch?: HostBridge['rowFetch']) {
     callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }),
     progress: () => {},
     condition: () => {},
+    report: () => {},
     ...(rowFetch === undefined ? {} : { rowFetch })
   }
   const target: { orivonIntegration?: unknown } = {}

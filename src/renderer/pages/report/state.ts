@@ -42,6 +42,8 @@ export interface ReportInfo {
   readonly problems: readonly ProblemRow[]
   /** What the form needs to offer the AI agent's last task: whether the agent that comes with the browser kept one, and whether the agent in use is an installed one, whose conversation the browser never reads. */
   readonly agent?: { readonly installed: boolean, readonly task: boolean }
+  /** The integrations that offer words the person may add, by the number the form names each by. */
+  readonly details?: ReadonlyArray<{ readonly id: string, readonly name: string }>
   readonly sent: readonly SentRow[]
 }
 
@@ -55,6 +57,7 @@ export interface Choices {
   page: boolean
   dump: boolean
   agentTask: boolean
+  details: readonly string[]
 }
 
 /** What an address names to start on: a crash or a problem. */
@@ -102,10 +105,10 @@ export class ReportState {
   info: ReportInfo | null = null
   failed = false
   /** `plain`: the sentences packages give of their sections of the report, empty without the technical details. */
-  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number, readonly agentTask?: string | null, readonly plain?: ReadonlyArray<{ readonly title: string, readonly lines: readonly string[] }> } | null = null
+  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number, readonly agentTask?: string | null, readonly details?: ReadonlyArray<{ readonly id: string, readonly text: string }>, readonly plain?: ReadonlyArray<{ readonly title: string, readonly lines: readonly string[] }> } | null = null
   outcome: Outcome | null = null
   sending = false
-  readonly choices: Choices = { crashId: null, problemId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false, agentTask: false }
+  readonly choices: Choices = { crashId: null, problemId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false, agentTask: false, details: [] }
   private readonly listeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private previewSeq = 0
@@ -184,6 +187,7 @@ export class ReportState {
     if (crash === undefined || !crash.hasPage) this.choices.page = false
     if (crash === undefined || crash.dumpBytes === null) this.choices.dump = false
     if (this.info?.agent?.task !== true) this.choices.agentTask = false
+    this.choices.details = this.choices.details.filter((id) => this.info?.details?.some((each) => each.id === id) === true)
   }
 
   /** Records a change to the form and asks for the new preview shortly after, so typing does not ask for one per key. A report is about a crash or a problem: choosing one clears the other. */
@@ -201,7 +205,7 @@ export class ReportState {
   async refreshPreview (): Promise<void> {
     const seq = ++this.previewSeq
     try {
-      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number, agentTask?: string | null, plain?: Array<{ title: string, lines: string[] }> } | undefined
+      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number, agentTask?: string | null, details?: Array<{ id: string, text: string }>, plain?: Array<{ title: string, lines: string[] }> } | undefined
       if (seq !== this.previewSeq) return
       this.preview = reply ?? null
     } catch {
@@ -235,6 +239,7 @@ export class ReportState {
         this.choices.description = ''
         // Each report is its own consent: the agent's task is offered again, unticked, for the next one.
         this.choices.agentTask = false
+        this.choices.details = []
         this.keepDraft()
       } else {
         this.outcome = { kind: 'failed', text: reply?.text ?? 'The report could not be sent.' }

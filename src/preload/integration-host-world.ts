@@ -87,6 +87,28 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   /** `orivonIntegration.report(facts, detail?)`: this browser keeps no facts, so whatever it is given is dropped. Never throws and returns nothing. */
   const report = (): void => {}
   /**
+   * `orivonIntegration.report(facts, detail?)`: hands a bounded copy to the bridge, which judges it; a huge value never crosses, and what is no plain object of facts is sent as none,
+   * which the browser logs and drops. Returns nothing and never throws, whatever it is given.
+   */
+  const report = (facts?: unknown, detail?: unknown): void => {
+    try {
+      let copy: Record<string, unknown> | null = null
+      try {
+        if (typeof facts === 'object' && facts !== null && !Array.isArray(facts)) {
+          const keys = Object.keys(facts)
+          if (keys.length <= 128) {
+            copy = {}
+            for (const key of keys) {
+              const value = (facts as Record<string, unknown>)[key]
+              copy[key] = typeof value === 'number' || typeof value === 'boolean' ? value : typeof value === 'string' ? value.slice(0, 49) : null
+            }
+          }
+        }
+      } catch { copy = null /* facts that throw when read are none */ }
+      bridge.report(copy, detail === undefined ? undefined : typeof detail === 'string' ? detail.slice(0, 4097) : null)
+    } catch { /* a report never fails what the page was doing */ }
+  }
+  /**
    * A call's `progress`: hands the text and the fraction to the bridge, which cleans, cuts, paces and sends them. It is the same function whether the browser
    * listens or not, returns nothing and never throws, whatever it is given; only text is passed on, cut here to 1,024 characters (the bridge reads at most
    * 4,096 and a line keeps 100), so a huge string never crosses.

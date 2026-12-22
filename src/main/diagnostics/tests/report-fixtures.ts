@@ -75,6 +75,7 @@ export const FACTS: DiagnosticsFacts = {
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: {} },
   hostedRoads: { models: { 'connected-inside': 1 }, 'sign-in': { proxy: 1 } },
   packages: { example: { calls: { answered: 3, failed: 1 }, state: 'ready' } },
+  integrationReports: [{ name: 'Example integration', facts: { 'calls.answered': 3, ready: true, route: 'own' } }],
   loads: [{ namespace: '.eth', outcome: 'failed', ms: 6400, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 5600 }] }],
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM],

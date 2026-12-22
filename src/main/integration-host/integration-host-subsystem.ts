@@ -13,6 +13,7 @@ import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook.js'
+import { setIntegrationReportsReader } from '../diagnostics/integration-reports.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { declaresListener, hostHasNet } from '../integrations/declared-sockets.js'
@@ -313,6 +314,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       })
       lifetime = manager
       const kept = manager
+      // What each integration says of itself in a bug report, read when a report is made, under the name the person knows it by.
+      setIntegrationReportsReader(() => kept.statements().map(({ principal, ...statement }) => ({ ...statement, name: integrations.entries().find((entry) => entry.principal === principal)?.name ?? 'An integration' })))
       // A host that answers a call it was handed for a tunnel goes on with the route its next connection reads: when that route moves the host leaves, and one that runs in the background starts again on the new one.
       endHostsOnMove({ pool: made, holds: TUNNEL_HOLDS, onMoved: routes.onHostsMoved, restart: async (principal) => { await kept.applyBackground(principal) }, log: warn })
       // The tunnels' websites are served by an instance on their route; every instance is put to sleep when a tunnel moves, and starts again at its next call.
@@ -439,7 +442,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         refuseStarts: removal.refuse,
         allowStarts: removal.allow,
         lifetime: {
-          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: heldCondition(removal, kept.conditionOf), report: kept.report,
+          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: heldCondition(removal, kept.conditionOf), report: kept.report, reportFacts: kept.reportFacts,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
         limiter,

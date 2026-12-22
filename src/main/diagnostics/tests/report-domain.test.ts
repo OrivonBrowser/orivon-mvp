@@ -57,6 +57,7 @@ function setup (overrides: Partial<ReportDeps> = {}): Harness {
     readDump: () => { harness.dumpReads += 1; return 'AAECAw==' },
     agentTask: async () => { harness.taskReads += 1; return harness.task },
     isFoundHost: () => false,
+    integrationDetails: () => [],
     newReportId: () => { counter += 1; const id = counter.toString(16).padStart(32, '0'); harness.ids.push(id); return id },
     post: async (url, body) => {
       harness.posts.push({ url, body })
@@ -526,5 +527,43 @@ describe('the built-in AI agent\'s last task', () => {
     await h.handle({ type: 'state' })
     for (const value of ['true', 1, 'yes', {}, null]) await h.handle({ type: 'preview', choices: { ...CHOICES, agentTask: value } })
     expect(h.taskReads).toBe(0)
+  })
+})
+
+describe('what integrations say of themselves', () => {
+  const offered = [{ id: '1', name: 'Example', detail: 'Private words from /home/ann/x' }, { id: '2', name: 'Other', detail: 'Other words' }]
+  const withDetails = (): Harness => setup({ integrationDetails: () => offered })
+
+  it('states the facts under each name with the technical details, and offers the words without showing them', async () => {
+    const h = withDetails()
+    expect((await h.handle({ type: 'state' }))['details']).toEqual([{ id: '1', name: 'Example' }, { id: '2', name: 'Other' }])
+    const preview = await h.handle({ type: 'preview', choices: CHOICES })
+    expect(JSON.parse(preview['text'] as string).diagnostics.integrationReports).toEqual(FACTS.integrationReports)
+    expect(preview['plain']).toContainEqual({ title: 'Example integration', lines: ['calls.answered: 3', 'ready: true', 'route: own'] })
+    expect(preview['details']).toEqual([])
+    expect(preview['text']).not.toContain('Private words')
+  })
+
+  it('adds the words of a ticked box only, between its marks, redacted, shown as sent', async () => {
+    const h = withDetails()
+    await h.handle({ type: 'state' })
+    const choices = { ...CHOICES, details: ['1', 'nothing', 3] }
+    const preview = await h.handle({ type: 'preview', choices })
+    const shown = (preview['details'] as Array<{ id: string, text: string }>)
+    expect(shown.map((each) => each.id)).toEqual(['1'])
+    expect(shown[0]?.text).toContain('> Private words from ~/x')
+    const description = JSON.parse(preview['text'] as string).description as string
+    expect(description).toContain(shown[0]?.text ?? 'missing')
+    expect(description).not.toContain('Other words')
+    await h.handle({ type: 'send', choices })
+    expect(JSON.parse(h.posts[0]?.body ?? '')).toEqual(JSON.parse(preview['text'] as string))
+    await h.handle({ type: 'send', choices: CHOICES })
+    expect(h.posts[1]?.body).not.toContain('Private words')
+  })
+
+  it('is not enough to send without the person\'s words', async () => {
+    const h = withDetails()
+    await h.handle({ type: 'state' })
+    expect(await h.handle({ type: 'send', choices: { ...CHOICES, description: ' ', details: ['1'] } })).toMatchObject({ ok: false, why: 'empty' })
   })
 })

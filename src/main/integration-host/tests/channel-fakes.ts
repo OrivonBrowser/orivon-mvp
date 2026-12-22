@@ -42,6 +42,7 @@ export interface Rig {
   readonly lacks: Array<{ readonly code: string, readonly missing: readonly string[] }>
   /** What the document said of how the integration stands, as the channel passed it on. */
   readonly conditions: Array<{ readonly id: string, readonly words: string | undefined, readonly standing?: true }>
+  readonly facts: Array<{ readonly facts: unknown, readonly detail: unknown }>
   readonly seen: Seen[]
   readonly use: ReturnType<typeof createUseCapability>
   readonly ledger: CodeGrantLedger
@@ -115,6 +116,7 @@ export function rig (options: RigOptions = {}): Rig {
   const backgroundEnds: Array<string | undefined> = []
   const lacks: Rig['lacks'] = []
   const conditions: Rig['conditions'] = []
+  const facts: Rig['facts'] = []
   const channel = createChannel({
     principal,
     ...(options.route === undefined ? {} : { route: options.route }),
@@ -141,13 +143,14 @@ export function rig (options: RigOptions = {}): Rig {
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     lacks: (code, missing) => { lacks.push({ code, missing }) },
     condition: (id, words, standing) => { conditions.push(standing === true ? { id, words, standing } : { id, words }) },
+    report: (stated, detail) => { facts.push({ facts: stated, detail }) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
     ...(options.connected === undefined ? {} : { connected: options.connected }),
     ...(options.account === undefined ? {} : { account: options.account }),
     ...(options.agent === undefined ? {} : { agent: options.agent })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
-  return { channel, router, sent, strikes, logged, levels, backgroundEnds, lacks, conditions, seen, use, ledger, answerWith: (next) => { answer = next } }
+  return { channel, router, sent, strikes, logged, levels, backgroundEnds, lacks, conditions, facts, seen, use, ledger, answerWith: (next) => { answer = next } }
 }
 
 /** The calls the document was sent, in order. */

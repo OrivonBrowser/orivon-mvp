@@ -311,9 +311,21 @@ describe('the diagnostics limits', () => {
     expect({ ...fitted, packages: {} }).toEqual({ ...base, packages: {} })
   })
 
+  it('drops the integrations\' facts right after the packages\' sections, when the block is over its size', () => {
+    const base = buildDiagnostics(FACTS)
+    const facts = Object.fromEntries(Array.from({ length: 128 }, (_, i) => [`k${String(i)}`, 'w'.repeat(48)]))
+    const integrationReports = Array.from({ length: 12 }, (_, i) => ({ name: `Integration ${String(i)}`, facts }))
+    expect(fitDiagnostics({ ...base, integrationReports: integrationReports.slice(0, 2) }).integrationReports).toHaveLength(2)
+    const fitted = fitDiagnostics({ ...base, integrationReports })
+    expect(Buffer.byteLength(JSON.stringify(fitted))).toBeLessThanOrEqual(LIMITS.diagnosticsBytes)
+    expect(fitted.integrationReports).toEqual([])
+    expect(fitted.problems).toEqual(base.problems)
+    expect(fitted.recentCrashes).toEqual(base.recentCrashes)
+  })
+
   it('drops the nodes\' state after the screens and before the problems of the run: a block one byte over its size loses only the nodes\' state', () => {
     const base = buildDiagnostics(FACTS)
-    const lean = { ...base, startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], loads: [], integrationScores: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
+    const lean = { ...base, integrationReports: [], startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], loads: [], integrationScores: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
     const size = (diagnostics: typeof base): number => Buffer.byteLength(JSON.stringify(diagnostics))
     const make = (count: number, tail: number): typeof base => ({ ...lean, problems: [...Array.from({ length: count }, (_, index) => ({ ...PROBLEM, id: index.toString(16).padStart(16, '0'), summary: 's'.repeat(100) })), { ...PROBLEM, id: 'f'.repeat(16), summary: 's'.repeat(tail) }] })
     let count = 0
@@ -330,7 +342,7 @@ describe('the diagnostics limits', () => {
 
   it('drops the integrations\' verdicts after the screens and before the nodes\' state: a block just over its size loses the verdicts and keeps the nodes', () => {
     const base = buildDiagnostics(FACTS)
-    const lean = { ...base, startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], loads: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
+    const lean = { ...base, integrationReports: [], startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], loads: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
     const scores = (count: number): typeof base['integrationScores'] => Array.from({ length: count }, (_, index) => ({ row: `builtin:row-${index}`, type: 'catalogue', filedBy: 'builtin', outcome: 'no-score', at: '2026-11-05T20:00:00Z' }))
     const size = (diagnostics: typeof base): number => Buffer.byteLength(JSON.stringify(diagnostics))
     let count = 0
@@ -343,7 +355,7 @@ describe('the diagnostics limits', () => {
 
   it('drops the loads after the screens and before the integrations\' verdicts: a block just over its size loses the loads and keeps the verdicts', () => {
     const base = buildDiagnostics(FACTS)
-    const lean = { ...base, startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
+    const lean = { ...base, integrationReports: [], startup: { ...base.startup, hooks: [] }, recentCrashes: [], processes: [], displays: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
     const loads = (count: number): typeof base['loads'] => Array.from({ length: count }, () => ({ namespace: '.eth', outcome: 'loaded' as const, ms: 1200, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 400 }, { stage: 'content', by: 'IPFS', state: 'done', ms: 800 }] }))
     const size = (diagnostics: typeof base): number => Buffer.byteLength(JSON.stringify(diagnostics))
     const problems = (count: number): typeof base['problems'] => Array.from({ length: count }, (_, index) => ({ ...PROBLEM, id: index.toString(16).padStart(16, '0'), summary: 's'.repeat(100) }))

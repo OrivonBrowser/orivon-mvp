@@ -42,6 +42,7 @@ import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
+import { integrationDetails, integrationReports } from './integration-reports.js'
 import { readInstalledPinCounts } from './pin-reading.js'
 import { hostedRoadsReading } from './hosted-road-hook.js'
 import type { Post } from './report-channel.js'
@@ -174,6 +175,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     webFetch: webFetchReading(),
     hostedRoads: hostedRoadsReading(),
     packages: packageSections(),
+    integrationReports: integrationReports(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? [],
@@ -226,6 +228,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,
     agentTask: agentTaskReading,
+    integrationDetails,
     isFoundHost,
     newReportId: id32,
     post,

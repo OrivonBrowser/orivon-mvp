@@ -309,6 +309,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     lacks: (principal, code, missing) => { ctx.integrationHost?.lifetime.noteLack(principal, code, missing) },
     condition: (principal, id, words, standing) => { ctx.integrationHost?.lifetime.report(principal, id, words, standing === true) },
+    report: (principal, facts, detail) => { ctx.integrationHost?.lifetime.reportFacts(principal, facts, detail) },
     accountDoor,
     agent: (principal) => gate.isAgent(principal)
       ? {
