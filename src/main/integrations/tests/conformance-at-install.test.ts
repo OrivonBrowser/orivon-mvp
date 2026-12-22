@@ -450,6 +450,12 @@ describe('what the checks of a declaration the build carries start', () => {
     expect(await checkStandard(declare(file, { hash: 'f'.repeat(64) }), depsOver({ 'trade.json': file }, { carriedChecks }))).toMatchObject({ ok: false, refusal: { code: 'module-hash' } })
   })
 
+  it('reports no test of an integration that starts no host either, though the arguments of a vector alone settle it', async () => {
+    const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+    const score: Integration = { type: 'web3-score', id: 'score', name: 'Score', address: 'https://score.example' }
+    expect(await checkProvides(score, 'Score', depsOver({}, { registry, carriedChecks }))).toEqual({ report: undefined })
+  })
+
   describe('a node', () => {
     const watching = (): StandardModule => {
       const module = streamModuleJson()

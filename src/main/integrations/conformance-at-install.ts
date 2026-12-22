@@ -149,7 +149,7 @@ function streamingRefusal (declaration: Integration, name: string, code: string,
  * The vectors of every code the integration provides, run through the way it is reached, added together. Undefined for an
  * integration that provides no code or whose module this browser does not hold. A code given as a profile is held to the vectors
  * of the groups the profile covers. The first code with a failed vector refuses the install: the integration does not do what the
- * standard says.
+ * standard says. One the build carries runs none of them, and reports none.
  */
 export async function checkProvides (declaration: Integration, name: string, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
   let total: ConformanceReport | undefined
@@ -158,6 +158,8 @@ export async function checkProvides (declaration: Integration, name: string, dep
     if (module === null) continue
     const streams = streamingRefusal(declaration, name, code, deps)
     if (streams !== undefined) return { refusal: streams }
+    // What the declaration and the standards alone say of one the build carries is held above; its vectors are the build's tests', and a vector its own arguments settle would count as a test of it.
+    if (deps.carriedChecks !== undefined) continue
     const invoke = deps.invokeFor?.(declaration, code)
     // A page or component cannot be reached in a build with no way to invoke it, so its vectors would blame the publisher.
     if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
@@ -189,14 +191,8 @@ export function addReports (a: ConformanceReport, b: ConformanceReport): Conform
  */
 export async function checkNode (declaration: PageIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
   const { name } = declaration
-  if (deps.carriedChecks !== undefined) {
-    // One the build carries starts no host: what the declaration and the standards alone say of it is still held, and its vectors are the build's tests'.
-    for (const code of providesOf(declaration)) {
-      const streams = streamingRefusal(declaration, name, code, deps)
-      if (streams !== undefined) return { refusal: streams }
-    }
-    return { report: undefined }
-  }
+  // One the build carries starts no host.
+  if (deps.carriedChecks !== undefined) return await checkProvides(declaration, name, deps)
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration)
   if (!started.ok) return { refusal: nodeNotStarted(name, started.reason) }
