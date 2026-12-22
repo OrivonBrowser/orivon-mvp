@@ -37,6 +37,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **The blocker's list updates wait for the first page**, 25 seconds at most, so a slow line brings the page before the lists.
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
 - **A new version's first start is faster**: a package ships the compiled form of the browser's main code, which every start of an AppImage now uses too.
 - **The Linux AppImage starts without `libfuse2`, and faster.** Where it cannot mount (no `fuse3` or `fuse`), it says so and names `--appimage-extract-and-run`.
