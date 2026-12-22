@@ -90,4 +90,3 @@ there is no longer JSON, so a person's log would hold no record at all. `startup
 leaves hooks out, the quickest first, adding up what it left out per phase. The marks are never left out. The record a
 problem report carries is an object, not a line, and holds every hook. Printing the hooks on a second line would keep them
 all, but a reader would have to join two lines that a full log may have separated.
-

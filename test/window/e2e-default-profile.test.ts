@@ -73,7 +73,7 @@ it('starts a new profile with the bookmarks, uBlock Origin pinned, the Extension
     // The start-up line says it was the first start of a profile and times the seeding of the bundled extension.
     const startupLine = (): string | undefined => /^\[orivon\]\[startup\] (\{.*\})$/m.exec(mainOutput(app))?.[1]
     expect(await waitFor(() => startupLine() !== undefined)).toBe(true)
-    const startup = JSON.parse(startupLine() as string) as { firstRun: boolean, marks: Record<string, number | null> }
+    const startup = JSON.parse(startupLine() as string) as { firstRun: boolean, marks: Record<string, number> }
     expect(startup.firstRun).toBe(true)
     expect(Number.isInteger(startup.marks['extensionsSeedStart']) && Number.isInteger(startup.marks['extensionsSeeded'])).toBe(true)
 
