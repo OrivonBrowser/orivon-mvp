@@ -1,5 +1,5 @@
 import type { ProxyAddressResult, TunnelResult } from '../../main/permissions/site-info-ipc.js'
-import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
+import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { resultOf } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { renderTunnelsPage } from './tunnel-view.js'
@@ -19,7 +19,7 @@ export interface TunnelsBridge {
   readonly setBrowserTunnel: (kind: SiteTunnelKind | null) => Promise<TunnelResult | null>
   readonly setNodesTunnel: (on: boolean) => Promise<TunnelResult | null>
   readonly setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
-  readonly testTunnel: (kind: BuiltInTunnelKind) => Promise<unknown>
+  readonly testTunnel: (kind: SiteTunnelKind) => Promise<unknown>
   readonly openTunnelSettings: (everywhere: boolean) => Promise<void>
 }
 
@@ -51,7 +51,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
   let failed = false
   let alwaysFailed = false
   let editor: Editor | null = null
-  let test: { kind: BuiltInTunnelKind, busy: boolean, result: ProxyTestResult | null } | null = null
+  let test: { kind: SiteTunnelKind, busy: boolean, result: ProxyTestResult | null } | null = null
   /** Where the keyboard goes after the next drawing. */
   let focus: string | null = null
 
@@ -157,7 +157,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
     void saveAddress(text)
   }
 
-  async function runTest (kind: BuiltInTunnelKind): Promise<void> {
+  async function runTest (kind: SiteTunnelKind): Promise<void> {
     test = { kind, busy: true, result: null }
     deps.redraw()
     const reply = await deps.bridge.testTunnel(kind)
@@ -227,7 +227,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
       })
       // The page was drawn again: the keyboard goes where the last step left it, to Cancel while a question asks, else to the lit switch.
       const lit = browser ? info.browserTunnel?.via : info.tunnel?.via
-      const wanted = focus ?? (model.prompt !== null ? '#tunnel-prompt-cancel' : view.notice !== null ? '#tunnel-notice-cancel' : `#tunnel-switch-${lit ?? 'nym'}`)
+      const wanted = focus ?? (model.prompt !== null ? '#tunnel-prompt-cancel' : view.notice !== null ? '#tunnel-notice-cancel' : `#tunnel-switch-${lit ?? model.rows[0]?.kind.id ?? ''}`)
       focus = null
       queueMicrotask(() => { container.querySelector<HTMLElement>(wanted)?.focus() })
     }

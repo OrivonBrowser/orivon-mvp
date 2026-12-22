@@ -1,5 +1,6 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
+import { tunnelViews, viewSources } from '../permissions/tunnel-views.js'
 import { app, session, shell } from 'electron'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
@@ -109,7 +110,6 @@ import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
 import { forgetMirroredSites } from '../route/cookie-mirror/mirror-forget.js'
 import { forgetNameLookups } from '../route/name-relay/lookup-forget.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
 import { isWebOrigin } from '../site-settings/site-settings-controller.js'
@@ -186,13 +186,15 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const appRoutes: AppRoutes = {
     stateOf: (origin) => routes.hub.state(origin),
     kindOf: (origin) => routes.hub.kindOf(origin) ?? null,
-    integration: () => thirdPartyTunnelView(routes.activeTunnel()),
+    tunnels: (via) => {
+      const sources = viewSources(ctx)
+      return sources === undefined ? [] : tunnelViews(sources, [via])
+    },
     unreadable: () => routes.hub.unreadable(),
     blockedFor: (origin, kind) => {
       const blocked = routeSwitch.blockedFor(origin, kind)
       if (blocked === 'local') return 'not-cached'
-      const nym = routes.nym.state()
-      return blocked ?? (kind === 'nym' && nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF ? 'nym-off' : undefined)
+      return blocked
     },
     set: (origin, kind) => routeSwitch.choose(origin, kind)
   }

@@ -18,12 +18,12 @@ export const tunnelStatePart: ShellStatePart = {
     const active = tabs.tabs.find((tab) => tab.id === tabs.activeTabId)
     if (active !== undefined && (active.isInternal || addressIsPending(active) || (active.isNewTab && active.blankPage !== true))) {
       const look = services.tunnel.newTabLookOf(active.tunnelChoice)
-      return { tunnel: look.mark, tunnelVia: look.via, tunnelByTab }
+      return { tunnel: look.mark, tunnelVia: look.via, tunnelByTab, ...(look.name === undefined ? {} : { tunnelName: look.name }) }
     }
     const wc = window.tabs.liveWebContents(tabs.activeTabId)
     if (wc === undefined) return { tunnel: null, tunnelVia: null, tunnelByTab }
     const look = services.tunnel.lookOf(wc.getURL(), window.tabs.partitionOf(tabs.activeTabId), active?.tunnelChoice)
-    return { tunnel: look.mark, tunnelVia: look.via, tunnelByTab }
+    return { tunnel: look.mark, tunnelVia: look.via, tunnelByTab, ...(look.name === undefined ? {} : { tunnelName: look.name }) }
   },
   watch: ({ services }, push) => services.tunnel.onChange(push)
 }

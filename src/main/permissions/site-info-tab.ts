@@ -7,7 +7,8 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { alwaysState } from '../route/site-always.js'
 import type { Profile } from '../route/site-partition.js'
 import type { TunnelEntry, TunnelKind } from '../route/route-state.js'
-import type { SiteTunnel, SiteTunnelKind, ThirdPartyTunnelView, TunnelRemoved } from './site-info.js'
+import type { SiteTunnel, SiteTunnelKind } from './site-info.js'
+import type { TunnelView } from '../route/tunnel-view.js'
 
 /** What the popover calls the subject of a tab's tunnel, where it names a site's origin for a website. */
 export const THIS_TAB = 'This tab'
@@ -35,10 +36,7 @@ export interface TabTunnelFacts {
   readonly unreadableKind?: TunnelKind
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']
-  /** The tunnel integration that is active, which a tab can take as a third tunnel; absent while none is. */
-  readonly integration?: ThirdPartyTunnelView
-  /** The tab chose the tunnel integration and none is active now: what it went through is gone. */
-  readonly removed?: TunnelRemoved
+  readonly tunnels: readonly TunnelView[]
 }
 
 /**
@@ -52,22 +50,20 @@ export function tabVia (choice: TabTunnelChoice | undefined, everywhere: boolean
 
 /**
  * The tunnel switches of a tab. A tab's choice moves no website's own storage for the first time the way a website's entry does, so it asks no notice first.
- * `shown` is how a tunnel is named for the person: the tunnel integration reads as the built-in tunnel that carries it while none is active.
  */
-export function tabTunnel (facts: TabTunnelFacts, shown: (kind: TunnelKind) => TunnelKind = (kind) => kind): SiteTunnel {
+export function tabTunnel (facts: TabTunnelFacts): SiteTunnel {
   const via = tabVia(facts.choice, facts.everywhere, facts.defaultKind, facts.unreadableKind)
   return {
-    via: via === null ? null : shown(via),
+    via,
     following: facts.choice === undefined,
     subject: 'tab',
     blocked: facts.blocked,
     notices: {},
     nodeOnly: false,
     unreadable: facts.unreadable,
-    defaultKind: shown(facts.defaultKind),
+    defaultKind: facts.defaultKind,
     proxy: facts.proxy,
-    ...(facts.integration === undefined ? {} : { integration: facts.integration }),
-    ...(facts.removed === undefined ? {} : { removed: facts.removed }),
+    tunnels: facts.tunnels,
     ...(facts.choice === undefined ? {} : { tabChoice: facts.choice })
   }
 }
@@ -84,19 +80,15 @@ export interface TabSiteFacts {
   readonly unreadableKind?: SiteTunnelKind
   /** The website's own panel, built for the tunnel the page really goes through: why a tunnel cannot be chosen, the storage notices, whether its scheme is read only from a node, the proxy, whether the settings could be read. */
   readonly site: SiteTunnel
-  /** The tunnel integration that is active, which the tab can take as a third tunnel; absent while none is. */
-  readonly integration?: ThirdPartyTunnelView
-  /** What the tab or the website chose is the tunnel integration and none is active now: what it went through is gone. */
-  readonly removed?: TunnelRemoved
+  readonly tunnels: readonly TunnelView[]
 }
 
 /**
  * The tunnel switches of a tab showing a website: what the page really does (the tab's choice over the website's own entry, else the
  * entry, else the browser), with everything the website's own panel tells, and the "Always" switch that saves the tab's choice as the
  * website's entry. The rows move the tab (`planMove`), and the switch decides whether the choice outlives the tab.
- * `shown` is how a tunnel is named for the person, as for `tabTunnel`.
  */
-export function tabSiteTunnel (facts: TabSiteFacts, shown: (kind: TunnelKind) => TunnelKind = (kind) => kind): SiteTunnel {
+export function tabSiteTunnel (facts: TabSiteFacts): SiteTunnel {
   const { site, choice, entry, origin } = facts
   const browser = tabVia(undefined, facts.everywhere, site.defaultKind, facts.unreadableKind) ?? undefined
   const profile = profileForTab(choice, origin, facts.ownProfile)
@@ -107,13 +99,12 @@ export function tabSiteTunnel (facts: TabSiteFacts, shown: (kind: TunnelKind) =>
     nodeOnly: site.nodeOnly,
     ...(site.nodeOnlyBy === undefined ? {} : { nodeOnlyBy: site.nodeOnlyBy }),
     unreadable: site.unreadable,
-    defaultKind: shown(site.defaultKind),
+    defaultKind: site.defaultKind,
     proxy: site.proxy,
-    via: via === undefined ? null : shown(via),
+    tunnels: facts.tunnels,
+    via: via ?? null,
     following: choice === undefined && entry === undefined,
     subject: 'tab',
-    ...(facts.integration === undefined ? {} : { integration: facts.integration }),
-    ...(facts.removed === undefined ? {} : { removed: facts.removed }),
     ...(profile === undefined ? {} : { profile }),
     ...(site.signInsShared === true ? { signInsShared: true as const } : {}),
     ...(choice === undefined ? {} : { tabChoice: choice }),

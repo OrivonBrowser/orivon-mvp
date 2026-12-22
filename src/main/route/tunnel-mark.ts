@@ -31,6 +31,8 @@ export function tunnelMarkFor ({ state, temporary }: TunnelFacts): TunnelMark | 
 export interface TunnelLook {
   readonly mark: TunnelMark | null
   readonly via: TunnelKind | null
+  /** The name the person reads for `via`, where it is known. */
+  readonly name?: string
 }
 
 export interface TunnelLookFacts extends TunnelFacts {

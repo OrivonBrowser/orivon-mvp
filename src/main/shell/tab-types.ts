@@ -134,6 +134,8 @@ export interface ShellState extends TabsSnapshot {
   tunnelVia: TunnelKind | null
   /** Whether the tab in front is the one the tunnel button is about: its own tunnel choice decides where its sites go and the button opens the tab's list (`tunnel-popover-tab.ts`). Not so for an installed app, nor a page in a session an app or a temporary route made. */
   tunnelByTab: boolean
+  /** The name of the tunnel `tunnelVia` is, where it is known. */
+  tunnelName?: string
   /** The dot on the Available networks button: green while a node runs, amber while one starts or syncs, red when one the person switched on failed, none when nothing runs. */
   networksDot: 'green' | 'amber' | 'red' | 'none'
   /** Payments running or waiting for the person, for the badge on the wallet button. Absent reads as none. */

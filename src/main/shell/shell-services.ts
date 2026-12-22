@@ -1,6 +1,7 @@
 // What every shell window in this process shares. A store built per window
 // would give each its own in-memory copy of one file, and the last to write
 // would win.
+import { tunnelNameOf } from '../permissions/tunnel-views.js'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, safeStorage, session } from 'electron'
@@ -196,6 +197,12 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     rmSync(join(userDataPath, 'app-use.json'), { force: true })
   } catch {}
   const scoreSources = createScoreSources(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
+  /** `look` with the name of its tunnel, for the button's words. */
+  const named = (look: TunnelLook): TunnelLook => {
+    const name = tunnelNameOf(ctx, look.via)
+    return name === undefined ? look : { ...look, name }
+  }
+
   return {
     browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),
@@ -249,9 +256,9 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
         if (origin === null || routes === undefined) return { mark: null, via: null }
         // The session a page runs in decides how it leaves, not only its own origin: a popup adopted into an app's session goes where the app does.
         const holder = partition === undefined ? session.defaultSession : session.fromPartition(partition)
-        return pageTunnelLook(routes, { origin, holder, temporary: isTemporaryRoutePartition(partition), choice })
+        return named(pageTunnelLook(routes, { origin, holder, temporary: isTemporaryRoutePartition(partition), choice }))
       },
-      newTabLookOf: (choice) => ctx.routes === undefined ? { mark: null, via: null } : newTabTunnelLook(ctx.routes, choice),
+      newTabLookOf: (choice) => ctx.routes === undefined ? { mark: null, via: null } : named(newTabTunnelLook(ctx.routes, choice)),
       isApp: hasOwnPartition,
       onChange: (listener) => ctx.routes?.hub.onChange(() => { listener() }) ?? (() => {})
     },
