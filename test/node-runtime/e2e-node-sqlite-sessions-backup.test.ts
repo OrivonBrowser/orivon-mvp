@@ -58,13 +58,22 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 }, 60_000)
 
+/** Whether the installed shim lets several connections share a file: its support table says so of `DatabaseSync`. */
+function sharesAFile (): boolean {
+  const path = createRequire(import.meta.url).resolve('@orivon/shim/support.json')
+  const table = JSON.parse(readFileSync(path, 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ note: string, members: string[] }> }> }
+  const row = table.modules.find((entry) => entry.runtime === 'node' && entry.name === 'node:sqlite')?.rows.find((entry) => entry.members.includes('DatabaseSync'))
+  if (row === undefined) throw new Error('the shim\'s support table has no row for DatabaseSync')
+  return row.note.includes('Several connections')
+}
+
 const apple = { id: 1, name: 'apple', qty: 3 }
 const pear = { id: 2, name: 'pear', qty: 5 }
 const plum = { id: 3, name: 'plum', qty: 7 }
 const first = { id: 1, body: 'first' }
 const second = { id: 2, body: 'second' }
 
-it('[app:node-sqlite-sessions-changesets-backup-locking-and-statements] node:sqlite in a forked child: createSession records an insert, an update, a delete and a note as a changeset and a patchset of Node\'s bytes (a Uint8Array, empty before any change, refused once the session is closed), and applyChangeset into a second database replays them and answers true; with a conflicting database the onConflict callback is told SQLITE_CHANGESET_DATA, NOTFOUND and CONFLICT in turn and what it answers decides (OMIT leaves the row, REPLACE writes the change, ABORT answers false and undoes the whole changeset, no callback is ABORT, an exception in the callback is the call\'s), filter is asked each table\'s name and keeps the changes of the tables it answers true for, and bad arguments fail ERR_INVALID_ARG_TYPE; backup(db, path) of a database in the app\'s files resolves after a complete SQLite file is there, with progress told the first step\'s page counts (Orivon calls it once, Node after each step), the copy holding every row and passing its integrity check, a write after the call not in it, a file replaced whole and a database in memory copied, no temporary file left, bad arguments thrown at the call as ERR_INVALID_ARG_TYPE and a closed database as ERR_INVALID_STATE, and a path outside the app\'s files refused (Node writes it); a second DatabaseSync on a file this thread has open throws database is locked (Node opens it and reads), the first goes on working, and the file opens again once the first is closed; and StatementSync iterate gives rows as null-prototype objects from an iterator that is its own iterable and leaves the statement usable after a break, columns names the column, database, name, table and declared type of each result column, and setReadBigInts makes get, all, iterate and run answer bigints, refuses a non-boolean and is what lets a 64-bit integer be read', () => {
+it('[app:node-sqlite-sessions-changesets-backup-locking-and-statements] node:sqlite in a forked child: createSession records an insert, an update, a delete and a note as a changeset and a patchset of Node\'s bytes (a Uint8Array, empty before any change, refused once the session is closed), and applyChangeset into a second database replays them and answers true; with a conflicting database the onConflict callback is told SQLITE_CHANGESET_DATA, NOTFOUND and CONFLICT in turn and what it answers decides (OMIT leaves the row, REPLACE writes the change, ABORT answers false and undoes the whole changeset, no callback is ABORT, an exception in the callback is the call\'s), filter is asked each table\'s name and keeps the changes of the tables it answers true for, and bad arguments fail ERR_INVALID_ARG_TYPE; backup(db, path) of a database in the app\'s files resolves after a complete SQLite file is there, with progress told the first step\'s page counts (Orivon calls it once, Node after each step), the copy holding every row and passing its integrity check, a write after the call not in it, a file replaced whole and a database in memory copied, no temporary file left, bad arguments thrown at the call as ERR_INVALID_ARG_TYPE and a closed database as ERR_INVALID_STATE, and a path outside the app\'s files refused (Node writes it); a second DatabaseSync on a file this thread has open reads the same rows as Node\'s does, or with an earlier shim throws database is locked, the first goes on working, and the file opens again once the first is closed; and StatementSync iterate gives rows as null-prototype objects from an iterator that is its own iterable and leaves the statement usable after a break, columns names the column, database, name, table and declared type of each result column, and setReadBigInts makes get, all, iterate and run answer bigints, refuses a non-boolean and is what lets a 64-bit integer be read', () => {
   expect(results.error, detail).toBeUndefined()
   const child = results.reply
   expect(child, detail).toBeDefined()
@@ -132,9 +141,11 @@ it('[app:node-sqlite-sessions-changesets-backup-locking-and-statements] node:sql
   ])
   expect(results.escapeWritten, detail).toBe(false)
 
-  // Orivon's: a second connection to a file this thread has open is refused (Node opens it and reads 120 rows).
+  // As in Node, a second connection to a file this thread has open reads the same rows; a shim with one connection a file refuses it.
   expect(child!.locks, detail).toEqual({
-    second: { error: { name: 'Error', code: 'ERR_SQLITE_ERROR', errcode: 5, message: 'database is locked' } },
+    second: sharesAFile()
+      ? { rows: 120 }
+      : { error: { name: 'Error', code: 'ERR_SQLITE_ERROR', errcode: 5, message: 'database is locked' } },
     first: { rows: 120 },
     afterClose: { rows: 120 }
   })
