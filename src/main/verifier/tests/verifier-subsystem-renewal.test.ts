@@ -162,7 +162,9 @@ describe('the verifier subsystem', () => {
       expect(verifierView().summary).toMatch(/A fresh one could not be fetched/)
     })
 
-    it('does not ask again within the wait, then puts the running host to sleep and asks once more', async () => {
+    const told = (index: number): Array<{ type: string, reason: string, retryAt: number }> => (forks()[index]?.sent as Array<{ type: string, reason: string, retryAt: number }>).filter((message) => message.type === 'light-client-off')
+
+    it('keeps the running host through a failed renewal and tells it, and restarts it only for a checkpoint', async () => {
       const { request } = await launch(OLD_RELEASE)
       void request()
       await vi.advanceTimersByTimeAsync(0)
@@ -170,38 +172,55 @@ describe('the verifier subsystem', () => {
       forks()[0]?.listens()
       expect(beacon.asked).toHaveLength(2)
       void request()
-      await vi.advanceTimersByTimeAsync(0)
       await vi.advanceTimersByTimeAsync(5_000)
-      void request()
-      await vi.advanceTimersByTimeAsync(0)
       expect(beacon.asked).toHaveLength(2)
+      expect(told(0)).toEqual([])
+      await vi.advanceTimersByTimeAsync(MIN)
+      void request()
+      await settle()
+      expect(beacon.asked).toHaveLength(4)
       expect(forks()[0]?.killed).toBe(false)
+      expect(told(0)).toEqual([expect.objectContaining({ reason: expect.stringMatching(/cannot start: .*30 days old/), retryAt: Date.now() + 30_000 })])
       serve(ROOT, Date.now() + MIN, 3600)
       await vi.advanceTimersByTimeAsync(MIN)
       void request()
-      await vi.advanceTimersByTimeAsync(0)
+      await settle()
       forks()[0]?.emit('exit', 0)
-      await vi.advanceTimersByTimeAsync(0)
-      await vi.advanceTimersByTimeAsync(0)
+      await settle()
       expect(forks()[0]?.killed).toBe(true)
-      expect(beacon.asked.filter((url) => url.endsWith('/headers/finalized'))).toHaveLength(4)
       expect(starts(1)[0]?.config?.lightClient?.checkpoint).toBe(ROOT)
+    })
+
+    it('holds a page of a name until the checkpoint asked for it is answered, and no address', async () => {
+      const { gate } = await launch(OLD_RELEASE)
+      void gate({ url: 'https://vitalik.eth/', resourceType: 'mainFrame' }, {})
+      await settle()
+      forks()[0]?.listens()
+      await vi.advanceTimersByTimeAsync(MIN)
+      serve(ROOT, Date.now(), 3600)
+      let name = false
+      let address = false
+      void gate({ url: 'https://vitalik.eth/', resourceType: 'mainFrame' }, {}).then(() => { name = true })
+      void gate({ url: 'https://bafy.ipfs.orivon/', resourceType: 'mainFrame' }, {}).then(() => { address = true })
+      await settle()
+      expect([name, address]).toEqual([false, true])
+      forks()[0]?.emit('exit', 0)
+      await settle()
+      forks()[1]?.listens()
+      await settle()
+      expect(name).toBe(true)
     })
 
     it('asks again at once when a page is asked for, and no sooner than ten seconds after the last try', async () => {
       const { gate } = await launch(OLD_RELEASE)
       const page = async (): Promise<void> => {
         void gate({ url: 'https://vitalik.eth/', resourceType: 'mainFrame' }, {})
-        await vi.advanceTimersByTimeAsync(0)
-        await vi.advanceTimersByTimeAsync(0)
+        await settle()
       }
       await page()
       forks()[0]?.listens()
       await vi.advanceTimersByTimeAsync(10_000)
       await page()
-      forks()[0]?.emit('exit', 0)
-      await vi.advanceTimersByTimeAsync(0)
-      forks()[1]?.listens()
       // Two failures in a row: the next wait is thirty seconds.
       expect(beacon.asked).toHaveLength(4)
       await vi.advanceTimersByTimeAsync(9_000)
@@ -209,10 +228,24 @@ describe('the verifier subsystem', () => {
       expect(beacon.asked).toHaveLength(4)
       await vi.advanceTimersByTimeAsync(1_000)
       await page()
-      forks()[1]?.emit('exit', 0)
-      await vi.advanceTimersByTimeAsync(0)
-      await vi.advanceTimersByTimeAsync(0)
       expect(beacon.asked).toHaveLength(6)
+      expect(forks()).toHaveLength(1)
+    })
+
+    it('has a load wait for a host forked again after a crash', async () => {
+      const { request } = await launch(SHIPPED_AT_MS + DAY_MS)
+      void request()
+      await settle()
+      forks()[0]?.listens()
+      forks()[0]?.emit('exit', 1)
+      let done = false
+      void request().then(() => { done = true })
+      await settle()
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1_000)
+      forks()[1]?.listens()
+      await settle()
+      expect(done).toBe(true)
     })
 
     /** Many awaits deep: the renewal asks the servers one request after another. */
