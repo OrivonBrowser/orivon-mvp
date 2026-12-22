@@ -79,7 +79,7 @@ import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
 // What the rest of the browser takes from `../preinstalled/`, which only this file imports: how long web pages wait for the packets, the origins the build lists and the names of the preference files its packets list, which only read,
 // and the one helper that copies those files into a private session, which writes inside that session's own directory. None of them adds a site or starts anything on import.
-export { preinstalledOrigins } from '../preinstalled/listed.js'
+export { paymentCarriesOf, preinstalledOrigins } from '../preinstalled/listed.js'
 export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/preference-files.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */

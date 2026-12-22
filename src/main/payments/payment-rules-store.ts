@@ -124,6 +124,11 @@ function readStoredRule (value: unknown): Rule | undefined {
   return Object.keys(value).length === own.length && own.every((key) => Object.hasOwn(value, key)) ? rule : undefined
 }
 
+/** `rule` naming each facilitator by the id it has now: one that moved from the browser into a packet keeps the person's rule about it. */
+function renamedRule (rule: Rule, renamed: ReadonlyMap<string, string>): Rule {
+  return rule.kind === 'only-facilitators' ? { kind: rule.kind, ids: [...new Set(rule.ids.map((id) => renamed.get(id) ?? id))] } : rule
+}
+
 /** Why the file cannot be used, in the words of a report. */
 type Cause = 'form' | 'unread' | 'too-large' | 'not-json' | 'earlier'
 const CAUSE_WORDS: Readonly<Record<Cause, string>> = {
@@ -165,7 +170,7 @@ interface Opened {
 }
 
 /** What the file `text` holds, once `judge` has seen it is a version 1 file whose `rules` is an object. */
-function openRules (file: Readonly<Record<string, unknown>>, text: string): Opened {
+function openRules (file: Readonly<Record<string, unknown>>, text: string, renamed: ReadonlyMap<string, string>): Opened {
   const lists = emptyLists()
   const layouts = noLayouts()
   const junk = new Map<PaymentType, string>()
@@ -179,7 +184,7 @@ function openRules (file: Readonly<Record<string, unknown>>, text: string): Open
     else if (!Array.isArray(stored[type])) junk.set(type, member)
     else {
       const { records, layout } = scanKept(ruleShape, writtenList(stored[type] as unknown[], `{"x":${memberValueText(member)}}`, 'x'), '')
-      lists[type] = records.sort(byKind)
+      lists[type] = records.map((rule) => renamedRule(rule, renamed)).sort(byKind)
       layouts[type] = layout
       junk.delete(type)
     }
@@ -227,12 +232,15 @@ export interface PaymentRulesStoreOptions {
   readonly noteProblem?: (problem: StoreProblem) => void
   /** The clock a copy is named by. */
   readonly now?: () => number
+  /** The facilitators that have another id than the file may name, by the earlier id. A rule is written with the new ids at its next change. */
+  readonly renamed?: ReadonlyMap<string, string>
 }
 
 export function createPaymentRulesStore (options: PaymentRulesStoreOptions): PaymentRulesStore {
   const { path } = options
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
+  const renamed = options.renamed ?? new Map<string, string>()
   const told = options.noteProblem ?? ((problem: StoreProblem): void => { noteProblem({ area: 'payments', ...problem }) })
   /** One note a state, with the name of the file as its detail. */
   const note = (summary: string, code: string): void => { told({ summary, code, detail: RULES_FILE }) }
@@ -289,7 +297,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
     const judged = judge(found.text)
     if (judged.kind === 'foreign') return foreign(judged.why, 'form')
     const file = judged.file
-    const opened = openRules(file, found.text)
+    const opened = openRules(file, found.text, renamed)
     lists = opened.lists
     layouts = opened.layouts
     junk = opened.junk
@@ -352,7 +360,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   /** Whether `text`, which is JSON, is a file this version reads whole now: one of its version and form, and with no member beside its rules when none was blocking it. */
   const mended = (text: string): boolean => {
     const judged = judge(text)
-    return judged.kind === 'ok' && (blocked?.foreign === true || openRules(judged.file, text).top === '')
+    return judged.kind === 'ok' && (blocked?.foreign === true || openRules(judged.file, text, renamed).top === '')
   }
 
   const replaces = (paymentType: PaymentType, kind: RuleKind, clearing: boolean): RuleReplaces => ({

@@ -43,6 +43,8 @@ function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly New
 /** A row an earlier build kept under a plain id and the id of the row that took over from it: the id the earlier row had, and the registry's id for the row that holds its place now. */
 export interface CarriedRow {
   readonly from: string
+  /** The earlier row's id in the registry, when it was not a row of the load order. */
+  readonly entry?: string
   readonly to: string
   /** The retired setting that switched the row's service, when the earlier build had one (`RowCarry.setting`). */
   readonly setting?: CarriedSetting
@@ -54,8 +56,10 @@ export interface EarlierMode {
   readonly mode: EntryState
 }
 
-/** The type of the rows an earlier build kept choices for: `carriedModes` reads a kept choice by its id alone. */
+/** The type of the rows a kept load order names: `carriedModes` reads a kept choice by its id alone. */
 const EARLIER_ROW_TYPE = 'data-gathering'
+/** The types of the rows that take over from a built-in one. */
+const CARRIED_TYPES: ReadonlySet<IntegrationEntry['type']> = new Set([EARLIER_ROW_TYPE, 'payment'])
 
 /**
  * `remembered` with each of `kept` as the choice the person made for the earlier row it took over from, in place of any choice already kept for that row: an order the settings
@@ -80,9 +84,9 @@ export function carriedModes (rows: readonly IntegrationEntry[], remembered: Rea
   let next = rows
   let kept = remembered
   let carried = 0
-  for (const { from, to } of carries) {
-    const choice = [...kept.values()].find((each) => each.id === loadEntryId(from))
-    const target = next.find((entry) => entry.id === to && !entry.builtIn && entry.type === 'data-gathering')
+  for (const { from, entry: earlier = loadEntryId(from), to } of carries) {
+    const choice = [...kept.values()].find((each) => each.id === earlier)
+    const target = next.find((entry) => entry.id === to && !entry.builtIn && CARRIED_TYPES.has(entry.type))
     if (choice === undefined || target === undefined) continue
     const set = setState(next, target, choice.state)
     if (!set.ok) continue

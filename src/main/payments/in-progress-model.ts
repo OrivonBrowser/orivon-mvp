@@ -5,6 +5,7 @@ import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isOwnSendRoot } from '../wallet/own-send-origin.js'
 import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
+import { KEEP, readDeposit, readFacilitatorState, readKey } from './in-progress-facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
 import { RULE_KINDS } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
@@ -94,7 +95,13 @@ function readPrepared (value: unknown): PreparedLeg | undefined {
   const output = unitsOf(value['output'])
   const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
   const target = readText(value['target'], 128)
-  return input === undefined || output === undefined || fee === undefined || target === undefined ? undefined : { input, output, fee, target }
+  const deposit = value['deposit'] === undefined ? undefined : readDeposit(value['deposit'])
+  const key = value['key'] === undefined ? undefined : readKey(value['key'])
+  const keep = value['keep']
+  if ((value['deposit'] !== undefined && deposit === undefined) || (value['key'] !== undefined && key === undefined) || (keep !== undefined && (typeof keep !== 'string' || !KEEP.test(keep)))) return undefined
+  return input === undefined || output === undefined || fee === undefined || target === undefined
+    ? undefined
+    : { input, output, fee, target, ...(deposit === undefined ? {} : { deposit }), ...(keep === undefined ? {} : { keep }), ...(key === undefined ? {} : { key }) }
 }
 
 function readLeg (value: unknown): Leg | undefined {
@@ -269,6 +276,8 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
+  const facilitated = readFacilitatorState(value)
+  if (facilitated === undefined) return undefined
   const kept: Ending | undefined = ending !== undefined ? ending as Ending : legacyEndingOf(value)
   const held: LegState = {
     executor,
@@ -293,7 +302,8 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number }),
     ...(refundHex === undefined ? {} : { refundHex: refundHex as string }),
     ...(preimage === undefined ? {} : { preimage: preimage as string }),
-    ...(payout === undefined ? {} : { payout: payout as string })
+    ...(payout === undefined ? {} : { payout: payout as string }),
+    ...facilitated
   }
   if (executor !== THORCHAIN_EXECUTOR_ID) return held
   const swap = readSwap(value['swap'], network)
@@ -357,6 +367,8 @@ export interface ReadFile {
   readonly layout: KeptLayout
   /** The whole file could not be read: not JSON, not this version's shape, or past the size bound. */
   readonly whole: boolean
+  /** Whether a record was rewritten by `carry`, so the file is to be written. */
+  readonly carried?: boolean
 }
 
 export const EMPTY_FILE: ReadFile = { payments: [], layout: NO_KEPT, whole: false }
@@ -426,7 +438,8 @@ function repeatsInside (item: Written): boolean {
   return item.text === undefined || repeatsAnywhere(item.text)
 }
 
-export function readFile (text: string, knownExecutors: ReadonlySet<string>): ReadFile {
+/** `carry`: what a record of an earlier version reads as now (`carried-legs.ts`); the value given when nothing is to change. */
+export function readFile (text: string, knownExecutors: ReadonlySet<string>, carry?: (value: unknown) => unknown): ReadFile {
   if (text.length > MAX_FILE_BYTES) return { ...EMPTY_FILE, whole: true }
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { return { ...EMPTY_FILE, whole: true } }
@@ -435,11 +448,18 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>): Re
   if (repeatsMember(text)) return { ...EMPTY_FILE, whole: true }
   // The records an earlier version kept as text join the list they stood beside, so a record is read, or kept, whichever list held it.
   const older = Array.isArray(parsed['unreadable'])
-  const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])]
+  let carried = false
+  const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])].map((item) => {
+    // A record that writes a member twice is kept as written, whatever a carry would read in it.
+    const value = carry === undefined || repeatsInside(item) ? item.value : carry(item.value)
+    if (value === item.value) return item
+    carried = true
+    return { value, text: JSON.stringify(value) }
+  })
   // A record that writes a member twice at any depth is read as the last, and the earlier copy would be gone at the next save: it is kept as written, unread.
   const doubled = new Set(items.filter(repeatsInside).map((item) => item.value))
   const { records, layout } = scanKept(paymentShape(knownExecutors, roomFor(items, knownExecutors), doubled), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
-  return { payments: records, layout, whole: false }
+  return { payments: records, layout, whole: false, ...(carried ? { carried } : {}) }
 }
 
 /** The text of the file for `payments` and the records `kept` holds, and the layout that text has. */

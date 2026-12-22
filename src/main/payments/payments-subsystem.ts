@@ -66,6 +66,7 @@ import { openSwapStore } from './swap-store.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
 import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
+import { paymentCarriesOf } from '../install/integration-install-subsystem.js'
 import type { PaymentRulesStore } from './payment-rules-store.js'
 import { thorchainSource } from './thorchain-source.js'
 import { uniswapSource } from './uniswap-source.js'
@@ -328,7 +329,7 @@ export const paymentsSubsystem: Subsystem = {
       now: Date.now,
       monotonic: () => performance.now(),
       strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
-      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')), noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } }),
+      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')), renamed: new Map(paymentCarriesOf().map((carry) => [carry.payment, carry.to])), noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } }),
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       boltzNetwork: paymentsTestNetwork() ?? 'mainnet'
     })
@@ -341,6 +342,7 @@ export const paymentsSubsystem: Subsystem = {
     runner = createPaymentRunner({
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       privateSession: ctx.privateSession,
+      carries: paymentCarriesOf(),
       executorFor: (facilitatorId) => services.executorFor(facilitatorId) ?? dev?.executorFor(facilitatorId),
       knownExecutors: new Set([...services.executorIds(), ...(dev?.executorIds ?? [])]),
       facilitatorFor: (facilitatorId, origin) => services.facilitators(origin).find((facilitator) => facilitator.id === facilitatorId) ?? dev?.facilitatorFor(facilitatorId),
