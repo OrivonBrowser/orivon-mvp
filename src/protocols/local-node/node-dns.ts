@@ -15,6 +15,7 @@ import { canonicalAddress, isPublicUnicast } from '../../broker/policy/address.j
 import { fail } from '../../broker/errors.js'
 import { allowlisted } from '../gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
+import type { NodeDnsReading } from './protocol.js'
 import { DnsStatusFailure, dohHostAddresses } from '../gateways/doh-query.js'
 
 /** Shortest and longest time an answer is kept: the DNS TTL, clamped. */
@@ -41,6 +42,8 @@ export interface NodeLookupOptions {
   /** Whether the server at a system resolver's address has a certificate for `hostname`; undefined when it cannot be told. */
   readonly certifies?: (address: string, hostname: string) => Promise<boolean | undefined>
   readonly log?: (line: string) => void
+  /** Told when an answer's source changes, one of this computer's answers is dropped, or DNS-over-HTTPS starts or stops resting. */
+  readonly report?: (reading: NodeDnsReading) => void
   readonly now?: () => number
   readonly queryTimeoutMs?: number
 }
@@ -64,11 +67,29 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
   let trying = false
   const verdicts = new Map<string, { readonly right: boolean, readonly until: number }>()
   const log = options.log ?? (() => {})
+  let lastAnswer: NodeDnsReading['lastAnswer'] = null
+  let changes = 0
+  let notPublic = 0
+  let wrongCertificate = 0
+
+  function report (): void {
+    options.report?.({ lastAnswer, changes, notPublic, wrongCertificate, restingMs: Math.max(0, pausedUntil - now()) })
+  }
+
+  function answeredBy (source: 'secure' | 'system'): void {
+    if (lastAnswer === source) return
+    if (lastAnswer !== null) changes += 1
+    lastAnswer = source
+    report()
+  }
 
   async function ask (hostname: string, timeoutMs = options.queryTimeoutMs ?? QUERY_TIMEOUT_MS): Promise<readonly LookupAddress[]> {
     const { addresses: found, complete } = await dohHostAddresses(options.endpoints, doh, hostname, new AbortController().signal, timeoutMs)
+    const rested = failures > 0
     failures = 0
     pausedUntil = 0
+    if (rested) report()
+    answeredBy('secure')
     const seen = new Set<string>()
     const answers: LookupAddress[] = []
     let ttl = found.length === 0 ? NEGATIVE_TTL_SECONDS : MAX_TTL_SECONDS
@@ -103,9 +124,18 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     const answers = await system(hostname)
     const [first] = answers
     // A name with no dot is this computer's or this network's own.
-    if (first === undefined || !hostname.includes('.')) return answers
+    if (first === undefined || !hostname.includes('.')) {
+      if (first !== undefined) answeredBy('system')
+      return answers
+    }
     const open = answers.every(({ address }) => { const canonical = canonicalAddress(address); return canonical !== null && isPublicUnicast(canonical) })
-    if (open && !await misnamed(first.address, hostname)) return answers
+    if (open && !await misnamed(first.address, hostname)) {
+      answeredBy('system')
+      return answers
+    }
+    if (open) wrongCertificate += 1
+    else notPublic += 1
+    report()
     log(`this computer's DNS answers ${hostname} with ${open ? "another name's server" : 'an address that is not public'}, so it is asked over DNS-over-HTTPS again`)
     try {
       return await ask(hostname, PATIENT_QUERY_TIMEOUT_MS)
@@ -130,6 +160,7 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
         const pause = DOH_PAUSE_STEPS_MS[Math.min(failures, DOH_PAUSE_STEPS_MS.length - 1)] ?? DOH_PAUSE_MS
         failures += 1
         pausedUntil = now() + pause
+        report()
         log(`DNS-over-HTTPS does not answer, so this computer's DNS answers for ${String(pause / 1000)} s (${error instanceof Error ? error.message : String(error)})`)
       }
     } finally {

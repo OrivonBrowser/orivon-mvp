@@ -349,6 +349,7 @@ export function ethNamesReading (): EthNamesReading {
     fetchProblem: renewal.problem(),
     ownServers: ethServers.current().own,
     checkpointLeadMs: renewal.clockLeadMs(),
+    nodeDns: { ipfs: ipfsNode.dns(), swarm: swarmNode.dns() },
     ipfsNode: { source: ipfsFromNode(ethTestSeam()) ? 'node' : 'gateways', ...node }
   })
 }
