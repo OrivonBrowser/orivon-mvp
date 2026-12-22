@@ -41,8 +41,11 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
     const { reason, retryAt } = noCheckpoint(choice, deps.renewal, servers)
     return { lightClient: undefined, lightClientOff: reason, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
   }
+  // A lead main has measured is the host's from the start, so a clock set wrong does not cost its first poll.
+  const lead = deps.renewal.clockLeadMs()
   return {
     lightClient: {
+      ...(lead !== undefined && lead !== 0 && { clockLeadMs: lead }),
       executionRpcs: servers.executionRpcs,
       consensusRpc: servers.consensusRpc,
       ...(servers.consensusFallbackRpcs.length > 0 && { consensusFallbackRpcs: servers.consensusFallbackRpcs }),

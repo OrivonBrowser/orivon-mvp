@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BEACON_SILENCE_MS, DIRECT_LIGHT_CLIENT_PACE, lightClientPace, paceOn } from '../../pace.js'
 import { DIRECT_ROUTE } from '../../../route-pace.js'
 import { FINALITY_FRESH_SECONDS, failoverBeacon } from '../beacon-failover.js'
+import { correctedNow, resetHeliosClock, setHeliosClockLead } from '../clock.js'
 
 const NAME = 'https://direct-consensus.orivon.invalid'
 const PATH = '/eth/v1/beacon/light_client/bootstrap/0xab'
@@ -38,6 +39,11 @@ const ask = async (fetch: (url: string, init?: RequestInit) => Promise<Response>
   await failoverBeacon(list, NAME, fetch, silenceMs)(`${NAME}${PATH}`, { method: 'GET' })
 
 describe('failoverBeacon', () => {
+  afterEach(() => { resetHeliosClock(); vi.useRealTimers() })
+
+  /** Holds the clock still: two updates of one age, made either side of a slot's start, would be two different updates. */
+  const atOneInstant = (): void => { vi.useFakeTimers({ toFake: ['Date'], now: Date.now() }) }
+
   it('asks the first server the path of the request, and no other when it answers', async () => {
     const s = servers({ [atA]: json() })
     expect(await (await ask(s.fetch)).json()).toEqual({ data: 1 })
@@ -58,22 +64,39 @@ describe('failoverBeacon', () => {
   })
 
   const finality = (ageSeconds: number): Answer => () => {
-    const slot = Math.floor((Date.now() / 1000 - ageSeconds - 1_606_824_023) / 12)
+    const slot = Math.floor((correctedNow() / 1000 - ageSeconds - 1_606_824_023) / 12)
     return new Response(JSON.stringify({ data: { signature_slot: String(slot), finality_branch: [] } }))
   }
   const slotOf = async (response: Response): Promise<number> => Number((await response.json() as { data: { signature_slot: string } }).data.signature_slot)
 
   it('asks the next server when the first gives an old finality update, and takes a recent one', async () => {
+    atOneInstant()
     const s = servers({ [atA]: finality(FINALITY_FRESH_SECONDS + 60), [atB]: finality(6) })
     expect(await slotOf(await ask(s.fetch))).toBe(await slotOf(await finality(6)()))
     expect(s.asked).toEqual([atA, atB])
   })
 
   it('returns the newest of the old finality updates, and one over any error', async () => {
+    atOneInstant()
     const newer = await slotOf(await finality(200)())
     for (const [first, second] of [[finality(200), finality(400)], [finality(400), finality(200)], [finality(200), json(503)], [json(503), finality(200)]] as const) {
       expect(await slotOf(await ask(servers({ [atA]: first, [atB]: second }).fetch))).toBe(newer)
     }
+  })
+
+  it.each([['ahead', -3_600_000], ['behind', 3_600_000]])('judges the age of an update by the chain\'s time, on a computer an hour %s', async (_which, lead) => {
+    atOneInstant()
+    setHeliosClockLead(lead)
+    const update = `${A}/eth/v1/beacon/light_client/finality_update`
+    const updateB = 'https://b.beacon/prefix/eth/v1/beacon/light_client/finality_update'
+    const askFinality = async (list: ReturnType<typeof servers>): Promise<Response> =>
+      await failoverBeacon([A, B], NAME, list.fetch, SILENCE_MS)(`${NAME}/eth/v1/beacon/light_client/finality_update`, { method: 'GET' })
+    const fresh = servers({ [update]: finality(6), [updateB]: finality(6) })
+    await askFinality(fresh)
+    expect(fresh.asked).toEqual([update])
+    const old = servers({ [update]: finality(600), [updateB]: finality(6) })
+    expect(await slotOf(await askFinality(old))).toBe(await slotOf(await finality(6)()))
+    expect(old.asked).toEqual([update, updateB])
   })
 
   it('returns an answer when every server fails, so Helios reports it', async () => {

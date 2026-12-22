@@ -8,6 +8,7 @@
 // when it has failed or has gone silent, before its headers or part way through its body.
 
 import type { WebFetch } from '../egress.js'
+import { correctedNow } from './clock.js'
 import { failover } from './rpc-failover.js'
 import type { Answered, CoolingNote } from './rpc-failover.js'
 
@@ -50,7 +51,7 @@ function beaconProblem (response: Response, text: string, recent: boolean): stri
     return 'answered something that is not JSON'
   }
   const slot = recent ? finalitySlot(text) : undefined
-  return slot !== undefined && Date.now() / 1000 - (GENESIS_SECONDS + slot * SLOT_SECONDS) > FINALITY_FRESH_SECONDS ? OLD_FINALITY : undefined
+  return slot !== undefined && correctedNow() / 1000 - (GENESIS_SECONDS + slot * SLOT_SECONDS) > FINALITY_FRESH_SECONDS ? OLD_FINALITY : undefined
 }
 
 /** A success over an error, any error over a 404, and of two old finality updates the newer; otherwise the later. */
