@@ -111,7 +111,7 @@ describe('sendPayment', () => {
     const call = w.begun[0] as Begun
     expect(call.origin).toBe(SITE)
     expect(call.sender).toBe(w.tab)
-    expect(call.ask).toEqual({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: '0.00002100' }] })
+    expect(call.ask).toEqual({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: '0.00002100', until: NOW + 3_600_000 }] })
     expect(call.offer).toEqual({ amount: { value: '0.00002100', unit: 'BTC', decimals: 8 }, accepts: [{ index: 0, asset: LIGHTNING, to: text, lightning: text }], deadlineAt: NOW + 3_600_000 })
     // The grant is taken by the gate, when it gets that far; the handler only hands over the way to take it.
     expect(w.payGrant).not.toHaveBeenCalled()
