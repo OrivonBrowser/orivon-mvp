@@ -9,7 +9,14 @@
 // OPT-IN: the app is built outside this repository. Skipped unless both variables name its folders:
 //   ORIVON_PEAR_DESKTOP_APP      the built site (`orivon-sdk build` writes it as `dist-orivon/`)
 //   ORIVON_PEAR_DESKTOP_MODULES  the project's installed dependencies (`node_modules/`), which the native peer loads
-// and for the second case the same two of that other build, ORIVON_PEAR_REPLICATE_APP and ORIVON_PEAR_REPLICATE_MODULES.
+// and for the second and third cases the same two of that other build, ORIVON_PEAR_REPLICATE_APP and ORIVON_PEAR_REPLICATE_MODULES.
+//
+// By default the DHT and the native peer are on this machine, over loopback. A run over a real network names them:
+//   ORIVON_PEAR_DHT                `host:port,host:port` of a HyperDHT of your own that already runs (never the public one)
+//   ORIVON_PEAR_PEER               the command that runs pear-desktop-wasm/peer.mjs elsewhere, words split at spaces, for example
+//                                  `ssh <host> docker exec -i <container> node /peer/peer.mjs`; needs ORIVON_PEAR_DHT
+//   ORIVON_PEAR_PEER_APP           the app project's folder where that command runs, for the first case
+//   ORIVON_PEAR_PEER_REPLICATE     the same for the replication cases
 //
 //   ORIVON_PEAR_DESKTOP_APP=<app>/dist-orivon ORIVON_PEAR_DESKTOP_MODULES=<app>/node_modules \
 //     node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-pear-desktop-wasm.test.ts
@@ -39,6 +46,8 @@ const REPLICATE_MODULES = process.env['ORIVON_PEAR_REPLICATE_MODULES']
 const REPLICATE = built(REPLICATE_APP, REPLICATE_MODULES)
 if (!REPLICATE) console.log('e2e-app-pear-desktop-wasm: the replication case is skipped, set ORIVON_PEAR_REPLICATE_APP and ORIVON_PEAR_REPLICATE_MODULES')
 
+const DHT = process.env['ORIVON_PEAR_DHT']
+const FAR = process.env['ORIVON_PEAR_PEER']?.split(' ').filter((word) => word !== '')
 const ORIGIN = 'https://pear-desktop-wasm-e2e.orivon.test'
 /** How long the DHT on this machine has to bring two peers together, and to notice one is gone. */
 const NETWORK_MS = 90_000
@@ -68,9 +77,11 @@ interface NativePeer {
   next: (matches: (event: PeerEvent) => boolean, ms?: number) => Promise<PeerEvent | undefined>
 }
 
-function startPeer (project: string): NativePeer {
+function startPeer (project: string, farProject: string | undefined): NativePeer {
   const script = fileURLToPath(new URL('./pear-desktop-wasm/peer.mjs', import.meta.url))
-  const child = spawn('node', [script, project, String(NETWORK_MS * 5)], { stdio: ['pipe', 'pipe', 'pipe'] })
+  const [command = 'node', ...words] = FAR ?? ['node', script]
+  const args = [...words, FAR === undefined ? project : (farProject as string), String(NETWORK_MS * 5), ...(DHT === undefined ? [] : [DHT])]
+  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] })
   const events: PeerEvent[] = []
   createInterface({ input: child.stdout }).on('line', (line) => { events.push(JSON.parse(line) as PeerEvent) })
   createInterface({ input: child.stderr }).on('line', (line) => { events.push({ type: 'stderr', text: line }) })
@@ -121,13 +132,13 @@ async function serveSite (app: ElectronApplication, origin: string, root: string
 
 describe.skipIf(!HERE && !REPLICATE)('a Pear desktop app with a WebAssembly worker in a tab', () => {
   it.skipIf(!HERE)('starts its worker, exchanges lines with the same worker under native Bare on a local DHT, and closing the tab ends it', async () => {
-    const peer = startPeer(dirname(MODULES as string))
+    const peer = startPeer(dirname(MODULES as string), process.env['ORIVON_PEAR_PEER_APP'])
     const { app, chrome } = await launchShell()
     const said: string[] = []
     let page: Page | undefined
     try {
       const testnet = await peer.next((event) => event.type === 'testnet', 30_000)
-      expect(testnet?.bootstrap, JSON.stringify(peer.events)).toMatch(/^127\.0\.0\.1:/)
+      expect(testnet?.bootstrap, JSON.stringify(peer.events)).toMatch(DHT === undefined ? /^127\.0\.0\.1:/ : /^[\d.]+:\d+/)
       const topic = `orivon-e2e-${String(process.pid)}-${String(Date.now())}`
       peer.send({ type: 'join', topic })
       const there = await peer.next((event) => event.type === 'ready')
@@ -186,8 +197,8 @@ describe.skipIf(!HERE && !REPLICATE)('a Pear desktop app with a WebAssembly work
   }, NETWORK_MS * 6)
 
   it.skipIf(!REPLICATE)('reads a Corestore of 2,000 blocks from the native peer', async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'orivon-replicate-'))
-    const peer = startPeer(dirname(REPLICATE_MODULES as string))
+    const folder = FAR === undefined ? mkdtempSync(join(tmpdir(), 'orivon-replicate-')) : `/tmp/orivon-replicate-${String(process.pid)}-${String(Date.now())}`
+    const peer = startPeer(dirname(REPLICATE_MODULES as string), process.env['ORIVON_PEAR_PEER_REPLICATE'])
     const { app } = await launchShell()
     let page: Page | undefined
     try {
@@ -238,7 +249,45 @@ describe.skipIf(!HERE && !REPLICATE)('a Pear desktop app with a WebAssembly work
       peer.child.stdin?.end()
       await waitFor(() => peer.child.exitCode !== null, 10_000)
       await killChild(peer.child)
-      rmSync(folder, { recursive: true, force: true })
+      if (FAR === undefined) rmSync(folder, { recursive: true, force: true })
+    }
+  }, NETWORK_MS * 6)
+
+  it.skipIf(!REPLICATE)('writes a Corestore of 2,000 blocks that the native peer reads', async () => {
+    const peer = startPeer(dirname(REPLICATE_MODULES as string), process.env['ORIVON_PEAR_PEER_REPLICATE'])
+    const { app } = await launchShell()
+    let page: Page | undefined
+    try {
+      const testnet = await peer.next((event) => event.type === 'testnet', 30_000)
+      const name = `orivon-written-${String(process.pid)}-${String(Date.now())}`
+      const title = await serveSite(app, ORIGIN, REPLICATE_APP as string)
+      const shownPage: Page = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${name}:write&bootstrap=${testnet?.bootstrap ?? ''}`, title)
+      page = shownPage
+      expect((await waitShown(page, (now) => now.status.startsWith('Ready as '))).found).toBe(true)
+      await page.fill('#text', 'go')
+      await page.click('#form button[type=submit]')
+      const wrote = await waitShown(page, (now) => now.mine.some((line) => line.startsWith('you: wrote ')), 240_000)
+      const [, , key = '', hash = '', , ms = ''] = (wrote.now.mine.find((item) => item.startsWith('you: wrote ')) ?? '').split(' ')
+      expect(hash, JSON.stringify(wrote.now)).not.toBe('')
+      console.log(`the tab wrote 2,000 blocks of 4 KiB and announced them in ${ms} ms`)
+
+      const from = Date.now()
+      peer.send({ type: 'join', topic: `${name}:${key}` })
+      expect(await peer.next((event) => event.type === 'ready'), JSON.stringify(peer.events)).toBeDefined()
+      peer.send({ type: 'send', text: 'go' })
+      const read = await peer.next((event) => (event.type === 'message' && event.text?.startsWith('read ') === true) || event.type === 'error' || event.type === 'exit', 240_000)
+      expect(read?.text, JSON.stringify(peer.events)).toContain(`read ${hash} in `)
+      console.log(`the native peer: ${read?.text?.slice((read.text.indexOf(' in ') + 4)) ?? ''} of download, ${String(Date.now() - from)} ms from its start`)
+    } catch (error) {
+      console.log(`native peer:\n${JSON.stringify(peer.events)}`)
+      console.log(`main process:\n${mainOutput(app).split('\n').slice(-20).join('\n')}`)
+      if (page !== undefined && !page.isClosed()) console.log(`page text: ${await page.evaluate(() => document.body.innerText).catch(() => '?')}`)
+      throw error
+    } finally {
+      await closeElectronApp(app)
+      peer.child.stdin?.end()
+      await waitFor(() => peer.child.exitCode !== null, 10_000)
+      await killChild(peer.child)
     }
   }, NETWORK_MS * 6)
 })

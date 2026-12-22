@@ -4,6 +4,8 @@
 // write BLOCKS blocks of 4 KiB into a Corestore there and announce the core. Without them it is the reader: its `topic` ends
 // `:<core key in hex>`, and at the first line sent to it, it finds the writer, reads every block into its own Corestore and
 // says the tree hash and the time.
+// A `topic` that ends `:write` makes the one without arguments the writer instead: at the first line sent to it, it writes the
+// blocks, announces the core and says `wrote <core key> <tree hash>`; the reader is then given `<name>:<core key>`.
 /* global Bare */
 const b4a = require('b4a')
 const Corestore = require('corestore')
@@ -26,6 +28,7 @@ ipc.on('error', () => {})
 
 async function main () {
   const writer = role === 'writer'
+  const writesLater = !writer && topic.endsWith(':write')
   const store = new Corestore(writer ? folder : 'replicate-' + id(crypto.hash(b4a.from(topic))))
   await store.ready()
   const swarm = new Hyperswarm({ bootstrap: bootstrap.split(',') })
@@ -33,6 +36,17 @@ async function main () {
     socket.on('error', () => {})
     store.replicate(socket)
   })
+  if (writesLater) {
+    tell({ type: 'ready', id: id(swarm.keyPair.publicKey), topic: b4a.toString(crypto.hash(b4a.from(topic)), 'hex') })
+    await asked
+    const core = store.get({ name: 'shared-' + topic })
+    await core.ready()
+    const started = Date.now()
+    for (let i = core.length; i < BLOCKS; i += 100) await core.append(Array.from({ length: Math.min(100, BLOCKS - i) }, (_, k) => block(i + k)))
+    await swarm.join(core.discoveryKey, { server: true, client: false }).flushed()
+    tell({ type: 'message', from: 'you', text: `wrote ${b4a.toString(core.key, 'hex')} ${b4a.toString(await core.treeHash(), 'hex')} in ${Date.now() - started} ms` })
+    return
+  }
   if (writer) {
     const core = store.get({ name: 'shared' })
     await core.ready()
