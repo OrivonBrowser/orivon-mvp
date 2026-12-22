@@ -3,7 +3,7 @@ import { ADDRESSES } from '../../../protocols/address.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { chosenRowsFor } from '../site-uses.js'
-import { nodeOnlyBy, tunnelFor } from '../site-info-tunnel.js'
+import { buildView, nodeOnlyBy, tunnelFor } from '../site-info-tunnel.js'
 import type { Routes } from '../site-info-tunnel.js'
 import { thirdPartyTunnelView } from '../site-info.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -36,7 +36,7 @@ function routesFor (options: Options = {}): { readonly routes: Routes, readonly 
   return { routes, asked }
 }
 
-const sourcesFor = (routes: Routes, installed: readonly IntegrationEntry[] = []) => ({ routes, views: { routes, entries: () => installed } })
+const sourcesFor = (routes: Routes, installed: readonly IntegrationEntry[] = []) => ({ routes, views: { routes, build: () => buildView(routes), entries: () => installed } })
 
 const tunnelOf = (options: Options, isCachedApp = false) => {
   const { routes, asked } = routesFor(options)

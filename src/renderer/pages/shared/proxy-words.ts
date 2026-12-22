@@ -4,11 +4,12 @@ import type { TunnelTestReply } from '../../../main/permissions/tunnel-views.js'
 import type { NymTestResult } from '../../../main/route/nym-status.js'
 
 export type ProxyTestResult =
-  | { readonly nym?: undefined, readonly ok: true, readonly authentication: 'none' | 'password' }
-  | { readonly nym?: undefined, readonly ok: false, readonly reason: 'no-proxy' | 'unreachable' | 'silent' | 'not-socks5' | 'refused' }
+  /** The person's own address, or an installed tunnel, named. */
+  | ({ readonly nym?: undefined } & (
+    | { readonly ok: true, readonly authentication: 'none' | 'password' }
+    | { readonly ok: false, readonly reason: 'no-proxy' | 'unreachable' | 'silent' | 'not-socks5' | 'refused' }
+    | TunnelTestReply))
   | ({ readonly nym: true } & NymTestResult)
-  /** An installed tunnel, named. */
-  | ({ readonly nym?: undefined } & TunnelTestReply)
 
 const REASONS = ['no-proxy', 'unreachable', 'silent', 'not-socks5', 'refused'] as const
 const NYM_REASONS = ['unavailable', 'failed', 'silent'] as const

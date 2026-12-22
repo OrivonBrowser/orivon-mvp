@@ -1,7 +1,7 @@
 // What every shell window in this process shares. A store built per window
 // would give each its own in-memory copy of one file, and the last to write
 // would win.
-import { tunnelNameOf } from '../permissions/tunnel-views.js'
+import { tunnelNameOf } from '../permissions/site-info-tunnel.js'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, safeStorage, session } from 'electron'

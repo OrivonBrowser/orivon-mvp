@@ -1,6 +1,7 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
-import { tunnelViews, viewSources } from '../permissions/tunnel-views.js'
+import { tunnelViews } from '../permissions/tunnel-views.js'
+import { viewSources } from '../permissions/site-info-tunnel.js'
 import { app, session, shell } from 'electron'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
