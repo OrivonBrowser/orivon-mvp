@@ -21,8 +21,8 @@ import type { ReleasesOwed } from '../integrations/releases-owed.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
-import { TUNNEL_KINDS } from '../route/route-state.js'
-import { PROFILES } from '../route/site-partition.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
+import { allProfiles } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 
 /** Generations kept at once, the oldest raised dropped first: what a dropped one gives back is blocks the node cached, never a pin, which Delete lets go of first. */
@@ -55,7 +55,7 @@ const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', ...CONTAINERS])
 const STORE = 'code-partitions'
 /** The shared partition and each profile's, for a count over all of a principal's partitions. */
-export const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
+export const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...allProfiles()]
 const CODE_PARTITIONS_FILE = 'code-partitions.json'
 const CODE_FORGETS_OWED_FILE = 'code-forgets-owed.json'
 const WORDS = { area: STORE, what: 'The code partitions' } as const
@@ -298,7 +298,7 @@ export class CodePartitions {
     generations.set(key, next)
     if (options.keepId !== true) this.onRetire?.(principal, profile)
     // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired: the stamp of the direct route and of each tunnel's.
-    const stamps = (['direct', ...TUNNEL_KINDS] as const).map((route) => partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
+    const stamps = (['direct', ...knownTunnels()] as const).map((route) => partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
     for (const stamp of stamps) this.onRetired?.(stamp)
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)
     if (profile === undefined) {

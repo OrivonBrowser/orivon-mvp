@@ -184,7 +184,7 @@ describe('the per-app route', () => {
 
   it('offers the tunnel integration as a third choice only while one is active, and says which tunnel an app that picked it uses', async () => {
     const tor = { name: 'Tor', origin: 'https://tor.example' }
-    const blockedFor = (_origin: string, kind: 'nym' | 'socks5' | 'integration') => kind === 'integration' ? 'not-cached' as const : undefined
+    const blockedFor = (_origin: string, kind: string) => kind === 'integration' ? 'not-cached' as const : undefined
     const without = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, blockedFor })
     expect((await without.call({ type: 'list' }) as { apps: Array<{ route: Record<string, unknown> }> }).apps[0]?.route, 'none active: nothing to choose, nothing to explain').toEqual({ state: 'off', via: null, blocked: {}, unreadable: false })
     const active = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, stateOf: () => 'ok', kindOf: () => 'integration', integration: () => tor, blockedFor })

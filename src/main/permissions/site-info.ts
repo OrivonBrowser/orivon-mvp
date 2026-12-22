@@ -74,7 +74,7 @@ export type SiteRoute = 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary' | 'mov
 export type BuiltInTunnelKind = BuiltInTunnel
 
 /** A tunnel a website or an installed app can be sent through: the two built in, or the tunnel integration the person made active. */
-export type SiteTunnelKind = BuiltInTunnelKind | 'integration'
+export type SiteTunnelKind = string
 
 /** The tunnel integration the person made active, as a page names it: the name they read for it and the origin of the site it came from. */
 export interface ThirdPartyTunnelView {

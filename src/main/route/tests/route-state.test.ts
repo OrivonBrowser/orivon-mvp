@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { entryFor, isTunnelKind, TUNNEL_KINDS, tunnelStateOf } from '../route-state.js'
+import { entryFor, isTunnelKind, tunnelStateOf } from '../route-state.js'
+import { knownTunnels } from '../tunnel-keys.js'
 
 describe('the tunnel state of an origin', () => {
   it('follows the default when the origin has no entry: off, or the default tunnel while the whole browser is on one', () => {
@@ -39,7 +40,7 @@ describe('the entry that makes a website go through a tunnel or off', () => {
 
 describe('the tunnels', () => {
   it('are nym, socks5 and the active third-party tunnel, and nothing else', () => {
-    expect(TUNNEL_KINDS).toEqual(['nym', 'socks5', 'integration'])
+    expect(knownTunnels()).toEqual(['nym', 'socks5', 'integration'])
     expect(['nym', 'socks5', 'integration'].every(isTunnelKind)).toBe(true)
     for (const other of ['off', 'on', 'tor', '', undefined, null, 1]) expect(isTunnelKind(other), String(other)).toBe(false)
   })

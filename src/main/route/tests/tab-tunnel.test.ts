@@ -2,20 +2,20 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { choiceForSwitch, choiceUnderHold, isTabTunnelChoice, offersPrivateWindow, profileForTab, setTabTunnelSource, tabChoiceOfContents, tabChoiceShowing, tabKindShowing, tabWebsitesTunnel, tunnelForTab, tunnelOfChoice, tunnelOfPage } from '../tab-tunnel.js'
 import type { TabTunnelChoice } from '../tab-tunnel.js'
 import type { Profile } from '../site-partition.js'
-import { TUNNEL_KINDS } from '../route-state.js'
+import { knownTunnels } from '../tunnel-keys.js'
 
 const SITE = 'https://news.example'
 afterEach(() => { setTabTunnelSource(undefined) })
 
 describe('the profile a tab with a tunnel choice puts a website in', () => {
-  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...TUNNEL_KINDS]
+  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...knownTunnels()]
 
   it('is the website\'s own when the tab has no choice', () => {
     for (const own of owns) expect(profileForTab(undefined, SITE, own)).toBe(own)
   })
 
   it('is the tunnel\'s whatever the website\'s own entry says: a tunnel choice wins over off and over the other tunnel', () => {
-    for (const choice of TUNNEL_KINDS) {
+    for (const choice of knownTunnels()) {
       for (const own of owns) expect(profileForTab(choice, SITE, own), `${choice} over ${String(own)}`).toBe(choice)
     }
   })
@@ -32,12 +32,12 @@ describe('the profile a tab with a tunnel choice puts a website in', () => {
   })
 
   it('keeps a website\'s own tunnel of every kind in a direct tab, and sends the others direct', () => {
-    for (const kind of TUNNEL_KINDS) expect(profileForTab('direct', SITE, kind), kind).toBe(kind)
+    for (const kind of knownTunnels()) expect(profileForTab('direct', SITE, kind), kind).toBe(kind)
     for (const own of [undefined, 'direct'] as const) expect(profileForTab('direct', SITE, own), String(own)).toBe('direct')
   })
 
   it('is none for this computer and for anything that is not a web origin, whatever the choice', () => {
-    for (const choice of [...TUNNEL_KINDS, 'direct'] as const) {
+    for (const choice of [...knownTunnels(), 'direct'] as const) {
       expect(profileForTab(choice, 'http://localhost:3000', undefined)).toBeUndefined()
       expect(profileForTab(choice, 'http://127.0.0.1:8080', 'nym')).toBeUndefined()
       expect(profileForTab(choice, 'orivon-shell://renderer/newtab', undefined)).toBeUndefined()
@@ -49,7 +49,7 @@ describe('the profile a tab with a tunnel choice puts a website in', () => {
       const got = profileForTab(choice, SITE, own)
       return own !== undefined && own !== 'direct' && got === 'direct'
     }
-    for (const choice of [...TUNNEL_KINDS, 'direct'] as const) for (const own of owns) expect(lessTunnelled(choice, own), `${choice} over ${String(own)}`).toBe(false)
+    for (const choice of [...knownTunnels(), 'direct'] as const) for (const own of owns) expect(lessTunnelled(choice, own), `${choice} over ${String(own)}`).toBe(false)
   })
 })
 
@@ -88,7 +88,7 @@ describe('the tunnel a choice sends through', () => {
   })
 
   it('reads a stored value as data: only a tunnel kind or direct counts', () => {
-    for (const good of [...TUNNEL_KINDS, 'direct']) expect(isTabTunnelChoice(good), good).toBe(true)
+    for (const good of [...knownTunnels(), 'direct']) expect(isTabTunnelChoice(good), good).toBe(true)
     for (const bad of ['off', '', 'NYM', 3, null, undefined, {}]) expect(isTabTunnelChoice(bad)).toBe(false)
   })
 })
@@ -115,7 +115,7 @@ describe('what the shell tells the routes about its tabs', () => {
 })
 
 describe('the tunnel a page leaves by in a tab with a choice', () => {
-  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...TUNNEL_KINDS]
+  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...knownTunnels()]
 
   it('is the choice\'s tunnel for a tunnel choice, whatever the website\'s own entry says', () => {
     for (const own of owns) expect(tunnelForTab('socks5', SITE, own)).toBe('socks5')

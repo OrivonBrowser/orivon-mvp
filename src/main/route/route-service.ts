@@ -318,9 +318,9 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     followThirdPartyTunnels: (tunnels) => {
       const waitingDefault = defaultKind()
       thirdParty = tunnels
-      active = tunnels.active()
+      active = tunnels.on()[0]
       const read = (): void => {
-        const next = tunnels.active()
+        const next = tunnels.on()[0]
         const before = active
         if (next?.principal === before?.principal) {
           // The same integration under another name: nothing leaves another way.

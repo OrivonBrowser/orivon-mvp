@@ -6,6 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationTunnelEndpoint } from '../route/integration-tunnel-server.js'
 import type { ActiveTunnel, ThirdPartyTunnels } from '../route/third-party-tunnels.js'
 import type { Subsystem } from '../registry.js'
+import { followInstalledTunnels, tunnelKeyOf } from '../route/tunnel-keys.js'
 import { installThirdPartyTunnelSeam } from '../dev/dev-third-party-tunnel.js'
 import { useChoiceCheck } from '../settings/schema.js'
 import { activeInstalledTunnel } from './builtins/tunnels.js'
@@ -20,7 +21,7 @@ export interface TunnelServers {
 
 /** No tunnel integration: a private window held to Nym, or a process whose registry did not start. */
 export const NO_THIRD_PARTY_TUNNELS: ThirdPartyTunnels = {
-  active: () => undefined,
+  on: () => [],
   endpoint: async () => { throw new Error('no tunnel integration is available here') },
   onChange: () => () => {}
 }
@@ -33,7 +34,10 @@ export function activeTunnelOf (integrations: Pick<IntegrationsService, 'entries
 
 export function thirdPartyTunnelsOf (integrations: Pick<IntegrationsService, 'entries' | 'onChange' | 'grants'>, servers: TunnelServers | undefined, log: (message: string) => void = () => {}): ThirdPartyTunnels {
   return {
-    active: () => activeTunnelOf(integrations),
+    on: () => {
+      const active = activeTunnelOf(integrations)
+      return active === undefined ? [] : [{ ...active, key: tunnelKeyOf(active.principal) }]
+    },
     endpoint: async (principal) => {
       if (servers === undefined) throw new Error('the tunnel integration cannot be started')
       return await servers.endpoint(principal)
@@ -63,7 +67,8 @@ export function createThirdPartyTunnelSubsystem (): Subsystem {
       const tunnels = integrations === undefined || ctx.privateTunnel === 'nym'
         ? NO_THIRD_PARTY_TUNNELS
         : thirdPartyTunnelsOf(integrations, ctx.integrationHost?.tunnels, (message) => { console.warn(`[third-party-tunnel] ${message}`) })
-      stopCheck = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || tunnels.active() !== undefined)
+      stopCheck = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || tunnels.on().length > 0)
+      followInstalledTunnels(() => integrations?.entries().flatMap((row) => row.type === 'tunnel' && row.principal !== undefined ? [row.principal] : []) ?? [])
       routes.followThirdPartyTunnels(tunnels)
       if (integrations !== undefined) installThirdPartyTunnelSeam(integrations, routes)
     },

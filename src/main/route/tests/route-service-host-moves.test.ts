@@ -197,7 +197,7 @@ describe('the hosts end when the route they leave by moves', () => {
     const { routes, toldEnds, told, hostsListen, setKind } = world()
     let active: { principal: string, name: string } | undefined
     const listeners = new Set<() => void>()
-    routes.followThirdPartyTunnels({ active: () => active, endpoint: async () => { throw new Error('no server') }, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
+    routes.followThirdPartyTunnels({ on: () => active === undefined ? [] : [{ ...active, key: 'integration' }], endpoint: async () => { throw new Error('no server') }, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
     setKind('integration')
     hostsListen()
     toldEnds.length = 0

@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { keyScopeOf } from '../../../protocols/verifier-host/partition-key.js'
-import { PROFILES } from '../../route/site-partition.js'
+import { allProfiles } from '../../route/site-partition.js'
+import type { Profile } from '../../route/site-partition.js'
 import { codePartition } from '../code-partitions.js'
 import { MAX_IDS, MAX_IDS_PER_HOST, MAX_ID_HOSTS, MAX_OWED_IDS, SAVE_AFTER_MS, SITE_IDS_FILE, SiteIds, siteIdOf } from '../site-ids.js'
 import { VerifierStore } from '../verifier-store.js'
@@ -18,7 +19,7 @@ const HOST = integrationPrincipal('https://node.example', 'node') ?? ''
 const OTHER_HOST = integrationPrincipal('https://page.example', 'page') ?? ''
 
 /** What each profile's id of `SITE` is at generation 0, computed once: the text of the site's partition at generation 0, hashed with the profile's salt as `keyScopeOf` does. */
-const GOLDEN: ReadonlyArray<readonly [(typeof PROFILES)[number] | undefined, string]> = [
+const GOLDEN: ReadonlyArray<readonly [Profile | undefined, string]> = [
   [undefined, '-gJ4DPcQZPfkb3MF_PD9gQHzSV2j5u833XV4EG2SAKs'],
   ['nym', 'cSNaMUju4ZntjX96seMHRh_qTF93LS3e-R_Z4kjg0SU'],
   ['socks5', 'S3M2MSi1IpgUZeByd5p5Z6WLkBZh3CVfVCPvDnx184s'],
@@ -30,7 +31,7 @@ const GOLDEN: ReadonlyArray<readonly [(typeof PROFILES)[number] | undefined, str
 const GOLDEN_OWN: Record<string, string> = { shared: 'GqwceO8FAxZg2HH7wwBa3N0h6pFQ6OfxmDrl5qqnwHQ', nym: 'M_uKIeiEYtJMNnXM0BEKW1Jamf2mXTRlY97owvlh-7Y', socks5: '18-ztIzynNNrwjnzZJJaheu7kC-pd29fQIUp0sJQe-0', integration: 'rnxqmlcvaVOpro-MNddzMSfBzCf--L_nOmv4GO8IW4Q', direct: 'wqwRHGcea--4vAjKVyxxA2g5uSf3oT47Ericzm6H-0U' }
 
 /** What each profile's id of the pair of `SITE` and `MIDDLE` is while neither has been ended, computed before the pair was made over the integration's generation: the value an integration that was never removed is still handed. */
-const GOLDEN_PAIR: ReadonlyArray<readonly [(typeof PROFILES)[number] | undefined, string]> = [
+const GOLDEN_PAIR: ReadonlyArray<readonly [Profile | undefined, string]> = [
   [undefined, 'dqjcudtiRoUFC6XWO7tW0N8zDPleh2G-KqM1tlGXwRs'],
   ['nym', 'c1mNJC9G-jj5bnsBq9CShpwguOgJn_2Q0liZy0wO8h0'],
   ['socks5', 'bPYG2ruPu3-jxHCwXJBD3-FcmfT0Yk0OlDAauc3bO5g'],

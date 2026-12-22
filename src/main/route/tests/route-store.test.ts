@@ -269,7 +269,7 @@ describe('website origins in the store', () => {
   it('reads a file written before off and apart existed', () => {
     const parsed = parseRoutes(JSON.stringify({ version: 1, origins: [APP] }))
     expect([...(parsed?.entries ?? [])]).toEqual([[APP, 'nym']])
-    expect(parsed?.apart.nym.size).toBe(0)
+    expect(parsed?.apart.nym?.size).toBe(0)
   })
 
   it('treats a file whose off or apart is not a list as not a routes file', () => {

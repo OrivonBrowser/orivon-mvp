@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { TEST_HOST_MARK, hostPrincipal, integrationPrincipal } from '../../broker/policy/principal.js'
-import { TUNNEL_KINDS } from '../route/route-state.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
 import type { TunnelKind } from '../route/route-state.js'
 
 /**
@@ -90,7 +90,7 @@ export function partitionOfKind (kind: HostKind, origin: string, declarationId: 
 
 /** Every partition a declaration's host of `kind` may have had, the one of its own and one for each route: what an end of the declaration clears. */
 export function partitionsOfKind (kind: HostKind, origin: string, declarationId: string): readonly string[] {
-  const routes: ReadonlyArray<TunnelKind | undefined> = kind === 'on-the-fly' ? [undefined] : [undefined, ...TUNNEL_KINDS]
+  const routes: ReadonlyArray<TunnelKind | undefined> = kind === 'on-the-fly' ? [undefined] : [undefined, ...knownTunnels()]
   return routes.flatMap((route) => partitionOfKind(kind, origin, declarationId, route) ?? [])
 }
 

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from '../code-files-forget.js'
 import { CodePartitions, EVERY_PARTITION, codePartition } from '../code-partitions.js'
-import { TUNNEL_KINDS } from '../../route/route-state.js'
+import { knownTunnels } from '../../route/tunnel-keys.js'
 
 const PAGE = 'https://page.example'
 const FRAME = 'https://hframed.bzz.orivon'
@@ -33,7 +33,7 @@ const announcedIn = (dir: string): string[] => (JSON.parse(readFileSync(join(dir
 /** Every stamp the browser tells of for the spaces of `principal`, in each partition, on the direct route and on each tunnel's: what a node's page lets go of when it is told of the retirement. */
 function stampsOf (principal: string): Set<string> {
   const stamps = new Set<string>()
-  for (const profile of EVERY_PARTITION) for (const route of ['direct', ...TUNNEL_KINDS] as const) stamps.add(partitionStoreKey(SALT, partitionOnRoute(route, codePartition(principal, 0, profile))))
+  for (const profile of EVERY_PARTITION) for (const route of ['direct', ...knownTunnels()] as const) stamps.add(partitionStoreKey(SALT, partitionOnRoute(route, codePartition(principal, 0, profile))))
   return stamps
 }
 

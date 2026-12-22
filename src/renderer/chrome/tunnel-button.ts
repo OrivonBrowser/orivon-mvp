@@ -16,8 +16,8 @@ const TUNNEL_NOTES_VIA = {
   integration: { on: 'This page goes through the tunnel you installed', down: 'The tunnel you installed is not answering, so this page\'s traffic is stopped' }
 } as const
 
-export function tunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | 'integration' | null): string {
-  return (via === null ? TUNNEL_NOTES : TUNNEL_NOTES_VIA[via])[state]
+export function tunnelNote (state: 'on' | 'down', via: string | null): string {
+  return ((via === null ? undefined : TUNNEL_NOTES_VIA[via as keyof typeof TUNNEL_NOTES_VIA]) ?? TUNNEL_NOTES)[state]
 }
 
 /** What the button says on a new tab and on a page of the shell, which show no website: the tunnel the sites opened in the tab will go through. Your own tunnel is not named. */
@@ -29,7 +29,7 @@ export const TAB_TUNNEL_NOTES = {
 
 const TAB_NOTES_NYM = { on: 'Sites you open in this tab go through Nym', down: 'Nym is not answering, so this tab\'s traffic is stopped' } as const
 
-export function tabTunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | 'integration' | null): string {
+export function tabTunnelNote (state: 'on' | 'down', via: string | null): string {
   return via === 'nym' ? TAB_NOTES_NYM[state] : TAB_TUNNEL_NOTES[state]
 }
 

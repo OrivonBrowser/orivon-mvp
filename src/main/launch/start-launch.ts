@@ -12,7 +12,7 @@ import { parseLaunch, switchesOf } from './launch-context.js'
 import { SOURCE_PROGRAM } from './program-names.js'
 import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
-import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
+import { forceSettingsFile, heldSettings } from '../settings/settings-file.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
 import { createPrivateDir, markPrivate, privateDirAt } from './private-session.js'
 import { ProfileStore } from './profile-store.js'
@@ -99,7 +99,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     } else if (launch.tunnel === 'nym') {
       // The opener wrote this already; written again so that what this process reads first holds whatever the flag says.
       try {
-        forceSettingsFile(join(given, 'settings.json'), NYM_HELD_SETTINGS)
+        forceSettingsFile(join(given, 'settings.json'), heldSettings('nym'))
       } catch (error) {
         return fail(`the private session could not be held to its tunnel: ${error instanceof Error ? error.message : String(error)}`)
       }

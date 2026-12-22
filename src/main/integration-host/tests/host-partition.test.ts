@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { TEST_HOST_MARK } from '../../../broker/policy/principal.js'
 import { profileOfPartition, profilePartition } from '../../route/site-partition.js'
-import { TUNNEL_KINDS } from '../../route/route-state.js'
+import { knownTunnels } from '../../route/tunnel-keys.js'
 import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionKey, partitionOfKind, partitionsOfKind } from '../host-partition.js'
 
 const ORIGIN = 'https://offer.example'
@@ -174,7 +174,7 @@ describe('the partition of the host that tests an update', () => {
     expect(partitionKey(ORIGIN, OWN)).toBeNull()
     expect(hostPartition(ORIGIN, OWN)).toBeNull()
     expect(onTheFlyPartition(ORIGIN, OWN)).toBeNull()
-    for (const route of TUNNEL_KINDS) {
+    for (const route of knownTunnels()) {
       expect(partitionKey(ORIGIN, OWN, route), route).toBeNull()
       expect(hostPartition(ORIGIN, OWN, route), route).toBeNull()
       expect(partitionOfKind('install-check', ORIGIN, OWN, route), route).not.toBeNull()

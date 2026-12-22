@@ -293,7 +293,7 @@ export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model
     section.append(renderRow(row, scope, callbacks))
     if (row.address !== null) section.append(renderAddress(row.address, callbacks))
     if (row.canTest && row.kind.id !== 'integration') {
-      const tested = row.kind.id
+      const tested = row.kind.id as BuiltInTunnelKind
       section.append(button(`tunnel-test-${tested}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(tested) }))
     }
     if (row.testLine !== null) {

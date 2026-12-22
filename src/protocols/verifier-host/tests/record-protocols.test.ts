@@ -42,7 +42,7 @@ function deps (overrides: Partial<HostDeps> = {}, resolve: (host: string) => rea
     posted,
     fetch: async (url) => { via.fetch.push(url); return html('by name') },
     recordFetch: async (url) => { via.record.push(url); return html('pinned') },
-    routedFetch: (tunnel) => async (url) => { via.routed[tunnel].push(url); return html('routed') },
+    routedFetch: (tunnel) => async (url) => { via.routed[tunnel]!.push(url); return html('routed') },
     resolveHost: async (host) => { via.resolved.push(host); return resolve(host) },
     post: (message) => { posted.push(message) },
     fixturesAllowed: true,
@@ -183,6 +183,6 @@ describe('a website in a tunnel profile whose record names a server', () => {
     const spied = deps()
     const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' } }, spied)
     expect((await get(host, 'plain.eth', 'nym')).status).toBeGreaterThanOrEqual(400)
-    expect([...spied.via.fetch, ...spied.via.record, ...spied.via.routed.nym, ...spied.via.routed.socks5]).toEqual([])
+    expect([...spied.via.fetch, ...spied.via.record, ...spied.via.routed.nym!, ...spied.via.routed.socks5!]).toEqual([])
   })
 })

@@ -45,18 +45,18 @@ describe('an integration\'s instance on a tunnel\'s route, to the load that wait
     const latches: Record<AnsweredRoute, TunnelLatch> = { nym: new TunnelLatch(), socks5: new TunnelLatch(), integration: new TunnelLatch(), browser: new TunnelLatch() }
     const load = {}
     const told: string[] = []
-    latches.nym.watch(load, { asked: () => { told.push('asked') }, answered: () => { told.push('answered') } })
-    followAddressFeeds((message: ToHost) => { if (message.type === 'tunnel-answered') latches[message.route].answeredThrough() })
-    await inLoad(load, async () => await latches.nym.carrying(async () => {
+    latches.nym!.watch(load, { asked: () => { told.push('asked') }, answered: () => { told.push('answered') } })
+    followAddressFeeds((message: ToHost) => { if (message.type === 'tunnel-answered') latches[message.route]!.answeredThrough() })
+    await inLoad(load, async () => await latches.nym!.carrying(async () => {
       const route = hub.routeVia('nym')(NODE)
       const socket = await route!.provider.connect('example.test', 443, new AbortController().signal)
-      expect(latches.nym.hasAnswered()).toBe(false)
+      expect(latches.nym!.hasAnswered()).toBe(false)
       socket.write('ping')
       await new Promise<void>((resolve) => { socket.once('data', () => { resolve() }); socket.resume() })
     }))
     expect(told).toEqual(['asked', 'answered'])
-    expect(latches.nym.hasAnswered()).toBe(true)
-    expect(latches.socks5.hasAnswered()).toBe(false)
-    expect(latches.browser.hasAnswered()).toBe(false)
+    expect(latches.nym!.hasAnswered()).toBe(true)
+    expect(latches.socks5!.hasAnswered()).toBe(false)
+    expect(latches.browser!.hasAnswered()).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isHostPartition } from '../../integration-host/host-partition.js'
-import { canTunnel, isProfilePartition, kindOfProfile, PROFILES, profileOf, profileOfPartition, profilePartition, profilePartitionFor, profilePartitionsToClear } from '../site-partition.js'
+import { canTunnel, isProfilePartition, kindOfProfile, allProfiles, profileOf, profileOfPartition, profilePartition, profilePartitionFor, profilePartitionsToClear } from '../site-partition.js'
 
 describe('the profile an entry puts a website in', () => {
   it('is the profile of its tunnel for a tunnel entry, the direct profile for an off one, and none for a website with no entry', () => {
@@ -72,7 +72,7 @@ describe('the third-party tunnel\'s profile and the sessions of integration host
   })
 
   it('has no name that starts with integration-, which only a host\'s session may', () => {
-    for (const profile of PROFILES) for (const persistable of [true, false]) expect(profilePartition(profile, persistable).replace(/^persist:/, ''), `${profile} ${String(persistable)}`).not.toMatch(/^integration-/)
+    for (const profile of allProfiles()) for (const persistable of [true, false]) expect(profilePartition(profile, persistable).replace(/^persist:/, ''), `${profile} ${String(persistable)}`).not.toMatch(/^integration-/)
   })
 })
 

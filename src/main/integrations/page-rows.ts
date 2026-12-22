@@ -215,7 +215,7 @@ export interface BrowserTunnelFacts {
   /** `network.tunnel.everywhere`. */
   readonly everywhere: boolean
   /** The default tunnel as the routes read it now: an installed tunnel only while one is switched on, else a built-in one. */
-  readonly kind: 'nym' | 'socks5' | 'integration'
+  readonly kind: string
 }
 
 export interface PageList {

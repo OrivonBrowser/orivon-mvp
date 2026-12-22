@@ -39,7 +39,7 @@ import { registerDnrApiHandlers } from './dnr-api.js'
 import { installApis, installProfileApis } from './api/install-apis.js'
 import { installExtensionMedia } from './extension-media-asker.js'
 import { createProfileAttacher, type ProfileAttacher } from './profile-hosts.js'
-import { PROFILES, profilePartition } from '../route/site-partition.js'
+import { allProfiles, profilePartition } from '../route/site-partition.js'
 import { provideCommandKeys } from './api/commands-api.js'
 import { installExtensionCommands } from './install-extension-commands.js'
 import type { ExtensionCommandKeys } from './extension-commands-runner.js'
@@ -171,7 +171,7 @@ export function wakeProfileSession (target: Session): Promise<void> | undefined 
  * in each. A session is made by name, which the route subsystem fits with its controls like any other.
  */
 export function profileExtensionSessions (): readonly Session[] {
-  return PROFILES.map((profile) => session.fromPartition(profilePartition(profile, true)))
+  return allProfiles().map((profile) => session.fromPartition(profilePartition(profile, true)))
 }
 
 export const extensionsSubsystem: Subsystem = {

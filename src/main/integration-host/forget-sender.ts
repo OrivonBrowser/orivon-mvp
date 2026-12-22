@@ -12,7 +12,7 @@ import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_FORGET_PARTITIONS } from '../../integrations/host-protocol.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { TUNNEL_KINDS } from '../route/route-state.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { addKeep, dropKeep, dropOldest, held, newHeld, NO_SITE, owedFrom } from './forget-held.js'
 import { idsRider, messagesFor } from './forget-ids.js'
@@ -55,7 +55,7 @@ const MAX_NOTED_REFUSALS = 4 * 1024
 export const MAX_LEDGER_PRINCIPALS = 1024
 
 /** The most hosts a ledger holds as owed the clear: an integration has its own host and one on each tunnel's route, for each of `MAX_LEDGER_PRINCIPALS` integrations, and the newest are kept past it. */
-export const MAX_OWED_CLEARS = MAX_LEDGER_PRINCIPALS * (TUNNEL_KINDS.length + 1)
+export const MAX_OWED_CLEARS = MAX_LEDGER_PRINCIPALS * (knownTunnels().length + 1)
 
 /** The most instances on a tunnel's route (hosts of their own, beside the integration's own host) remembered for one integration. */
 export const MAX_INSTANCES = 16
@@ -481,7 +481,7 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     },
     released (principal) {
       // The hosts it ran, and any on a route that was handed a stamp before it ran for the first time.
-      for (const host of new Set([...hostsOf(principal), ...TUNNEL_KINDS.map((route) => hostIdOf(principal, route))])) {
+      for (const host of new Set([...hostsOf(principal), ...knownTunnels().map((route) => hostIdOf(principal, route))])) {
         owed.delete(host)
         owedAll.delete(host)
         unheard.delete(host)

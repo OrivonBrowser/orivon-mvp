@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { PROFILES } from '../../route/site-partition.js'
+import { allProfiles } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter } from '../../verifier/code-files-forget.js'
 import { CodePartitions } from '../../verifier/code-partitions.js'
@@ -43,7 +43,7 @@ function node () {
     keep: (principal: string, cid: string, profile?: Profile) => { parts.noteKept(principal); at(pinned, principal, profile).add(cid); at(cached, principal, profile).add(cid) },
     listed: (principal: string, profile?: Profile) => [...at(pinned, principal, profile)],
     readable: (principal: string, cid: string, profile?: Profile) => at(cached, principal, profile).has(cid),
-    forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES] })
+    forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...allProfiles()] })
   }
 }
 

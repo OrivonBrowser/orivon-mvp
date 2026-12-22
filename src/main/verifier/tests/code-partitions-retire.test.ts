@@ -7,7 +7,7 @@ import { createForgetSender } from '../../integration-host/forget-sender.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { CodePartitions, EVERY_PARTITION, codePartition } from '../code-partitions.js'
-import { TUNNEL_KINDS } from '../../route/route-state.js'
+import { knownTunnels } from '../../route/tunnel-keys.js'
 
 const SITE = 'https://tracker.example'
 const INTEGRATION = 'integration:https://tracker.example#feed'
@@ -42,7 +42,7 @@ describe('what Delete and the removal of a profile\'s storage retire', () => {
     const forget = createCodeFilesForgetter({ partitions: () => parts })
     await forget(SITE, { keepId: true })
     for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(1)
-    expect(told.length).toBe(EVERY_PARTITION.length * (1 + TUNNEL_KINDS.length))
+    expect(told.length).toBe(EVERY_PARTITION.length * (1 + knownTunnels().length))
     expect(ended).toEqual([])
     await forget(SITE)
     for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(2)
@@ -100,7 +100,7 @@ describe('the stamps a retirement tells of', () => {
     parts.retire(SITE)
     const salt = 'a'.repeat(64)
     const named = codePartition(SITE, 0)
-    expect(told).toEqual(['direct', ...TUNNEL_KINDS].map((route) => partitionStoreKey(salt, partitionOnRoute(route as 'direct', named))))
-    expect(new Set(told).size).toBe(1 + TUNNEL_KINDS.length)
+    expect(told).toEqual(['direct', ...knownTunnels()].map((route) => partitionStoreKey(salt, partitionOnRoute(route as 'direct', named))))
+    expect(new Set(told).size).toBe(1 + knownTunnels().length)
   })
 })

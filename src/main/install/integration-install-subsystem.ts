@@ -59,7 +59,7 @@ import { hostedWiringOf } from '../standards/hosted-wiring.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
 import { hostIdOf } from '../integration-host/host-pool.js'
 import { tellSiteDeleted } from '../web3site-data/site-deleted-hook.js'
-import { TUNNEL_KINDS } from '../route/route-state.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
 import { forgetCodeFiles, hostedSiteIds, idleHost, verifierCodePartition, verifierSiteId, verifierStore } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
@@ -182,7 +182,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // Last, once the files and the node's pins are gone: what the browser still had to tell the integration of the spaces it retired is owed to nothing that is left, so a reinstall hears none of it.
       forgetOwed: (principal: Principal) => {
         hostedForgetsOf(standards)?.released(principal)
-        hostedSiteIds.released([undefined, ...TUNNEL_KINDS].map((route) => hostIdOf(principal, route)))
+        hostedSiteIds.released([undefined, ...knownTunnels()].map((route) => hostIdOf(principal, route)))
       },
       // The sites whose libraries or files could not be removed with their last integration, and those an install pinned files for and did not finish: nothing else asks again.
       owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })

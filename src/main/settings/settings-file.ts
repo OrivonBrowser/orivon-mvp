@@ -6,6 +6,7 @@ import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { REGISTRY_RETIRED_KEYS, carriedSettingsOf } from './carried-settings.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
 /** The version the store writes. Version 1 files are read too, and gain the choices their version never had (`fromVersion1`). */
@@ -106,24 +107,26 @@ export function everywhereBeforeReady (filePath: string): boolean {
 }
 
 /**
- * What a private window held to Nym is held to: the whole browser through the tunnel, the tunnel Nym, Nym allowed to
+ * What a private window held to the tunnel `key` is held to: the whole browser through the tunnel, that tunnel, Nym allowed to
  * run, and no proxy address (the person's own proxy is not for this window to edit, show or test). The Ethereum and Gnosis servers are
  * Orivon's too, and the person's own are left out of the copy: an address with a key in it would tie this window's lookups to
  * the person's account. The settings copy it starts from is written with these (`forceSettingsFile`), so the first thing the process reads
  * already says so, and its settings store reads them whatever the file holds and refuses a change to any of them.
  */
-export const NYM_HELD_SETTINGS: ReadonlyMap<SettingKey, SettingValue> = new Map<SettingKey, SettingValue>([
-  ['network.tunnel.everywhere', true],
-  ['network.route.kind', 'nym'],
-  ['network.nym.enabled', true],
-  ['network.route.proxy', ''],
-  ['web3.ethServers', 'orivon'],
-  ['web3.ethRpcs', ''],
-  ['web3.ethBeacon', ''],
-  ['web3.gnosisServers', 'orivon'],
-  ['web3.gnosisRpcs', ''],
-  ['web3.gnosisBeacon', '']
-])
+export function heldSettings (key: TunnelKind): ReadonlyMap<SettingKey, SettingValue> {
+  return new Map<SettingKey, SettingValue>([
+    ['network.tunnel.everywhere', true],
+    ['network.route.kind', key],
+    ['network.nym.enabled', true],
+    ['network.route.proxy', ''],
+    ['web3.ethServers', 'orivon'],
+    ['web3.ethRpcs', ''],
+    ['web3.ethBeacon', ''],
+    ['web3.gnosisServers', 'orivon'],
+    ['web3.gnosisRpcs', ''],
+    ['web3.gnosisBeacon', '']
+  ])
+}
 
 /**
  * Writes `forced` into the settings file at `filePath`, keeping every other choice it holds (a file that is missing or cannot
