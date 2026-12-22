@@ -48,7 +48,6 @@ import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { IPFS_NODE_ORIGIN } from '../web3/local-node-route-support.js'
 import { WORKER_NODE_IDS, workerNodeSiteFiles } from '../apps/integrations/worker-nodes/site.mjs'
-import { WORKER_NODE_IDS, workerNodeSiteFiles } from '../apps/integrations/worker-nodes/site.mjs'
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeIntegrations, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 import { ETH, lifetimes, nodeSiteFiles } from './lifetime-support.js'
 import { seam, seamRaw } from './channel-support.js'
@@ -68,6 +67,8 @@ afterAll(async () => {
 const SETTLE_MS = 5_000
 /** Nothing asked for this long, so the cost of a host that stays up is read apart from the cost of starting it. `ORIVON_HOST_MEMORY_IDLE_MS` shortens it for a trial run of the spec itself. */
 const IDLE_MS = Number(process.env['ORIVON_HOST_MEMORY_IDLE_MS'] ?? '60000')
+// Each scene measures hosts that are up, so none sleeps for idleness while the ladder grows.
+process.env['ORIVON_TEST_INTEGRATION_IDLE_MS'] ??= '3600000'
 /** How many hosts of a kind each ladder of scenes runs to; every one stays live. */
 const ladder = (hosts: number): number[] => Array.from({ length: hosts }, (_, at) => at + 1)
 const PAGE_INDEXES = ladder(7)
