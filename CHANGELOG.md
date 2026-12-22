@@ -32,6 +32,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **The Linux AppImage starts without `libfuse2`, and faster.** Where it cannot mount (no `fuse3` or `fuse`), it says so and names `--appimage-extract-and-run`.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
 
 ### Fixed
