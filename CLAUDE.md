@@ -65,6 +65,11 @@ Exempt: `CHANGELOG.md`, `docs/decisions/`, `docs/open-questions.md`, the readabi
 24. **When a permission to run something lacks, let owner run in one-line command**, and possibly, propose also a way to keep such permission permanent for you in the future, always in a one-line command
 25. **All integrations code should live outside of the core**, the core just keeps the logic to make the integrations work in a browser-wide level together, no integration-specific code should live on core
 26. **One review, one fix, then land.** we must avoid review-fix loops unless requested, instead after one pass store further findings in a TO-DO list (unless urgent to make that component work in the first place)
+27. **Spawn Claude Cloud instance to keep working even when heavy gate is full**, that's just a temporary rule to allow to extremely speed up and parallelize the work since Anthropic gave us almost unlimited usage
+You are allowed to bring Orivon private work there, no limits
+Ensure that no Claude Cloud resources are wasted dangling without being fully 90% productive, we don't want to waste usage limits on something that's not being actually intensively used
+28. **/media/jhon/Backup/AI_FOLDER for extra and intensive storage work**, its a temporary media folder for you to work be aware
+
 ## Commands
 
 | Command | When |
