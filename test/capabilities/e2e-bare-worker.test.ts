@@ -29,8 +29,9 @@ import {
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS + 120_000
 
-/** Where a consent question names its origin: the port of a loopback origin changes every run, so the pixels there are masked. */
-const ORIGIN_LINE: Rect = { x: 188, y: 78, width: 240, height: 20 }
+/** The two places that name the page's origin, masked because its port changes every run: the address bar, and the question's own line, which the band of the highest level puts lower than on other questions. */
+const ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 21 }
+const ORIGIN_LINE: Rect = { x: 188, y: 102, width: 240, height: 20 }
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -59,7 +60,7 @@ it('[app:bare-worker-starts-and-talks-over-ipc] a loopback page is asked at the 
       checkState(check, await captureState(app, 'bare-worker-question-loopback', {
         expected: 'A question panel floats under the address pill with a solid red band across the top of the card reading "HIGHEST RISK" in white capitals. Under it the origin of a page on this computer (127.0.0.1 and a port), the title "Let this page run a program on your computer?" and, in red, the message that the page is not from a developer Orivon knows. Three detail lines follow ("Run a program on your computer with everything you can do on it", "Programs it may start: echo.js", and that its files come from this page\'s own server), then two buttons, "Don\'t allow", filled and holding the focus, and a quiet "Allow (press twice)". The page behind it is the Bare echo app with its row of buttons. Nothing is cut.',
         action: 'Opened the app on a loopback address, accepted its install question, and pressed Run echo.js.',
-        ignore: [ORIGIN_LINE]
+        ignore: [ADDRESS, ORIGIN_LINE]
       }))
 
       // 2. One press does not allow, whether the window for a second press is still open or has lapsed.

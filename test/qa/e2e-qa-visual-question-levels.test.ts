@@ -12,11 +12,8 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, panelFits, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, panelFits, prepareWindow, SCHEMES, type Check, type StateSpec } from '../support/qa-visual.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
-
-/** Where a question panel names its origin: the seam's own, fixed, but masked as every consent question's is. */
-const CONSENT_ORIGIN_LINE: Rect = { x: 188, y: 78, width: 240, height: 20 }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
@@ -61,8 +58,7 @@ for (const scheme of SCHEMES) {
         check('the plain warning card sits inside its view, uncut and unscrolled', plainFit.fits, plainFit.detail)
         await state(check, app, `warning-level-plain-${scheme}`, {
           expected: 'A question panel in the warning style floats under the address pill: the origin "http://127.0.0.1:5173" as its header, the title "Let this page run a program on your computer?", a message in the warning colour, three detail lines and two buttons, Don\'t allow and Allow (press twice), the second the filled one. There is no red band across the top of the card. Text is fully inside the panel in this colour scheme and nothing is cut.',
-          action: 'Asked a plain warning question through the test seam.',
-          ignore: [CONSENT_ORIGIN_LINE]
+          action: 'Asked a plain warning question through the test seam.'
         })
         await answerQuestion(app, "Don't allow")
         await delay(ABSENCE_SETTLE_MS)
@@ -77,8 +73,7 @@ for (const scheme of SCHEMES) {
         check('the highest-level card sits inside its view, uncut and unscrolled', highestFit.fits, highestFit.detail)
         await state(check, app, `warning-level-highest-${scheme}`, {
           expected: 'The same question panel with a solid red band across the very top of the card, edge to edge, reading "HIGHEST RISK" in white capitals, above the origin header and the title "Let this page run a program on your computer?". The message below is drawn in red. Under it the same three detail lines and the two buttons, Don\'t allow and Allow (press twice): at this level the first, Don\'t allow, is the filled one and holds the focus, and Allow is the quiet one. The band follows the card\'s rounded top corners and nothing is cut.',
-          action: 'Asked a highest-risk question through the test seam.',
-          ignore: [CONSENT_ORIGIN_LINE]
+          action: 'Asked a highest-risk question through the test seam.'
         })
         await answerQuestion(app, "Don't allow")
         await delay(ABSENCE_SETTLE_MS)
