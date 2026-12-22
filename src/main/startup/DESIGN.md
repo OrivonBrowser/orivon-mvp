@@ -84,3 +84,9 @@ that ends first never runs them, and the next start does.
 
 A window the plan fills has no tab until the gate opens: a placeholder new-tab page would flash and then be closed, which is a
 tab closing and can close the window.
+
+**The start-up line is shortened by the program, not by the log.** The log keeps 2000 characters of a line, and a line cut
+there is no longer JSON, so a person's log would hold no record at all. `startupLine` takes the length it may have and
+leaves hooks out, the quickest first, adding up what it left out per phase. The marks are never left out. The record a
+problem report carries is an object, not a line, and holds every hook. Printing the hooks on a second line would keep them
+all, but a reader would have to join two lines that a full log may have separated.

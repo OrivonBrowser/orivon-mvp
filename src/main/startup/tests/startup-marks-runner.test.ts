@@ -27,7 +27,7 @@ describe('the start-up line', () => {
 
   it('is printed once, when the window is shown, its chrome page and first tab have loaded and web pages may load', async () => {
     const runner = await freshRunner()
-    runner.describeStartup({ firstRun: true, electron: '44.0.0', app: '0.1.0', packaged: false })
+    runner.describeStartup({ firstRun: true, electron: '44.0.0', node: '24.0.0', app: '0.1.0', packaged: false, launch: 'source' })
     runner.noteStartupHook('broker', 'afterReady', 12)
     runner.markStartup('entry')
     runner.markStartup('windowShown')
@@ -43,8 +43,8 @@ describe('the start-up line', () => {
     expect(record?.complete).toBe(true)
     expect(record?.firstRun).toBe(true)
     expect(record?.marks['entry']).toEqual(expect.any(Number))
-    expect(record?.marks['extensionsSeeded']).toBeNull()
-    expect(record?.hooks).toEqual([{ name: 'broker', phase: 'afterReady', ms: 12 }])
+    expect(record?.marks).not.toHaveProperty('extensionsSeeded')
+    expect(record?.hooks).toEqual({ afterReady: { broker: 12 } })
   })
 
   it('is printed at the cap with what exists when the first tab never loads, and not a second time', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { unpackedAppRun } from '../unpacked-app-image.js'
+import { startupLaunchOf, unpackedAppRun } from '../unpacked-app-image.js'
 
 describe('unpackedAppRun', () => {
   it('is the AppRun beside the executable, when there is one', () => {
@@ -16,5 +16,14 @@ describe('unpackedAppRun', () => {
 
   it('asks the disk by default and finds nothing beside a path that does not exist', () => {
     expect(unpackedAppRun('/no/such/folder/orivon')).toBeUndefined()
+  })
+})
+
+describe('startupLaunchOf', () => {
+  it('names how the program was started, an AppImage ahead of the AppRun its mount holds too', () => {
+    expect(startupLaunchOf(false, '/tmp/Editor.AppImage', '/x/electron', () => true)).toBe('source')
+    expect(startupLaunchOf(true, '/home/ada/Orivon.AppImage', '/tmp/.mount_Orivon/orivon', () => true)).toBe('appimage')
+    expect(startupLaunchOf(true, undefined, '/home/ada/.local/lib/orivon/app/orivon', () => true)).toBe('unpacked')
+    expect(startupLaunchOf(true, '', '/opt/Orivon/orivon', () => false)).toBe('installed')
   })
 })
