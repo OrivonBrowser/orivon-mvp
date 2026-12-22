@@ -24,7 +24,7 @@ import type { EsploraNames } from '../support/esplora-fixture.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { newPaySite } from './pay-sheet-support.js'
 import { view as paymentsView } from './payments-support.js'
 import { behave, facilitatorSeen, installFrom, launchSwapRig, SWAP_ORIGIN, SWAP_PRINCIPAL } from './swap-facilitator-support.js'
@@ -60,7 +60,7 @@ interface Locked {
 async function pay (id: string): Promise<Locked> {
   const chain = await startEthRpcFixture({ handle: holdingTokens })
   const names = await startEsploraNames({ coins: [{ address: PAYING, txid: COIN.txid, hex: bytesToHex(COIN.raw), sats: 2_000_000 }], mines: true })
-  const run = await launchSwapRig(chain.url, { legs: EVERY_LEG, env: names.env })
+  const run = await launchSwapRig(chain.url, { legs: EVERY_LEG, esplora: names })
   const close = async (): Promise<void> => { await run.close(); await names.close(); await chain.close() }
   try {
     await stubNativeDialogs(run.app)
@@ -68,7 +68,7 @@ async function pay (id: string): Promise<Locked> {
     const { site, view } = await newPaySite(run.app, run.chrome, servers, id)
     const invoice = validInvoice({ hash: sha256(new Uint8Array(32).fill(0x21)), amountSats: 100_000, timestamp: Math.floor(Date.now() / 1000), expirySeconds: 86_400 })
     const sheet = await askToPay(run.app, site, view, { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT, lightning: invoice }] })
-    await payBy(sheet, 'BTC -> Lightning (Test Swap)')
+    await payBy(sheet, 'BTC (Bitcoin) -> BTC (Test Swap) -> lnbc')
     await pressConfirm(sheet)
 
     let refundKey: string | undefined
@@ -111,9 +111,16 @@ async function takeBack (locked: Locked): Promise<void> {
   expect(await noNativeDialogs(run.app)).toEqual([])
 }
 
-const remove = async (app: ElectronApplication, chrome: Page): Promise<void> => {
+/** Removes the facilitator on the Integrations page and answers with what closes that page, so the paying tab is the one in front again. */
+const remove = async (app: ElectronApplication, chrome: Page): Promise<() => Promise<void>> => {
+  const before = await tabIds(chrome)
   const page = await openIntegrations(app, chrome, entryPath(`${SWAP_ORIGIN}#testswap`))
   await pressArmed(page.locator('button', { hasText: /^Remove$/ }).first())
+  // Removing takes a second press of the same button, which now says what it will do.
+  await pressArmed(page.locator('button', { hasText: /^Press again/ }).first())
+  return async () => {
+    for (const id of (await tabIds(chrome)).filter((tab) => !before.includes(tab))) await chrome.evaluate((tab) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(tab) }, id as string)
+  }
 }
 
 it('[app:pay-facilitator-later-step] takes a key of the person\'s for a leg, gives the facilitator its public half, and has the later step signed once it is due', async () => {
@@ -129,9 +136,12 @@ it('[app:pay-facilitator-removed-mid-payment] says which site to add back when t
   const locked = await pay('pays-and-removes')
   const { app, chrome } = locked.run
   try {
-    await remove(app, chrome)
-    expect(await waitFor(async () => /needs the integration from .*testswap\\.eth.*Add it back in Integrations/.test((await paymentsView(app)).items[0]?.now ?? ''), 60_000)).toBe(true)
+    const closeIntegrations = await remove(app, chrome)
+    expect(await waitFor(async () => /needs the integration from .*testswap\.eth.*Add it back in Integrations/.test((await paymentsView(app)).items[0]?.now ?? ''), 60_000)).toBe(true)
     expect((await installFrom(app, SWAP_ORIGIN, ['testswap'])).outcome).toBe('installed')
+    // Starts the added facilitator's host, which the service's next words go to.
+    await facilitatorSeen(app, SWAP_PRINCIPAL)
+    await closeIntegrations()
     await takeBack(locked)
   } finally {
     await locked.close()

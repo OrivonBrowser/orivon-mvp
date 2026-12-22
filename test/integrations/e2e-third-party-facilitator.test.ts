@@ -215,7 +215,7 @@ const COIN = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 2_000_000
 it('[app:pay-third-party-facilitator-every-shape] asks a signature for a token allowed through Permit2 and a payout in Ether, for a Bitcoin deposit with its memo, and for Ether that pays Bitcoin', async () => {
   const chain = await startEthRpcFixture({ handle: holdingTokens })
   const names = await startEsploraNames({ coins: [{ address: PAYING, txid: COIN.txid, hex: Buffer.from(COIN.raw).toString('hex'), sats: 2_000_000 }], mines: true })
-  const every = await launchSwapRig(chain.url, { legs: EVERY_LEG, env: names.env })
+  const every = await launchSwapRig(chain.url, { legs: EVERY_LEG, esplora: names })
   try {
     await stubNativeDialogs(every.app)
     await addSwapSite(every.app)
@@ -238,7 +238,7 @@ it('[app:pay-third-party-facilitator-every-shape] asks a signature for a token a
     await refuseSignature(token.sheet, token.site, token.view)
 
     // A Bitcoin deposit with a memo, paid out in Ether: one Bitcoin signature of exactly what the quote took in.
-    const deposit = await pay('pays-by-deposit', { amount: { value: '0.01', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: ETH_TO }] }, 'BTC -> ETH (Test Swap)')
+    const deposit = await pay('pays-by-deposit', { amount: { value: '0.01', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: ETH_TO }] }, 'BTC (Bitcoin) -> ETH (Test Swap)')
     const read = JSON.stringify(await readConfirm(deposit.sheet))
     expect(read).toContain('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq')
     expect(read).toContain(`=:ETH.ETH:${ETH_TO.slice(2, 12)}`)

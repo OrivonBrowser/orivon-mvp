@@ -133,6 +133,8 @@ export interface EsploraNames {
   /** The environment of a launch whose Bitcoin node reaches the fixtures under the names it declares, over https. */
   readonly env: Record<string, string>
   readonly close: () => Promise<void>
+  /** `env` for a launch that already names servers of its own: both sets of names, and both certificates trusted. */
+  readonly envBeside: (alongside: Readonly<Record<string, string>>) => Record<string, string>
 }
 
 /**
@@ -152,6 +154,7 @@ export async function startEsploraNames (options: { readonly coins?: readonly Wa
     second,
     servers,
     env: identity.env(servers),
+    envBeside: (alongside) => identity.env(servers, alongside),
     close: async () => {
       await first.close()
       if (second !== first) await second.close()

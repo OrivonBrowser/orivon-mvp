@@ -6,7 +6,8 @@ import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
+import type { EsploraNames } from '../support/esplora-fixture.js'
+import { launchPhase, ownedByPublisher, rigsEnv, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { swapIntegrations, swapPayment, swapSiteFiles } from '../apps/integrations/swap-facilitator/site.mjs'
@@ -37,7 +38,7 @@ async function swapSites (legs: readonly string[] | undefined): Promise<Record<s
 }
 
 /** Starts the shell on a new rig of the three sites. `rpcUrl` is the fixture Ethereum chain the payments read. */
-export async function launchSwapRig (rpcUrl: string, options: { readonly names?: Record<string, string>, readonly reuse?: string, readonly args?: readonly string[], readonly legs?: readonly string[], readonly env?: Readonly<Record<string, string>>, readonly seed?: (dir: string) => void } = {}): Promise<SwapRun> {
+export async function launchSwapRig (rpcUrl: string, options: { readonly names?: Record<string, string>, readonly reuse?: string, readonly args?: readonly string[], readonly legs?: readonly string[], readonly env?: Readonly<Record<string, string>>, readonly esplora?: Pick<EsploraNames, 'envBeside'>, readonly seed?: (dir: string) => void } = {}): Promise<SwapRun> {
   const rig = await startRig(await swapSites(options.legs), {})
   // The names are served by the launch's own fixtures; the payments' environment adds the chain and the phrase, and not its own empty table of names.
   const { ORIVON_TEST_ETH_FIXTURES: _own, ...env } = paymentsEnv(rpcUrl)
@@ -50,7 +51,7 @@ export async function launchSwapRig (rpcUrl: string, options: { readonly names?:
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
       ...(options.args === undefined ? {} : { args: [...options.args] }),
       ...(options.seed === undefined ? {} : { seed: async (dir: string) => { options.seed?.(dir) } }),
-      env: { ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ...options.env }
+      env: { ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ...options.env, ...options.esplora?.envBeside(rigsEnv(rig)) }
     })
     for (const [origin, id] of [['https://testswap.eth', 'testswap'], [BADLEG_ORIGIN, 'badleg'], [KEYS_ORIGIN, 'keyuse']] as const) {
       await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.pay.${id}`, `Payments ${id}`)))
