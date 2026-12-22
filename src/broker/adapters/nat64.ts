@@ -7,6 +7,7 @@ import { lookup } from 'node:dns/promises'
 import { networkInterfaces } from 'node:os'
 import type { NetworkInterfaceInfo } from 'node:os'
 import { isIPv4 } from 'node:net'
+import { isPublicUnicast } from '../policy/address.js'
 import { parseIpv6 } from '../policy/address-parse.js'
 
 /** The name whose only addresses are IPv4 ones, so an IPv6 address for it came from DNS64 (RFC 7050). */
@@ -21,12 +22,15 @@ export function hasOwnIpv4 (interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): bo
 
 /**
  * The first 96 bits of a translated `ipv4only.arpa`, as `aaaa:bbbb:cccc:dddd:eeee:ffff`; undefined for an address that
- * is no translation of it. Only the 96-bit prefix, the one carriers and translators use, is known.
+ * is no translation of it. Only the 96-bit prefix, the one carriers and translators use, is known. A prefix that leads
+ * to this network's own addresses is refused: whoever answers its DNS would choose where an approved address goes.
  */
 export function prefixFrom (address: string): string | undefined {
   const bytes = parseIpv6(address)
   if (bytes === null || bytes[12] !== 192 || bytes[13] !== 0 || bytes[14] !== 0 || (bytes[15] !== 170 && bytes[15] !== 171)) return undefined
-  return Array.from({ length: 6 }, (_, at) => (((bytes[at * 2] ?? 0) << 8) | (bytes[at * 2 + 1] ?? 0)).toString(16)).join(':')
+  const prefix = Array.from({ length: 6 }, (_, at) => (((bytes[at * 2] ?? 0) << 8) | (bytes[at * 2 + 1] ?? 0)).toString(16)).join(':')
+  // 64:ff9b:1::/48 is set aside for translators a network runs itself (RFC 8215).
+  return prefix.startsWith('64:ff9b:1:') || isPublicUnicast(`${prefix}:1.1.1.1`) ? prefix : undefined
 }
 
 /** `address` as it is reached through `prefix`: an IPv4 address goes inside it, anything else stays. */

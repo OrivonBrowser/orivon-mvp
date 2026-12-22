@@ -14,8 +14,12 @@ describe('a network with only IPv6', () => {
 
   it('shows its prefix in the address its DNS gives ipv4only.arpa', () => {
     expect(prefixFrom('64:ff9b::c000:aa')).toBe('64:ff9b:0:0:0:0')
-    expect(prefixFrom('2001:db8:122:344::192.0.0.171')).toBe('2001:db8:122:344:0:0')
+    expect(prefixFrom('2a00:1450:122:344::192.0.0.171')).toBe('2a00:1450:122:344:0:0')
+    expect(prefixFrom('64:ff9b:1::192.0.0.170')).toBe('64:ff9b:1:0:0:0')
     expect(prefixFrom('2001:db8::1')).toBeUndefined()
+    // A prefix into this network itself would turn a public address into a local one.
+    expect(prefixFrom('fd00::192.0.0.170')).toBeUndefined()
+    expect(prefixFrom('fe80::192.0.0.170')).toBeUndefined()
   })
 
   it('writes an IPv4 address inside the prefix and reads it back, and leaves an IPv6 one', () => {
