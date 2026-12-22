@@ -1,11 +1,14 @@
 /**
  * A network with only IPv6 for the eth canary (eth-canary-network.mjs), as a mobile operator gives: the namespace has
  * no IPv4 address or route, its DNS server answers every name with an address made from the IPv4 one (DNS64,
- * unbound) and a translator outside carries the connections on (NAT64, tayga). The runner has no IPv6 of its own, so
- * a name's real AAAA record is set aside and a real IPv6 address cannot be reached: a server that a person on such a
- * network would reach directly is reached through the translator or not at all.
+ * unbound) and a translator outside carries the connections on (NAT64, tayga).
+ *
+ * The runner has no IPv6 of its own, and a person on such a network does: the DNS server sets a name's real AAAA
+ * record aside, and the servers Orivon is known to ask are still reached at their own IPv6 address, which is turned
+ * into their IPv4 one on the way. Any other real IPv6 address, a peer's among them, cannot be reached here.
  */
 import { spawnSync } from 'node:child_process'
+import { Resolver } from 'node:dns/promises'
 
 export const OUTER_V6 = '2001:db8:e7::1'
 const INNER_V6 = '2001:db8:e7::2'
@@ -17,6 +20,30 @@ const TAYGA_CONF = '/etc/tayga-ethnet.conf'
 const TAYGA_PID = '/run/tayga-ethnet.pid'
 const UNBOUND_CONF = '/etc/unbound/ethnet.conf'
 const UNBOUND_PID = '/run/unbound-ethnet.pid'
+
+const MAP = 'ethnet6'
+
+/** Every host named by an https address in `sources`. */
+export const hostsIn = (sources) => [...new Set([...sources.join('\n').matchAll(/https:\/\/([a-z0-9][a-z0-9.-]+[a-z0-9])/gi)].map((match) => match[1].toLowerCase()))]
+
+/** The IPv6 addresses of `hosts`, each with an IPv4 address of the same host. A host with no AAAA record gives none. */
+export async function dualStack (hosts, upstream) {
+  const resolver = new Resolver({ timeout: 3000, tries: 2 })
+  resolver.setServers([upstream])
+  const found = await Promise.all(hosts.map(async (host) => {
+    const [six, four] = await Promise.all([resolver.resolve6(host).catch(() => []), resolver.resolve4(host).catch(() => [])])
+    return four.length === 0 ? [] : six.map((address) => [address, four[0]])
+  }))
+  return [...new Map(found.flat()).entries()]
+}
+
+/** The nftables table that carries a known server's own IPv6 address to the translator. */
+export const mapRules = (pairs, link) => `table ip6 ${MAP} {
+  chain prerouting {
+    type nat hook prerouting priority -100; policy accept;
+${pairs.map(([six, four]) => `    iifname "${link}" ip6 daddr ${six} dnat to ${NAT64_PREFIX}${four}\n`).join('')}  }
+}
+`
 
 export const taygaConf = () => `tun-device ${TUN}
 ipv4-addr 192.168.255.1
@@ -49,7 +76,7 @@ const rules = (outer) => [
   ['ip6tables', [], 'FORWARD', ['-o', outer, '-j', 'ACCEPT']]
 ]
 
-export function setUpIpv6 ({ ns, outer, inner, upstream, sudo }) {
+export function setUpIpv6 ({ ns, outer, inner, upstream, pairs, sudo }) {
   if (spawnSync('sh', ['-c', 'command -v tayga && command -v unbound && command -v strace']).status !== 0) {
     sudo(['sh', '-c', 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y tayga unbound strace'])
     sudo(['systemctl', 'stop', 'unbound', 'tayga'], { optional: true })
@@ -76,18 +103,24 @@ export function setUpIpv6 ({ ns, outer, inner, upstream, sudo }) {
   for (const [tool, table, chain, rule] of rules(outer)) {
     if (spawnSync('sudo', [tool, ...table, '-C', chain, ...rule]).status !== 0) sudo([tool, ...table, '-I', chain, ...rule])
   }
+  sudo(['nft', '-f', '-'], { input: mapRules(pairs, outer) })
   sudo(['tee', UNBOUND_CONF], { input: unboundConf(upstream) })
   sudo(['unbound', '-c', UNBOUND_CONF])
 }
 
 export function tearDownIpv6 ({ sudo }) {
+  sudo(['nft', 'delete', 'table', 'ip6', MAP], { optional: true })
   sudo(['sh', '-c', `for f in ${TAYGA_PID} ${UNBOUND_PID}; do [ -f $f ] && kill $(cat $f); rm -f $f; done; ip link del ${TUN} 2>/dev/null; true`], { optional: true })
 }
 
-/** What a connect trace says was dialled and could not be: an IPv4 address beyond this computer, or an IPv6 one with no way there. */
+/**
+ * What a connect trace (strace -yy) says was dialled over TCP and could not be: an IPv4 address beyond this computer,
+ * or an IPv6 one with no way there. A UDP connect sends nothing and is how addresses are put in order, so it is left out.
+ */
 export function deadDials (trace) {
   const counts = new Map()
   for (const line of trace.split('\n')) {
+    if (!line.includes('<TCP')) continue
     const v4 = /sa_family=AF_INET, sin_port=htons\((\d+)\), sin_addr=inet_addr\("([\d.]+)"\)/.exec(line)
     const v6 = /sa_family=AF_INET6, sin6_port=htons\((\d+)\).*?inet_pton\(AF_INET6, "([0-9a-f:.]+)"/.exec(line)
     const found = v4 ?? (/ENETUNREACH|EHOSTUNREACH/.test(line) ? v6 : null)

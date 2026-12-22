@@ -19,7 +19,7 @@ import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
-import { NAT64_PREFIX, OUTER_V6, deadDials, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
+import { NAT64_PREFIX, OUTER_V6, deadDials, dualStack, hostsIn, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
 import { removeCgroup, sampleCgroup, setUpCgroup, standIn, usageNote } from './eth-canary-weak.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
@@ -283,9 +283,9 @@ function tearDown () {
   removeCgroup({ sudo })
 }
 
-function setUp (resolver, ipv6) {
+function setUp (resolver, ipv6Pairs) {
   tearDown()
-  if (ipv6 === true) return setUpIpv6({ ns: NS, outer: OUTER, inner: INNER, upstream: resolver, sudo })
+  if (ipv6Pairs !== undefined) return setUpIpv6({ ns: NS, outer: OUTER, inner: INNER, upstream: resolver, pairs: ipv6Pairs, sudo })
   sudo(['ip', 'netns', 'add', NS])
   sudo(['ip', 'link', 'add', OUTER, 'type', 'veth', 'peer', 'name', INNER])
   sudo(['ip', 'link', 'set', INNER, 'netns', NS])
@@ -412,7 +412,8 @@ async function runRow (row, out) {
     const block = row.block ?? {}
     const drop = [...new Set([...await addressesOf(block.drop ?? []), ...(block.ips ?? [])])]
     const reject = await addressesOf(block.reject ?? [])
-    setUp(resolver, row.ipv6)
+    const asked = ['src/main/verifier/endpoints.ts', 'src/protocols/ipfs-node/config.ts'].map((file) => readFileSync(file, 'utf8'))
+    setUp(resolver, row.ipv6 === true ? await dualStack([...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST], resolver) : undefined)
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
     if (row.filtered !== undefined) stopFilter = await startFilter({ names: row.filtered, upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)

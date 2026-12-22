@@ -8,7 +8,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { cpus } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
-const CGROUP = '/sys/fs/cgroup/ethlimit'
+// A second mount of the cgroup tree: `ip netns exec` mounts a fresh /sys, which hides the usual one from inside.
+const TREE = '/mnt/ethcg'
+const CGROUP = `${TREE}/ethlimit`
 const PERIOD_US = 100_000
 const SAMPLE_MS = 1_000
 const TICKS_PER_SECOND = 100
@@ -31,7 +33,7 @@ export function cgroupWrites ({ cpu, memoryMb, swapMb, diskMBs }, disk) {
 /** The stand-in for Electron: it joins the cgroup, and with `trace` records every connect() of the tree. */
 export function wrapperScript ({ binary, cgroup, trace }) {
   const entered = cgroup === undefined ? '' : `echo $$ | sudo -n tee ${cgroup}/cgroup.procs >/dev/null || exit 97\n`
-  const traced = trace === undefined ? '' : `strace -f --seccomp-bpf -qq -tt -e trace=connect -o '${trace}' `
+  const traced = trace === undefined ? '' : `strace -f --seccomp-bpf -qq -tt -yy -e trace=connect -o '${trace}' `
   return `#!/bin/sh\n${entered}exec ${traced}'${binary}' "$@"\n`
 }
 
@@ -46,7 +48,7 @@ export function standIn (folder, { cgroup, trace }) {
 
 export function setUpCgroup (limit, { sudo, sh }) {
   removeCgroup({ sudo })
-  sudo(['sh', '-c', 'for c in cpu memory io; do echo +$c > /sys/fs/cgroup/cgroup.subtree_control || true; done'])
+  sudo(['sh', '-c', `mkdir -p ${TREE}; mountpoint -q ${TREE} || mount -t cgroup2 none ${TREE}; for c in cpu memory io; do echo +$c > ${TREE}/cgroup.subtree_control || true; done`])
   sudo(['mkdir', CGROUP])
   let disk
   if (limit.diskMBs !== undefined) {
