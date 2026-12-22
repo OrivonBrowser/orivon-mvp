@@ -6,13 +6,13 @@
 // other failure is thrown, which the browser reads as the node being unable to answer. Where the operators differ on the vault of a chain the build pays, the page says so as a
 // condition of its own, which stands until a read of the vaults finds them agreeing; the node still answers quotes while it does.
 import type { IntegrationImplementation, OrivonIntegrationHost } from '../../../contracts/index.js'
-import { ThornodeError } from '../../../payments/clients/thornode.js'
-import type { DepositStatus, SwapQuote, SwapQuoteRequest, ThornodeCall, ThornodeFetch } from '../../../payments/clients/thornode.js'
-import { THORNODE_OPERATORS } from '../../../payments/clients/thornode-operators.js'
-import type { ThornodeOperator } from '../../../payments/clients/thornode-operators.js'
-import { MIN_OPERATORS, createThornodeQuorum } from '../../../payments/clients/thornode-quorum.js'
-import type { AgreedVault, ThornodeQuorum } from '../../../payments/clients/thornode-quorum.js'
-import { THOR_CHAINS } from '../../../payments/facilitators/thorchain-assets.js'
+import { ThornodeError } from './thornode.js'
+import type { DepositStatus, SwapQuote, SwapQuoteRequest, ThornodeCall, ThornodeFetch } from './thornode.js'
+import { THORNODE_OPERATORS } from './thornode-operators.js'
+import type { ThornodeOperator } from './thornode-operators.js'
+import { MIN_OPERATORS, createThornodeQuorum } from './thornode-quorum.js'
+import type { AgreedVault, ThornodeQuorum } from './thornode-quorum.js'
+import { THOR_CHAINS } from './thorchain-assets.js'
 
 /** The matter the page reports under while the operators name different vaults. */
 export const VAULTS_CONDITION = 'vaults'

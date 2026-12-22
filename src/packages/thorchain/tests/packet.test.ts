@@ -17,7 +17,7 @@ import { builtIn, installed, seeded } from '../../../main/integrations/tests/sup
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import {
-  THORCHAIN_ADDRESS, THORCHAIN_APP_ID, THORCHAIN_APP_NAME, THORCHAIN_ORIGIN, THORCHAIN_SUMMARY, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ENTRY, THORNODE_ICON, THORNODE_ROW_ID, THORNODE_SCRIPT_PATH
+  SWAP_DECLARATION, SWAP_ENTRY, SWAP_SCRIPT_PATH, THORCHAIN_ADDRESS, THORCHAIN_APP_ID, THORCHAIN_APP_NAME, THORCHAIN_ORIGIN, THORCHAIN_SUMMARY, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ENTRY, THORNODE_ICON, THORNODE_ROW_ID, THORNODE_SCRIPT_PATH
 } from '../integration/declaration.js'
 import { THORCHAIN_PACKET } from '../main/index.js'
 
@@ -42,12 +42,13 @@ describe('the files of the THORChain packet, made from the package folder', () =
     expect(built.site).toMatchObject({ address: 'thorchain.orivon.eth', folder: 'thorchain', ids: ['thornode'] })
   })
 
-  it('holds the hidden page, its script, the picture and the manifest, and nothing else', () => {
-    expect([...built.files.keys()].sort()).toEqual(['/icon.png', '/thornode.html', '/thornode.js', MANIFEST_PATH].sort())
+  it('holds the two hidden pages, their scripts, the picture and the manifest, and nothing else', () => {
+    expect([...built.files.keys()].sort()).toEqual(['/icon.png', '/swap.html', '/swap.js', '/thornode.html', '/thornode.js', MANIFEST_PATH].sort())
     expect(textOf(built.files.get(`/${THORNODE_ENTRY}`))).toContain(`<script src="${THORNODE_SCRIPT_PATH}"></script>`)
+    expect(textOf(built.files.get(`/${SWAP_ENTRY}`))).toContain(`<script src="${SWAP_SCRIPT_PATH}"></script>`)
   })
 
-  it('declares the package `orivon.thorchain` with the title and line of its card, and the node as it has always been declared, with its picture', () => {
+  it('declares the package `orivon.thorchain` with the title and line of its card, the node as it has always been declared, with its picture, and the swap', () => {
     const manifest = JSON.parse(textOf(built.files.get(MANIFEST_PATH))) as Record<string, unknown>
     expect(manifest).toMatchObject({
       orivonApiVersion: 0,
@@ -60,17 +61,21 @@ describe('the files of the THORChain packet, made from the package folder', () =
     expect([THORCHAIN_APP_ID, THORCHAIN_APP_NAME, THORCHAIN_SUMMARY]).toEqual(['orivon.thorchain', 'THORChain', 'Swaps through THORChain, with the nodes it reads quotes, vaults and deposits from.'])
     expect(manifest['assets']).toEqual(expect.arrayContaining(['thornode.js', THORNODE_ICON]))
     expect(manifest['assets']).not.toContain(THORNODE_ENTRY)
-    expect(manifest['integrations']).toEqual(JSON.parse(JSON.stringify([THORNODE_DECLARATION])))
+    expect(manifest['integrations']).toEqual(JSON.parse(JSON.stringify([THORNODE_DECLARATION, SWAP_DECLARATION])))
     expect(manifest['integrations']).toEqual([
       {
         type: 'network-node', id: 'thornode', name: 'THORNode (Nine Realms, Liquify)', hosting: 'page', entry: 'thornode.html', icon: 'icon.png', codes: ['THORNODE_NET_0_1'],
         capabilities: { net: { https: { connect: ['thornode.ninerealms.com:443', 'gateway.liquify.com:443'] } } }
+      },
+      {
+        type: 'payment', id: 'swap', name: 'THORChain', hosting: 'page', entry: 'swap.html', icon: 'icon.png', legs: ['swap:BTC>ETH', 'swap:BTC>USDC', 'swap:ETH>BTC', 'swap:USDC>BTC'],
+        uses: [expect.objectContaining({ code: 'THORNODE_NET_0_1' }), expect.objectContaining({ code: 'ETH_NET_0_1_READONLY' }), expect.objectContaining({ code: 'BTC_NET_0_1_READONLY' })]
       }
     ])
   })
 
   it('puts the same files under the same hash every time they are made, and carries the picture as it is on disk', async () => {
-    const script = { [THORNODE_SCRIPT_PATH]: textOf(built.files.get(THORNODE_SCRIPT_PATH)) }
+    const script = { [THORNODE_SCRIPT_PATH]: textOf(built.files.get(THORNODE_SCRIPT_PATH)), [SWAP_SCRIPT_PATH]: textOf(built.files.get(SWAP_SCRIPT_PATH)) }
     const { packet } = await import('../packet.js')
     const again = await assemblePacket(THORCHAIN_PACKET, packet, script)
     expect(again.site.bundleHash).toBe(built.site.bundleHash)
@@ -114,8 +119,18 @@ describe('the picture the packet carries', () => {
   })
 })
 
+const REACHES_ALL = ['XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'RTCPeerConnection', 'WebTransport', 'SharedWorker', 'new Worker(']
+
 describe('the script the build makes from the source', () => {
-  const REACHES = ['XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'RTCPeerConnection', 'WebTransport', 'SharedWorker', 'new Worker(']
+  it('gives the swap no way to the network at all', () => {
+    const script = textOf(built.files.get(SWAP_SCRIPT_PATH))
+    expect(script.length).toBeGreaterThan(1000)
+    for (const reach of [...REACHES_ALL, 'globalThis.fetch(']) expect(script.includes(reach), `the swap script names ${reach}`).toBe(false)
+  })
+})
+
+describe('the node\'s script', () => {
+  const REACHES = REACHES_ALL
 
   it('is a page script that asks for the network in one place', () => {
     const script = textOf(built.files.get(THORNODE_SCRIPT_PATH))

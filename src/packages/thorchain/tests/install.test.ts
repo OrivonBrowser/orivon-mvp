@@ -14,7 +14,6 @@ import { ORIGIN, createRig, refusingNodes } from '../../../main/integrations/tes
 import type { Rig, Site } from '../../../main/integrations/tests/install-rig.js'
 import { listedFrom } from '../../../main/preinstalled/tests/site-fixture.js'
 import { startPreinstalls } from '../../../main/preinstalled/start.js'
-import { BROWSER_CALLS_GRANT_ID } from '../../../standards/risk-table.js'
 import { THORCHAIN_APP_ID, THORCHAIN_APP_NAME, THORCHAIN_PACKAGE_INFO, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_DECLARATION_ID, THORNODE_SERVERS } from '../integration/declaration.js'
 import { THORCHAIN_PACKET } from '../main/index.js'
 
@@ -61,7 +60,7 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
   })
 
-  it('records the answer an Add records: the grant of its type and the grant to answer the browser\'s own calls, all on, the capability kind its operators are patterns of in the broker\'s ledger over the two servers and no more, and no code used', async () => {
+  it('records the answer an Add records: the grant of its type alone, on, the capability kind its operators are patterns of in the broker\'s ledger over the two servers and no more, and no code used', async () => {
     const network = rig(served())
     expect(await add(network)).toMatchObject({ outcome: 'installed' })
     const listed = await listedFrom(network, [THORNODE_DECLARATION_ID])
@@ -78,7 +77,7 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(made.ledger.granted(principal())).toEqual(network.ledger.granted(principal()))
     expect(pre).toMatchObject({ principal: principal(), origin: ORIGIN, declarationId: THORNODE_DECLARATION_ID, type: 'network-node', scope: 'browser', uses: [] })
     // The record keeps the rows of the integration's own grants: a capability kind is held by the broker's ledger under the principal, as a site's is.
-    expect(pre?.grants.map((grant) => grant.id)).toEqual(['network-node', BROWSER_CALLS_GRANT_ID])
+    expect(pre?.grants.map((grant) => grant.id)).toEqual(['network-node'])
     expect(await heldKinds(made)).toEqual([{ capability: 'https.connect', patterns: [...THORNODE_SERVERS] }])
     expect(await heldKinds(made)).toEqual(await heldKinds(network))
     expect(pre?.grants.every((grant) => grant.on && !grant.optional)).toBe(true)

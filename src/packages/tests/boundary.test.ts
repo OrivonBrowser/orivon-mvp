@@ -60,14 +60,13 @@ function packageImports (file: string): Array<{ name: string, rest: string, spec
 const PAYMENTS = join(SRC, 'payments')
 
 /**
- * The one place a package imports core's feature code and not its generic machinery: the THORChain package takes the THORNode client, its operators and quorum, and the THORChain asset
- * table, which the facilitator that swaps through THORChain uses as well, the Boltz package takes the Boltz client, which the facilitator that swaps through Boltz uses as well, and the wallet package's links row takes the invoice decoder and the amount formatter the payment sheet's Lightning route reads an invoice with. Each
+ * The one place a package imports core's feature code and not its generic machinery: the THORChain package takes the bounded fetch its client is made with, and the fee bounds, the leg's asset type and the unit test of an amount, the Boltz package takes the Boltz client, which the facilitator that swaps through Boltz uses as well, and the wallet package's links row takes the invoice decoder and the amount formatter the payment sheet's Lightning route reads an invoice with. Each
  * file is named, and no other package imports anything of `src/payments/`.
  */
 const PAYMENTS_EXCEPTION: Readonly<Record<string, readonly string[]>> = {
   boltz: ['clients/boltz.js'],
   wallet: ['bolt11.js', 'units.js'],
-  thorchain: ['clients/thornode.js', 'clients/thornode-operators.js', 'clients/thornode-quorum.js', 'facilitators/thorchain-assets.js']
+  thorchain: ['clients/bounded-fetch.js', 'fees.js', 'types.js', 'units.js']
 }
 
 /** Every relative import of `file` that resolves into `folder`, as the path inside it and the specifier as written. */
