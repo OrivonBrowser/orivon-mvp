@@ -73,7 +73,7 @@ export interface HostAsks {
     codeCall: (call: CodeCall) => void
     codeCancel: (id: number) => void
     gatherCall: (message: Extract<FromHost, { type: 'gather-call' }>) => void
-    gatherCancel: (id: number) => void
+    gatherCancel: (id: number, overdue?: true) => void
     protocolCall: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
     protocolCancel: (id: number) => void
     readerWord: (id: number, row: string) => void
@@ -171,7 +171,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
           reply(answer.ok ? { type: 'gather-reply', id: message.id, ok: true, value: answer.value } : { type: 'gather-reply', id: message.id, ok: false, code: answer.code })
         }).catch((error: unknown) => { console.error('[verifier] could not answer a source call:', error) })
       },
-      gatherCancel: (id) => { gathers.cancel(id) },
+      gatherCancel: (id, overdue) => { gathers.cancel(id, overdue) },
       protocolCall: (message) => {
         const asked = generation
         protocols.answer(message, asked, (line) => { if (asked === generation) reply(line) }).then((answer) => {

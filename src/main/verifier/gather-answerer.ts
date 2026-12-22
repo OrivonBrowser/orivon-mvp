@@ -6,6 +6,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import { OVERDUE } from '../../standards/call-context.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import { handRecorder } from './hand-recorder.js'
 import type { SpaceHanded } from './hand-recorder.js'
@@ -45,8 +46,8 @@ export interface GatherAnswererDeps extends MountCheckDeps {
 export interface GatherAnswerer {
   /** `generation` counts the hosts started: a mount of an earlier host is not read by a later one. `line` tells the host what the source says of the call, while it is open, when the host asked for it. */
   answer: (message: Message, generation: number, line?: (message: CallProgressMessage) => void) => Promise<GatherAnswer>
-  /** The host no longer waits for the call `id`. */
-  cancel: (id: number) => void
+  /** The host no longer waits for the call `id`; `overdue` when it gave up on a source that stayed silent. */
+  cancel: (id: number, overdue?: true) => void
   /** The host is gone: its calls are stopped and its mounts forgotten. */
   forget: () => void
 }
@@ -120,8 +121,8 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         open.delete(message.id)
       }
     },
-    cancel (id) {
-      open.get(id)?.abort()
+    cancel (id, overdue) {
+      open.get(id)?.abort(overdue === true ? OVERDUE : undefined)
     },
     forget () {
       for (const controller of open.values()) controller.abort()

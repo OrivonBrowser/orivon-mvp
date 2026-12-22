@@ -90,7 +90,7 @@ export function createGatherAsker (post: (message: FromHost) => void): GatherAsk
           clearTimeout(timer)
           timer = setTimeout(() => {
             if (!pending.delete(id)) return
-            post({ type: 'gather-cancel', id })
+            post({ type: 'gather-cancel', id, ...(deadlineMs > quietMs ? { overdue: true as const } : {}) })
             settle(() => { reject(new GatherCallFailed('timeout', 'the source did not answer in time')) })
           }, ms + REPLY_GRACE_MS)
         }

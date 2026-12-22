@@ -367,8 +367,11 @@ export type FromHost =
    * `route`, on every call of the load (left out for the direct route): the tunnel the load is made in, as `protocol-call`'s is, so main asks the source as it asks a name walked in a tunnel's profile and a source that reads through a node reaches no node but the one on that tunnel.
    */
   | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly origin?: string, readonly route?: TunnelRoute, readonly unspaced?: true, readonly progress?: true }
-  /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
-  | { readonly type: 'gather-cancel', readonly id: number }
+  /**
+   * The host no longer waits for the answer to `gather-call` `id`: main stops that call. `overdue`: it gave up on a source that stayed silent, before the longest time main was told the call
+   * takes, so main counts a call that missed its deadline.
+   */
+  | { readonly type: 'gather-cancel', readonly id: number, readonly overdue?: true }
   | ProtocolCallMessage
   | ProtocolCancelMessage
   | RelayFromHost

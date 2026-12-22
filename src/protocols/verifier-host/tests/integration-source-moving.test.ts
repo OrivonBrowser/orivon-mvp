@@ -13,7 +13,7 @@ const RECORDS = [{ type: 'arw', pointer: arweaveContent(ARW), provenance: { via:
 const ANSWER = { mountId: 'm1', identity: `arw:${ARW}`, pointers: [], ddoc: { status: 'met', refusals: [] } }
 
 /** A mount under a mount's deadline, of a source main answers for by hand. */
-function mounting (): { say: (detail: string, id?: number) => void, answer: () => void, ended: () => 'open' | 'mounted' | 'failed', expired: () => boolean, deadlineMs: () => number | undefined } {
+function mounting (): { say: (detail: string, id?: number) => void, answer: () => void, ended: () => 'open' | 'mounted' | 'failed', expired: () => boolean, deadlineMs: () => number | undefined, cancelled: () => FromHost | undefined } {
   const posted: FromHost[] = []
   const asker = createGatherAsker((message) => { posted.push(message) })
   const source = createIntegrationSource({ source: SOURCE, asker, salt: 'aabbccdd' })
@@ -30,7 +30,8 @@ function mounting (): { say: (detail: string, id?: number) => void, answer: () =
     answer: () => { asker.reply({ type: 'gather-reply', id: call()?.id ?? 0, ok: true, value: ANSWER }) },
     ended: () => ended,
     expired: () => expired,
-    deadlineMs: () => call()?.deadlineMs
+    deadlineMs: () => call()?.deadlineMs,
+    cancelled: () => posted.find((message) => message.type === 'gather-cancel')
   }
 }
 
@@ -60,6 +61,7 @@ describe('a mount of a source that runs as a page', () => {
     expect(load.ended()).toBe('open')
     await wait(1_500)
     expect(load.ended()).toBe('failed')
+    expect(load.cancelled()).toMatchObject({ overdue: true })
   })
 
   it('that only ever says lines ends at the longest a call takes', async () => {
