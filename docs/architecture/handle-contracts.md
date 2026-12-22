@@ -458,8 +458,8 @@ interface UdpSocket extends Handle {
   the mirror-image worst case: a flood of one-byte datagrams, a million messages inside a
   megabyte. See `src/contracts/ipc.ts`'s `DatagramCreditMessage`.
 - **Outbound loss is counted too, and this is a deliberate asymmetry with every other failure in
-  this document.** A datagram the broker does not send (a destination the granted `udp.send`
-  patterns do not authorise, an oversized payload, an OS refusal) increments `droppedOutbound`
+  this document.** A datagram the broker does not send (a destination neither the granted `udp.send`
+  patterns nor a `udp.send.lan` grant authorise, an oversized payload, an OS refusal) increments `droppedOutbound`
   and does **not** reject the write. Rejecting the sink's promise is the only way a
   `WritableStream` can report one failed write, and it errors the stream permanently; a DHT peer
   list routinely names addresses outside a grant, so the first excluded peer would kill a working
