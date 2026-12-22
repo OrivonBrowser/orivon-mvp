@@ -315,7 +315,7 @@ export const routeSubsystem: Subsystem = {
     }
     const relay = createRelaySwitch({
       environment: process.env,
-      heldToNym: heldToATunnel,
+      heldToTunnel: heldToATunnel,
       listen: async (onClosed) => await startRelayListener({
         // The system's answer for the URL a connection is for: never put a name the verifier serves to a script of the system's, and failing on the states `settingsMayRunCode` names (`system-proxy.ts`).
         systemAnswer: systemProxyFor,

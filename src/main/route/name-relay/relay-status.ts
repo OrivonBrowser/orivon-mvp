@@ -24,7 +24,7 @@ export interface NameRelayStatus {
 
 export interface RelayStatusFacts {
   readonly enabled: boolean
-  readonly heldToNym: boolean
+  readonly heldToTunnel: boolean
   readonly active: boolean
   readonly listening: boolean
   readonly resolverHeld: boolean
@@ -35,7 +35,7 @@ export interface RelayStatusFacts {
 export function nameRelayStatus (facts: RelayStatusFacts): NameRelayStatus {
   let state: RelayState
   if (!facts.enabled) state = 'off'
-  else if (facts.heldToNym) state = 'held'
+  else if (facts.heldToTunnel) state = 'held'
   else if (!facts.active) state = 'idle'
   else state = facts.listening ? 'relaying' : 'down'
   return { state, provider: facts.provider, resolver: facts.resolverHeld ? 'held' : 'setting', refused: Object.fromEntries(REFUSAL_WORDS.map((word) => [word, facts.refused[word]])) as Record<RefusalWord, number> }
@@ -46,7 +46,7 @@ export function providerName (provider: DohProvider): string {
   return provider === 'cloudflare' ? 'Cloudflare' : 'Quad9'
 }
 
-const NOT_STARTED: NameRelayStatus = nameRelayStatus({ enabled: false, heldToNym: false, active: false, listening: false, resolverHeld: false, provider: 'quad9', refused: Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number> })
+const NOT_STARTED: NameRelayStatus = nameRelayStatus({ enabled: false, heldToTunnel: false, active: false, listening: false, resolverHeld: false, provider: 'quad9', refused: Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number> })
 
 let current: (() => NameRelayStatus) | undefined
 

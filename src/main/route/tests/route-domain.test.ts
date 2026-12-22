@@ -88,7 +88,7 @@ describe('routeDomain', () => {
 
   it('refuses to test the person\'s own proxy from a window held to Nym, and probes nothing', async () => {
     const probe = vi.fn(async () => ({ ok: true, authentication: 'none' }) as const)
-    const held = routeDomain({ rows: () => [NYM_ROW, OWN_ROW], proxy: () => '127.0.0.1:9050', kind: () => 'nym', probe, nym: NYM_OFF, routeSwitch: { rows: () => [], removeSiteStorage: async () => true }, heldToNym: () => true })
+    const held = routeDomain({ rows: () => [NYM_ROW, OWN_ROW], proxy: () => '127.0.0.1:9050', kind: () => 'nym', probe, nym: NYM_OFF, routeSwitch: { rows: () => [], removeSiteStorage: async () => true }, heldToTunnel: () => true })
     expect(await held.handle({ type: 'test', kind: 'socks5' }, CALLER)).toEqual({ ok: false, reason: 'no-proxy' })
     expect(probe).not.toHaveBeenCalled()
     expect(await held.handle({ type: 'test', kind: 'nym' }, CALLER)).toEqual({ nym: true, ok: true, ms: 1234 })
