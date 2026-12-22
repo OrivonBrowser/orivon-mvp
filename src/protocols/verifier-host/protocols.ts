@@ -249,7 +249,7 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { p
   if ('off' in reach) {
     // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const reason = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
-    deps.post({ type: 'status', status: { state: 'failed', reason, retryAt: undefined } })
+    deps.post({ type: 'status', status: { state: 'failed', reason, retryAt: undefined, code: 'own-servers' } })
     return { protocols: ethereumNames(config, deps, { off: reason }), lightClient: undefined }
   }
   const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
