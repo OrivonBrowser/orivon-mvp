@@ -32,12 +32,14 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **The Linux AppImage starts without `libfuse2`, and faster.** Where it cannot mount (no `fuse3` or `fuse`), it says so and names `--appimage-extract-and-run`.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
 
 ### Fixed
 
 - **A `.eth` page with slow content opens by itself**: the 45 s a load has is now for silence, up to 135 s while bytes arrive; the wait for a starting Swarm or IPFS node is not counted, and the loading screen says Orivon is connecting; a page whose content did not arrive loads again three times before it stops. Content nobody gives fails when it did before.
 - The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.
+- **A name that points at one picture or video opens**: an IPFS root that is a single file is typed from its first bytes (images, audio, video, PDF), where it was saved as an unnamed download.
 - A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, names still do not open.
 - A computer whose date is days off opens `.eth` sites again when three independent servers agree on the time, IPNS records and the IPFS node included; otherwise a date that makes servers' certificates fail is named as the reason.
 - **`.eth` names open when one checkpoint server is blocked, rate limited or slow**: a fresh checkpoint now needs two of three to agree and none to differ, and after a failure it is tried again within seconds, or when you ask for the page again.
