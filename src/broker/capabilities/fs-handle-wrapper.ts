@@ -152,10 +152,15 @@ export function createFileHandleWrapper ({ handleTable, ledger }: FileHandleWrap
        * `truncate`'s own `withTruncateLock` for the one place in this file
        * that needs a real lock instead, because THAT charge must never be
        * an under-estimate.
+       *
+       * A handle opened to append grows by every byte it writes, and is charged
+       * for each: the position it names is not where they go, so a charge worked
+       * out from it would miss them.
        */
       write: async (opts) => {
-        const { size: currentSize } = await runFileIo(key, entry.id, async () => await fields.stat())
-        const growth = Math.max(0, opts.position + opts.data.length - currentSize)
+        const growth = fields.appends === true
+          ? opts.data.length
+          : Math.max(0, opts.position + opts.data.length - (await runFileIo(key, entry.id, async () => await fields.stat())).size)
         if (growth > 0 && !ledger.reserveFsBytes(key, growth)) {
           throw fail('limit', "this write would exceed the app's declared storage quota")
         }
