@@ -30,6 +30,8 @@ import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITE
 export type { ProgressPost, TunnelOfTable }
 export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-source.js'
 export { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, MAX_MOUNTS_PER_PRINCIPAL, MAX_CONCURRENT_CODE_MOUNTS } from './site-limits.js'
+import { watchMount } from '../mount-progress.js'
+import { MountDeadline } from './mount-deadline.js'
 
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 const ABORT_GRACE_MS = 200
@@ -39,6 +41,20 @@ const PROMOTED = new Error('a page asked for this name')
 
 /** What a mount was doing when its time ran out: the log says it, so a name that never loads says where it stopped. */
 type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its content'
+
+const failedContent = new WeakSet<object>()
+
+/** Whether a mount that threw `error` had proved the name and was loading its content. */
+export function failedLoadingContent (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && failedContent.has(error)
+}
+
+const timedOut = new WeakSet<object>()
+
+/** Whether a mount that threw `error` ran out of time while it was loading content. */
+export function timedOutLoadingContent (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && timedOut.has(error)
+}
 
 export interface SiteRecord {
   readonly site: MountedSite
@@ -432,19 +448,31 @@ export class Sites {
     // What ends the mount: its own deadline, and the caller (or the last of the callers) that no longer waits for it.
     const stopped = stop === undefined ? controller.signal : AbortSignal.any([controller.signal, stop])
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
-    // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
-    const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
-    const order = this.order
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let expired = false
     let stage: MountStage = 'waiting for a free slot'
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
-    const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
+    let expire: (afterMs: number) => void = () => {}
+    const out = new Promise<never>((_resolve, reject) => {
+      expire = (afterMs) => {
+        const seconds = String(afterMs / 1000)
+        console.error(`[verifier] a name was not verified within ${seconds} s while ${stage}`)
+        expired = true
+        controller.abort()
+        // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
+        work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
+        setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${seconds} s`)) }, ABORT_GRACE_MS).unref()
+      }
+    })
+    const watch = new MountDeadline(timeoutMs, (afterMs) => { expire(afterMs) })
+    const work = this.steps.asLoad(progress, async () => await watchMount(watch, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
       stopped.throwIfAborted()
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
       // A typed DNS name is the record it leaves for the host to look up, loaded through the rows as any name's record is: the row is never asked about the DNS name.
       const named = claimed === undefined ? undefined : dnsRecordOf(this.registry.addresses, claimed.claim, claimed.name)
       if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
         stage = 'loading its content'
+      watch.loadingContent()
+        watch.loadingContent()
         return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
@@ -473,24 +501,18 @@ export class Sites {
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, choice) : undefined
       return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(askAfter !== undefined && { askAfter }), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
-    }, toPage)))
-    const deadline = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        console.error(`[verifier] a name was not verified within ${String(timeoutMs / 1000)} s while ${stage}`)
-        controller.abort()
-        // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
-        work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
-        setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${String(timeoutMs / 1000)} s`)) }, ABORT_GRACE_MS).unref()
-      }, timeoutMs)
-    })
+    }, toPage))))
     try {
-      const mounted = await Promise.race([deadline, work])
-      return mounted
+      return await Promise.race([out, work])
     } catch (error) {
       progress.end('failed')
+      if ((stage as MountStage) === 'loading its content' && typeof error === 'object' && error !== null) {
+        failedContent.add(error)
+        if (expired) timedOut.add(error)
+      }
       throw error
     } finally {
-      clearTimeout(timer)
+      watch.stop()
       this.steps.finished(progress, stopConnecting)
     }
   }

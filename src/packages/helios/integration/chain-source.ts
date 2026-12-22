@@ -122,10 +122,13 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         deps.facts?.changed()
       }
       const own = chosen?.own
+      // A lead measured for the checkpoint is the client's from the start, so a clock set wrong does not cost its first poll.
+      const lead = checkpoints.clockLeadMs?.()
       const config: LightClientConfig = {
         executionRpcs: using.executionRpcs,
         consensusRpc: using.consensusRpc,
         checkpoint,
+        ...(lead !== undefined && lead !== 0 ? { clockLeadMs: lead } : {}),
         // A test build's stand-in beacon servers stand alone.
         ...(using.consensusFallbackRpcs === undefined || using.consensusFallbackRpcs.length === 0 || deps.test?.beaconApis !== undefined ? {} : { consensusFallbackRpcs: using.consensusFallbackRpcs }),
         ...(own !== undefined && (own.execution || own.consensus) ? { ownServers: own } : {}),

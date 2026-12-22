@@ -7,6 +7,7 @@ import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import { LOAD_ROUTES } from '../verifier/load-steps-check.js'
 import { requestPartition } from '../verifier/partition.js'
 import { onNameSchemeChange } from '../verifier/name-scheme-events.js'
+import { onNodeStartingChange, startingNetworkOf } from '../verifier/node-signals.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from '../sad-tab/sad-tab-text.js'
@@ -77,12 +78,19 @@ interface Kept { readonly steps: LoadSteps | undefined, readonly told: LoadSteps
 /** What a tab's cover drew, until `forget` fires. `parked`: words replaced the cover while it was up, so `forget` is unset until the words go. */
 interface Closed { readonly ask: Ask, readonly steps: LoadSteps, readonly from: number | undefined, readonly parked: boolean, readonly forget: ReturnType<typeof setTimeout> | undefined }
 
+function connectingToNode (shown: string): string | undefined {
+  const network = startingNetworkOf(shown.slice(0, shown.indexOf(':') + 1))
+  return network === undefined ? undefined : `Orivon is connecting to ${network} to fetch this site.`
+}
+
 /** What the screen says for `ask` now, or undefined when no protocol words a screen for its address. */
 function viewOf (ask: Ask): LoadingScreenView | undefined {
   const screen = ask.text ?? ADDRESSES.loadingScreenFor(ask.url)
   if (screen === undefined) return undefined
   const by = 'by' in screen ? screen.by : undefined
-  return { title: screen.title, detail: screen.detail ?? '', address: ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true, ...(by === undefined ? {} : { by }) }
+  const shown = ADDRESSES.displayUrl(ask.url)
+  const connecting = ask.text === undefined ? connectingToNode(shown) : undefined
+  return { title: screen.title, detail: connecting ?? screen.detail ?? '', address: shown.slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true, ...(by === undefined ? {} : { by }) }
 }
 
 /** The load the verifier host reports for `url`: the request's host and the partition the shell stamps on a main-frame request to it (it is told under the route of the ask as well). */
@@ -248,10 +256,14 @@ export const loadingScreenOverlay: OverlayDef = {
         shown = ask
         covering = window.tabs.getState().activeTabId ?? undefined
         if (ask.text !== undefined) parkUnderWords(before, covered)
-        stopListening ??= onNameSchemeChange(() => {
-          const again = shown === undefined ? undefined : viewOf(shown)
-          if (again !== undefined) send({ type: 'view', view: again })
-        })
+        if (stopListening === undefined) {
+          const reword = (): void => {
+            const again = shown === undefined ? undefined : viewOf(shown)
+            if (again !== undefined) send({ type: 'view', view: again })
+          }
+          const unsubscribe = [onNameSchemeChange(reword), onNodeStartingChange(reword)]
+          stopListening = () => { for (const stopOne of unsubscribe) stopOne() }
+        }
         follow(ask, before, reopenedFor(ask))
         given = latest
         return latest === undefined ? view : { ...view, steps: latest }

@@ -315,6 +315,9 @@ export interface HostReplies {
   }>
 }
 
+/** A host started with no light client has none still: the reason its names' pages give from here on, and when the shell asks again (`HostConfig.lightClientOffRetryAt`). */
+export interface LightClientOffNotice { readonly type: 'light-client-off', readonly reason: string, readonly retryAt: number | undefined }
+
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }

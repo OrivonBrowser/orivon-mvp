@@ -8,7 +8,8 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
 import { referenceCid } from '../../../../packages/swarm/library/reference.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_CODE_MOUNTS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_CODE_MOUNTS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, SITE_TTL_MS, STALE_SERVE_MS, failedLoadingContent, timedOutLoadingContent } from '../sites.js'
+import { whileNodeStarts } from '../../mount-progress.js'
 import type { Sites } from '../sites.js'
 
 /** The mounts that serve anything but a page the person opened may prove at once: the rest of `MAX_CONCURRENT_MOUNTS` is kept for that page. */
@@ -783,5 +784,53 @@ describe('Sites, when each partition has a share of the proofs', () => {
     const loose = world({ delayMs: 10 })
     await Promise.all(Array.from({ length: OTHER_CODE_MOUNTS + 4 }, async (_, i) => await loose.sites.get(`evil${String(i)}.eth`, undefined)))
     expect(loose.state.peak).toBe(OTHER_CODE_MOUNTS)
+  })
+})
+
+describe('a mount whose content is slow', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  /** A registry whose gatherer gives nothing until `release`, or until the mount is aborted. */
+  function slow (): { registry: ProtocolRegistry, release: () => void } {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+    const gatherer: DataGatherer = {
+      id: 'stub',
+      supports: () => true,
+      mount: async (_name, _records, signal) => await new Promise<MountedSite>((resolve, reject) => {
+        signal?.addEventListener('abort', () => { reject(new ResolutionError('unavailable', 'aborted')) })
+        void held.then(() => { resolve(site) })
+      })
+    }
+    return { registry: new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]), release: () => { release() } }
+  }
+
+  it('that gives nothing fails when the deadline ends, and says it was time that ran out', async () => {
+    vi.useFakeTimers()
+    const sites = new Sites(slow().registry, Date.now, 45_000)
+    const failed = sites.get('a.eth', P).then(() => undefined, (error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(45_000 + 500)
+    const error = await failed
+    expect(failedLoadingContent(error)).toBe(true)
+    expect(timedOutLoadingContent(error)).toBe(true)
+  })
+
+  it('does not count the wait for a starting node, wherever in the mount it is made', async () => {
+    vi.useFakeTimers()
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+    const gatherer: DataGatherer = {
+      id: 'stub',
+      supports: () => true,
+      mount: async () => {
+        await whileNodeStarts(new Promise<void>((resolve) => { setTimeout(resolve, 20_000) }))
+        await new Promise<void>((resolve) => { setTimeout(resolve, 40_000) })
+        return site
+      }
+    }
+    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]), Date.now, 45_000)
+    const mounted = sites.get('a.eth', P)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect((await mounted).site).toBe(site)
   })
 })

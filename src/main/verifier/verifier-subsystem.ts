@@ -41,6 +41,7 @@ import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { createVerifierView, hostConditionWords } from './verifier-view.js'
+import { verifierPageLoads } from './page-loads.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
@@ -62,7 +63,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureLocalNodes, eachLocalNode, followLocalNodes, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
+import { configureLocalNodes, eachLocalNode, followLocalNodes, localNodeReads, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { forgetEvents } from './forget-events.js'
 import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
@@ -107,6 +108,7 @@ export const followNameResolvers = (integrations: { readonly onChange: (listener
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
+const pageLoads = verifierPageLoads({ hostComing: () => listeningGate.coming() })
 /** Asks for the host: starts it if it is not running and restarts its idle wait. */
 let startHost: () => void = () => {}
 /** Whether any open tab shows an origin the verifier serves; set once the shell's windows exist. */
@@ -231,7 +233,7 @@ export function verifierStore (): VerifierStore {
 }
 
 // Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
-export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, pageAsked: pageLoads.asked, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
@@ -346,6 +348,7 @@ export const verifierSubsystem: Subsystem = {
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
     forEachWebsiteSession((target) => { installPartitionStamp(target, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target, sessionHooks.askRouteOf); installListeningGate(target, sessionHooks) })
+    pageLoads.watch(app)
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1', ...HOST_LOGIN_FORK }),
       config: async () => await buildHostConfig(hostConfigInputs),
@@ -358,6 +361,8 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         idle: () => {
+          pageLoads.hostLost()
+          pageLoads.hostLost()
           resetFirstContacts()
           fingerprint = undefined
           hostDown = undefined
@@ -380,13 +385,16 @@ export const verifierSubsystem: Subsystem = {
           kept.afterOwed(() => { if (fingerprint !== undefined) listeningGate.listening() })
           changed()
         },
-        down: (reason) => {
+        down: (reason, restarting) => {
+          pageLoads.hostLost()
           fingerprint = undefined
           hostAsks.hostGone()
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
-          listeningGate.down()
+          // A host forked again on its backoff is waited for, as one starting is; one that stays down is not.
+          if (restarting) listeningGate.starting()
+          else listeningGate.down()
           console.error(`[verifier] ${reason}`)
           changed()
         },
@@ -401,7 +409,7 @@ export const verifierSubsystem: Subsystem = {
     })
     supervisor = host
     const responder = serveShell(host)
-    followLocalNodes((_name, node) => followNode(node, host, changed))
+    followLocalNodes((name, node) => followNode(node, host, changed, { name, reads: localNodeReads(name) }))
     const lifecycle = new HostLifecycle({
       start: () => { host.start() },
       idle: () => { host.idle() },

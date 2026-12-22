@@ -10,6 +10,7 @@ import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { ACCEPT, CHROMIUM_VERDICT, REJECT, certificateJudgeOf, refusalNote, unroutedRefusalNote, verifierCertificateVerdict } from './certificate-check.js'
 import { installFirstContact, noteAcceptedConnection } from './first-contact-sessions.js'
 import type { ListeningGate } from './listening-gate.js'
+import type { PageAsked } from './page-loads.js'
 import { targetsVerifiedHost, verifiedHostFilter } from './partition-stamp.js'
 import { VERDICT_MEMORY } from './remembered-verdict.js'
 import type { VerdictMemory } from './remembered-verdict.js'
@@ -23,6 +24,8 @@ export interface SessionHookInputs {
   readonly hostAsleep: () => boolean
   readonly startHost: () => void
   readonly listeningGate: ListeningGate
+  /** Told of each page asked for, which a load the host's going away cuts is made again from (`cut-loads.ts`). */
+  readonly pageAsked: PageAsked
   /** The route the front that carries `session`'s requests files its decisions under (`session-decision.ts`), asked through the route controller. */
   readonly askRouteOf: AskRouteOf<Session>
 }
@@ -78,6 +81,7 @@ export function installCertificateCheck (target: Session, inputs: SessionHookInp
 export function installListeningGate (target: Session, inputs: SessionHookInputs): void {
   const firstContact = installFirstContact(target)
   webRequestOwnerFor(target).onBeforeRequest(0, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+    if (details.resourceType === 'mainFrame') inputs.pageAsked(details)
     inputs.startHost()
     await inputs.listeningGate.whenSettled()
     await firstContact(details.url, details.id)

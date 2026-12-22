@@ -62,5 +62,5 @@ export function ipfsChoiceFlipped (): boolean {
 
 /** Gives the node to the list core follows: the verifier host is told of it, a site's evidence names its endpoint, and a flip of the person's choice puts the host to sleep. */
 export function lendIpfsNode (): void {
-  addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode, endpointName: "Orivon's IPFS node", choiceFlipped: ipfsChoiceFlipped })
+  addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode, endpointName: "Orivon's IPFS node", choiceFlipped: ipfsChoiceFlipped, reads: { network: 'IPFS', schemes: ['ipfs:', 'ipns:'] } })
 }

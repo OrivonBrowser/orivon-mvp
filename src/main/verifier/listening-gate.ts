@@ -11,6 +11,9 @@ export class ListeningGate {
   /** `boundMs`: the longest one request waits for a host that says nothing. */
   constructor (private readonly boundMs: number) {}
 
+  /** Whether the host is still on its way up. */
+  coming (): boolean { return this.phase === 'pending' }
+
   /** The host is being (re)started: requests wait for it again. */
   starting (): void { this.enter('pending') }
 
@@ -26,38 +29,48 @@ export class ListeningGate {
   hold (task: Promise<unknown>): void {
     const mine: Promise<void> = task.then(() => {}, () => {}).then(() => { if (this.held === mine) this.held = undefined })
     this.held = mine
+    // A request already counting its bound waits for the task instead: a restarted host is configured only once the old one has exited.
+    this.wake()
   }
 
   /** Resolves at once unless the host is still coming up; then when it listens, goes down, or the bound passes. */
   async whenSettled (): Promise<void> {
-    if (this.phase !== 'pending') return
-    if (this.held !== undefined) await this.untilHeldOrSettled(this.held)
-    if (this.phase !== 'pending') return
-    await new Promise<void>((resolve) => {
-      const release = (): void => {
+    while (this.phase === 'pending') {
+      if (this.held !== undefined) await this.untilHeldOrWoken(this.held)
+      else if (await this.boundPassed()) return
+    }
+  }
+
+  private async boundPassed (): Promise<boolean> {
+    return await new Promise<boolean>((resolve) => {
+      const done = (passed: boolean): void => {
         clearTimeout(timer)
         this.waiting.delete(release)
-        resolve()
+        resolve(passed)
       }
-      const timer = setTimeout(release, this.boundMs)
+      const release = (): void => { done(false) }
+      const timer = setTimeout(() => { done(true) }, this.boundMs)
       this.waiting.add(release)
     })
   }
 
-  private async untilHeldOrSettled (held: Promise<void>): Promise<void> {
+  private async untilHeldOrWoken (held: Promise<void>): Promise<void> {
     let release: () => void = () => {}
-    const settled = new Promise<void>((resolve) => { release = resolve })
+    const woken = new Promise<void>((resolve) => { release = resolve })
     this.waiting.add(release)
     try {
-      await Promise.race([held, settled])
+      await Promise.race([held, woken])
     } finally {
       this.waiting.delete(release)
     }
   }
 
+  private wake (): void {
+    for (const release of [...this.waiting]) release()
+  }
+
   private enter (phase: Phase): void {
     this.phase = phase
-    if (phase === 'pending') return
-    for (const release of [...this.waiting]) release()
+    if (phase !== 'pending') this.wake()
   }
 }

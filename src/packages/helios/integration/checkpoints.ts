@@ -181,6 +181,8 @@ export interface Checkpoints {
   readonly silent?: () => readonly ToldSilence[]
   /** The computer is back online: the wait after a failed fetch ends, unless an attempt began moments ago. */
   readonly hurry?: () => void
+  /** The lead the last beacon servers' time gave for this computer's clock, 0 when the clock is right or nothing was measured. */
+  readonly clockLeadMs?: () => number
 }
 
 export function checkpointsOf ({ network, fetch, store, now, servers: serverChoice, test, heard, onLead }: CheckpointDeps): Checkpoints {
@@ -288,6 +290,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
     note,
     silent: () => lastSilent,
     hurry: () => { fetcher.hurry() },
+    clockLeadMs: () => leadMs(),
     reading: () => {
       forgetSetClock()
       const asking = serversOf?.() ?? SERVERS[network]

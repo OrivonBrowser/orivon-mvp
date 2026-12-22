@@ -19,7 +19,7 @@ describe('followNode', () => {
     const swarm = fakeNode()
     const host = { idle: vi.fn() }
     const changed = vi.fn()
-    followNode(swarm.node, host, changed)
+    followNode(swarm.node, host, changed, { name: 'swarm', reads: undefined })
     swarm.changed()
     expect(changed).toHaveBeenCalledTimes(1)
     expect(host.idle).not.toHaveBeenCalled()
@@ -29,7 +29,7 @@ describe('followNode', () => {
     const ipfs = fakeNode()
     const host = { idle: vi.fn() }
     const changed = vi.fn()
-    followNode(ipfs.node, host, changed)
+    followNode(ipfs.node, host, changed, { name: 'ipfs', reads: undefined })
     ipfs.moved()
     expect(host.idle).toHaveBeenCalledTimes(1)
     expect(changed).not.toHaveBeenCalled()
@@ -39,7 +39,7 @@ describe('followNode', () => {
     const swarm = fakeNode()
     const host = { idle: vi.fn() }
     const changed = vi.fn()
-    const stop = followNode(swarm.node, host, changed)
+    const stop = followNode(swarm.node, host, changed, { name: 'swarm', reads: undefined })
     stop()
     swarm.changed()
     swarm.moved()
