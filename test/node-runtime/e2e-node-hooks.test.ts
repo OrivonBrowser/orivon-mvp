@@ -3,7 +3,7 @@
 // `AsyncLocalStorage` store that follows `run` into a timer, an interval, an immediate, a tick and a microtask, and
 // `asyncWrapProviders`. `perf_hooks`: `createHistogram` over a fixed corpus, `monitorEventLoopDelay` and `constants`. One launch
 // runs every case, each module at an origin of its own and in its own bundle, and the expected values are the answers Node 24
-// gives to the same code, but for the ones marked Orivon's.
+// gives to the same code.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-node-hooks.test.ts
@@ -75,7 +75,7 @@ const PROVIDERS = [
   'RANDOMPRIMEREQUEST', 'SCRYPTREQUEST', 'SIGNREQUEST', 'TLSWRAP', 'VERIFYREQUEST'
 ]
 
-it('[app:node-async-hooks-create-hook-resources-timers-and-storage] async_hooks.createHook hears init with the type the resource was given, before, after and destroy, in that order and for that resource alone, for an AsyncResource run in its scope (where executionAsyncId is the resource\'s and triggerAsyncId its creator\'s) and for a setTimeout (init with the type Timeout, before, the callback, after, destroy, the ids in the callback the timer\'s), hears nothing once disabled and the next resource again once a hook is enabled, and refuses a callback that is no function with ERR_ASYNC_CALLBACK; AsyncResource#bind and AsyncResource.bind run a function in the resource\'s scope with the this it was given; an AsyncLocalStorage store follows run into the callbacks of setTimeout, setInterval, setImmediate, process.nextTick and queueMicrotask, into a nested run and out of it, hides in exit, is held apart from another storage\'s, and comes with a function from AsyncLocalStorage.bind, and is lost after an await and in a .then; and asyncWrapProviders lists Node 24.11.1\'s 69 provider names in a frozen object with no prototype', () => {
+it('[app:node-async-hooks-create-hook-resources-timers-and-storage] async_hooks.createHook hears init with the type the resource was given, before, after and destroy, in that order and for that resource alone, for an AsyncResource run in its scope (where executionAsyncId is the resource\'s and triggerAsyncId its creator\'s) and for a setTimeout (init with the type Timeout, before, the callback, after, destroy, the ids in the callback the timer\'s), hears nothing once disabled and the next resource again once a hook is enabled, and refuses a callback that is no function with ERR_ASYNC_CALLBACK; AsyncResource#bind and AsyncResource.bind run a function in the resource\'s scope with the this it was given; an AsyncLocalStorage store follows run into the callbacks of setTimeout, setInterval, setImmediate, process.nextTick and queueMicrotask, into a nested run and out of it, hides in exit, is held apart from another storage\'s, and comes with a function from AsyncLocalStorage.bind, and is read after an await and in a .then; and asyncWrapProviders lists Node 24.11.1\'s 69 provider names in a frozen object with no prototype', () => {
   expect(asyncHooks.error, asyncDetail).toBeUndefined()
   expect(asyncHooks.resource, asyncDetail).toEqual({
     heard: { events: ['init', 'before', 'inside', 'after', 'destroy'], type: 'orivon-e2e-resource', sameIdInEveryEvent: true, triggerIsCreator: true },
@@ -94,7 +94,6 @@ it('[app:node-async-hooks-create-hook-resources-timers-and-storage] async_hooks.
     twoTimers: { distinctIds: true, eachHeardOnce: true }
   })
   expect(asyncHooks.bind, asyncDetail).toEqual({ boundRunsInScope: true, valueBack: 5, thisIsGiven: true, staticBound: true, nameKept: 'bound runInAsyncScope', lengthKept: 2 })
-  // Orivon's: a page carries no store across an `await` or into a `.then`, so a store read there is `'undefined'` where Node reads the store (`'lost'` for both).
   expect(asyncHooks.storage, asyncDetail).toEqual({
     outside: 'undefined',
     insideRun: 'kept',
@@ -108,8 +107,8 @@ it('[app:node-async-hooks-create-hook-resources-timers-and-storage] async_hooks.
     exit: { inside: 'undefined', after: 'hidden' },
     twoStorages: { first: 'one', second: 'two' },
     boundFunction: { called: 'captured', outside: 'undefined' },
-    afterAwait: 'undefined',
-    inThen: 'undefined',
+    afterAwait: 'awaited',
+    inThen: 'thenned',
     disabled: 'after disable'
   })
   expect(asyncHooks.providers, asyncDetail).toEqual({ count: 69, names: PROVIDERS, frozen: true, nullPrototype: true, first: 0, valuesAreIndices: true })
