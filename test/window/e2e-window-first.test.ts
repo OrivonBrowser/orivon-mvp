@@ -57,7 +57,7 @@ const visibleWindows = async (app: ElectronApplication): Promise<boolean[]> => a
 const titles = async (chrome: Page): Promise<string[]> => await evaluateRetrying(chrome, () =>
   Array.from(document.querySelectorAll<HTMLElement>('.tab .title')).map((el) => el.textContent ?? ''))
 
-interface Startup { complete: boolean, marks: Record<string, number | null> }
+interface Startup { complete: boolean, marks: Record<string, number> }
 const startupLines = (app: ElectronApplication): string[] => mainOutput(app).split('\n').filter((line) => line.startsWith('[orivon][startup] '))
 const startupOf = async (app: ElectronApplication): Promise<Startup> => {
   expect(await waitFor(() => startupLines(app).length > 0)).toBe(true)
