@@ -48,6 +48,20 @@ describe('ListeningGate', () => {
     expect(await settled(gate.whenSettled())).toBe(false)
   })
 
+  it('lets a task taken after a request began waiting hold it too, as a restarted host is configured once the old one has gone', async () => {
+    const gate = new ListeningGate(BOUND_MS)
+    const held = gate.whenSettled()
+    await vi.advanceTimersByTimeAsync(BOUND_MS - 1)
+    let finish: () => void = () => {}
+    gate.hold(new Promise<void>((resolve) => { finish = resolve }))
+    await vi.advanceTimersByTimeAsync(BOUND_MS * 2)
+    expect(await settled(held)).toBe(false)
+    finish()
+    await vi.advanceTimersByTimeAsync(BOUND_MS)
+    expect(await settled(held)).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('does not hold a request while the host is listening', async () => {
     const gate = new ListeningGate(BOUND_MS)
     gate.listening()

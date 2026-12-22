@@ -14,6 +14,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `fetch-release-package.mjs` | Downloads a published release's package for the system it runs on (the deb, the Windows installer, the dmg of the Mac's architecture), checks its SHA-256 against the digest GitHub reports and prints the path. `release.yml` runs it to time a baseline release (section Other systems) |
 | `live-session.mjs` | Starts `.github/workflows/live-session.yml` and drives Orivon on one runner step by step from a terminal (section Live sessions) |
 | `eth-canary.mjs` | Runs the live `.eth` spec once per setting a computer can have (clock, time zone, language, profile path) and writes the table of what opened; `eth-canary-packaged.mjs` opens one `.eth` site in an installed package over Chromium's DevTools port; `eth-canary-sites.mjs` is the list of sites (section The eth canary) |
+| `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost), each in a network namespace of its own, and writes the table (section The eth canary) |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
 ## The rules
@@ -153,14 +154,24 @@ changes the live session's files starts one on each system and drives it once th
 ## The eth canary
 
 [`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night (in the official repository only), on demand, and on a pull request that changes
-the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Three kinds of job:
+the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Four kinds of job:
 
 - **default servers**: `src/main/verifier/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server
   in the defaults resolves on Quad9 and answers. The job reads the `Tests` line, because a skipped test exits 0.
 - **from source**, one job per system: the e2e build, then `eth-canary.mjs`, which runs
   [`test/web3/e2e-eth-live.test.ts`](../../test/web3/e2e-eth-live.test.ts) under each setting in turn, each on a fresh
   profile. The table of seconds or failures is in the run's summary; each setting's `result.json`, screenshots, the
-  words of the page, Settings' light client and checkpoint rows and the verifier's log lines are in the artifact.
+  words of the page, Settings' light client and checkpoint rows and the verifier's log lines are in the artifact. A try that did
+  not open also keeps the address bar, every page's address and words, their pictures and the last 200 lines of the log,
+  and the table says how many first tries failed, which a second try that opens would otherwise hide.
+- **network**: one job builds once and uploads the build, the local nodes' files and the bundled extension; then up to
+  eight runners at a time each take at most two rows of `eth-canary-network.mjs`, one real load a row on a fresh
+  profile, with no retry and nothing pressed. A last job puts every row in one table. It uses a named network
+  namespace joined to the runner by a veth pair rather than slirp4netns, because a runner has passwordless sudo and
+  nftables and `tc netem` on that pair never meet the runner's own connection to GitHub. A blocking row first shows
+  from inside that its hosts cannot be reached while another can; if not, the row is `not applied`. A job is red for
+  a row that should open and did not, or could not be tried. A row marked `known` in the script says why it fails
+  today and does not turn a job red; when one opens, the table says to remove the mark.
 - **newest release**, nightly and on demand: the published package installed and started, opening one site.
 
 The clock, time zone and language rows change the computer, so they run only on a GitHub runner. Anywhere else the
@@ -170,5 +181,32 @@ script runs the rest and says which it left out:
 node scripts/build/build-e2e.mjs
 node scripts/ci/eth-canary.mjs --settings default,profile-non-ascii,profile-long
 ```
+
+To run some bad-network rows alone, give their ids as the workflow's `rows` input (`all` for every row; the other
+jobs are then skipped), and `repeat` to run each several times on different runners, for a before and after:
+
+```bash
+gh workflow run eth-canary.yml --ref <branch> -f rows=drop-quad9,rate-512 -f repeat=3
+```
+
+The table gives when each page was readable (its title and text there) and when it was whole (every file in, which is
+what opening means), how much of the page's files had arrived, and how old the blocks the light client was given were.
+A row on a slowed line waits 300 s for the whole page. A `known` mark is removed only once its row opens repeatedly.
+
+The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
+
+A row's namespace is made by `setUp` in `eth-canary-network.mjs`, once per row, and removed after it:
+
+| Piece | What it is |
+|---|---|
+| `ethnet` | The namespace the spec, Xvfb and Orivon run in (`inNamespace` enters it as the runner's user). Its `resolv.conf` is `/etc/netns/ethnet/resolv.conf`, naming the runner's upstream DNS server |
+| `veth-eth`, `veth-ns` | The pair joining it to the runner: `veth-eth` (10.213.0.1) outside, `veth-ns` (10.213.0.2) inside, offloads off. All the row's traffic off loopback crosses it, forwarded and masqueraded |
+| `table inet ethnet` | nftables, outside, on the `forward` hook (`ruleset`): the blocks and their counters |
+| `netem` | On `veth-ns` for what leaves, on `veth-eth` for what arrives (`slowDown`) |
+
+A capture or a counter goes on `veth-eth`, from outside, after `setUp` in `runRow` and read before its `tearDown`:
+`tcpdump -i veth-eth -w <folder>/row.pcap` sees each server's address before masquerading, and a chain added to
+`table inet ethnet` counts by address. The table's `link carried` is `veth-eth`'s transmitted bytes: everything sent
+into the namespace, the page's files and all else.
 
 Before publishing a release, run it on the release candidate's branch (Actions > Eth canary > Run workflow).

@@ -69,6 +69,7 @@ export function failoverBeacon (servers: readonly string[], name: string, fetch:
     served: async (url, { status, text }, answered) => {
       if (status >= 200 && status < 300 && url.endsWith('/finality_update')) await finality?.(text, answered.has(servers[0]!))
     },
+    waitsOutRateLimits: true,
     nobody: 'no beacon server answered'
   }, note, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)
 }

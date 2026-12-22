@@ -17,6 +17,8 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`contracts/handles.ts`**: a file handle opened to append writes at the end of the file whatever `position` or `start` it is given, on every system, and each byte counts against `fs.quotaBytes`. On macOS a write could land over what was in the file. Apps change nothing. Recheck: none.
+- **`eth-page-opens-by-itself`**: reworded to add that a `.eth` page also opens by itself with no checkpoint yet, or after Orivon restarts its verifier under its load (never for a POST). Apps change nothing. Recheck: none.
 - **`contracts/capability-api.ts`**, **`contracts/index.ts`**, **`contracts/ipc.ts`**, **`contracts/limits.ts`**, **`contracts/net-options.ts`** and **`contracts/secure-listen.ts`**: new `orivon.net.listenSecure`, which serves TLS on a listener under the app's own certificate and key, with `SecureListenOptions`, `SecureTcpServer`, `AcceptedSecureSocket`, `AcceptedHandshake` and `LIMITS.secureHandshakeMs`. No app needs to change.
 
 - **`tls-listener-serves-plaintext-to-the-app`**, **`tls-listener-reports-the-client-certificate`**, **`tls-listener-never-delivers-a-failed-handshake`**, **`tls-listener-refuses-unusable-credentials`**, **`tls-listener-needs-the-listen-grant`**, **`tls-listener-appears-in-the-report-without-its-key`**: new rows. `orivon.net.listenSecure` is callable: an app that serves TLS to other programs passes its own certificate and key, and reads plaintext. No app needs to change. Recheck: none; the Node shim's `tls.createServer` and `https.createServer` still throw until a later shim release uses it.
@@ -38,11 +40,14 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- A Swarm site opened for the first time finds the newest version of its feed by asking several indexes together, in a few rounds where it took one round per index, and a search cut short goes on where it stopped.
+- A `.eth` page opened before the network answers, or while Orivon restarts its verifier, now opens by itself instead of being left on a connection-refused page.
 - **A `.eth` page with slow content opens by itself**: the 45 s a load has is now for silence, up to 135 s while bytes arrive; the wait for a starting Swarm or IPFS node is not counted, and the loading screen says Orivon is connecting; a page whose content did not arrive loads again three times before it stops. Content nobody gives fails when it did before.
 - The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.
 - **A name that points at one picture or video opens**: an IPFS root that is a single file is typed from its first bytes (images, audio, video, PDF), where it was saved as an unnamed download.
 - A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, a block up to 15 minutes old is read from the second, and Settings and the bug report say how old.
 - A computer whose clock is off no longer waits on an unreachable first beacon server while the second answers well: the age of an answer is judged by the servers' time, from the first request.
+- Where the first beacon server refuses the connection or its name is not found, Orivon waits for the second one's limit and asks it again, where the burst of requests used to be refused and the light client failed.
 - A computer whose date is days off opens `.eth` sites again when three independent servers agree on the time, IPNS records and the IPFS node included; otherwise a date that makes servers' certificates fail is named as the reason.
 - **`.eth` names open when one checkpoint server is blocked, rate limited or slow**: a fresh checkpoint now needs two of three to agree and none to differ, and after a failure it is tried again within seconds, or when you ask for the page again.
 - **The start-up timings stay whole in the log**: the `[orivon][startup]` line now fits what the log and a problem report keep of a line, so a start with many parts no longer loses its timings to the cut.
