@@ -29,13 +29,9 @@ import type { ComponentListenerResults } from './child-process-listener-entry.js
 import { echoProgram } from '@orivon/shim/wasi/tests/support/programs.js'
 import { LISTENER_TARGET, SOCKET_TARGET, listenerFixture, socketFixture, tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
 import type { Manifest } from '../../src/contracts/index.js'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { shimRoot } from '../../scripts/build/shim-package.js'
 
-// A shim that names each program's own file puts the forked module's source file in `argv[1]`; one that does not puts the path `fork` was given.
-const NAMES_ITS_PROGRAM = existsSync(join(shimRoot, 'src/shim/bundler/program-identity.ts'))
-const FORKED_ARGV = [NAMES_ITS_PROGRAM ? '/orivon/app/test/node-runtime/child-process-fork-entry.ts' : '/child.js', 'argument']
+// As in Node, `argv[1]` is the path `fork` was given.
+const FORKED_ARGV = ['/child.js', 'argument']
 
 const ORIGIN = 'https://child-process-e2e.orivon.test'
 const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0])
