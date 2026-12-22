@@ -6,10 +6,13 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
 import { bitcoinCovers, heldCoinsOf } from '../../../payments/network-fee.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
+import { dataScriptOf, MAX_DATA_BYTES } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { ConfirmedLeg, Graces, LegState, Payer } from './executor.js'
+import { checkBitcoinDeposit } from './bitcoin-deposit-check.js'
+import type { DepositFault } from './bitcoin-deposit-check.js'
 import { endedAs, failed, isAbsorbing, isUnresolvedSend, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sendRecorded, sentLately, SPEND_READ_STEP_MS, stampSend } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
@@ -25,6 +28,22 @@ export const BITCOIN_CONFIRMATIONS = 1
 export const MEMPOOL_GIVE_UP_MS = 72 * 3_600_000
 /** How often a read that finds the transaction moves `seenAt`: a step that saw it a moment ago leaves the saved state as it is. */
 export const SEEN_STEP_MS = 600_000
+
+/** Why a deposit is given up once the time its facilitator gave for it has passed with nothing sent: it is never sent after it. */
+export const DEPOSIT_LATE_FAILURE = 'the deposit was not sent in time, so it is never sent'
+
+const DEPOSIT_FAULT_WORDS: Readonly<Record<DepositFault, string>> = {
+  unreadable: 'the wallet built a payment that cannot be read',
+  'fee-unknown': 'the fee of the payment cannot be known',
+  'foreign-input': 'the payment spends a coin that is not the person\'s',
+  'many-sources': 'the payment spends coins from more addresses than a refund can be kept for',
+  'first-output': 'the payment does not pay the deposit address first',
+  'memo-output': 'the payment does not carry the memo in its one data output',
+  'extra-output': 'the payment pays something besides the deposit address and the person\'s change',
+  'foreign-change': 'the change of the payment is not at an address of the person\'s',
+  'fee-high': 'the fee of the payment is above what Orivon pays',
+  'fee-low': 'the fee of the payment is below the rate asked for this deposit'
+}
 
 export interface BitcoinDeps {
   readonly now: () => number
@@ -109,6 +128,53 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   return { from, raw, txid: read.txid }
 }
 
+/** A deposit a facilitator asked for: where it goes, how much, the text it carries and the least rate it takes. */
+export interface DepositRequest {
+  readonly payer: Payer
+  readonly to: string
+  readonly amount: bigint
+  readonly memo?: string
+  /** The least satoshis per virtual byte the deposit must pay; the wallet's own rate is paid when it is higher. */
+  readonly feeRate?: number
+}
+
+/**
+ * Builds a deposit of exactly `amount` to the address the facilitator named, with the memo's data output, reads the PSBT back against all four (address, amount, memo, fee rate)
+ * before the Account signs it, and reads the signed bytes back.
+ */
+export async function signDeposit (deps: BitcoinDeps, request: DepositRequest, signal: AbortSignal): Promise<SignedPayment> {
+  const { payer, to, amount, memo } = request
+  const target = decodeAddress(to)
+  if (target === null) return refuse('the deposit address is not a Bitcoin address')
+  if (amount <= 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) return refuse('the amount cannot be paid')
+  const data = memo === undefined ? undefined : new TextEncoder().encode(memo)
+  if (data !== undefined && data.length > MAX_DATA_BYTES) return refuse('the memo does not fit in a Bitcoin data output')
+
+  const from = await deps.btc.address(payer, signal)
+  const wallet = await deps.btc.feeRate(signal)
+  if (!btcRateInBounds(wallet)) return refuseFeeBounds(wallet)
+  const rate = Math.max(wallet, request.feeRate ?? 0)
+  if (!btcRateInBounds(rate)) return refuseFeeBounds(rate, 'the facilitator asks a fee rate above what Orivon pays')
+  const coins = await deps.btc.coins(from, signal)
+  const held = await heldFor(deps, from, coins, signal)
+  const owned = heldCoinsOf(coins)
+  if (owned === undefined && coins.length > 0) return refuse('the coins at the paying address are at addresses of both kinds, or of a kind a payment is not built from, and cannot be spent together')
+  const extra = data === undefined ? [] : [dataScriptOf(data)]
+  if (owned === undefined || !bitcoinCovers(owned, amount, rate, target.script, extra)) return refuseFee()
+
+  const outputs = [{ address: to, amountSats: Number(amount) }, ...(data === undefined ? [] : [{ data: bytesToHex(data) }])]
+  const { built, pool } = await buildAgainst(coins, held, amount, async (spendable) => await deps.btc.build(outputs, rate, spendable, payer, signal), (made) => psbtInputs(made.psbt))
+  const plan = { to, amountSats: amount, ...(memo === undefined ? {} : { memo }), ...(request.feeRate === undefined ? {} : { minRate: request.feeRate }) }
+  const checked = checkBitcoinDeposit(built, plan, pool)
+  if (typeof checked === 'string') return refuse(DEPOSIT_FAULT_WORDS[checked])
+
+  const raw = await deps.sign.bitcoin(built.psbt, payer, signal)
+  const read = readSignedBitcoinTransaction(raw)
+  const same = read !== null && read.outputs.length === checked.outputs.length && checked.outputs.every((output, at) => read.outputs[at]?.amount === output.amount && sameBytes(read.outputs[at]?.script ?? new Uint8Array(), output.script))
+  if (read === null || !same || !spendsVetted(raw, checked.inputs)) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
+  return { from, raw, txid: read.txid }
+}
+
 /**
  * Whether a coin the signed transaction spends has been spent by another transaction that `SUPERSEDED_CONFIRMATIONS` blocks lie on and that is proved to be the person's (one this
  * wallet signed, or one whose bytes carry the person's signature for the coin: `spendVerdict`), so the transaction can never be mined. `false` while every coin is unspent, or spent by
@@ -161,24 +227,30 @@ export async function watchSend (deps: Pick<BitcoinDeps, 'now' | 'btc' | 'graces
   return endedAs(state, 'superseded')
 }
 
+export interface AdvanceOptions {
+  readonly resend?: boolean
+  /** `false` sends nothing, first or again: for a deposit past the time it may be sent. A leg never sent is then ended once no node knows it. */
+  readonly send?: boolean
+}
+
 /**
  * `resend: false` leaves a transaction the node does not know unsent, for a leg that must not lock coins any more. A `signal` that has aborted (the person dismissed the
  * payment, or the runner stopped) sends nothing, first or again, and the leg is handed back as it was.
  */
-export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: { readonly resend?: boolean } = {}): Promise<LegState> {
+export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: AdvanceOptions = {}): Promise<LegState> {
   const next = await advanceOnce(deps, state, signal, options)
   // The read of what spends the coins of a send is kept only while the send is waited on.
   if (next.phase !== 'signed' && next.phase !== 'broadcast') deps.graces.spendReads.delete(next.txid)
   return next
 }
 
-async function advanceOnce (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: { readonly resend?: boolean }): Promise<LegState> {
+async function advanceOnce (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: AdvanceOptions): Promise<LegState> {
   if (isAbsorbing(state.phase) || signal.aborted) return state
   const raw = hexToBytes(state.signedHex)
   let current = state
   // Whether a send was made in this step, taken or timed out: the same bytes are not sent again in it, and the leg is not called dropped in it.
   let tried = false
-  if (current.phase === 'signed') {
+  if (current.phase === 'signed' && options.send !== false) {
     try {
       await deps.btc.send(raw, signal)
       tried = true
@@ -207,9 +279,10 @@ async function advanceOnce (deps: BitcoinDeps, state: LegState, signal: AbortSig
   // A read that outlasted a Dismiss goes no further: the same bytes are not sent again for a payment the person let go.
   if (confirmations === undefined || signal.aborted) return current
   if (confirmations === null) {
+    if (options.send === false && current.phase === 'signed' && !sendRecorded(current, deps.graces) && !sentLately(current, deps.graces)) return failed(current, DEPOSIT_LATE_FAILURE)
     // The same bytes again, before any give-up: a node that forgot the transaction takes it back, and one that knows it says so. A resend the node took, or that
     // timed out, is a send recorded: the three days and the grace count from it, and the leg is not called dropped in the step that made it.
-    if (!tried && options.resend !== false) {
+    if (!tried && options.resend !== false && options.send !== false) {
       const sent = await deps.btc.send(raw, signal).then(() => 'taken' as const, (error: unknown) => error instanceof PortError && error.kind === 'unknown' ? 'unknown' as const : 'refused' as const)
       if (sent !== 'refused') return stampSend(deps.graces, current)
     }

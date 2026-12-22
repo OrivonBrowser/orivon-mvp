@@ -6,19 +6,21 @@ import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { confirmedCoinsOf } from '../../wallet/bitcoin-own-coins.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
+import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 import { isUnreadableAnswer } from '../../standards/standard-router.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { LegError } from './executor.js'
 import type { Payer } from './executor.js'
-import type { BtcPort, EthLog, EthPort, EthReceipt, SignPort } from './ports.js'
+import type { BtcPort, EthLog, EthPort, EthReceipt, FreshAddress, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 
 const ETH_READ = 'ETH_NET_0_1_READONLY'
 const ETH_SEND = 'ETH_NET_0_1'
 const BTC_READ = 'BTC_NET_0_1_READONLY'
 const BTC_SEND = 'BTC_NET_0_1'
+const BTC_WALLET = 'BTC_0_1'
 const READ_MS = 15_000
 
 export interface RouterPortsDeps {
@@ -26,6 +28,8 @@ export interface RouterPortsDeps {
   readonly provenRead: (fn: string, args: readonly unknown[], options: ProvenReadOptions) => Promise<ProvenRead>
   /** The addresses the wallet pays Bitcoin from, given the receive address it gave: that address, its change address and the addresses the wallet took for the person's own receiving. */
   readonly ownBitcoinAddresses: (receive: string) => Promise<readonly string[]>
+  /** A fresh address of the person's own for a later step to pay. Left out, no later step can be built. */
+  readonly freshBitcoin?: (signal: AbortSignal) => Promise<FreshAddress>
 }
 
 const codeOf = (error: unknown): string | undefined => {
@@ -166,7 +170,12 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         if (typeof found.hash !== 'string') throw unavailable()
         return { transactionHash: found.hash, input: bytesOf(found.input), verified: proven.proven }
       },
-      code: async () => { throw unavailable() }
+      async code (address, signal, network) {
+        const answer = await deps.provenRead('getCode', [address, 'latest'], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, proof: 'only', ...(network === undefined || network === 'mainnet' ? {} : { network: network as NonNullable<ProvenReadOptions['network']> }) }).catch(() => { throw readFailed() })
+        // Whether a payout can reach an address rests on this answer, so one no node proved is no answer.
+        if (!answer.proven) throw unavailable()
+        return bytesOf(answer.value)
+      }
     }
 
     const btc: BtcPort = {
@@ -218,8 +227,12 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         if (found.spent !== true || typeof found.txid !== 'string' || !/^[0-9a-f]{64}$/.test(found.txid)) throw unavailable()
         return { spent: true, txid: found.txid, confirmations: integer(found.confirmations) }
       },
-      legKey: async () => { throw unavailable() },
-      freshAddress: async () => ({ ok: false, reason: 'these ports give no fresh address' })
+      async legKey (index, payer, signal) {
+        const key = await ask(BTC_WALLET, 'legKey', [index], signal, payer).catch(() => { throw new LegError('unavailable', 'the wallet could not give the key of this payment') })
+        if (!(key instanceof Uint8Array) || key.length !== 33) throw new LegError('unavailable', 'the wallet did not give the key of this payment')
+        return key
+      },
+      freshAddress: async (signal) => deps.freshBitcoin === undefined ? { ok: false, reason: 'these ports give no fresh address' } : await deps.freshBitcoin(signal)
     }
 
     const sign: SignPort = {
@@ -234,7 +247,14 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         if (typeof hex !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(hex)) throw new LegError('refused', 'the wallet could not finish the transaction')
         return Uint8Array.from(Buffer.from(hex, 'hex'))
       },
-      leafSpend: async () => { throw unavailable() }
+      async leafSpend (psbt, index, payer, signal, payeePath) {
+        const signed = await ask(BTC_WALLET, 'signLeafSpend', payeePath === undefined ? [psbt, index] : [psbt, index, payeePath], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { txHex?: unknown } | null
+        const hex = signed?.txHex
+        const raw = typeof hex === 'string' && /^(?:[0-9a-f]{2})+$/.test(hex) ? Uint8Array.from(Buffer.from(hex, 'hex')) : undefined
+        const read = raw === undefined ? null : readSignedBitcoinTransaction(raw)
+        if (raw === undefined || read === null) throw new LegError('refused', 'the wallet could not finish the transaction')
+        return { raw, txid: read.txid }
+      }
     }
 
     return { eth, btc, sign }
