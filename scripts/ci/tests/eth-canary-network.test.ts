@@ -134,7 +134,13 @@ describe('the filtering provider', () => {
     expect(question(Buffer.alloc(5))).toBeUndefined()
   })
 
+  it('says a name does not exist when that is what the provider answers', () => {
+    const answer = filteredAnswer(query('gone.example', 1), { 'gone.example': null })
+    expect(answer?.readUInt16BE(2)).toBe(0x8183)
+    expect(answer?.readUInt16BE(6)).toBe(0)
+  })
+
   it('has its rows: alone, on a slow line, and with Quad9 blocked', () => {
-    expect(ROWS.filter((row) => row.filtered === true).map((row) => row.id)).toEqual(['filtered-dns', 'filtered-dns-slow', 'filtered-dns-quad9'])
+    expect(ROWS.filter((row) => row.filtered !== undefined).map((row) => row.id)).toEqual(['filtered-dns', 'filtered-dns-slow', 'filtered-dns-quad9', 'nxdomain-first-beacon'])
   })
 })

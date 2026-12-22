@@ -1,7 +1,8 @@
 /**
  * An internet provider that filters DNS, for the bad-network rows (eth-canary-network.mjs): a DNS server that answers a
  * few names wrongly and passes every other question on, and the server those answers lead to, whose certificate is for
- * its own name. Run as root inside no namespace: `node scripts/ci/eth-canary-filter.mjs <upstream> <listen> <certificate> <key>`.
+ * its own name. Run as root inside no namespace: `node scripts/ci/eth-canary-filter.mjs <upstream> <listen> <certificate> <key> <names>`,
+ * where `<names>` is what `FILTERED` is, as JSON.
  */
 import { spawn } from 'node:child_process'
 import { createSocket } from 'node:dgram'
@@ -41,22 +42,25 @@ export function question (packet) {
   return { name: labels.join('.').toLowerCase(), type: packet.readUInt16BE(at + 1), end: at + 5 }
 }
 
-/** The filter's answer to `packet`, or undefined for a name it leaves alone. A type other than `A` is answered with nothing. */
+/** The filter's answer to `packet`, or undefined for a name it leaves alone. A name mapped to null does not exist (NXDOMAIN); otherwise a type other than `A` is answered with nothing. */
 export function filteredAnswer (packet, filtered = FILTERED) {
   const asked = question(packet)
   if (asked === undefined || !Object.hasOwn(filtered, asked.name)) return undefined
   const header = Buffer.from(packet.subarray(0, 12))
-  header.writeUInt16BE(0x8180, 2)
-  header.writeUInt16BE(asked.type === A ? 1 : 0, 6)
+  const address = filtered[asked.name]
+  const answered = address !== null && asked.type === A
+  header.writeUInt16BE(address === null ? 0x8183 : 0x8180, 2)
+  header.writeUInt16BE(answered ? 1 : 0, 6)
   header.writeUInt32BE(0, 8)
-  const record = asked.type === A ? Buffer.from([0xc0, 12, 0, A, 0, 1, 0, 0, 0, 60, 0, 4, ...filtered[asked.name].split('.').map(Number)]) : Buffer.alloc(0)
+  const record = answered ? Buffer.from([0xc0, 12, 0, A, 0, 1, 0, 0, 0, 60, 0, 4, ...address.split('.').map(Number)]) : Buffer.alloc(0)
   return Buffer.concat([header, packet.subarray(12, asked.end), record])
 }
 
-function serve (upstream, listen, certificate, key) {
+function serve (upstream, listen, certificate, key, names) {
+  const filtered = JSON.parse(names)
   const server = createSocket('udp4')
   server.on('message', (packet, from) => {
-    const answer = filteredAnswer(packet)
+    const answer = filteredAnswer(packet, filtered)
     if (answer !== undefined) {
       server.send(answer, from.port, from.address)
       return
@@ -90,13 +94,13 @@ export function upstreamResolver () {
  * addresses are the runner's own, so a row's blocks, which act on what is forwarded, never meet it. `sudo` and `sh` are
  * the row's own. Returns how to stop it.
  */
-export async function startFilter ({ upstream, listen, link, resolvConf, sudo, sh }) {
+export async function startFilter ({ upstream, listen, link, resolvConf, names, sudo, sh }) {
   const folder = mkdtempSync(join(tmpdir(), 'dns-filter-'))
   const [certificate, key] = [join(folder, 'cert.pem'), join(folder, 'key.pem')]
   sh(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', `/CN=${FILTER_NAME}`, '-addext', `subjectAltName=DNS:${FILTER_NAME}`, '-keyout', key, '-out', certificate])
   sudo(['ip', 'addr', 'add', `${FILTER_ADDRESS}/32`, 'dev', link])
   sudo(['tee', resolvConf], { input: `nameserver ${listen}\n` })
-  const child = spawn('sudo', [process.execPath, 'scripts/ci/eth-canary-filter.mjs', upstream, listen, certificate, key], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const child = spawn('sudo', [process.execPath, 'scripts/ci/eth-canary-filter.mjs', upstream, listen, certificate, key, JSON.stringify(names)], { stdio: ['ignore', 'pipe', 'inherit'] })
   await new Promise((done, fail) => {
     child.stdout.once('data', done)
     child.once('close', (status) => { fail(new Error(`the DNS filter ended at once (${status})`)) })
