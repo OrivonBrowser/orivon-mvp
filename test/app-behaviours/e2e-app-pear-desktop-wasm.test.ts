@@ -3,19 +3,24 @@
 // worker, the worker joins a Hyperswarm topic on a HyperDHT testnet of this machine, and it talks with the same worker under
 // native Bare (pear-desktop-wasm/peer.mjs). Closing the tab ends the worker.
 //
+// The second case reads a Corestore of 2,000 blocks of 4 KiB from the native peer, and says what the page felt meanwhile.
+// It takes the same template built with pear-desktop-wasm/replicate-worker.js as its workers/main.js.
+//
 // OPT-IN: the app is built outside this repository. Skipped unless both variables name its folders:
 //   ORIVON_PEAR_DESKTOP_APP      the built site (`orivon-sdk build` writes it as `dist-orivon/`)
 //   ORIVON_PEAR_DESKTOP_MODULES  the project's installed dependencies (`node_modules/`), which the native peer loads
+// and for the second case the same two of that other build, ORIVON_PEAR_REPLICATE_APP and ORIVON_PEAR_REPLICATE_MODULES.
 //
 //   ORIVON_PEAR_DESKTOP_APP=<app>/dist-orivon ORIVON_PEAR_DESKTOP_MODULES=<app>/node_modules \
 //     node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-pear-desktop-wasm.test.ts
 import { spawn } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, describe, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, killChild, navigateToFixture } from '../support/e2e-helpers.js'
@@ -26,15 +31,20 @@ import type { Manifest } from '../../src/contracts/index.js'
 
 const APP = process.env['ORIVON_PEAR_DESKTOP_APP']
 const MODULES = process.env['ORIVON_PEAR_DESKTOP_MODULES']
-const HERE = APP !== undefined && MODULES !== undefined && existsSync(join(APP, 'index.html')) && existsSync(MODULES)
+const built = (app: string | undefined, modules: string | undefined): boolean => app !== undefined && modules !== undefined && existsSync(join(app, 'index.html')) && existsSync(modules)
+const HERE = built(APP, MODULES)
 if (!HERE) console.log('e2e-app-pear-desktop-wasm: skipped, set ORIVON_PEAR_DESKTOP_APP (the built site) and ORIVON_PEAR_DESKTOP_MODULES (the project\'s node_modules)')
+const REPLICATE_APP = process.env['ORIVON_PEAR_REPLICATE_APP']
+const REPLICATE_MODULES = process.env['ORIVON_PEAR_REPLICATE_MODULES']
+const REPLICATE = built(REPLICATE_APP, REPLICATE_MODULES)
+if (!REPLICATE) console.log('e2e-app-pear-desktop-wasm: the replication case is skipped, set ORIVON_PEAR_REPLICATE_APP and ORIVON_PEAR_REPLICATE_MODULES')
 
 const ORIGIN = 'https://pear-desktop-wasm-e2e.orivon.test'
 /** How long the DHT on this machine has to bring two peers together, and to notice one is gone. */
 const NETWORK_MS = 90_000
 
 afterAll(async () => {
-  if (HERE) expect(await assertNoElectronSurvivors()).toEqual([])
+  if (HERE || REPLICATE) expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
 /** The built folder as `serveApp` takes it: every file but the manifest, which it writes itself. */
@@ -49,12 +59,12 @@ function siteFiles (root: string): Record<string, Uint8Array> {
   return files
 }
 
-interface PeerEvent { type: string, bootstrap?: string, id?: string, joined?: boolean, peers?: number, from?: string, text?: string }
+interface PeerEvent { type: string, bootstrap?: string, topic?: string, id?: string, joined?: boolean, peers?: number, from?: string, text?: string }
 
 interface NativePeer {
   readonly events: PeerEvent[]
   readonly child: ChildProcess
-  send: (command: Record<string, string>) => void
+  send: (command: Record<string, unknown>) => void
   next: (matches: (event: PeerEvent) => boolean, ms?: number) => Promise<PeerEvent | undefined>
 }
 
@@ -91,19 +101,24 @@ async function waitShown (page: Page, matches: (now: Shown) => boolean, ms = NET
   return { found, now: await shown(page) }
 }
 
-describe.skipIf(!HERE)('a Pear desktop app with a WebAssembly worker in a tab', () => {
-  it('starts its worker, exchanges lines with the same worker under native Bare on a local DHT, and closing the tab ends it', async () => {
-    const app_ = APP as string
-    const manifest = JSON.parse(readFileSync(join(app_, '.well-known', 'orivon.json'), 'utf8')) as Manifest
-    const net = manifest.capabilities?.net?.udp
-    // The template asks for `*:*`, which reaches public addresses only. The DHT of this test is on loopback, which a
-    // grant reaches only by naming it, so the served copy of the manifest names it too.
-    const send = [...(net?.send ?? []), '127.0.0.1:*']
-    const served = { ...manifest, capabilities: { ...manifest.capabilities, net: { ...manifest.capabilities?.net, udp: { ...net, send } } } } as Manifest
-    const grants: ExtraGrant[] = [
-      { capability: 'udp.bind.network', patterns: net?.bind?.network ?? [] },
-      { capability: 'udp.send', patterns: send }
-    ]
+/** Serves the built site `root` as an installed app holding what its manifest asks, and answers the manifest's name. */
+async function serveSite (app: ElectronApplication, origin: string, root: string): Promise<string> {
+  const manifest = JSON.parse(readFileSync(join(root, '.well-known', 'orivon.json'), 'utf8')) as Manifest
+  const net = manifest.capabilities?.net?.udp
+  // The template asks for `*:*`, which reaches public addresses only. The DHT of this test is on loopback, which a grant
+  // reaches only by naming it, so the served copy of the manifest names it too.
+  const send = [...(net?.send ?? []), '127.0.0.1:*']
+  const served = { ...manifest, capabilities: { ...manifest.capabilities, net: { ...manifest.capabilities?.net, udp: { ...net, send } } } } as Manifest
+  const grants: ExtraGrant[] = [
+    { capability: 'udp.bind.network', patterns: net?.bind?.network ?? [] },
+    { capability: 'udp.send', patterns: send }
+  ]
+  expect(await serveApp(app, origin, served, 'fs', siteFiles(root), [], grants)).toEqual({ granted: true, registered: true })
+  return manifest.name
+}
+
+describe.skipIf(!HERE && !REPLICATE)('a Pear desktop app with a WebAssembly worker in a tab', () => {
+  it.skipIf(!HERE)('starts its worker, exchanges lines with the same worker under native Bare on a local DHT, and closing the tab ends it', async () => {
     const peer = startPeer(dirname(MODULES as string))
     const { app, chrome } = await launchShell()
     const said: string[] = []
@@ -116,31 +131,32 @@ describe.skipIf(!HERE)('a Pear desktop app with a WebAssembly worker in a tab', 
       const there = await peer.next((event) => event.type === 'ready')
       expect(there, JSON.stringify(peer.events)).toBeDefined()
 
-      expect(await serveApp(app, ORIGIN, served, 'fs', siteFiles(app_), [], grants)).toEqual({ granted: true, registered: true })
+      const title = await serveSite(app, ORIGIN, APP as string)
       const from = Date.now()
-      page = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}&bootstrap=${testnet?.bootstrap ?? ''}`, manifest.name)
-      page.on('console', (message) => { said.push(message.text()) })
-      page.on('pageerror', (error) => { said.push(error.message) })
+      const tab = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}&bootstrap=${testnet?.bootstrap ?? ''}`, title)
+      page = tab
+      tab.on('console', (message) => { said.push(message.text()) })
+      tab.on('pageerror', (error) => { said.push(error.message) })
 
-      const ready = await waitShown(page, (now) => now.status.startsWith('Ready as '))
+      const ready = await waitShown(tab, (now) => now.status.startsWith('Ready as '))
       const announced = /^Ready as ([0-9a-f]{8}), on the topic/.exec(ready.now.status)
       expect(announced, `the page is not ready: ${JSON.stringify(ready.now)}`).not.toBeNull()
       console.log(`page ready ${String(Date.now() - from)} ms after the address was typed`)
-      const counted = await waitShown(page, (now) => now.count === `1 peer (${there?.id ?? '-'} joined)`)
+      const counted = await waitShown(tab, (now) => now.count === `1 peer (${there?.id ?? '-'} joined)`)
       expect(counted.found, `the page shows no peer: ${JSON.stringify(counted.now)} ${JSON.stringify(peer.events)}`).toBe(true)
       const seen = await peer.next((event) => event.type === 'peer' && event.joined === true)
       expect(seen?.id).toBe(announced?.[1])
       console.log(`peers met ${String(Date.now() - from)} ms after the address was typed`)
 
       let sent = Date.now()
-      await page.fill('#text', 'from the page')
-      await page.click('#form button[type=submit]')
+      await tab.fill('#text', 'from the page')
+      await tab.click('#form button[type=submit]')
       const arrived = await peer.next((event) => event.type === 'message' && event.from !== 'you')
       expect(arrived).toMatchObject({ text: 'from the page', from: announced?.[1] })
       console.log(`page to native ${String(Date.now() - sent)} ms`)
       sent = Date.now()
       peer.send({ type: 'send', text: 'from the native peer' })
-      const answered = await waitShown(page, (now) => now.peers.includes(`${there?.id ?? '-'}: from the native peer`))
+      const answered = await waitShown(tab, (now) => now.peers.includes(`${there?.id ?? '-'}: from the native peer`))
       expect(answered.found, JSON.stringify(answered.now)).toBe(true)
       expect(answered.now.mine).toContain('you: from the page')
       console.log(`native to page ${String(Date.now() - sent)} ms`)
@@ -152,7 +168,7 @@ describe.skipIf(!HERE)('a Pear desktop app with a WebAssembly worker in a tab', 
       const left = await peer.next((event) => event.type === 'peer' && event.joined === false)
       expect(left, JSON.stringify(peer.events)).toMatchObject({ id: announced?.[1], peers: 0 })
       console.log(`the native peer saw it leave ${String(Date.now() - closed)} ms after the tab closed`)
-      expect(await waitFor(() => !app.windows().includes(page as Page), 30_000)).toBe(true)
+      expect(await waitFor(() => !app.windows().includes(tab), 30_000)).toBe(true)
     } catch (error) {
       console.log(`page console:\n${said.slice(-40).join('\n')}`)
       console.log(`native peer:\n${JSON.stringify(peer.events)}`)
@@ -164,6 +180,62 @@ describe.skipIf(!HERE)('a Pear desktop app with a WebAssembly worker in a tab', 
       peer.child.stdin?.end()
       await waitFor(() => peer.child.exitCode !== null, 10_000)
       await killChild(peer.child)
+    }
+  }, NETWORK_MS * 6)
+
+  it.skipIf(!REPLICATE)('reads a Corestore of 2,000 blocks from the native peer', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-replicate-'))
+    const peer = startPeer(dirname(REPLICATE_MODULES as string))
+    const { app } = await launchShell()
+    let page: Page | undefined
+    try {
+      const testnet = await peer.next((event) => event.type === 'testnet', 30_000)
+      const topic = `orivon-replicate-${String(process.pid)}-${String(Date.now())}`
+      peer.send({ type: 'join', topic, args: ['writer', folder] })
+      const written = await peer.next((event) => event.type === 'ready')
+      expect(written, JSON.stringify(peer.events)).toBeDefined()
+
+      const title = await serveSite(app, ORIGIN, REPLICATE_APP as string)
+      page = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}:${written?.topic ?? ''}&bootstrap=${testnet?.bootstrap ?? ''}`, title)
+      expect((await waitShown(page, (now) => now.status.startsWith('Ready as '))).found).toBe(true)
+      // What the page feels from here: the longest wait between two tasks, and the frames that came late.
+      await page.evaluate(() => {
+        const felt = { gap: 0, frames: 0, late: 0, worst: 0 }
+        let last = performance.now()
+        let frame = last
+        const tick = (): void => { const now = performance.now(); felt.gap = Math.max(felt.gap, now - last); last = now; setTimeout(tick, 0) }
+        const paint = (): void => {
+          const now = performance.now()
+          felt.frames += 1
+          felt.worst = Math.max(felt.worst, now - frame)
+          if (now - frame > 25) felt.late += Math.round((now - frame) / 16.7) - 1
+          frame = now
+          requestAnimationFrame(paint)
+        }
+        setTimeout(tick, 0)
+        requestAnimationFrame(paint)
+        Object.assign(globalThis, { felt })
+      })
+      const from = Date.now()
+      await page.fill('#text', 'go')
+      await page.click('#form button[type=submit]')
+      const done = await waitShown(page, (now) => now.mine.some((line) => line.startsWith('you: read ')) || now.status.startsWith('The worker'), 240_000)
+      const line = done.now.mine.find((item) => item.startsWith('you: read ')) ?? ''
+      expect(line, JSON.stringify({ now: done.now, peer: peer.events })).toContain(`read ${written?.text ?? '-'} in `)
+      const felt = await page.evaluate(() => (globalThis as unknown as { felt: { gap: number, frames: number, late: number, worst: number } }).felt)
+      console.log(`${line.slice(line.indexOf(' in ') + 4)} of download for 2,000 blocks of 4 KiB, ${String(Date.now() - from)} ms from the line sent`)
+      console.log(`the page meanwhile: longest task gap ${felt.gap.toFixed(0)} ms, ${String(felt.frames)} frames, ${String(felt.late)} late, worst frame ${felt.worst.toFixed(0)} ms`)
+    } catch (error) {
+      console.log(`native peer:\n${JSON.stringify(peer.events)}`)
+      console.log(`main process:\n${mainOutput(app).split('\n').slice(-20).join('\n')}`)
+      if (page !== undefined && !page.isClosed()) console.log(`page text: ${await page.evaluate(() => document.body.innerText).catch(() => '?')}`)
+      throw error
+    } finally {
+      await closeElectronApp(app)
+      peer.child.stdin?.end()
+      await waitFor(() => peer.child.exitCode !== null, 10_000)
+      await killChild(peer.child)
+      rmSync(folder, { recursive: true, force: true })
     }
   }, NETWORK_MS * 6)
 })

@@ -3,7 +3,7 @@
 // Electron main starts it. Every dependency is the app project's own, so this repository takes none of them.
 //
 // Arguments: <app project folder> <time limit in ms>. Standard input takes one JSON command a line: {"type":"join",
-// "topic":"<name>"} and {"type":"send","text":"..."}; its end ends the worker and exits. Standard output carries one JSON event
+// "topic":"<name>","args":[...]} (the arguments after the two) and {"type":"send","text":"..."}; its end ends the worker and exits. Standard output carries one JSON event
 // a line: testnet, then every event of the worker, and `stderr` and `exit` of it.
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -25,8 +25,8 @@ const bootstrap = testnet.bootstrap.map((node) => `${node.host}:${node.port}`).j
 let worker
 let framed
 
-function startWorker (topic) {
-  worker = new Sidecar(join(project, 'workers', 'main.js'), [topic, bootstrap])
+function startWorker (topic, args = []) {
+  worker = new Sidecar(join(project, 'workers', 'main.js'), [topic, bootstrap, ...args])
   framed = new FramedStream(worker)
   framed.on('data', (data) => say(JSON.parse(data.toString())))
   framed.on('error', () => {})
@@ -37,7 +37,7 @@ function startWorker (topic) {
 const input = createInterface({ input: process.stdin })
 input.on('line', (line) => {
   const command = JSON.parse(line)
-  if (command.type === 'join') startWorker(command.topic)
+  if (command.type === 'join') startWorker(command.topic, command.args)
   if (command.type === 'send') framed.write(Buffer.from(JSON.stringify(command)))
 })
 input.on('close', async () => {
