@@ -18,14 +18,14 @@ describe('the Nym packet', () => {
   it('holds the pages, the client and its licences, and a manifest that lists every file but the entry', () => {
     const pages = packet.pages
     const paths = [...Object.keys(pages), ...Object.keys(packet.scripts)].map((path) => path.slice(1))
-    expect(paths).toEqual(expect.arrayContaining(['index.html', 'nym.html', 'icon.png', 'smolmix_wasm.js', 'smolmix_wasm_bg.wasm', 'nym.LICENSE.txt', 'nym.THIRD_PARTY_LICENSES.txt', 'page.js', 'tunnel-worker.js', 'gui.js']))
+    expect(paths).toEqual(expect.arrayContaining(['index.html', 'nym.html', 'nym.png', 'smolmix_wasm.js', 'smolmix_wasm_bg.wasm', 'nym.LICENSE.txt', 'nym.THIRD_PARTY_LICENSES.txt', 'page.js', 'tunnel-worker.js', 'gui.js']))
     const manifest = JSON.parse(packet.manifest(paths)) as { assets: string[], entry: string }
     expect(manifest.assets).toEqual(paths.filter((path) => path !== 'index.html'))
     expect(manifest.entry).toBe('index.html')
   })
 
   it('declares one tunnel that carries streams and datagrams, which the browser reads as any site\'s', async () => {
-    const pages: Record<string, string> = { '/index.html': '<!doctype html>', '/nym.html': '<!doctype html>', '/page.js': '//', '/icon.png': 'x' }
+    const pages: Record<string, string> = { '/index.html': '<!doctype html>', '/nym.html': '<!doctype html>', '/page.js': '//', '/nym.png': 'x' }
     const files = new Map(Object.entries({ ...pages, '/.well-known/orivon.json': packet.manifest(Object.keys(pages).map((path) => path.slice(1))) }).map(([path, text]) => [path, new TextEncoder().encode(text)] as const))
     const read = await listedFiles(originOf(NYM_PACKET), files)
     if (!read.ok) throw new Error(read.reason)
