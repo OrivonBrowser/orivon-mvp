@@ -291,6 +291,9 @@ export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-po
 /** The launch argument that gives a sealed integration host's preload `provideTunnel`: set only for a host whose own declaration is of type tunnel and holds that grant, so it also carries `INTEGRATION_HOST_NET_ARGUMENT` (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_TUNNEL_ARGUMENT = '--orivon-integration-tunnel'
 
+/** The launch argument that tells a tunnel host's preload its declaration's `kinds` holds `udp`; it goes only beside `INTEGRATION_HOST_TUNNEL_ARGUMENT`. */
+export const INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT = '--orivon-integration-tunnel-datagrams'
+
 /** The launch argument that gives a sealed integration host's preload `agent.plan`: set only for a host whose registry row is an AI agent's, never from anything the page says (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_AGENT_ARGUMENT = '--orivon-integration-agent'
 

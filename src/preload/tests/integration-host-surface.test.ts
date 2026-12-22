@@ -428,6 +428,16 @@ describe('a call from the browser', () => {
     expect(port.sent).toEqual([{ type: 'tunnel-opened', id: 8, ok: true }])
   })
 
+  it('refuses a datagram channel as denied, and hands it to no stream opener', () => {
+    const opened: unknown[] = []
+    const runtime = createHostRuntime({}, () => ({ bridge: { provide: () => {} }, open: (message) => { opened.push(message) } }))
+    const port = end()
+    runtime.accept(port)
+    port.arrive({ type: 'tunnel-open', id: 8, kind: 'udp', isolation: 'token' })
+    expect(opened).toEqual([])
+    expect(port.sent).toEqual([{ type: 'tunnel-opened', id: 8, ok: false, failure: 'denied' }])
+  })
+
   it('drops a tunnel-open without the isolation token as a message it cannot read', () => {
     const opened: unknown[] = []
     const runtime = createHostRuntime({}, () => ({ bridge: { provide: () => {} }, open: (message) => { opened.push(message) } }))

@@ -103,8 +103,10 @@ export function installHostNet (
 
   const tunnel = bridge.tunnel
   if (tunnel !== undefined) {
-    const provideTunnel = (open: unknown): void => {
+    const provideTunnel = (open: unknown, datagrams?: unknown): void => {
       if (typeof open !== 'function') throw toOrivonError('invalid', { message: 'provideTunnel takes a function that opens a stream' })
+      // Taken and not run: the browser is told of the stream opener alone.
+      if (datagrams !== undefined && (typeof datagrams !== 'function' || !tunnel.datagrams)) throw toOrivonError('invalid', { message: 'provideTunnel takes a second function, which opens a datagram channel, only for an entry whose kinds hold udp' })
       const opener = open as (target: unknown) => Promise<unknown>
       /** One connection: opens the page's stream over the browser's socket, then pipes the two together until either ends. */
       const run = async (socket: Parameters<typeof streams.buildSocket>[0], target: { host: string, port: number, isolation: string }, opened: (ok: boolean, code?: unknown, words?: unknown) => void): Promise<void> => {

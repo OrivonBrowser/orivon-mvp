@@ -131,6 +131,13 @@ describe('installedHostSpec', () => {
     expect(specOf(rows())).toMatchObject({ egress: true, tunnel: false })
   })
 
+  it('marks a tunnel whose kinds hold udp, and no other, so only its host takes a datagram opener', () => {
+    const relay = (kinds: ('tcp' | 'udp')[]): Integration => ({ type: 'tunnel', id: 'node', name: 'Relay', kinds, entry: 'relay.html', capabilities: NET })
+    const of = (declaration: Integration): unknown => specOf(seeded(installed(declaration, BROWSER_SCOPE)), grantFor(declaration, ORIGIN, { bundleHash: HASH }))?.tunnelDatagrams
+    expect(of(relay(['tcp', 'udp']))).toBe(true)
+    expect(of(relay(['tcp']))).toBeUndefined()
+  })
+
   it('runs in the background only when the declaration asks to and the person left that switch on', () => {
     const asking: Integration = { ...node, background: true }
     const on = (value: boolean, declaration: Integration = asking): IntegrationGrant => grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: 'network-node', risk: 8, optional: false, on: true }, { id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on: value }] })

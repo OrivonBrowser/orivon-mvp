@@ -74,7 +74,15 @@ export interface SettingCarry {
   readonly state?: string
 }
 
-export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry
+/** The key and the profile session an earlier build kept this tunnel under: the tunnel keeps both, so no website's storage moves. */
+export interface TunnelCarry {
+  readonly tunnel: string
+  readonly session: string
+  /** The declaration of this packet that provides the tunnel. */
+  readonly to: string
+}
+
+export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry
 
 export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry
 export const isFileCarry = (carry: PacketCarry): carry is FileCarry => 'file' in carry

@@ -394,7 +394,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   Reflect.deleteProperty(target, routerKey)
   // `provideTunnel` is left the same way, by the host of a tunnel integration only.
   const tunnelKey = Symbol.for('orivon.integration-tunnel')
-  const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
+  const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown, datagrams?: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
   // `secrets` is left the same way, by every page host.

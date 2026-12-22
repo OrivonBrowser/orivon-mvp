@@ -9,6 +9,7 @@
 // resources/wit/orivon-integration.wit.
 
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { Datagram } from './handles.js'
 import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
 
@@ -184,8 +185,24 @@ export interface TunnelStream {
   readonly writable: WritableStream<Uint8Array>
 }
 
-/** Opens one stream to `target`, through the tunnel the integration runs. */
+/**
+ * Opens one stream to `target`, through the tunnel the integration runs. Reject with `code: 'notFound'` when the tunnel's far end
+ * says the name does not exist, and `'reset'` when the destination refused or never answered: neither counts against the tunnel.
+ * Any other code, or none, does.
+ */
 export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
+
+/** One datagram of tunnelled traffic. `address` is the far end: a name or an address as the asker gave it, never resolved on this computer. */
+export type TunnelDatagram = Pick<Datagram, 'data' | 'address' | 'port'>
+
+/** One datagram channel through the tunnel. A datagram may be lost and is never split; closing either side ends the channel. */
+export interface TunnelDatagrams {
+  readonly readable: ReadableStream<TunnelDatagram>
+  readonly writable: WritableStream<TunnelDatagram>
+}
+
+/** Opens a datagram channel for one identity (`TunnelTarget.isolation`). */
+export type TunnelDatagramOpener = (target: Pick<TunnelTarget, 'isolation'>) => Promise<TunnelDatagrams>
 
 /** The most steps one plan may declare, and the most characters of a step's reason. */
 export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
@@ -453,15 +470,15 @@ export interface OrivonIntegrationHost {
   readonly secrets: OrivonSecrets
 
   /**
-   * Registers the opener the browser calls to carry its own traffic. Present
+   * Registers the openers the browser calls to carry its own traffic. Present
    * only on an integration whose entry declares type `tunnel`; absent on
    * every other. Once: a second call throws `'invalid'`. The browser calls
    * `open` for each connection routed through this tunnel and never with
-   * more than the target and its isolation token. `open` carries the `tcp` kind; a `udp` kind has no
-   * opener on this surface yet (provisional: the first UDP tunnel
-   * integration settles its shape).
+   * more than the target and its isolation token. `open` carries the `tcp` kind and `datagrams` the `udp` kind: `datagrams` is
+   * called only when the entry's `kinds` holds `udp`, and a second argument without it throws `'invalid'`. A tunnel that gives
+   * none refuses datagrams `'denied'`.
    */
-  provideTunnel?(open: TunnelOpener): void
+  provideTunnel?(open: TunnelOpener, datagrams?: TunnelDatagramOpener): void
 
   /**
    * Present only on an integration whose entry is of type `ai-agent`; absent on every other, so no other type can put a plan to the person.

@@ -56,6 +56,8 @@ export interface HostSpec {
   readonly agent?: true
   /** Whether it is a tunnel whose host is given `net`: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
   readonly tunnel: boolean
+  /** A tunnel whose declared `kinds` holds `udp`: its `provideTunnel` takes an opener of datagram channels. */
+  readonly tunnelDatagrams?: true
   /** The declared entry document, as an address; for a component, the host's own document. */
   readonly entryUrl: string
   readonly source: HostSource

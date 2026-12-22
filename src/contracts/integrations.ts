@@ -235,6 +235,7 @@ export interface NetworkNodeIntegration extends IntegrationBase {
 /** Carries the browser's own traffic. */
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
+  /** What its page carries: `tcp` by the stream opener of `provideTunnel`, `udp` by the datagram opener, which is taken only with `udp` here. */
   readonly kinds: readonly ('tcp' | 'udp')[]
 }
 

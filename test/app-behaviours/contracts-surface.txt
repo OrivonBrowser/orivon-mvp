@@ -433,7 +433,10 @@ export type {
   IntegrationImplementation,
   TunnelTarget,
   TunnelStream,
-  TunnelOpener
+  TunnelOpener,
+  TunnelDatagram,
+  TunnelDatagrams,
+  TunnelDatagramOpener
 } from './integration-host.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { Limits } from './limits.js'
@@ -488,6 +491,7 @@ export interface OrivonIntegrations {
 }
 == integration-host.ts
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { Datagram } from './handles.js'
 import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
 export interface IntegrationCallContext {
@@ -517,6 +521,12 @@ export interface TunnelStream {
   readonly writable: WritableStream<Uint8Array>
 }
 export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
+export type TunnelDatagram = Pick<Datagram, 'data' | 'address' | 'port'>
+export interface TunnelDatagrams {
+  readonly readable: ReadableStream<TunnelDatagram>
+  readonly writable: WritableStream<TunnelDatagram>
+}
+export type TunnelDatagramOpener = (target: Pick<TunnelTarget, 'isolation'>) => Promise<TunnelDatagrams>
 export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
 export interface AgentPlanStep {
   readonly code: StandardCode
@@ -552,7 +562,7 @@ export interface OrivonIntegrationHost {
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
   readonly router?: OrivonRouterPort
   readonly secrets: OrivonSecrets
-  provideTunnel?(open: TunnelOpener): void
+  provideTunnel?(open: TunnelOpener, datagrams?: TunnelDatagramOpener): void
   readonly agent?: OrivonAgentHost
 }
 == integration-protocols.ts

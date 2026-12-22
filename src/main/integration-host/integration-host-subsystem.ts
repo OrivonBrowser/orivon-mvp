@@ -206,6 +206,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession),
                 egress: spec.egress,
                 tunnel: spec.tunnel,
+                ...(spec.tunnelDatagrams === true ? { tunnelDatagrams: true } : {}),
                 ...(spec.agent === true ? { agent: true } : {}),
                 // A test build hands a page host the value it was given under the name of its own package, and no other (`orivonIntegration.testValue`).
                 ...(packageName === undefined ? {} : { packageName }),

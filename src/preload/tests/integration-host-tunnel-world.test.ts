@@ -61,10 +61,10 @@ function bridgeWith (registered: TunnelRun[], refusal?: unknown): HostNetBridge 
   }
 }
 
-function stand (bridge: HostNetBridge, tcp: unknown = fakeTcp().tcp): { target: Record<symbol, unknown>, provideTunnel: ((open: unknown) => void) | undefined } {
+function stand (bridge: HostNetBridge, tcp: unknown = fakeTcp().tcp): { target: Record<symbol, unknown>, provideTunnel: ((open: unknown, datagrams?: unknown) => void) | undefined } {
   const target: Record<symbol, unknown> = { [STREAMS]: vi.fn(() => ({ buildSocket: () => tcp })) }
   installNet(bridge, LIMITS, target)
-  return { target, provideTunnel: target[TUNNEL] as ((open: unknown) => void) | undefined }
+  return { target, provideTunnel: target[TUNNEL] as ((open: unknown, datagrams?: unknown) => void) | undefined }
 }
 
 const thrown = (run: () => unknown): unknown => { try { run() } catch (error) { return error } return undefined }
@@ -99,6 +99,20 @@ describe('provideTunnel standing in a tunnel host\'s main world', () => {
       expect(error).toMatchObject({ name: 'OrivonError', code: 'invalid' })
     }
     expect(registered).toEqual([])
+  })
+
+  it('takes a second opener, of datagram channels, only where the entry\'s kinds hold udp', () => {
+    const open = async (): Promise<unknown> => await Promise.resolve({})
+    const datagrams = async (): Promise<unknown> => await Promise.resolve({})
+    const registered: TunnelRun[] = []
+    const tcpOnly = stand(bridgeWith(registered))
+    expect(thrown(() => { tcpOnly.provideTunnel?.(open, datagrams) })).toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    const udp = bridgeWith(registered)
+    const both = stand({ ...udp, tunnel: { ...udp.tunnel!, datagrams: true } })
+    expect(thrown(() => { both.provideTunnel?.(open, 'no function') })).toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    expect(registered).toEqual([])
+    both.provideTunnel?.(open, datagrams)
+    expect(registered).toHaveLength(1)
   })
 
   it('registers one opener, and throws the code the isolated side refused a second one by', () => {

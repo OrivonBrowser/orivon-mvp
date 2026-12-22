@@ -54,6 +54,19 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: 'yes' })).toMatchObject({ ok: false })
   })
 
+  it('reads a ready that says an opener of datagram channels is registered too', () => {
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true, datagrams: true })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true, datagrams: true } })
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true, datagrams: false })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true } })
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true, datagrams: 'yes' })).toMatchObject({ ok: false })
+  })
+
+  it('reads a tunnel-open of a datagram channel, which names no far end and no other kind', () => {
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, kind: 'udp', isolation: 'ab12' })).toEqual({ ok: true, message: { type: 'tunnel-open', id: 1, kind: 'udp', isolation: 'ab12' } })
+    for (const bad of [{ kind: 'tcp', isolation: 'ab' }, { kind: 'udp' }, { kind: 'udp', isolation: '' }, { kind: 'udp', isolation: 'ab', host: 'a.test' }]) {
+      expect(parseToIntegration({ type: 'tunnel-open', id: 1, ...bad }), JSON.stringify(bad)).toMatchObject({ ok: false, id: 1 })
+    }
+  })
+
   it('reads the request for an AI agent\'s mode as a type and an id, and refuses anything more or less', () => {
     expect(parseFromIntegration({ type: 'mode', id: 4 })).toEqual({ ok: true, message: { type: 'mode', id: 4 } })
     expect(parseFromIntegration({ type: 'mode', id: 4, mode: 'auto' })).toMatchObject({ ok: false, id: 4 })
