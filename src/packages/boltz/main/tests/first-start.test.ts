@@ -10,7 +10,7 @@ import type { Rig } from '../../../../main/integrations/tests/install-rig.js'
 import type { NodeHosting } from '../../../../main/integrations/node-hosting.js'
 import type { ListedSite } from '../../../../main/preinstalled/listed.js'
 import { startPreinstalls } from '../../../../main/preinstalled/start.js'
-import { BOLTZ_CODE, BOLTZ_DECLARATION_ID, BOLTZ_NODE_NAME, BOLTZ_SCRIPT_PATH, BOLTZ_SERVER } from '../../integration/declaration.js'
+import { BOLTZ_CODE, BOLTZ_DECLARATION_ID, BOLTZ_NODE_NAME, BOLTZ_SCRIPT_PATH, BOLTZ_SERVER, SWAP_SCRIPT_PATH } from '../../integration/declaration.js'
 import { createBoltzRow } from '../../integration/boltz-row.js'
 import { packet } from '../../packet.js'
 import { BOLTZ_PACKET } from '../index.js'
@@ -46,7 +46,7 @@ const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); ASKED.length = 0 })
 
 async function firstStart (): Promise<{ made: Rig, outcomes: Awaited<ReturnType<typeof startPreinstalls>> }> {
-  const built = await assemblePacket(BOLTZ_PACKET, packet, { [BOLTZ_SCRIPT_PATH]: 'console.log("boltz")' })
+  const built = await assemblePacket(BOLTZ_PACKET, packet, { [BOLTZ_SCRIPT_PATH]: 'console.log("boltz")', [SWAP_SCRIPT_PATH]: 'console.log("swap")' })
   const listed: ListedSite = { site: built.site, read: async () => built.files }
   const made = createRig()
   rigs.push(made)
@@ -65,14 +65,14 @@ describe('the Boltz packet at a profile\'s first start', () => {
     expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key, name: entry.name }))).toEqual([{ id: ROW_ID, type: 'network-node', key: BOLTZ_CODE, name: BOLTZ_NODE_NAME }])
   })
 
-  it('records the grants an Add records: the type and the browser\'s own payments in the record, the one server in the broker\'s ledger, nothing seeded', async () => {
+  it('records the grants an Add records: the type in the record, the one server in the broker\'s ledger, nothing seeded', async () => {
     const { made } = await firstStart()
     const principal = integrationPrincipal(ORIGIN, BOLTZ_DECLARATION_ID) ?? ''
     const record = made.integrations.grants.get(principal)
     expect(record).toBeDefined()
     const grants = (record?.grants ?? []).map((grant) => ({ id: grant.id, on: grant.on, optional: grant.optional }))
-    expect(grants.map((grant) => grant.id)).toEqual(['network-node', 'browser-calls'])
-    expect(grants.find((grant) => grant.id === 'browser-calls')).toEqual({ id: 'browser-calls', on: true, optional: false })
+    expect(grants.map((grant) => grant.id)).toEqual(['network-node'])
+    expect(grants[0]).toEqual({ id: 'network-node', on: true, optional: false })
     // The server is a capability kind: the broker's ledger holds it under the principal, over the one pattern the declaration names and none beyond.
     expect((await made.broker.app.grants(principal)).map(({ capability, patterns }) => ({ capability, patterns }))).toEqual([{ capability: 'https.connect', patterns: [BOLTZ_SERVER] }])
     expect(grants.every((grant) => grant.on)).toBe(true)

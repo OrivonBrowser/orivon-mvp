@@ -1,6 +1,6 @@
-// How the Boltz node declares itself: one `network-node` integration in the manifest of the package's site, with a hidden page of its own. It is declared exactly as a site that offers a
-// network node declares itself, and the browser reads the declaration the way it reads any other: the browser adds it at the first start of a profile from the files it carries, with the
-// question answered as pressing Add answers it. Imported by the build (which writes the manifest) and by the browser (which lists the package).
+// How the Boltz package declares itself: a `network-node` integration that answers Boltz's code and a `payment` integration that swaps through it, each with a hidden page of its own, in the manifest of the
+// package's site. Both are declared exactly as a site that offers them declares itself, and the browser reads the declarations the way it reads any other: it adds what the packet list names at the first start of
+// a profile from the files it carries, with the question answered as pressing Add answers it. Imported by the build (which writes the manifest) and by the browser (which lists the package).
 import type { NetworkNodeIntegration, PaymentIntegration } from '../../../contracts/index.js'
 import { BOLTZ_ENDPOINT } from './client.js'
 
