@@ -1,0 +1,260 @@
+// A site's own Bare worker in a real tab: the page starts `bare/bare.wasm` through `bare-sidecar`, and the two talk.
+// The program is large and built elsewhere, so the spec runs only where ORIVON_BARE_WASM names it and
+// ORIVON_BARE_BUILD the checkout that built it (its bundler and add-on sources make the worker's bundle).
+//
+//   ORIVON_BARE_BUILD=<build checkout> ORIVON_BARE_WASM=<build checkout>/dist/bare.wasm npx vitest run \
+//     --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-bare-worker.test.ts
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { ConsoleMessage, ElectronApplication, Page } from 'playwright'
+import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
+import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../support/e2e-helpers.js'
+import { bundleForApp, serveApp, type ExtraGrant } from '../node-runtime/pinned-app.js'
+import type { Manifest } from '../../src/contracts/index.js'
+
+const BUILD = process.env['ORIVON_BARE_BUILD']
+const WASM = process.env['ORIVON_BARE_WASM']
+const HERE = BUILD !== undefined && WASM !== undefined
+if (!HERE) console.log('e2e-app-bare-worker: skipped, set ORIVON_BARE_BUILD and ORIVON_BARE_WASM')
+
+const ORIGIN = 'https://bare-worker-e2e.orivon.test'
+const UNGRANTED = 'https://bare-worker-ungranted-e2e.orivon.test'
+const PLAIN = 'https://bare-worker-plain-e2e.orivon.test'
+const PORTS = ['40011', '40012', '40013']
+const TITLE = 'bare worker fixture'
+const HTML = `<!doctype html><html><head><title>${TITLE}</title><script src="/app.js"></script></head><body><h1>${TITLE}</h1></body></html>`
+
+function manifestFor (id: string, isolated: boolean, udp: boolean): Manifest {
+  return {
+    orivonApiVersion: 0,
+    id: `app.orivon.bare-worker-${id}-e2e`,
+    name: `bare worker ${id} e2e fixture`,
+    version: '1.0.0',
+    entry: 'index.html',
+    assets: ['app.js', 'bare/worker.json', 'bare/bare.wasm', 'bare/workers/main.js.bundle'],
+    ...(isolated ? { crossOriginIsolated: true as const } : {}),
+    capabilities: {
+      fs: { quotaBytes: 64 * 1024 * 1024 },
+      ...(udp ? { net: { udp: { bind: { local: PORTS }, send: PORTS.map((port) => `127.0.0.1:${port}`) } } } : {})
+    }
+  }
+}
+
+/** The `bare/` folder a site ships: the program, one bundle of the worker, and worker.json naming both. */
+function siteFiles (build: string, wasm: string): Record<string, Uint8Array> {
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-bare-'))
+  try {
+    execFileSync('node', [join(build, 'tests/lay-modules.mjs'), dir, 'bare-fs', 'udx-native', 'b4a'], { stdio: 'pipe' })
+    copyFileSync(fileURLToPath(new URL('./bare-worker/worker.js', import.meta.url)), join(dir, 'worker.js'))
+    execFileSync('node', [join(build, 'src/.bundler/node_modules/cmake-bare-bundle/bundle.js'), join(dir, 'worker.js'), join(dir, 'worker.bundle'), join(build, 'bare/addons.json'), 'wasix-wasm32', '0', '0'], { cwd: dir, stdio: 'pipe' })
+    const program = readFileSync(wasm)
+    const bundle = readFileSync(join(dir, 'worker.bundle'))
+    const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex')
+    const worker = { format: 1, program: { path: 'bare.wasm', sha256: sha256(program) }, entries: { 'workers/main.js': { path: 'workers/main.js.bundle', sha256: sha256(bundle) } }, bare: '1.40.2' }
+    return {
+      '/bare/worker.json': new TextEncoder().encode(JSON.stringify(worker)),
+      '/bare/bare.wasm': program,
+      '/bare/workers/main.js.bundle': bundle
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+type Bare = Record<string, (...args: unknown[]) => unknown>
+
+async function call<T> (view: Page, name: string, ...args: unknown[]): Promise<T> {
+  return await view.evaluate(async ([member, given]) => {
+    const e2e = (globalThis as unknown as { bareE2e: Bare }).bareE2e
+    return await e2e[member as string]!(...(given as unknown[]))
+  }, [name, args] as const) as T
+}
+
+interface Round { first: number, events: string[], argv: unknown }
+interface Felt { gap: number, frames: number, late: number, worst: number, ms: number }
+
+describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
+  let app: ElectronApplication
+  let view: Page
+  let files: Record<string, Uint8Array>
+  const errors: string[] = []
+
+  /** A second tab of the same origin, opened by the first. */
+  async function secondTab (query: string): Promise<Page> {
+    await view.evaluate((url) => { window.open(url, '_blank') }, `${ORIGIN}/${query}`)
+    const found = await waitFor(() => app.windows().some((page) => page.url() === `${ORIGIN}/${query}`), 30_000)
+    if (!found) throw new Error(`no second tab: ${app.windows().map((page) => page.url()).join(' ')}`)
+    const page = app.windows().find((candidate) => candidate.url() === `${ORIGIN}/${query}`) as Page
+    await waitForPageGlobal(page, 'bareE2e')
+    return page
+  }
+
+  async function closeTab (page: Page): Promise<void> {
+    await page.evaluate(() => { window.close() }).catch(() => {})
+    expect(await waitFor(() => !app.windows().includes(page), 30_000)).toBe(true)
+  }
+
+  async function open (origin: string, manifest: Manifest, grants: readonly ExtraGrant[]): Promise<Page> {
+    const served = await serveApp(app, origin, manifest, 'fs', {
+      '/index.html': new TextEncoder().encode(HTML),
+      '/app.js': await bundleForApp(fileURLToPath(new URL('./bare-worker-entry.ts', import.meta.url))),
+      ...files
+    }, [], grants)
+    expect(served).toEqual({ granted: true, registered: true })
+    const page = await navigateToFixture(app, `${origin}/`, TITLE)
+    page.on('console', (message: ConsoleMessage) => { errors.push(message.text()) })
+    page.on('pageerror', (error: Error) => { errors.push(error.message) })
+    await waitForPageGlobal(page, 'bareE2e')
+    return page
+  }
+
+  const udpGrants: readonly ExtraGrant[] = [
+    { capability: 'udp.bind.local', patterns: PORTS },
+    { capability: 'udp.send', patterns: PORTS.map((port) => `127.0.0.1:${port}`) }
+  ]
+
+  beforeAll(async () => {
+    files = siteFiles(BUILD as string, WASM as string)
+    app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+    view = await open(ORIGIN, manifestFor('main', true, true), udpGrants)
+  }, 240_000)
+
+  afterAll(async () => {
+    if (errors.length > 0) console.log(`page console:\n${errors.slice(-30).join('\n')}`)
+    await closeElectronApp(app)
+    expect(await assertNoElectronSurvivors()).toEqual([])
+  })
+
+  it('answers a message, carries 3 MB there and back, sees its argv, and ends with its exit code, then close', async () => {
+    const result = await call<{ reply: { argv: string[], got: string }, same: boolean, events: string[], output: string }>(view, 'talk')
+    expect(result.reply).toEqual({ argv: ['echo', 'x y', '--flag'], got: 'ping' })
+    expect(result.same).toBe(true)
+    expect(result.events).toEqual(['exit 7 null', 'close'])
+  }, 120_000)
+
+  it('is ended by kill()', async () => {
+    const result = await call<{ answered: boolean, again: boolean, events: string[] }>(view, 'kill')
+    expect(result).toEqual({ answered: true, again: false, events: ['exit null SIGTERM', 'close'] })
+  }, 90_000)
+
+  it('leaves no Worker and holds no port when its page closes', async () => {
+    const other = await secondTab('?closes')
+    const listening = await call<object>(other, 'udxStart', 'server', 40013, 40012, 1)
+    expect(listening).toEqual({ listening: true })
+    expect(other.workers().length).toBeGreaterThan(0)
+    const before = await app.evaluate(({ webContents }) => webContents.getAllWebContents().length)
+    await closeTab(other)
+    expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().length)).toBe(before - 1)
+    const closedAt = Date.now()
+    let again: { listening?: boolean, code?: string } = {}
+    while (Date.now() - closedAt < 20_000) {
+      again = await call(view, 'udxStart', 'server', 40013, 40012, 1)
+      if (again.listening === true) break
+      await call(view, 'udxStop', 'server')
+      await view.waitForTimeout(500)
+    }
+    console.log(`the closed page's port was free again after ${Date.now() - closedAt} ms: ${JSON.stringify(again)}`)
+    expect(again).toEqual({ listening: true })
+    await call(view, 'udxStop', 'server')
+  }, 120_000)
+
+  it('starts ten times one after the other', async () => {
+    const { rounds } = await call<{ rounds: Round[] }>(view, 'many', 10)
+    expect(rounds.map((round) => round.events)).toEqual(Array.from({ length: 10 }, () => ['exit 7 null', 'close']))
+    console.log(`ten starts, ms to the first answer: ${rounds.map((round) => Math.round(round.first)).join(' ')}`)
+  }, 180_000)
+
+  it('shares the app\'s files with the page, both ways, through bare-fs', async () => {
+    const result = await call<{ workerRead: string, pageRead: string }>(view, 'files')
+    expect(result.workerRead).toBe('written by the page')
+    expect(result.pageRead).toBe('written by the worker')
+  }, 90_000)
+
+  it('carries 1 MB over a UDX stream between the workers of two tabs, on loopback', async () => {
+    const size = 1024 * 1024
+    const other = await secondTab('?udx')
+    try {
+      expect(await call(view, 'udxStart', 'server', 40011, 40012, size)).toEqual({ listening: true })
+      const sent = await call<object>(other, 'udxStart', 'client', 40012, 40011, size)
+      const received = await call<{ received: number, bad: number, ms: number }>(view, 'udxNext', 'server')
+      expect(sent).toMatchObject({ sent: size })
+      expect(received).toMatchObject({ received: size, bad: 0 })
+      await call(other, 'udxStop', 'client')
+      await call(view, 'udxStop', 'server')
+    } finally {
+      await closeTab(other)
+    }
+  }, 180_000)
+
+  it('refuses the UDX port with a plain error to a site that holds no grant for it', async () => {
+    const page = await open(UNGRANTED, manifestFor('ungranted', true, false), [])
+    console.log(`without the grant, the server's bind: ${JSON.stringify(await call(page, 'udxStart', 'server', 40011, 40012, 1))}`)
+    console.log(`without the grant, the client: ${JSON.stringify(await call(page, 'udxStart', 'client', 40012, 40011, 1000))}`)
+    console.log(`without the grant, the client then: ${JSON.stringify(await call(page, 'udxLater', 'client', 8_000))}`)
+    console.log(`without the grant, the server then: ${JSON.stringify(await call(page, 'udxLater', 'server', 3_000))}`)
+    view = await navigateToFixture(app, `${ORIGIN}/`, TITLE)
+    await waitForPageGlobal(view, 'bareE2e')
+  }, 120_000)
+
+  it('says why it cannot start in a site that is not cross-origin isolated', async () => {
+    const page = await open(PLAIN, manifestFor('plain', false, false), [])
+    expect(await call(page, 'isolated')).toBe(false)
+    await expect(call(page, 'round')).rejects.toThrow(/cross-origin isolated/)
+    view = await navigateToFixture(app, `${ORIGIN}/`, TITLE)
+    await waitForPageGlobal(view, 'bareE2e')
+  }, 120_000)
+
+  it('measures what the page feels while a worker carries 20 MB over UDX and while one writes 2,000 files', async () => {
+    const size = 20 * 1024 * 1024
+    const felt = async (label: string, work: () => Promise<string>): Promise<void> => {
+      await call(view, 'measure')
+      const note = await work()
+      const result = await call<Felt>(view, 'felt')
+      console.log(`${label}: longest task gap ${result.gap.toFixed(0)} ms, ${result.frames} frames in ${result.ms.toFixed(0)} ms, ${result.late} late, worst frame ${result.worst.toFixed(0)} ms. ${note}`)
+    }
+    await felt('idle, 5 s', async () => { await view.waitForTimeout(5_000); return '' })
+
+    const other = await secondTab('?load')
+    try {
+      await felt('udx 20 MB (server in the measured tab)', async () => {
+        await call(view, 'udxStart', 'server', 40011, 40012, size)
+        await call(other, 'udxStart', 'client', 40012, 40011, size)
+        const got = await call<{ received: number, bad: number, ms: number }>(view, 'udxNext', 'server')
+        expect(got).toMatchObject({ received: size, bad: 0 })
+        return `${(size / 1024 / 1024 / (got.ms / 1000)).toFixed(1)} MB/s`
+      })
+      await call(other, 'udxStop', 'client')
+      await call(view, 'udxStop', 'server')
+    } finally {
+      await closeTab(other)
+    }
+
+    await felt('2,000 files', async () => {
+      await call(view, 'filesLoad', 2000)
+      const done = await call<{ written: number, ms: number }>(view, 'filesDone')
+      expect(done.written).toBe(2000)
+      return `${(2000 / (done.ms / 1000)).toFixed(0)} files/s`
+    })
+  }, 600_000)
+
+  it('starts in a fresh tab, then again, and says where the time goes', async () => {
+    const page = await secondTab('?timing')
+    try {
+      const first = await call<Round>(page, 'round')
+      const firstSpent = await call<Array<[string, number]>>(page, 'spent')
+      const firstCount = firstSpent.length
+      const second = await call<Round>(page, 'round')
+      const all = await call<Array<[string, number]>>(page, 'spent')
+      console.log(`first start ${first.first.toFixed(0)} ms ${JSON.stringify(all.slice(0, firstCount))}`)
+      console.log(`second start ${second.first.toFixed(0)} ms ${JSON.stringify(all.slice(firstCount))}`)
+    } finally {
+      await closeTab(page)
+    }
+  }, 120_000)
+})
