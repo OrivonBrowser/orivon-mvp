@@ -30,6 +30,8 @@ export interface RawFileStat {
  * this follows rather than a new one).
  */
 export interface OpenedFile {
+  /** Opened to append: `write` and `writable` put their bytes at the end of the file, whatever position they are given. */
+  readonly appends?: boolean
   /** Short read at EOF -- returns exactly `bytesRead` bytes, never padded. */
   read(opts: { position: number, length: number }): Promise<Uint8Array>
   /** Returns bytes written. */
