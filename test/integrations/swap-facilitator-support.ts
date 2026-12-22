@@ -9,7 +9,7 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { swapPayment, swapSiteFiles } from '../apps/integrations/swap-facilitator/site.mjs'
+import { swapIntegrations, swapPayment, swapSiteFiles } from '../apps/integrations/swap-facilitator/site.mjs'
 import { seam } from './channel-support.js'
 import { paymentsEnv } from './payments-support.js'
 
@@ -28,17 +28,17 @@ export interface SwapRun {
   close: () => Promise<void>
 }
 
-async function swapSites (): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+async function swapSites (legs: readonly string[] | undefined): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
-    testswap: await withDeclaredTree(swapSiteFiles()),
+    testswap: await withDeclaredTree(swapSiteFiles(legs === undefined ? {} : { integrations: swapIntegrations({ legs: [...legs] }) })),
     badleg: await withDeclaredTree(swapSiteFiles({ integrations: [swapPayment({ legs: ['atomic-swap:BTC>XMR'], uses: [] })] })),
     keyuse: await withDeclaredTree(swapSiteFiles({ integrations: [swapPayment({ uses: [{ code: 'ETH_0_1', why: 'To sign for you.' }] })] }))
   }
 }
 
 /** Starts the shell on a new rig of the three sites. `rpcUrl` is the fixture Ethereum chain the payments read. */
-export async function launchSwapRig (rpcUrl: string, options: { readonly names?: Record<string, string>, readonly reuse?: string, readonly args?: readonly string[] } = {}): Promise<SwapRun> {
-  const rig = await startRig(await swapSites(), {})
+export async function launchSwapRig (rpcUrl: string, options: { readonly names?: Record<string, string>, readonly reuse?: string, readonly args?: readonly string[], readonly legs?: readonly string[], readonly env?: Readonly<Record<string, string>>, readonly seed?: (dir: string) => void } = {}): Promise<SwapRun> {
+  const rig = await startRig(await swapSites(options.legs), {})
   // The names are served by the launch's own fixtures; the payments' environment adds the chain and the phrase, and not its own empty table of names.
   const { ORIVON_TEST_ETH_FIXTURES: _own, ...env } = paymentsEnv(rpcUrl)
   let app: ElectronApplication
@@ -49,7 +49,8 @@ export async function launchSwapRig (rpcUrl: string, options: { readonly names?:
       owners: ownedByPublisher(...Object.keys(names)),
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
       ...(options.args === undefined ? {} : { args: [...options.args] }),
-      env: { ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable' }
+      ...(options.seed === undefined ? {} : { seed: async (dir: string) => { options.seed?.(dir) } }),
+      env: { ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ...options.env }
     })
     for (const [origin, id] of [['https://testswap.eth', 'testswap'], [BADLEG_ORIGIN, 'badleg'], [KEYS_ORIGIN, 'keyuse']] as const) {
       await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.pay.${id}`, `Payments ${id}`)))
@@ -76,10 +77,17 @@ export async function installFrom (app: ElectronApplication, origin: string, ids
   return await seam<InstallResult>(app, 'install', `${origin}/`, ids)
 }
 
+/** Sets what the fixture facilitator's service says next (`window.facilitatorBehaviour`). */
+export async function behave (app: ElectronApplication, principal: string, change: Readonly<Record<string, unknown>>): Promise<void> {
+  await seam(app, 'call', principal, 'facilitatorBehaviour', change)
+}
+
 export interface FacilitatorSeen {
   readonly quotes: unknown[]
   readonly prepares: Array<{ leg: Record<string, unknown>, details: Record<string, unknown> }>
   readonly statuses: unknown[]
+  readonly checks: Array<{ leg: Record<string, unknown>, destination: string }>
+  readonly nexts: Array<{ transaction: string, keep: string, address: string, feeRate: number }>
   readonly behaviour: Record<string, boolean>
 }
 
