@@ -1,7 +1,8 @@
 // What a receipt must show for a payout a facilitator names to count for one leg. A busy payee is paid by the same contracts for other
 // payers all day, so a Transfer of the output token to the destination proves nothing about whose deposit it answers: the payout counts
-// only when it carries the id of the person's own deposit, as a third-party facilitator ties a payout to the deposit it pays for. What
-// `status` answers is read here too, and only as far as these shapes allow.
+// only when it carries the id of the person's own deposit, as a third-party facilitator ties a payout to the deposit it pays for. A quote
+// that named contracts is paid by one of them; one that named none, as a Bitcoin deposit's, by anyone, and then the id counts only in the
+// input of the payout, since any contract can write a log. What `status` answers is read here too, and only as far as these shapes allow.
 
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { TRANSFER_TOPIC } from '../../../wallet/eth/eth-token-calls.js'
@@ -120,17 +121,21 @@ async function inBlock (eth: EthPort, chainId: number, transaction: string, sign
   return named === null || !named.verified || named.receipt.status !== 1 || named.receipt.transactionHash.toLowerCase() !== transaction ? undefined : named.receipt
 }
 
-/** The token's Transfer to the destination that the named payout shows: another transaction than the person's, after it, carrying the deposit, sent by a contract the quote named, and not already the payout of another leg. */
+/**
+ * The token's Transfer to the destination that the named payout shows: another transaction than the person's, no earlier than it, carrying the deposit, sent by a contract the
+ * quote named when it named any, and not already the payout of another leg. A block of Ethereum says nothing of when a Bitcoin deposit was made, but nobody knows the id of a
+ * deposit before it is signed, so a payout that carries it came after.
+ */
 async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, said: StatusAnswer, ownBlock: number, signal: AbortSignal): Promise<Payout> {
   const { token, to, amount, senders } = state.expected
   const transaction = said.transaction
-  if (token === undefined || senders === undefined || transaction === undefined || transaction === state.txid) return WAITING
+  if (token === undefined || transaction === undefined || transaction === state.txid) return WAITING
   // A busy payee receives other payers' payments of the same token, so one Transfer is not enough. A leg paid in Bitcoin has its payout on Ethereum mainnet.
   const chainId = state.chainId ?? 1
   const named = await inBlock(eth, chainId, transaction, signal)
   if (named === undefined || named.blockNumber < ownBlock) return WAITING
   const found = transfersTo(named.logs, token, to, senders).find((candidate) => candidate.amount >= BigInt(amount) && !claims.has(`${transaction}:${String(candidate.at)}`))
-  if (found === undefined || !await carriesDeposit(eth, chainId, named, senders, state.txid, signal)) return WAITING
+  if (found === undefined || !await carriesDeposit(eth, chainId, named, senders ?? [], state.txid, signal)) return WAITING
   const ref = `${transaction}:${String(found.at)}`
   claims.add(ref)
   return { outcome: 'paid', amount: found.amount, ref }

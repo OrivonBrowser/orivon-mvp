@@ -5,7 +5,9 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
+import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
 import type { PreparedDeposit, PreparedLeg } from '../../../../payments/facilitator.js'
+import { readQuotedLeg } from '../../../../payments/facilitator-wire.js'
 import type { AssetRef, Leg } from '../../../../payments/types.js'
 import { validInvoice } from '../../../../payments/tests/invoice-builder.js'
 import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
@@ -17,13 +19,15 @@ import { confirmedLeg, LegError, REFUSAL_GRACE_MS, RefundAccountError } from '..
 import type { ConfirmedLeg, LegExecutor, LegState } from '../executor.js'
 import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import { PortError } from '../ports.js'
-import { channelRig, CONTRACT, OUTPUT, paying, ROW, USDC } from './channel-rig.js'
+import { ATTACKER, channelRig, DAI, ORIGIN, OUTPUT, paying, ROW, USDC } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
 import { BTC_PAYEE, ETH_ADDRESS, NOW, PAYEE, PAYER, fundedCoin } from './rig.js'
 
 const INPUT = 250_000n
 const MEMO = '=:ETH.ETH:0x2222222222222222222222222222222222222222:0'
 const KEY = new Uint8Array(33).fill(3)
+/** A leg that holds what a later step is taken with. */
+const KEYED = { prepared: { keep: 'v1:abc', key: { index: 7, publicKey: bytesToHex(KEY) } } }
 const PAYOUT_TX = `0x${'cd'.repeat(32)}`
 const BTC_OUT_TX = 'ef'.repeat(32)
 const LIGHTNING: AssetRef = { code: 'LN_0_1', asset: 'BTC' }
@@ -40,6 +44,21 @@ interface Asked {
   readonly deposit?: Partial<PreparedDeposit>
   readonly prepared?: Partial<PreparedLeg>
   readonly memo?: Partial<QuoteMemo>
+  readonly claims?: Set<string>
+}
+
+/** What the browser remembers of a deposit quoted as a facilitator may quote one, read by the reader every quote goes through. */
+function remembered (to: AssetRef): QuoteMemo {
+  const routes = readDeclaredLegs(['swap:BTC>ETH', 'swap:BTC>USDC', 'lightning:BTC>LN'])
+  const mechanism = to.code === LIGHTNING.code ? 'lightning' : 'swap'
+  const read = readQuotedLeg({
+    from: { standard: 'BTC_0_1', asset: 'BTC' }, to: { standard: to.code, asset: to.asset }, mechanism, input: INPUT.toString(), output: OUTPUT.toString(),
+    fee: { asset: { standard: to.code, asset: to.asset }, amount: '1' }, expiresAt: NOW + 120_000, duration: { expected: 120, worst: 900 }, custody: 'network', whoCanStop: ['network'],
+    ifItFails: 'The vault sends it back.', contracts: [], steps: 1, shape: 'deposit', memoBytes: 80
+  }, { from: BITCOIN_ASSET, to, amount: OUTPUT }, routes.ok ? routes.legs : [], { id: ROW.id, origin: ORIGIN, mechanisms: ['swap', 'lightning'] }, NOW)
+  if (!read.ok) throw new Error(`the quote was dropped: ${read.drop}`)
+  const { leg: _leg, ...memo } = read.quoted
+  return memo
 }
 
 function deposit (r: ChannelRig, asked: Asked = {}): { readonly input: ConfirmedLeg, readonly executor: LegExecutor, readonly statuses: unknown[][] } {
@@ -50,9 +69,10 @@ function deposit (r: ChannelRig, asked: Asked = {}): { readonly input: Confirmed
     fee: { asset: to, amount: 1n }, expiresAt: NOW + 120_000, duration: { expected: 120, worst: 900 }
   } as unknown as Leg
   const prepared: PreparedLeg = { input: INPUT, output: OUTPUT, fee: leg.fee, target: BTC_PAYEE, deposit: { to: BTC_PAYEE, memo: MEMO, ...asked.deposit }, ...asked.prepared }
-  const memo: StepsMemo = { shape: 'deposit', contracts: [CONTRACT], signs: 1, key: false, steps: [], ...asked.memo }
+  const memo: StepsMemo = { ...remembered(to), steps: [], ...asked.memo }
   const statuses: unknown[][] = []
   const executor = r.executor({
+    ...(asked.claims === undefined ? {} : { claims: asked.claims }),
     stepsOf: () => memo,
     statusOf: async (...args: Parameters<ChannelExecutorDeps['statusOf']>) => { statuses.push([args[2], args[4]]); return r.world.status(args[2]) }
   })
@@ -240,14 +260,46 @@ describe('how a leg of an installed facilitator ends', () => {
     expect(await s.step()).toMatchObject({ phase: 'done', delivered: (OUTPUT + 1n).toString() })
   })
 
-  it('is done in a token when the payout carries the deposit id as its text, and not when it carries none', async () => {
+  it('is done in a token when a proven payout of any sender carries the deposit id in its input, as a deposit names no contract', async () => {
     const r = channelRig()
     const s = await sent(r, { to: DOLLARS })
+    expect(s.signed.expected).toEqual({ kind: 'token', to: PAYEE, amount: OUTPUT.toString(), token: USDC })
     r.world.status = () => ({ state: 'sent', transaction: PAYOUT_TX })
     r.eth.world.receipts.set(PAYOUT_TX, paying(PAYOUT_TX, OUTPUT))
     expect((await s.step()).phase).toBe('confirming')
     r.eth.world.inputs.set(PAYOUT_TX, { input: new TextEncoder().encode(`OUT:${s.signed.txid.toUpperCase()}`), verified: true })
-    expect(await s.step()).toMatchObject({ phase: 'done', delivered: OUTPUT.toString(), expected: { kind: 'token', token: USDC } })
+    expect(await s.step()).toMatchObject({ phase: 'done', delivered: OUTPUT.toString(), payout: `${PAYOUT_TX}:0`, expected: { kind: 'token', token: USDC } })
+  })
+
+  it.each<[string, (r: ChannelRig, txid: string) => void]>([
+    ['goes to another address', (r) => { r.eth.world.receipts.set(PAYOUT_TX, paying(PAYOUT_TX, OUTPUT, 100, ATTACKER)) }],
+    ['is of another token', (r) => { r.eth.world.receipts.set(PAYOUT_TX, paying(PAYOUT_TX, OUTPUT, 100, PAYEE, DAI)) }],
+    ['is short', (r) => { r.eth.world.receipts.set(PAYOUT_TX, paying(PAYOUT_TX, OUTPUT - 1n)) }],
+    ['stands in a receipt no node proved', (r) => { r.eth.world.receipts.set(PAYOUT_TX, { ...paying(PAYOUT_TX, OUTPUT), verified: false }) }],
+    ['stands in a transaction that reverted', (r) => { const made = paying(PAYOUT_TX, OUTPUT); r.eth.world.receipts.set(PAYOUT_TX, { ...made, receipt: { ...made.receipt, status: 0 } }) }],
+    ['carries the deposit id in an input no node proved', (r, txid) => { r.eth.world.inputs.set(PAYOUT_TX, { input: hexToBytes(txid), verified: false }) }],
+    ['carries the id of another deposit', (r) => { r.eth.world.inputs.set(PAYOUT_TX, { input: hexToBytes('12'.repeat(32)), verified: true }) }],
+    ['carries the deposit id in a log alone, which any contract can write', (r, txid) => { r.eth.world.inputs.delete(PAYOUT_TX); r.eth.world.receipts.set(PAYOUT_TX, paying(PAYOUT_TX, OUTPUT, 100, PAYEE, USDC, ATTACKER, `0x${txid}`)) }]
+  ])('is not done in a token when the payout of a deposit %s', async (_why, arrange) => {
+    const r = channelRig()
+    const s = await sent(r, { to: DOLLARS })
+    r.world.status = () => ({ state: 'sent', transaction: PAYOUT_TX })
+    r.eth.world.receipts.set(PAYOUT_TX, paying(PAYOUT_TX, OUTPUT))
+    r.eth.world.inputs.set(PAYOUT_TX, { input: hexToBytes(s.signed.txid), verified: true })
+    arrange(r, s.signed.txid)
+    expect((await s.step()).phase).toBe('confirming')
+  })
+
+  it('does not end a second deposit by the payout that ended the first', async () => {
+    const r = channelRig()
+    const claims = new Set<string>()
+    const first = await sent(r, { to: DOLLARS, claims })
+    r.world.status = () => ({ state: 'sent', transaction: PAYOUT_TX })
+    r.eth.world.receipts.set(PAYOUT_TX, paying(PAYOUT_TX, OUTPUT))
+    r.eth.world.inputs.set(PAYOUT_TX, { input: hexToBytes(first.signed.txid), verified: true })
+    expect((await first.step()).phase).toBe('done')
+    const again = deposit(r, { to: DOLLARS, claims })
+    expect((await again.executor.advance(first.broadcast, r.signal)).phase).toBe('confirming')
   })
 
   it('is done in Bitcoin when the named transaction has a confirmation', async () => {
@@ -287,7 +339,8 @@ describe('how a leg of an installed facilitator ends', () => {
   it('takes returned, failed and step from the facilitator', async () => {
     for (const [said, expected] of [['returned', 'refunded'], ['failed', 'failed'], ['step', 'refund-pending']] as const) {
       const r = channelRig()
-      const s = await sent(r)
+      r.ports.btc.legKey = async () => KEY
+      const s = await sent(r, KEYED)
       r.world.status = () => ({ state: said, words: 'Take your coins back' })
       const found = await s.step()
       expect(found.phase).toBe(expected)
@@ -297,7 +350,8 @@ describe('how a leg of an installed facilitator ends', () => {
 
   it('keeps a leg whose step is due, sends nothing for it, and ends it when the coins come back', async () => {
     const r = channelRig()
-    const s = await sent(r)
+    r.ports.btc.legKey = async () => KEY
+    const s = await sent(r, KEYED)
     r.world.status = () => ({ state: 'step', words: 'Take your coins back' })
     const due = await s.step()
     expect(due.words).toBe('Take your coins back')

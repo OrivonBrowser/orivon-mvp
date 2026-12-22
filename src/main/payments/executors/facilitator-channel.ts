@@ -211,9 +211,9 @@ function expectedOf (leg: Leg, destination: string, inputChain: number | undefin
   if (out.test || (inputChain !== undefined && out.chainId !== inputChain)) return refuse('the leg is not between assets that can be carried out here')
   const payee = readPayee(destination)
   if ('refused' in payee) return refuse(`the payee is not one that can be paid: ${payee.refused}`)
-  // A token the quote named (the one that goes in, for its approval) is never a contract whose Transfer pays out.
-  const senders = contracts.filter((named) => !isPinnedContract(named))
-  return out.kind === 'ether' ? { kind: 'ether', to: payee.address, amount } : { kind: 'token', to: payee.address, amount, token: out.token.contract, senders }
+  if (out.kind === 'ether') return { kind: 'ether', to: payee.address, amount }
+  // A token the quote named (the one that goes in, for its approval) is never a contract whose Transfer pays out. A deposit's quote names no contract at all, and then none is asked of the sender.
+  return { kind: 'token', to: payee.address, amount, token: out.token.contract, ...(contracts.length === 0 ? {} : { senders: contracts.filter((named) => !isPinnedContract(named)) }) }
 }
 
 /** The key of the leg must still be the one the main Account gives at its index: nothing is signed with another Account. */
