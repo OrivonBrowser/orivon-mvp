@@ -1,4 +1,4 @@
-import type { LegFee, PaymentAsk, PaymentType, Route } from './types.js'
+import type { Leg, LegFee, PaymentAsk, PaymentType, Route } from './types.js'
 import { PAYMENT_TYPES } from './types.js'
 import { parseUnits } from './units.js'
 
@@ -41,12 +41,15 @@ export function rulesOf(rules: PaymentRules, paymentType: PaymentType): readonly
   return PAYMENT_TYPES.includes(paymentType) ? (rules[paymentType] ?? []) : []
 }
 
+/** Everything a leg costs the person beside what it pays: the facilitator's own fee, and the network's where that fee does not hold it. */
+export const feesOf = (leg: Pick<Leg, 'fee' | 'networkFee'>): readonly LegFee[] => leg.networkFee === undefined ? [leg.fee] : [leg.fee, leg.networkFee]
+
 /** The route's fees summed in the ask's unit, or `undefined` when any non-zero fee cannot be priced. */
 export function totalFee(route: Route, priceFee: RuleContext['priceFee']): bigint | undefined {
   let total = 0n
-  for (const leg of route.legs) {
-    if (leg.fee.amount === 0n) continue
-    const priced = priceFee(leg.fee)
+  for (const fee of route.legs.flatMap(feesOf)) {
+    if (fee.amount === 0n) continue
+    const priced = priceFee(fee)
     if (typeof priced !== 'bigint' || priced < 0n) return undefined
     total += priced
   }

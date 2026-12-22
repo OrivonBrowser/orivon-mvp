@@ -4,8 +4,8 @@
 import { decodeAddress, scriptKind } from '../wallet/btc/btc-address.js'
 import { dataScriptOf, selectSpend } from '../wallet/btc/btc-build.js'
 import { BITCOIN_ASSET } from './assets.js'
-import { laterLegRate, withLaterLegMargin } from './fees.js'
-import type { AssetRef, HeldCoins, Holding, Leg, NetworkCost } from './types.js'
+import { BITCOIN_TRANSFER_VBYTES, btcPricedRate, laterLegRate, withLaterLegMargin } from './fees.js'
+import type { AssetRef, HeldCoins, Holding, Leg, LegFee, NetworkCost } from './types.js'
 import { assetKey, sameAsset } from './types.js'
 
 const zeros = (length: number): number[] => new Array<number>(length).fill(0)
@@ -25,6 +25,19 @@ const LATER_LEG_KIND: HeldCoins['kind'] = 'p2wpkh'
 export const dataOutputOf = (bytes: number): Uint8Array => dataScriptOf(Uint8Array.from(zeros(bytes)))
 
 const dataOutputsOf = (cost: Extract<NetworkCost, { readonly kind: 'bitcoin' }>): Uint8Array[] => cost.dataBytes === undefined ? [] : [dataOutputOf(cost.dataBytes)]
+
+/** The bytes of an output beside its script: its value and the length of the script. */
+const OUTPUT_BYTES = 9
+
+/**
+ * What the network charges for a leg, as the fee a person reads: the most its gas can cost, or a Bitcoin payment at its rate, of the size a payment is allowed for (`BITCOIN_TRANSFER_VBYTES`)
+ * and the data output it carries.
+ */
+export function networkFeeOf (cost: NetworkCost): LegFee {
+  if (cost.kind === 'gas') return { asset: cost.asset, amount: cost.amount }
+  const data = dataOutputsOf(cost).reduce((sum, script) => sum + script.length + OUTPUT_BYTES, 0)
+  return { asset: BITCOIN_ASSET, amount: BigInt(btcPricedRate(cost.rate)) * (BITCOIN_TRANSFER_VBYTES + BigInt(data)) }
+}
 
 /**
  * Whether a payment of `amount` satoshis to an output of the shape `payee`, and the data outputs `data` it carries, can be built from `coins` at `rate` satoshis per

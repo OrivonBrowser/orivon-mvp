@@ -7,7 +7,7 @@ import { readAsset, readDuration, readFee, readStoppers, readText } from '../../
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
 import { RULE_KINDS } from '../../payments/rules.js'
-import type { Leg } from '../../payments/types.js'
+import type { Leg, LegFee } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
 import { composeKept, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
@@ -86,11 +86,13 @@ function unitsOf (value: unknown, zeroOk = false): bigint | undefined {
   return (zeroOk ? units >= 0n : isUnits(units)) && units <= MAX_UNITS ? units : undefined
 }
 
+const readStoredFee = (value: unknown): LegFee | undefined => isObject(value) ? readFee({ asset: value['asset'], amount: unitsOf(value['amount'], true) }) : undefined
+
 function readPrepared (value: unknown): PreparedLeg | undefined {
   if (!isObject(value)) return undefined
   const input = unitsOf(value['input'])
   const output = unitsOf(value['output'])
-  const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
+  const fee = readStoredFee(value['fee'])
   const target = readText(value['target'], 128)
   const notes = readPreparedNotes(value)
   return input === undefined || output === undefined || fee === undefined || target === undefined || notes === undefined ? undefined : { input, output, fee, target, ...notes }
@@ -102,7 +104,8 @@ function readLeg (value: unknown): Leg | undefined {
   const to = readAsset(value['to'])
   const input = unitsOf(value['input'])
   const output = unitsOf(value['output'])
-  const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
+  const fee = readStoredFee(value['fee'])
+  const networkFee = value['networkFee'] === undefined ? undefined : readStoredFee(value['networkFee'])
   const duration = readDuration(value['duration'])
   const whoCanStop = readStoppers(isObject(value['inputs']) ? value['inputs']['whoCanStop'] : undefined)
   const facilitator = readText(value['facilitator'], 128)
@@ -110,6 +113,7 @@ function readLeg (value: unknown): Leg | undefined {
   const ifItFails = readText(value['ifItFails'], 300)
   const { mechanism, custody, expiresAt, score } = value
   const inputs = value['inputs']
+  if (value['networkFee'] !== undefined && networkFee === undefined) return undefined
   if (from === undefined || to === undefined || input === undefined || output === undefined || fee === undefined || duration === undefined || whoCanStop === undefined) return undefined
   if (facilitator === undefined || facilitator === '' || provider === undefined || ifItFails === undefined || !isObject(inputs)) return undefined
   if (typeof mechanism !== 'string' || !MECHANISMS.includes(mechanism as never) || typeof custody !== 'string' || !CUSTODIES.includes(custody as never)) return undefined
@@ -131,6 +135,7 @@ function readLeg (value: unknown): Leg | undefined {
     input,
     output,
     fee,
+    ...(networkFee === undefined ? {} : { networkFee }),
     ...(rate === undefined ? {} : { rate: rate as string }),
     expiresAt,
     duration,
@@ -322,9 +327,12 @@ const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'payments'])
 
 const bigintText = (value: bigint): string => value.toString()
 
-/** A kept leg is written without `network`: it is the planner's pricing of the leg, which a payment past Pay is not read against. */
+/** A fee as the file holds it. */
+const feeJson = (fee: LegFee): unknown => ({ asset: fee.asset, amount: bigintText(fee.amount) })
+
+/** A kept leg is written without `network`, which is the planner's pricing of the leg and which a payment past Pay is not read against; what it cost the person is kept, since the rules judge a later leg by it. */
 function legJson (leg: Leg): unknown {
-  return { ...leg, network: undefined, contracts: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
+  return { ...leg, network: undefined, contracts: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: feeJson(leg.fee), ...(leg.networkFee === undefined ? {} : { networkFee: feeJson(leg.networkFee) }) }
 }
 
 /** A payment as the file holds it: amounts as decimal text. */
@@ -334,7 +342,7 @@ function paymentJson (payment: StoredPayment): unknown {
     legs: payment.legs.map((stored) => ({
       ...stored,
       leg: legJson(stored.leg),
-      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: { asset: stored.prepared.fee.asset, amount: bigintText(stored.prepared.fee.amount) } } })
+      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: feeJson(stored.prepared.fee) } })
     }))
   }
 }

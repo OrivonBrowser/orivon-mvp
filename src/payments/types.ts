@@ -147,6 +147,11 @@ export interface QuotedLeg {
   readonly rate?: string
   /** Milliseconds since the epoch. */
   readonly expiresAt: number
+  /**
+   * What the network charges for the leg's transactions when `fee` does not hold it: the leg costs the person the two together (`feesOf`). An installed facilitator's `fee` is
+   * what it says it takes for itself, so the browser states this beside it. A direct transfer's `fee` is the network's already.
+   */
+  readonly networkFee?: LegFee
   readonly duration: Duration
   readonly custody: Custody
   readonly timelockBlocks?: number

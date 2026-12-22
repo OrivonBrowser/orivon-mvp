@@ -7,6 +7,7 @@ import { composeRoutes } from '../../payments/compose.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { rankRoutes, routeOrder } from '../../payments/rank.js'
 import type { RankContext, RankedRoute } from '../../payments/rank.js'
+import { feesOf } from '../../payments/rules.js'
 import type { RuleKind } from '../../payments/rules.js'
 import { sameAsset } from '../../payments/types.js'
 import type { AssetRef, FeeShortfall, Holding, PaymentAsk, Route, SupportedAsset, Unpriced } from '../../payments/types.js'
@@ -87,7 +88,7 @@ export const rankPlanned = (services: PlanServices, origin: string, ask: Payment
 
 /** What the person read of a route and would pay: if any of it differs in a later quote, the sheet is shown again. */
 function priceOf (route: Route): string {
-  return route.legs.map((leg) => [leg.facilitator, leg.input, leg.output, leg.fee.amount, leg.fee.asset.code, leg.fee.asset.asset, leg.target ?? ''].join('|')).join('>')
+  return route.legs.map((leg) => [leg.facilitator, leg.input, leg.output, ...feesOf(leg).flatMap((fee) => [fee.amount, fee.asset.code, fee.asset.asset]), leg.target ?? '', ...[...leg.contracts ?? []].sort()].join('|')).join('>')
 }
 
 /** Whether a quote taken at Pay is the sheet the person pressed Pay on: the same routes in the same order, each at the same amounts, fees and contracts. */

@@ -19,8 +19,10 @@ import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../../payments/
 import type { EthFees } from '../../payments/fees.js'
 import { gasReserve } from '../../payments/gas-reserve.js'
 import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
-import type { Leg, LegFee, Mechanism, QuotedLeg } from '../../payments/types.js'
-import { assetKey, sameAsset } from '../../payments/types.js'
+import { networkFeeOf } from '../../payments/network-fee.js'
+import type { Leg, LegFee, Mechanism, NetworkCost, QuotedLeg } from '../../payments/types.js'
+import { assetKey, sameAsset, sameContracts } from '../../payments/types.js'
+import { withoutTraces } from './executors/log-labels.js'
 
 /** One call of `FACILITATOR_0_2` to the integration behind a row, answered as the channel checked it. */
 export type ChannelCall = (fn: 'quote' | 'check' | 'prepare' | 'status' | 'next', args: readonly unknown[], signal: AbortSignal | undefined) => Promise<unknown>
@@ -150,13 +152,13 @@ function quotedOf (leg: Leg): QuotedLeg {
  * says how many signatures and may state a lower cap for each; the browser's ceiling and the going fee are the rest, so an answer cannot raise what is signed nor reserve less than it.
  * A deposit is paid at the Bitcoin node's rate or the least the facilitator takes, whichever is higher, with the memo's data output.
  */
-function networkOf (quoted: QuotedWire, fees: EthFees | undefined, rate: number | undefined): Pick<QuotedLeg, 'network'> {
+function networkOf (quoted: QuotedWire, fees: EthFees | undefined, rate: number | undefined): NetworkCost | undefined {
   if (quoted.shape === 'deposit') {
-    return rate === undefined ? {} : { network: { kind: 'bitcoin', rate: btcPricedRate(Math.max(rate, quoted.feeRate ?? 0)), ...(quoted.memoBytes === undefined ? {} : { dataBytes: quoted.memoBytes }) } }
+    return rate === undefined ? undefined : { kind: 'bitcoin', rate: btcPricedRate(Math.max(rate, quoted.feeRate ?? 0)), ...(quoted.memoBytes === undefined ? {} : { dataBytes: quoted.memoBytes }) }
   }
   if (fees === undefined) return {}
   const caps = quoted.gas?.map(BigInt)
-  return { network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: quoted.signs, ...(caps === undefined ? {} : { caps }) }, fees) } }
+  return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: quoted.signs, ...(caps === undefined ? {} : { caps }) }, fees) }
 }
 
 function feeOf (value: unknown): LegFee | undefined {
@@ -223,7 +225,12 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     return reads.map((read) => {
       const { leg, ...memo } = read
       deps.memory.remember(legKey(self.id, leg), memo, leg.expiresAt)
-      return { ...leg, ...networkOf(read, fees, rate) }
+      // A leg that no longer says which contracts it was quoted with is found by the rest. While a quote of it is remembered, one that names other contracts does not replace it.
+      const { contracts: _named, ...unnamed } = leg
+      const first = deps.memory.recall(legKey(self.id, unnamed))
+      if (first === undefined || sameContracts(first.contracts, memo.contracts)) deps.memory.remember(legKey(self.id, unnamed), memo, leg.expiresAt)
+      const network = networkOf(read, fees, rate)
+      return network === undefined ? leg : { ...leg, network, networkFee: networkFeeOf(network) }
     })
   }
 
