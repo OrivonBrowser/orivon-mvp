@@ -23,13 +23,15 @@ const LIVE = process.env['ORIVON_ETH_LIVE'] === '1'
 const SETTING = process.env['ORIVON_ETH_LIVE_SETTING'] ?? 'default'
 const PROFILE_PARENT = process.env['ORIVON_ETH_LIVE_PROFILE_PARENT']
 const LANG = process.env['ORIVON_ETH_LIVE_LANG']
-const OUT = resolve(process.env['ORIVON_ETH_LIVE_OUT'] ?? join('qa-artifacts', 'latest', 'eth-canary', SETTING))
+const OUT = resolve(process.env['ORIVON_ETH_LIVE_OUT'] ?? join('qa-artifacts', 'eth-canary', SETTING))
 
 /** The longest one try waits for a site. A first visit syncs the light client and reads the site from IPFS. */
 const WATCH_MS = 120_000
 /** An error page unchanged this long is what the person is left with: the try ends. */
 const ERROR_SETTLED_MS = 30_000
 const ATTEMPTS = 2
+/** A site that took longer than this keeps its log lines and its slowest files, although it opened. */
+const SLOW_MS = 30_000
 const POLL_MS = 250
 
 const FAILURE_TITLES = new Set((['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
@@ -41,7 +43,9 @@ interface Attempt {
   readonly ok: boolean
   readonly ms: number
   /** Milliseconds from Enter to each step, when it was seen. */
-  readonly steps: { syncedMs?: number, errorPageMs?: number, shownMs?: number }
+  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, shownMs?: number }
+  /** The site's files that took longest, when it opened slowly. */
+  readonly slowest?: readonly string[]
   readonly title: string
   /** What the page said, when the site did not show. */
   readonly words: string
@@ -121,6 +125,22 @@ async function pageWords (app: ElectronApplication, host: string): Promise<strin
   return text.replace(/\s+/g, ' ').trim().slice(0, 600)
 }
 
+/** The page's own files that took longest to come: address, when each was asked for and how long it took. */
+async function slowestFiles (app: ElectronApplication, host: string): Promise<string[]> {
+  return await app.evaluate(async ({ webContents }, wanted) => {
+    for (const contents of webContents.getAllWebContents()) {
+      if (contents.isDestroyed()) continue
+      let hostname = ''
+      try { hostname = new URL(contents.getURL()).hostname } catch { continue }
+      if (hostname !== wanted) continue
+      return await contents.executeJavaScript(`[...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
+        .sort((a, b) => b.duration - a.duration).slice(0, 8)
+        .map((e) => e.name.slice(0, 160) + ' asked at ' + Math.round(e.startTime) + ' ms, took ' + Math.round(e.duration) + ' ms')`) as string[]
+    }
+    return []
+  }, host).catch(() => [])
+}
+
 async function screenshot (app: ElectronApplication, host: string, file: string): Promise<string | undefined> {
   const page = app.windows().find((candidate) => {
     try { return new URL(candidate.url()).hostname === host } catch { return false }
@@ -150,6 +170,7 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
       if (since() - errorSince.at >= ERROR_SETTLED_MS) break
     } else {
       errorSince = undefined
+      if (steps.titleMs === undefined && view !== undefined && site.title.test(view.title)) steps.titleMs = since()
       if (view !== undefined && !view.loading && site.title.test(view.title) && ((await activeTabInfo(chrome)).address ?? '').startsWith(`ipfs://${site.name}`)) {
         ok = true
         steps.shownMs = since()
@@ -161,7 +182,8 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
   const ms = since()
   const words = ok ? '' : await pageWords(app, site.name)
   const shot = await screenshot(app, site.name, `${site.name}-${String(attempt)}${ok ? '' : '-failed'}.png`)
-  return { ok, ms, steps, title, words, ...(shot === undefined ? {} : { screenshot: shot }) }
+  const slowest = ok && ms > SLOW_MS ? await slowestFiles(app, site.name) : undefined
+  return { ok, ms, steps, title, words, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }) }
 }
 
 /** The light client's state and checkpoint, as Settings > Web3 says them. */
@@ -187,7 +209,7 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
         await save()
       }
       waiting = failed
-      if (failed.length > 0) {
+      if (failed.length > 0 || result.sites.some((entry) => entry.attempts.some((tried) => tried.slowest !== undefined))) {
         const rows = await settingsRows(app).catch((error: unknown) => ({ state: `unreadable: ${String(error)}`, checkpoint: '' }))
         const lines = mainOutput(app).split('\n').filter((line) => /\[verifier\]|\[ipfs-node\]|\[privacy\]|light client|checkpoint|secure dns|clock/i.test(line)).slice(-60)
         result.settings.push(rows)

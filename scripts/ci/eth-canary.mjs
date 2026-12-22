@@ -12,7 +12,7 @@
  * `always()` step: a runner left with a wrong clock loses its connection to GitHub.
  */
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
@@ -23,6 +23,8 @@ const SPEC_TIMEOUT_MS = 20 * 60_000
 /** How far the clock may be from what was set before the row is reported as not applied: half the smallest row, so a clock put right again never passes it. */
 const CLOCK_TOLERANCE_MS = 15_000
 const LONG_PATH_LENGTH = 120
+/** A page whose last file came this long after its own title is told apart in the table. */
+const LATE_MS = 5_000
 
 export const SETTINGS = [
   { id: 'default' },
@@ -147,16 +149,25 @@ function runSpec (env) {
   return spawnSync(process.execPath, args, { stdio: 'inherit', env: { ...process.env, ...env }, timeout: SPEC_TIMEOUT_MS }).status
 }
 
-function runSetting (setting, out, platform, onRunner) {
+/** The right time as the monotonic clock carries it from the start of this process, whatever the system clock is set to meanwhile. */
+function rightTime () {
+  const startedAt = Date.now()
+  const started = performance.now()
+  return () => startedAt + (performance.now() - started)
+}
+
+/** Whether the clock was as far off as the row asked when the spec began and when it ended. */
+export const clockHeld = (offByMs) => offByMs.every((ms) => Math.abs(ms) < CLOCK_TOLERANCE_MS)
+
+function runSetting (setting, out, platform, onRunner, trueNow) {
   const row = { id: setting.id }
   if (changesSystem(setting) && !onRunner) return { ...row, skipped: 'changes the computer, so it runs only on a GitHub runner' }
   const env = { ORIVON_ETH_LIVE: '1', ORIVON_ETH_LIVE_SETTING: setting.id, ORIVON_ETH_LIVE_OUT: join(out, setting.id) }
   if (setting.profile !== undefined) env.ORIVON_ETH_LIVE_PROFILE_PARENT = profileParent(setting.profile, tmpdir())
-  // The right time as the monotonic clock carries it, whatever the system clock is set to meanwhile.
-  const startedAt = Date.now()
-  const started = performance.now()
-  const trueNow = () => startedAt + (performance.now() - started)
+  /** How far the clock is from the one the row asks for. */
+  const offBy = () => Math.round(Date.now() - trueNow() - setting.clockSeconds * 1000)
   const undo = []
+  rmSync(join(out, setting.id), { recursive: true, force: true })
   try {
     if (setting.zone !== undefined) {
       undo.push(...zoneCommands(platform, UTC))
@@ -170,10 +181,13 @@ function runSetting (setting, out, platform, onRunner) {
     }
     if (setting.clockSeconds !== undefined) {
       undo.push(...clockRestoreCommands(platform))
-      run(clockCommands(platform, trueNow() + setting.clockSeconds * 1000))
+      // Stopping a time service can take many seconds, so the time to set is read after it.
+      run(clockCommands(platform, 0).slice(0, -1))
+      run(clockCommands(platform, trueNow() + setting.clockSeconds * 1000).slice(-1))
+      row.clockOffByMs = [offBy()]
     }
     row.status = runSpec(env)
-    if (setting.clockSeconds !== undefined) row.clockHeld = Math.abs(Date.now() - trueNow() - setting.clockSeconds * 1000) < CLOCK_TOLERANCE_MS
+    if (setting.clockSeconds !== undefined) row.clockOffByMs.push(offBy())
   } catch (error) {
     row.error = error.message
   } finally {
@@ -197,13 +211,17 @@ export function siteCell (attempts) {
   const last = attempts.at(-1)
   if (last === undefined) return 'not tried'
   const retried = attempts.length > 1 ? ` (try ${String(attempts.length)})` : ''
-  if (last.ok) return `${(last.ms / 1000).toFixed(1)} s${retried}`
+  if (last.ok) {
+    // A page can be there to read long before the last of its files has come.
+    const read = last.steps?.titleMs !== undefined && last.ms - last.steps.titleMs > LATE_MS ? ` (the page itself after ${(last.steps.titleMs / 1000).toFixed(1)} s)` : ''
+    return `${(last.ms / 1000).toFixed(1)} s${read}${retried}`
+  }
   return `${`FAILED after ${(last.ms / 1000).toFixed(0)} s: ${last.title || 'no page'}. ${last.words}`.slice(0, 300)}${retried}`
 }
 
 export function rowPassed (row) {
   if (row.skipped !== undefined) return true
-  if (row.error !== undefined || row.clockHeld === false) return false
+  if (row.error !== undefined || (row.clockOffByMs !== undefined && !clockHeld(row.clockOffByMs))) return false
   return row.status === 0 && row.result?.sites.every((site) => site.attempts.at(-1)?.ok === true) === true
 }
 
@@ -214,7 +232,8 @@ export function table (system, rows) {
     const sites = SITES.map(({ name }) => row.result === undefined ? 'FAILED' : cell(siteCell(row.result.sites.find((site) => site.name === name)?.attempts ?? [])))
     const seen = row.result?.seen
     const saw = seen === undefined ? '' : `${seen.timeZone}, language ${seen.appLocale}, region ${seen.systemLocale}, ${seen.calendar}`
-    const note = `${row.clockHeld === false ? 'the clock did not stay as set; ' : ''}${row.error === undefined ? '' : `${row.error}; `}`
+    const clock = row.clockOffByMs === undefined || clockHeld(row.clockOffByMs) ? '' : `the clock was ${row.clockOffByMs.map((ms) => `${(ms / 1000).toFixed(0)} s`).join(', then ')} from what was asked; `
+    const note = `${clock}${row.error === undefined ? '' : `${row.error}; `}`
     return `| ${system} | ${row.id} | ${sites.join(' | ')} | ${cell(`${note}${saw}`)} |`
   })
   return `${head}\n${lines.join('\n')}\n`
@@ -245,13 +264,15 @@ if (isInvokedDirectly(import.meta.url)) {
     restore([...clockRestoreCommands(process.platform), ...zoneCommands(process.platform, UTC), ...languageRestoreCommands(process.platform)])
     process.exit(0)
   }
-  const out = resolve(flag('--out') ?? join('qa-artifacts', 'latest', 'eth-canary'))
+  // Not under qa-artifacts/latest/, which every vitest run empties: only the last setting's evidence would be left.
+  const out = resolve(flag('--out') ?? join('qa-artifacts', 'eth-canary'))
   mkdirSync(out, { recursive: true })
   const system = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' }[process.platform] ?? process.platform
   const rows = []
+  const trueNow = rightTime()
   for (const setting of chosenSettings(flag('--settings'))) {
     console.log(`[eth-canary] ${system}: ${setting.id}`)
-    rows.push(runSetting(setting, out, process.platform, onRunner))
+    rows.push(runSetting(setting, out, process.platform, onRunner, trueNow))
     writeFileSync(join(out, 'matrix.md'), table(system, rows))
   }
   const summary = table(system, rows)

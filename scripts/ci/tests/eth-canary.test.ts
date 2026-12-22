@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SETTINGS, UTC, changesSystem, chosenSettings, clockCommands, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, zoneCommands } from '../eth-canary.mjs'
+import { SETTINGS, UTC, changesSystem, chosenSettings, clockCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, zoneCommands } from '../eth-canary.mjs'
 import { siteTarget } from '../eth-canary-packaged.mjs'
 
 const AT = Date.UTC(2027, 0, 2, 3, 4, 5)
@@ -56,10 +56,22 @@ describe('the eth canary\'s table', () => {
     expect(table('Linux', [row([failed])])).toContain('a \\| b')
   })
 
+  it('says how far the clock was from the one asked for, and that a clock put right again was not held', () => {
+    const smallest = Math.min(...SETTINGS.flatMap((setting) => 'clockSeconds' in setting ? [Math.abs(Number(setting.clockSeconds))] : []))
+    expect(clockHeld([0, smallest * 1000])).toBe(false)
+    expect(table('Windows', [{ ...row([shown]), clockOffByMs: [800, 30_100] }])).toContain('the clock was 1 s, then 30 s from what was asked')
+  })
+
+  it('tells a page there to read from its last file', () => {
+    expect(siteCell([{ ...shown, ms: 102_500, steps: { titleMs: 6_100 } }])).toBe('102.5 s (the page itself after 6.1 s)')
+    expect(siteCell([{ ...shown, steps: { titleMs: 11_000 } }])).toBe('12.3 s')
+  })
+
   it('passes a row only when every site showed with the clock as set', () => {
     expect(rowPassed(row([failed, shown]))).toBe(true)
     expect(rowPassed(row([failed]))).toBe(false)
-    expect(rowPassed({ ...row([shown]), clockHeld: false })).toBe(false)
+    expect(rowPassed({ ...row([shown]), clockOffByMs: [900, 1200] })).toBe(true)
+    expect(rowPassed({ ...row([shown]), clockOffByMs: [900, -30_000] })).toBe(false)
     expect(rowPassed({ id: 'x', skipped: 'not here' })).toBe(true)
   })
 

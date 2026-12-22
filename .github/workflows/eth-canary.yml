@@ -111,7 +111,9 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: eth-canary-${{ matrix.system }}
-          path: qa-artifacts/latest/
+          path: |
+            qa-artifacts/eth-canary/
+            qa-artifacts/latest/
           if-no-files-found: warn
           retention-days: 14
 
