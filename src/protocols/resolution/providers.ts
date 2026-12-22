@@ -23,6 +23,13 @@ export interface NameResolver {
   canonicalName?: (name: string) => string
   /** Throws a ResolutionError; an empty list means the name has no usable record. */
   resolve: (name: string, signal?: AbortSignal) => Promise<NameRecord[]>
+  /**
+   * What this resolver must have before it can answer anything, waited for ahead of a load's own deadline: undefined when it
+   * is ready now, and otherwise a promise that rejects with a ResolutionError when the wait ended without it.
+   */
+  ready?: () => Promise<void> | undefined
+  /** Whether `name` is answered with none of what `ready` waits for, so a load of it waits for nothing. */
+  answersAtOnce?: (name: string) => boolean
 }
 
 /** Inclusive offsets, as an HTTP Range and src/loader/serve/range.ts's ByteRange are. */

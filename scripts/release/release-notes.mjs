@@ -83,7 +83,7 @@ export function whichFileSection({ version, assets, routes, prerelease }) {
   if (has(intel)) row('Mac with an Intel processor', `\`${intel}\``, 'The same, with the Intel file')
   if (has(arm) || has(intel)) row('Mac, from Terminal', `\`${MAC_INSTALL}\``, 'Installs the newest release for your Mac and opens it, with no question from macOS')
   if (has(deb)) row('Debian, Ubuntu, Linux Mint and the like (64-bit)', `\`${deb}\``, `\`sudo apt install ./${deb}\`. The only Linux file Orivon can be made the default browser from`)
-  if (has(appImage)) row('Any other Linux (64-bit)', `\`${appImage}\``, 'Make it executable (`chmod +x`) and run it, nothing is installed. If it does not start on Ubuntu, install `libfuse2`')
+  if (has(appImage)) row('Any other Linux (64-bit)', `\`${appImage}\``, 'Make it executable (`chmod +x`) and run it, nothing is installed. If it says it cannot mount the AppImage, install `fuse3` or run it with `--appimage-extract-and-run`')
   if (routes.aur) row('Arch Linux and its relatives', '`orivon-bin` from the AUR', 'With an AUR helper, for example `yay -S orivon-bin`')
 
   if (rows.length === 0) return null

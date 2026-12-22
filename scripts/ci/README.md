@@ -83,8 +83,8 @@ The screen's visible frame is in `cross-os/screen.txt` of the evidence.
 (Apple silicon). The Linux leg also times what the one-line installer makes, through its launcher
 (`linux-oneline.json`: the AppImage unpacked once at install time and started from disk with no FUSE, which is what a person
 who pastes the install command runs), and for comparison the plain AppImage as it is without the install: unpacked at every
-start (`APPIMAGE_EXTRACT_AND_RUN`, which is what the runner does without libfuse2 and what Ubuntu since 22.10 does:
-`linux-appimage-extract-and-run.json`), then with libfuse2 installed, mounted (`linux-appimage-mounted.json`). Read the three
+start (`APPIMAGE_EXTRACT_AND_RUN`, which is what a person does where it cannot mount:
+`linux-appimage-extract-and-run.json`), then mounted (`linux-appimage-mounted.json`). Read the three
 beside the deb's `linux-current.json` from the same run: the install should cost what the deb does. A first start
 is a new profile, as a first click gets; a next start is that many launches on one profile after one that is not counted.
 The leg uploads `start-probe/<system>-current.json` as the artifact

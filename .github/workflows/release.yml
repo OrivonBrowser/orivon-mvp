@@ -240,6 +240,16 @@ jobs:
           chmod +x release/*.AppImage
           node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs release/*.AppImage
 
+      # The AppImage mounted, as a person runs it: the runner must have no libfuse2, or the launch would not show that none is needed.
+      - name: Launch the AppImage mounted, with no libfuse2
+        if: matrix.platform == 'linux'
+        run: |
+          if ldconfig -p | grep -F 'libfuse.so.2'; then
+            echo '::error::libfuse2 is on this runner, so this launch cannot show that the AppImage needs none'
+            exit 1
+          fi
+          node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs release/*.AppImage
+
       # The deb's desktop entry, and an orivon: link handed to the desktop the way another program hands one. The bare AppImage
       # has no step like this: it registers nothing, by design (ADR-0094).
       - name: The installed deb takes orivon, links
@@ -286,8 +296,8 @@ jobs:
           node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs /opt/Orivon/orivon --runs 3 --label "baseline $BASELINE" --json start-probe/linux-baseline.json
 
       # The one-line Linux install, on the AppImage just built, in a scratch home: no sudo, the AppImage unpacked once into
-      # the install and no copy of it kept, the files it promises, and the launcher starts it. The runner has no libfuse2,
-      # as Ubuntu has not since 22.10: the install needs none.
+      # the install and no copy of it kept, the files it promises, and the launcher starts it. The install mounts
+      # nothing, so it needs no FUSE.
       - name: Install with the one-line installer and launch it
         if: matrix.platform == 'linux'
         run: |
@@ -315,7 +325,7 @@ jobs:
 
       # What a click runs on Linux through the one-line install: the launcher, which starts the unpacked app straight from
       # disk, as the deb does. Then the plain AppImage for comparison, the cost the install removes: unpacked at every start,
-      # which is what one does on this runner (no libfuse2, as on Ubuntu since 22.10), then mounted once libfuse2 is installed.
+      # which is what a person does where it cannot mount, then mounted.
       - name: Time the start of the one-line install, and of the AppImage unpacked at each start and mounted
         if: matrix.platform == 'linux'
         continue-on-error: true
@@ -325,7 +335,6 @@ jobs:
           appimage="$(ls release/*.AppImage)"
           node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$launcher" --runs 3 --label 'one-line install' --json start-probe/linux-oneline.json
           APPIMAGE_EXTRACT_AND_RUN=1 node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$appimage" --runs 3 --label 'AppImage unpacked at each start' --json start-probe/linux-appimage-extract-and-run.json || echo '::warning::a launch of the AppImage failed; its table names it'
-          sudo apt-get install -y libfuse2t64
           node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$appimage" --runs 3 --label 'AppImage mounted' --json start-probe/linux-appimage-mounted.json
 
       # The real path as a user runs it: the newest published release is looked up, downloaded and checked. During a

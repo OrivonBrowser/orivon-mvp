@@ -30,6 +30,10 @@ export interface LightClient {
   /** Logs and transactions of history older than `provider` proves, asked of the same servers through the same route and failover, unproven. */
   readonly serverReads: Eip1193Provider
   status: () => LightClientState
+  /** What a load waits for ahead of its deadline: undefined when synced, otherwise a wait that rejects `not-synced` when it ends without a sync. */
+  readonly ready?: () => Promise<void> | undefined
+  /** Makes the next attempt to start now, if one is waiting; `atOnce` when the computer has come back online. */
+  readonly retryNow?: (atOnce?: boolean) => void
 }
 
 export interface HostDeps {
@@ -86,6 +90,8 @@ export interface RunningHost {
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
   ipfsLookup: (allowed: boolean) => void
+  /** The computer is back online: a light client that failed tries again now. */
+  networkBack: () => void
   /** What the shell says about the hosts it serves from a copy it keeps: the set of them, or the answer to a request it was handed. */
   shell: (message: ShellServes | RelayToHost) => void
 }
@@ -151,6 +157,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     answer,
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
+    networkBack: () => { lightClient?.retryNow?.(true) },
     shell: (message) => {
       if (message.type === 'shell-serves') shell.setServed(message.origins)
       else shell.receive(message)

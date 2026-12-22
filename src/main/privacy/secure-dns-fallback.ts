@@ -37,6 +37,8 @@ export interface Quad9FallbackDeps {
   /** Forgets every address looked up so far, in the sessions that matter. */
   readonly clearCaches: () => Promise<void>
   readonly online: () => boolean
+  /** The network was seen to come back. */
+  readonly reconnected?: () => void
   readonly log: (line: string) => void
   /** Runs `task` every `ms` until the returned function is called. */
   readonly every: (task: () => void, ms: number) => () => void
@@ -98,7 +100,10 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
         deps.every(() => { runCheck() }, QUAD9_CHECK_MS),
         deps.every(() => {
           const now = deps.online()
-          if (now && !wasOnline) runCheck()
+          if (now && !wasOnline) {
+            runCheck()
+            deps.reconnected?.()
+          }
           wasOnline = now
         }, ONLINE_POLL_MS)
       ]

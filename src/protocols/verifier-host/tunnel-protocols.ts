@@ -53,12 +53,13 @@ function refusedSwarm (): Protocol {
 }
 
 /** The proven provider and the server reads of a light client that starts at its first request, so a host that serves no tunnel-profile `.eth` or `.og` name never syncs a second one. */
-function lazyClient (start: () => LightClient): { provider: Eip1193Provider, servers: Eip1193Provider } {
+function lazyClient (start: () => LightClient): { provider: Eip1193Provider, servers: Eip1193Provider, ready: () => Promise<void> | undefined } {
   let client: LightClient | undefined
   const started = (): LightClient => (client ??= start())
   return {
     provider: { request: async (args) => await started().provider.request(args) },
-    servers: { request: async (args) => await started().serverReads.request(args) }
+    servers: { request: async (args) => await started().serverReads.request(args) },
+    ready: () => started().ready?.()
   }
 }
 
@@ -79,10 +80,10 @@ function startNames (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
   const reach = lightClientFetch(lightClient, fetch, deps.localFetch, 'the light client')
   // The refusal depends on the config alone, so the shared client has already reported it to the shell (protocols.ts).
   if ('off' in reach) return ethereumNames(config, deps, { off: `the Ethereum servers set in Settings cannot be used: ${reach.off}` })
-  const { provider, servers } = lazyClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
+  const { provider, servers, ready } = lazyClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
-  return ethereumNames(config, deps, { provider, ccipRequest, servers })
+  return ethereumNames(config, deps, { provider, ccipRequest, servers, ready })
 }
 
 function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean): Protocol {

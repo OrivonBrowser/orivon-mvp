@@ -95,6 +95,35 @@ describe('CheckpointRenewal', () => {
     expect(asked).toEqual([])
   })
 
+  it('asks again at once when the computer is back online, by restarting a running host that had no checkpoint', async () => {
+    vi.setSystemTime(NOW_MS + 60 * 24 * 3600 * 1000)
+    const { renewal, restarts, host } = harness()
+    renewal.chooseForStart()
+    // Two failures: the wait after the second is 30 s.
+    const fail = async (): Promise<void> => { const attempt = renewal.start(); await settle(); await attempt }
+    await fail()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await fail()
+    renewal.networkReturned()
+    expect(restarts()).toBe(0)
+    await vi.advanceTimersByTimeAsync(10_000)
+    host.running = false
+    renewal.networkReturned()
+    expect(restarts()).toBe(0)
+    expect(renewal.due()).toBe(true)
+    host.running = true
+    renewal.networkReturned()
+    expect(restarts()).toBe(1)
+  })
+
+  it('leaves a host that has a checkpoint alone when the computer is back online', () => {
+    const { renewal, restarts } = harness()
+    renewal.chooseForStart()
+    vi.setSystemTime(NOW_MS + 60 * 24 * 3600 * 1000)
+    renewal.networkReturned()
+    expect(restarts()).toBe(0)
+  })
+
   it('gives up the root it started with when the bootstrap is missing, fetches another, and restarts the host with it', async () => {
     const { renewal, saved, restarts } = harness()
     renewal.chooseForStart()
