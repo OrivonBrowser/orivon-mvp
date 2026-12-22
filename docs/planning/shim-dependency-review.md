@@ -172,6 +172,15 @@ alternatives it beat.
 | Package | Provides | Version | License | `.wasm` | Last publish | Maintenance | Pure JS or WebAssembly | Own transitive deps | `check:natives` |
 |---|---|---|---|---|---|---|---|---|---|
 | `@sqlite.org/sqlite-wasm` | `node:sqlite` (`src/shim/sqlite/`) | 3.53.4-build1, pinned exactly | Apache-2.0 (SQLite itself is public domain) | `sqlite3.wasm`, 868,907 bytes (403,423 gzipped) | 2026-09-08 | Published by the SQLite project's own WebAssembly effort, one release per SQLite release | WebAssembly plus JavaScript glue | 0 | Pass |
+| `readable-stream` | the shim's `stream`, inside `@orivon/shim` | 4.8.0 | MIT | None | 2026-10-08 | Node's own streams, published by the Node.js project | Pure JS | 5 (`abort-controller`, `buffer`, `events`, `process`, `string_decoder`) | Pass |
+| `amaro` | TypeScript type stripping for `module.stripTypeScriptTypes` | 1.1.4, pinned by the shim | MIT | Inlined in its JavaScript | 2025-09-28 | Maintained by the Node.js project; Node strips types with it | WebAssembly plus JavaScript glue | 0 | Pass |
+| `acorn` | JavaScript parser, for `vm`, `module` and `repl` | 8.15.0, pinned by the shim | MIT | None | 2025-06-08 | Maintained, the parser most bundlers build on | Pure JS | 0 | Pass |
+| `acorn-walk` | walks `acorn`'s syntax tree | 8.3.5, pinned by the shim | MIT | None | 2026-02-19 | Same project as `acorn` | Pure JS | 1 (`acorn`) | Pass |
+| `@noble/ciphers` | ciphers of `crypto` and the TLS engine | 2.5.0 | MIT | None | 2026-12-08 | Maintained, audited family | Pure JS | 0 | Pass |
+| `@noble/curves` | elliptic curves of `crypto` | 2.5.2 | MIT | None | 2026-12-22 | Maintained, audited family | Pure JS | 1 (`@noble/hashes`) | Pass |
+| `@noble/post-quantum` | post-quantum keys and signatures of `crypto` | 0.8.1 | MIT | None | 2026-12-22 | Maintained, same family | Pure JS | 2 (`@noble/curves`, `@noble/hashes`) | Pass |
+| `fast-png` | PNG reading and writing for `nativeImage` | 8.0.0 | MIT | None | 2025-12-18 | Maintained | Pure JS | 2 (`fflate`, `iobuffer`) | Pass |
+| `jpeg-js` | JPEG reading and writing for `nativeImage` | 0.4.4 | BSD-3-Clause | None | 2022-06-07 | Stale by date, widely used | Pure JS | 0 | Pass |
 
 **Why this package rather than `sql.js` or `wa-sqlite`.** `node:sqlite`'s `DatabaseSync` is
 synchronous and a database must be a real file with page-level I/O, so each commit is durable
