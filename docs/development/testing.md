@@ -454,6 +454,32 @@ built shell and a display); run it after a change to `pane-host.ts`, `attach-vie
 puts a view into a window. `src/main/shell/tests/attach-sites.test.ts` is the part CI runs: no `addChildView`
 outside `attach-view.ts`.
 
+## A slow start
+
+The goal is a first window about a second after the click. A check fails when a start loses it, judged against a bare
+Electron app of the same version started on the same machine in the same minutes, since a fixed number of milliseconds
+would mean something else on every machine ([`scripts/qa/start-budget.mjs`](../../scripts/qa/start-budget.mjs)):
+
+- **The package**: the Release workflow's "Time the start of the installed deb" (`BUDGET_FACTOR_PACKAGE`).
+- **The build from source**: [`test/window/e2e-start-budget.test.ts`](../../test/window/e2e-start-budget.test.ts), a new
+  profile and its next start, with twice the factor so that a loaded machine holds it (`BUDGET_FACTOR_SOURCE`).
+
+A series over budget is measured once more, and only two failures fail. The message reads:
+
+```
+the first window took 3120 ms, over the 1240 ms budget by 1880 ms (bare Electron 310 ms x 4.0): 2010 ms of it between
+appReady and firstWindowStart, which normally takes 186 ms; slowest hooks: extensions (afterReady) 1900 ms
+```
+
+The two marks are the start-up record's ([`src/main/startup/startup-marks.ts`](../../src/main/startup/startup-marks.ts)),
+so the code to read is what runs between them: before `appReady` is the bundle's load and the `beforeReady` hooks; between
+`appReady` and `firstWindowStart` the `afterReady` hooks and the stores' load. To see the functions, profile a start of
+the same build (`ORIVON_STARTUP_PROFILE=<file>`, or the probe's `--profile`) and read that window with
+`node scripts/qa/startup-profile-summary.mjs <file> --from-ms <mark> --to-ms <mark>`.
+
+On Linux the system reports a process's creation up to a second early (it keeps the boot time in whole seconds), so the
+judge takes that part, measured on the bare app, off every mark. A start-up record read by itself still holds it.
+
 ## Electron upgrades
 
 Orivon ships the real uBlock Origin in a new profile, and it blocks only through blocking `webRequest` listeners,
