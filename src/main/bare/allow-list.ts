@@ -2,10 +2,9 @@
 // profile, re-reads it hourly, and answers whether an origin's key is listed now (allow-list-format.ts says what a
 // list is). Electron-free: the read and the store come in through `deps`, and allow-list-runner.ts makes the real ones.
 // The key's apps lose their no-prompt grant at the next read that drops it, or when the copy is 24 hours old.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { canonicalKey } from '../../protocols/ipfs/names.js'
 import { parseBareAllowList } from './allow-list-format.js'
 import type { StoredAllowList } from './allow-list-format.js'
+import { keyOfOrigin } from './ipns-key.js'
 
 export interface BareAllowListStatus {
   /**
@@ -71,23 +70,6 @@ interface Held {
 }
 
 const NONE: ReadonlySet<string> = new Set()
-
-/** The key an origin is named by, only for `https://<label>.ipns.orivon` in its one spelling. */
-function ipnsKeyOfOrigin (origin: string): string | null {
-  if (origin.length > 100) return null
-  let host: string
-  try {
-    const url = new URL(origin)
-    if (url.origin !== origin) return null
-    host = url.hostname
-  } catch {
-    return null
-  }
-  const served = BUILTIN_ADDRESSES.servedName(host)
-  if (served?.namespace !== 'ipns:') return null
-  const key = canonicalKey(served.name)
-  return key !== undefined && BUILTIN_ADDRESSES.originFor('ipns', key) === origin ? key : null
-}
 
 function sameKeys (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every((key) => b.has(key))
@@ -220,7 +202,7 @@ export function createBareAllowList (deps: BareAllowListDeps): BareAllowList {
 
   return {
     listedKeyOf (origin) {
-      const key = ipnsKeyOfOrigin(origin)
+      const key = keyOfOrigin(origin)
       return key !== null && listedNow().has(key) ? key : null
     },
     onChange (listener) {

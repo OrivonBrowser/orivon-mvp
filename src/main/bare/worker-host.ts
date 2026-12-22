@@ -70,6 +70,8 @@ export interface BareWorkerHostDeps {
     listedKeyOf (origin: string): string | null
     onChange (listener: () => void): () => void
   }
+  /** Why a listed app's files or its page are not what its key names, or undefined (`reader-gate.ts`). */
+  readonly readerRefusal: (origin: string, caller: DialogCaller | undefined) => Promise<Pick<BareRefusal, 'code' | 'message'> | undefined>
   /** The sentence for why a route or proxy applies to `origin` now, or undefined (`route-gate.ts`). */
   readonly routeRefusal: (origin: string) => Promise<string | undefined>
   /** Calls the listener when any route changed; returns the way to stop. */
@@ -169,8 +171,16 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     return kind
   }
 
-  /** The route, the runtime and the manifest: everything a question to the person would be pointless without. */
-  async function environmentGates (origin: string): Promise<BareRefusal | { readonly runtimePath: string, readonly declared: WorkerDeclaration }> {
+  /** A listed app holds its pre-grant only for files the browser's own reader read. A page on this computer is asked about instead, whoever serves it. */
+  async function readerGate (origin: string, kind: OriginKind, caller: DialogCaller | undefined): Promise<BareRefusal | undefined> {
+    const refused = kind === 'listed' ? await deps.readerRefusal(origin, caller) : undefined
+    return refused === undefined ? undefined : refuse(origin, refused.code, 'reader', refused.message)
+  }
+
+  /** Who read the app, the route, the runtime and the manifest: everything a question to the person would be pointless without. */
+  async function environmentGates (origin: string, kind: OriginKind, caller: DialogCaller | undefined): Promise<BareRefusal | { readonly runtimePath: string, readonly declared: WorkerDeclaration }> {
+    const reader = await readerGate(origin, kind, caller)
+    if (reader !== undefined) return reader
     const route = await deps.routeRefusal(origin)
     if (route !== undefined) return refuse(origin, 'unavailable', 'route', route)
     const runtime = await deps.runtime()
@@ -196,8 +206,10 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     return { reason: listed ? 'revoked' : 'unlisted', refusal: () => refuse(origin, 'denied', 'consent', 'the grant was withdrawn while the worker was being prepared') }
   }
 
-  /** Looked at just before the process starts: the route, and last the grant, so no wait follows it. */
-  async function stillHolds (origin: string, kind: OriginKind, abandoned: AbortSignal | undefined): Promise<BareRefusal | undefined> {
+  /** Looked at just before the process starts: who read the files the pack was made from, the route, and last the grant, so no wait follows it. */
+  async function stillHolds (origin: string, kind: OriginKind, caller: DialogCaller | undefined, abandoned: AbortSignal | undefined): Promise<BareRefusal | undefined> {
+    const reader = await readerGate(origin, kind, caller)
+    if (reader !== undefined) return reader
     const route = await deps.routeRefusal(origin)
     if (route !== undefined) return refuse(origin, 'unavailable', 'route', route)
     return withdrawn(origin, kind, abandoned)?.refusal()
@@ -269,7 +281,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     // The place is taken before the first wait, so starts made together cannot all pass the limit; the refusal keeps its turn.
     const free = reserve(origin)
     if (free !== undefined) releases.push(free)
-    const environment = await environmentGates(origin)
+    const environment = await environmentGates(origin, kind, caller)
     if ('gate' in environment) return environment
     const { runtimePath, declared } = environment
     const entryProblem = packPathProblem(entry)
@@ -296,7 +308,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     )
     if (!prepared.ok) return refuse(origin, 'invalid', 'pack', prepared.message)
     if (!prepared.pack.files.some((file) => file.path === entry)) return refuse(origin, 'invalid', 'pack', 'the pack does not hold this entry')
-    const changed = await stillHolds(origin, kind, abandoned)
+    const changed = await stillHolds(origin, kind, caller, abandoned)
     if (changed !== undefined) return changed
     const started = await startProcess({ runtimePath, cwd: prepared.dir, entry: join(prepared.dir, ...entry.split('/')), args })
     if (!started.ok) return refuse(origin, 'unavailable', 'spawn', `the process did not start: ${started.message}`)
@@ -347,7 +359,7 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     try {
       const kind = originGate(origin)
       if (typeof kind !== 'string') return kind
-      const environment = await environmentGates(origin)
+      const environment = await environmentGates(origin, kind, caller)
       if ('gate' in environment) return environment
       const unanswered = await questionGate(origin, kind, caller)
       if (unanswered !== undefined) return unanswered

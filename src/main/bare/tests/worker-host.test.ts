@@ -36,6 +36,7 @@ function setup (changes: { runtime?: BareRuntime, declaration?: WorkerDeclaratio
     asked: [] as string[],
     answer: true,
     route: undefined as string | undefined,
+    reader: undefined as Awaited<ReturnType<BareWorkerHostDeps['readerRefusal']>>,
     listed: new Map<string, string>([[LISTED, KEY]]),
     runtime: changes.runtime ?? { ok: true as const, path: process.execPath, version: 'test' },
     order: [] as string[],
@@ -61,6 +62,7 @@ function setup (changes: { runtime?: BareRuntime, declaration?: WorkerDeclaratio
       onRevoked: (listener) => { state.revoked.push(listener); return () => undefined }
     },
     allowList: { listedKeyOf: (origin) => state.listed.get(origin) ?? null, onChange: (listener) => { state.unlisted.push(listener); return () => undefined } },
+    readerRefusal: async () => { state.order.push('reader'); return state.reader },
     routeRefusal: async () => { state.order.push('route'); return state.route },
     onRouteChange: (listener) => { state.routeChanged.push(listener); return () => undefined },
     runtime: async () => { state.order.push('runtime'); return state.runtime },
@@ -136,17 +138,43 @@ describe('the first gate: who may run a worker, and whether the person is asked'
 })
 
 describe('the gates after it, in their order', () => {
+  it('stops a listed app at the reader gate, with its reason, before the route is looked at', async () => {
+    const { host, state } = setup()
+    state.reader = { code: 'denied', message: 'another reader read it' }
+    expect(refusalOf(await host.start(LISTED, 'main.js', [], undefined))).toEqual({ code: 'denied', gate: 'reader', message: 'another reader read it' })
+    expect(await host.paths(LISTED, undefined)).toMatchObject({ code: 'denied', gate: 'reader' })
+    expect(state.order).toEqual(['reader', 'reader'])
+  })
+
+  it('asks who read the files again once the pack is written, so an update that landed meanwhile starts nothing', async () => {
+    const { host, state } = setup({ deps: { startProcess: async () => { throw new Error('a process was started') } } })
+    const packs = state.order
+    const watched = setInterval(() => { if (packs.includes('pack')) state.reader = { code: 'denied', message: 'another reader read it' } }, 0)
+    try {
+      expect(refusalOf(await host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ gate: 'reader' })
+    } finally {
+      clearInterval(watched)
+    }
+  })
+
+  it('does not ask who read a page on this computer', async () => {
+    const { host, state } = setup()
+    state.reader = { code: 'denied', message: 'another reader read it' }
+    workerOf(await host.start(LOOPBACK, 'main.js', [], undefined))
+    expect(state.order).not.toContain('reader')
+  })
+
   it('stops at the route gate before the runtime is looked at', async () => {
     const { host, state } = setup()
     state.route = 'a tunnel applies'
     expect(refusalOf(await host.start(LISTED, 'main.js', [], undefined))).toEqual({ code: 'unavailable', gate: 'route', message: 'a tunnel applies' })
-    expect(state.order).toEqual(['route'])
+    expect(state.order).toEqual(['reader', 'route'])
   })
 
   it('stops at the runtime gate with the runtime\'s reason, before the manifest is read', async () => {
     const { host, state } = setup({ runtime: { ok: false, reason: 'mismatch', detail: 'the file differs from its pin' } })
     expect(refusalOf(await host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ code: 'unavailable', gate: 'runtime', message: expect.stringContaining('mismatch') })
-    expect(state.order).toEqual(['route', 'runtime'])
+    expect(state.order).toEqual(['reader', 'route', 'runtime'])
   })
 
   it('runs route, runtime, manifest entry, the question and pack in that order', async () => {

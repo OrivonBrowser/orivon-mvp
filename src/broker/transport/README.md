@@ -200,11 +200,6 @@ records an answer only while `stillOn` holds when it arrives. `documentOf(sender
 ended by `did-navigate` (a reload too, never a hash change), `render-process-gone` and `destroyed`; every control request is
 held to it in `ipc.ts`, so a page that leaves ends what it asked, and no timer is involved.
 
-**`bare.*` (provisional)** is `orivon.bare`: `bare.run` answers a descriptor of ids and tags and delivers four ports (the IPC
-duplex, stdin, stdout, stderr), each its own credit window ([`relay/bare-worker.ts`](relay/bare-worker.ts)); `bare.awaitExit` is a
-long poll that ends each wait after 25 s. `bare-host.ts` is the worker host's three functions as the broker's `BareHost`,
-`bare-params.ts` the payload checks.
-
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 
 **The folder wording is the owner-approved one** (`d-0032`, 2026-09-16; "This Web3site" stands where it said "This app", under the site wording rule): three drafts were proposed,

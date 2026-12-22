@@ -46,6 +46,7 @@ function parts (changes: Partial<BareLaneParts> = {}): BareLaneParts & { started
     consent: { granted: () => true, ask: async () => true, onRevoked: () => () => undefined },
     runtime: { resolve: async () => ({ ok: true as const, path: process.execPath, version: 'test' }), status: async () => ({ state: 'ready', version: 'test', detail: '' }) },
     limits: { barePackMaxFiles: 100, barePackMaxBytes: 1_000_000, bareStopGraceMs: 400, bareWorkers: 8 },
+    readerRefusal: async () => undefined,
     ...changes
   }
   return made

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,10 +31,16 @@ const firstLine = async (worker: StartedProcess): Promise<string> => await new P
   })
 })
 
+/** Whether `pid` still runs. A killed process its new parent has not collected yet (a container's first process may never do it) still answers a signal: on Linux its state, `Z`, says it has ended. */
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
-    return true
+  } catch {
+    return false
+  }
+  if (process.platform !== 'linux') return true
+  try {
+    return !/^\d+ \(.*\) Z /s.test(readFileSync(`/proc/${String(pid)}/stat`, 'utf8'))
   } catch {
     return false
   }

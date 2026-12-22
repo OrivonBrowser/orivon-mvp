@@ -34,6 +34,7 @@ export interface BareLaneParts {
     status (): Promise<RuntimePin>
   }
   readonly limits: BareWorkerHostDeps['limits']
+  readonly readerRefusal: BareWorkerHostDeps['readerRefusal']
 }
 
 export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareLaneParts): Subsystem {
@@ -58,6 +59,7 @@ export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareL
       const host = createBareWorkerHost({
         consent: parts.consent,
         allowList: parts.allowList,
+        readerRefusal: parts.readerRefusal,
         routeRefusal: async (origin) => await routeRefusal(facts, origin),
         onRouteChange: (listener) => routes().hub.onChange(() => { listener() }),
         runtime: parts.runtime.resolve,

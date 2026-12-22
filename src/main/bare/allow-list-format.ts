@@ -2,8 +2,7 @@
 // question asked, as one JSON file published at one IPNS name, and the copy of it this profile keeps. Pure: no
 // `electron`, no I/O. Durable by content, though it sits in `src/main/`, since only the main process reads the list.
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { canonicalKey } from '../../protocols/ipfs/names.js'
+import { canonicalKey, originOfKey } from './ipns-key.js'
 
 /**
  * The IPNS key the allow-list is published under, compiled into the build: never a setting, never read from a page.
@@ -86,7 +85,7 @@ export function readAllowListText (text: string): { readonly kind: 'ok', readonl
 /** The address of the list's file, in the https form the verifier serves; undefined when `name` is not an IPNS key a host label can hold. */
 export function bareAllowListUrl (name: string): string | undefined {
   const key = canonicalKey(name)
-  const origin = key === undefined ? undefined : BUILTIN_ADDRESSES.originFor('ipns', key)
+  const origin = key === undefined ? undefined : originOfKey(key)
   return origin === undefined ? undefined : `${origin}/${BARE_ALLOW_LIST_FILE}`
 }
 

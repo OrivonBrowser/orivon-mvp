@@ -4,13 +4,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
+import { nodeLoaderStorage } from '../../../loader/cache/node-storage.js'
 import { createPageTracker } from '../../children/page-tracker.js'
 import type { SubsystemContext } from '../../registry.js'
 import { setSystemProxyProbe } from '../../route/system-proxy.js'
 import type { BareProcess, BareRefusal } from '../worker-host.js'
+import { LISTED_NAMES, OTHER_ORIGIN, OWN_ORIGIN, otherReader, ownReader, pinReadBy, rowOf } from './reader-fixtures.js'
 
 // The Bare worker subsystem as the app builds it (`bare-lanes.ts`): the real consent, over a real broker and a fake allow-list.
-// The app's files hold no worker pack, so a start that gets past the consent gate is refused at the pack gate, which proves it passed.
+// The app's files are pinned as read by the browser's own reader and hold no worker pack, so a start that gets past the consent gate is refused at the pack gate, which proves it passed.
 
 const shared = vi.hoisted(() => ({ tracker: undefined as unknown, listed: new Set<string>() }))
 vi.mock('../../children/children-subsystem.js', () => ({ sharedPageTracker: () => shared.tracker }))
@@ -37,6 +39,7 @@ const { startBareWorker } = await import('../worker-host.js')
 
 const LOOPBACK = 'http://127.0.0.1:5173'
 const LISTED = 'https://k51qzi5uqu5dlisted.ipns.orivon'
+const READERS = otherReader(ownReader())
 const WORKER = manifestWith({ bare: { worker: { pack: 'pack/', entries: ['main.js'] } } } as never)
 
 let userData: string
@@ -51,18 +54,23 @@ beforeEach(async () => {
   broker = createBroker(baseDeps())
   await broker.registerApp(LOOPBACK, WORKER)
   await broker.registerApp(LISTED, WORKER)
-  await bareSubsystem.afterReady?.({
-    app: { getPath: () => userData },
-    privateSession: false,
-    routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false },
-    broker
-  } as unknown as SubsystemContext)
+  await nodeLoaderStorage(userData).writePin(LISTED, pinReadBy(LISTED, rowOf(OWN_ORIGIN, READERS)))
+  await bareSubsystem.afterReady?.(context(false))
 })
 afterEach(async () => {
   await bareSubsystem.beforeQuit?.()
   setSystemProxyProbe(undefined)
   await rm(userData, { recursive: true, force: true })
 })
+
+const context = (privateSession: boolean): SubsystemContext => ({
+  app: { getPath: () => userData },
+  privateSession,
+  routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false },
+  integrations: { entries: () => READERS, revocationOf: () => undefined },
+  integrationInstall: { packageNames: LISTED_NAMES },
+  broker
+} as unknown as SubsystemContext)
 
 const refusalOf = async (origin: string): Promise<BareRefusal> => {
   const answer: BareProcess | BareRefusal = await startBareWorker(origin, 'main.js', [], undefined)
@@ -73,6 +81,12 @@ const refusalOf = async (origin: string): Promise<BareRefusal> => {
 describe('the consent the worker host runs on', () => {
   it('grants an origin whose key is listed with no question, and the start goes on to the pack gate', async () => {
     expect(await refusalOf(LISTED)).toMatchObject({ gate: 'pack' })
+    expect(askCaller).not.toHaveBeenCalled()
+  })
+
+  it('refuses a listed origin whose files a reader a site offered read, and asks nothing', async () => {
+    await nodeLoaderStorage(userData).writePin(LISTED, pinReadBy(LISTED, rowOf(OTHER_ORIGIN, READERS)))
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'reader', code: 'denied' })
     expect(askCaller).not.toHaveBeenCalled()
   })
 
@@ -108,16 +122,16 @@ describe('the consent the worker host runs on', () => {
   it('keeps the person\'s off in the profile, so a new run still refuses', async () => {
     installedBareWorkerConsent()?.turnOff(LISTED)
     await bareSubsystem.beforeQuit?.()
-    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: false, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+    await bareSubsystem.afterReady?.(context(false))
     expect(await refusalOf(LISTED)).toMatchObject({ gate: 'consent', message: expect.stringContaining('turned off') })
   })
 
   it('keeps the off in memory only in a private session', async () => {
     await bareSubsystem.beforeQuit?.()
-    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+    await bareSubsystem.afterReady?.(context(true))
     installedBareWorkerConsent()?.turnOff(LISTED)
     await bareSubsystem.beforeQuit?.()
-    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+    await bareSubsystem.afterReady?.(context(true))
     expect(await refusalOf(LISTED)).toMatchObject({ gate: 'pack' })
   })
 })
