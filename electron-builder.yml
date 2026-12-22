@@ -251,6 +251,11 @@ deb:
         Name: New Private Window
         Exec: /opt/Orivon/orivon --new-private-window
 
+# The AppImage is packed with the static type2 runtime, which needs no libfuse2 and starts faster than the old
+# one. The version is pinned on purpose: a new runtime changes only when this line does.
+toolsets:
+  appimage: "1.0.3"
+
 appImage:
   artifactName: ${productName}-${version}-${arch}.${ext}
   desktop:
