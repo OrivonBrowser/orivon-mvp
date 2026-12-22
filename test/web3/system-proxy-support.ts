@@ -422,6 +422,17 @@ export async function resolved (app: ElectronApplication, url: string): Promise<
   }, url)
 }
 
+/**
+ * `resolved`, once each session has its route. A session asked for here may be made by the asking: the product holds a
+ * website's session until it is on its route (`src/main/route/site-sessions.ts`), and `resolveProxy` passes no hold, so
+ * asked in the same turn it answers with the computer's proxy. A name the verifier serves, other than the ones asserted,
+ * answering DIRECT is the sign that the route is set. A session that never gets there is asked anyway, and the assertion fails.
+ */
+export async function resolvedOnRoute (app: ElectronApplication, url: string): Promise<Record<string, string>> {
+  await waitFor(async () => Object.values(await resolved(app, 'https://on-route.eth/')).every((answer) => answer === 'DIRECT'))
+  return await resolved(app, url)
+}
+
 export const report = (label: string, facts: unknown): void => { console.log(`[system-proxy] ${label}: ${JSON.stringify(facts)}`) }
 
 /** What the sheet gives for a name the system's proxy would see, for one the session could not say about, and for one asked for over plain http. */

@@ -69,6 +69,8 @@ export interface BundledExtension {
   path: string
   /** Whether it is installed pinned to the toolbar. */
   pinned: boolean
+  /** For a content blocker: the `webRequest` event whose listener it registers once it filters. Pages wait for it. */
+  readyWhenListening?: string
 }
 
 /** The listed extensions that name a usable file, with the folder each is unpacked into. The list itself is read by the caller. */
@@ -87,13 +89,13 @@ export function parseBundledExtensions (text: string, dir: string, report: (prob
   const found: BundledExtension[] = []
   for (const entry of listed as unknown[]) {
     const item = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
-    const { file, name, pinned } = item
+    const { file, name, pinned, readyWhenListening } = item
     if (typeof file !== 'string' || !/^[\w-][\w.-]*\.crx$/.test(file) || file.includes('..') || typeof name !== 'string') {
       report('a bundled extensions entry has no usable file or name')
       continue
     }
     const folder = file.slice(0, -'.crx'.length)
-    found.push({ name, folder, path: join(dir, 'extensions', folder), pinned: pinned === true })
+    found.push({ name, folder, path: join(dir, 'extensions', folder), pinned: pinned === true, ...(typeof readyWhenListening === 'string' ? { readyWhenListening } : {}) })
   }
   return found
 }
