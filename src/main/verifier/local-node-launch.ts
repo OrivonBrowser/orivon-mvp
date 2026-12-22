@@ -16,6 +16,7 @@ import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { onOwnNodeRouteMoved, ownNodeEndpoint, ownRequestsTunnelled } from '../route/own-requests.js'
 import { systemProxyFor } from '../route/system-proxy.js'
 import { nodesRunThroughTunnel } from './node-route.js'
+import { nodeClockLead, onNodeClockLead } from './node-clock.js'
 
 export interface LocalNodeSpec {
   readonly kind: NodeIdentity
@@ -51,7 +52,8 @@ export function createLocalNodeController (spec: LocalNodeSpec): LocalNodeContro
     dohEndpoints: DEFAULT_ENDPOINTS.dnsOverHttps,
     files: spec.manifest.files,
     apiPortTaken: spec.apiPortTaken,
-    componentName: spec.manifest.name
+    componentName: spec.manifest.name,
+    clock: { lead: nodeClockLead, onMoved: onNodeClockLead }
   })
   app.on('will-quit', () => { made.stop() })
   return made

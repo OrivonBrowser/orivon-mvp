@@ -10,7 +10,8 @@ import { problemOf } from '../../protocols/verifier-host/light-client/rpc-failov
 import { outcomeOf } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { ServerOutcome } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { FetchOutcome, FetchProblem, ToldSilence } from './checkpoint-fetch.js'
-import { beaconJson } from './checkpoint-fetch-net.js'
+import { beaconJson, clockFetch } from './checkpoint-fetch-net.js'
+import { readClocks } from '../../protocols/verifier-host/light-client/clock.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { shippedCheckpointAgeDays, testBeaconApis, testRootApis } from './test-seam.js'
 import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
@@ -38,6 +39,8 @@ export interface RenewalDeps {
   readonly consensus?: () => { readonly url: string, readonly local: boolean }
   /** Told how each request to one of `servers()` ended, by its place there (from 1): for a bug report. */
   readonly heard?: (place: number, outcome: ServerOutcome) => void
+  /** The light client's other servers, asked the time when a lead past a day needs a third operator; `local` names those on this computer or a home network. */
+  readonly clockServers?: () => { readonly urls: readonly string[], readonly local: readonly string[] }
 }
 
 /** A wall clock that moved this far against the monotonic one was set, or the computer slept: a lead measured before says nothing now. */
@@ -64,9 +67,9 @@ export class CheckpointRenewal {
   private bootstrapServer: string | undefined
 
   /** The last lead the beacon servers' time gave, and where the wall clock stood against the monotonic one then. */
-  private measured: { readonly leadMs: number, readonly clock: number } | undefined
+  private measured: { readonly leadMs: number, readonly broad: boolean, readonly clock: number } | undefined
 
-  /** Where the wall clock stood against the monotonic one when an attempt failed on a clock too far off. */
+  /** Where the wall clock stood against the monotonic one when an attempt failed on a clock too far off, or on a wrong date. */
   private offAt: number | undefined
 
   constructor (private readonly deps: RenewalDeps) {}
@@ -75,7 +78,8 @@ export class CheckpointRenewal {
   private forgetSetClock (): void {
     if (this.offAt === undefined || Math.abs(Date.now() - performance.now() - this.offAt) <= CLOCK_SET_MS) return
     this.offAt = undefined
-    if (this.fetcher.lastProblem() === 'clock-off') this.fetcher.reset()
+    const problem = this.fetcher.lastProblem()
+    if (problem === 'clock-off' || problem === 'wrong-date') this.fetcher.reset()
   }
 
   /**
@@ -85,6 +89,12 @@ export class CheckpointRenewal {
   private leadMs (): number {
     if (this.measured !== undefined && Math.abs(Date.now() - performance.now() - this.measured.clock) > CLOCK_SET_MS) this.measured = undefined
     return this.measured?.leadMs ?? 0
+  }
+
+  /** The lead when three operators agreed on it with none differing, for what a clock moved by two servers alone may not reach; 0 otherwise. */
+  broadLeadMs (): number {
+    const leadMs = this.leadMs()
+    return this.measured?.broad === true ? leadMs : 0
   }
 
   /** The time the checkpoint's age is judged by: this computer's, corrected by the lead measured from the beacon servers. */
@@ -228,15 +238,21 @@ export class CheckpointRenewal {
     const outcome = await fetchAgreedCheckpoint(async (url, heard) => await this.counted(url, beaconJson(url, local, heard)), this.servers(), consensus, Math.floor(Date.now() / 1000), {
       rootOnly: this.rootServers(),
       unserved: this.unserved,
-      onLead: (leadMs) => {
-        this.measured = { leadMs, clock: Date.now() - performance.now() }
+      otherClocks: async (beacons) => {
+        const { urls, local: onThisNetwork } = this.deps.clockServers?.() ?? { urls: [], local: [] }
+        const asked = new Set(beacons.map((url) => new URL(url).origin))
+        const others = urls.filter((url) => !asked.has(new URL(url).origin))
+        return others.length === 0 ? { readings: [], asked: 0 } : await readClocks(others, clockFetch(onThisNetwork))
+      },
+      onLead: ({ ms: leadMs, broad }) => {
+        this.measured = { leadMs, broad, clock: Date.now() - performance.now() }
         if (Math.abs(leadMs) >= TOLD_LEAD_MS) console.log(`[verifier] this computer's clock is ${String(Math.round(leadMs / 1000))} s behind the beacon servers' (negative: ahead); the checkpoint is judged by their time`)
       }
     })
     for (const { server, problem, detail } of outcome.silent ?? []) console.log(`[verifier] checkpoint: ${displayEndpoint(server)} gave nothing to use (${problem}: ${detail})`)
     console.log(`[verifier] checkpoint: ${outcome.ok ? `agreed by ${outcome.checkpoint.servers.map((server) => displayEndpoint(server)).join(' and ')}` : `not fetched (${outcome.problem})`} after ${String(Date.now() - started)} ms`)
     if (!outcome.ok) {
-      if (outcome.problem === 'clock-off') this.offAt = Date.now() - performance.now()
+      if (outcome.problem === 'clock-off' || outcome.problem === 'wrong-date') this.offAt = Date.now() - performance.now()
       if (outcome.problem === 'clock-off') console.log(`[verifier] no checkpoint: this computer's clock is ${String(Math.round((outcome.leadMs ?? 0) / 1000))} s behind the beacon servers' (negative: ahead), more than is made up for`)
       return outcome
     }

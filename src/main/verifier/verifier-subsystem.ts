@@ -5,6 +5,7 @@
 // sleep once nothing has needed it for a while. Not critical: without it
 // every such load fails closed and nothing else changes.
 
+import { lendNodeClock } from './node-clock.js'
 import { join } from 'node:path'
 import { app, session } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
@@ -184,6 +185,7 @@ export const lightClientForcedOff = (): boolean => process.env['ORIVON_ETH_LIGHT
 const lightClientSwitchedOff = (): boolean => lightClientForcedOff() || !enabledByPerson()
 
 function changed (): void {
+  lendNodeClock(lightClient, renewal.broadLeadMs())
   for (const listener of listeners) listener()
 }
 
@@ -202,7 +204,7 @@ function consensusOf (): { readonly url: string, readonly local: boolean } {
   return { url: consensusRpc, local: localEndpoints.includes(consensusRpc) }
 }
 
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
+const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
 
 const ipfsFromNode = (seam: EthTestSeam | undefined): boolean => ipfsReadFromNode(seam, ipfsSourceChoice())
 

@@ -84,7 +84,8 @@ export function createLocalRpcFetch (options: LocalRpcFetchOptions = {}): WebFet
     const parsed = new URL(url)
     const https = parsed.protocol === 'https:'
     const method = (init?.method ?? 'GET').toUpperCase()
-    if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') throw new Error(`a local fetch only supports GET, HEAD and POST, not ${method}`)
+    // OPTIONS is what a clock is read with (light-client/clock.ts).
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && method !== 'POST') throw new Error(`a local fetch only supports GET, HEAD, OPTIONS and POST, not ${method}`)
     const body = method === 'POST' ? bodyOf(init?.body) : undefined
     const headers = collectHeaders(init)
     if (body !== undefined) headers['content-length'] = String(typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength)

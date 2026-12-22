@@ -9,6 +9,7 @@ import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import type { LightClientState } from '../../protocols/verifier-host/protocol.js'
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
+import { wrongDateReason } from '../../protocols/verifier-host/light-client/cert-dates.js'
 import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
 
 export interface LightClientView {
@@ -111,6 +112,7 @@ function fetchFailure (problem: FetchProblem, ownBeacon: boolean, leadMs?: numbe
     case 'future': return "the checkpoint the beacon servers gave is dated after this computer's clock, which may be set behind"
     case 'too-old': return "the checkpoint the beacon servers gave is older than a checkpoint may be, which suggests this computer's clock is ahead"
     case 'clock-off': return `this computer's clock is ${leadMs === undefined ? 'far from the beacon servers\'' : `about ${clockOff(leadMs, 'the beacon')}`}, more than Orivon makes up for; set it in the system's date and time settings`
+    case 'wrong-date': return wrongDateReason()
     case 'too-few-servers': return 'fewer than two beacon servers are set'
     case 'no-bootstrap': return `${beaconServer(ownBeacon)} would not start the light client from any recent finalized block`
   }
@@ -155,6 +157,7 @@ function utcMinute (seconds: number): string {
 
 /** Why no checkpoint can be used, and what fixes it, as one sentence for Settings and the error page. */
 export function checkpointProblem (choice: Extract<CheckpointChoice, { ok: false }>, fetchProblem?: FetchProblem, ownBeacon = false, clockLeadMs?: number, silent: readonly ToldSilence[] = []): string {
+  if (fetchProblem === 'wrong-date') return fetchFailure(fetchProblem, ownBeacon)
   if (choice.problem === 'clock-behind' && fetchProblem === 'clock-off') return fetchFailure(fetchProblem, ownBeacon, clockLeadMs)
   if (choice.problem === 'clock-behind') return "this computer's clock is behind the checkpoint shipped with this release, so its age cannot be judged. Setting the clock right lets the light client start"
   const tried = fetchProblem === undefined
@@ -181,7 +184,7 @@ function summaryOf (facts: VerifierFacts, now: number): { state: LightClientView
   if (facts.switchedOff) return { state: 'off', summary: 'Switched off. No .eth or .og name can be verified, so none loads.' }
   if (facts.checkpoint !== undefined && !facts.checkpoint.ok) {
     const ownBeacon = facts.ownServers?.consensus === true
-    const note = (facts.checkpoint.problem !== 'clock-behind' || facts.checkpointFetchProblem === 'clock-off') && facts.checkpointFetchProblem !== undefined ? ` A fresh one could not be fetched: ${fetchFailure(facts.checkpointFetchProblem, ownBeacon, facts.checkpointClockLeadMs, facts.checkpointSilentServers)}.` : ''
+    const note = (facts.checkpoint.problem !== 'clock-behind' || facts.checkpointFetchProblem === 'clock-off' || facts.checkpointFetchProblem === 'wrong-date') && facts.checkpointFetchProblem !== undefined ? ` A fresh one could not be fetched: ${fetchFailure(facts.checkpointFetchProblem, ownBeacon, facts.checkpointClockLeadMs, facts.checkpointSilentServers)}.` : ''
     const refused = facts.checkpoint.problem === 'not-served' || (facts.checkpoint.problem === 'too-old' && facts.checkpoint.skippedUnserved === true)
     return { state: 'failed', summary: refused ? `Not running: ${beaconServer(ownBeacon)} would not start it from the checkpoint it was given, and no other is at hand.${note}` : `Not started: it needs a recent checkpoint to start from.${note}` }
   }
