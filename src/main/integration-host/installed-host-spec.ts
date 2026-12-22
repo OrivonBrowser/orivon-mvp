@@ -168,6 +168,7 @@ export function readInstalledHostSpec (integrations: Pick<IntegrationsService, '
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
     tunnel: egress && first.type === 'tunnel' && hosting === 'page',
+    ...(declaration.type === 'tunnel' && declaration.kinds.includes('udp') ? { tunnelDatagrams: true as const } : {}),
     ...(first.type === 'ai-agent' ? { agent: true as const } : {})
   }
   if (hosting === 'component') {

@@ -340,6 +340,11 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       case 'answer': reply(message); return
       case 'row-fetched': settleRowFetch(message); return
       case 'tunnel-open':
+        // No opener of datagram channels is run, so one is refused as a tunnel that gives none refuses it.
+        if ('kind' in message) {
+          try { post({ type: 'tunnel-opened', id: message.id, ok: false, failure: 'denied' }) } catch { /* the port is gone */ }
+          return
+        }
         if (tunnel !== undefined) { tunnel.open(message); return }
         // A host that is not a tunnel's has nothing to open a stream with.
         try { post({ type: 'tunnel-opened', id: message.id, ok: false }) } catch { /* the port is gone */ }

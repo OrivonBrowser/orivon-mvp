@@ -27,8 +27,13 @@ export interface TunnelStreamTarget {
  */
 export type TunnelRun = (socket: MainWorldSocketBridge, target: TunnelStreamTarget, opened: (ok: boolean, code?: unknown, words?: unknown) => void) => Promise<void>
 
+/** A `tunnel-open` for one connection to a named far end; a datagram channel is not one. */
+export type TunnelStreamOpen = Extract<ToIntegration, { type: 'tunnel-open', host: string }>
+
 /** The closure the main-world installer is handed: `provideTunnel` of the page ends here. */
 export interface HostTunnelBridge {
+  /** Whether the declaration's `kinds` holds `udp`, so that `provideTunnel` takes an opener of datagram channels. */
+  readonly datagrams?: boolean
   readonly provide: (run: TunnelRun) => void
 }
 
@@ -37,12 +42,14 @@ export interface HostTunnelDeps {
   readonly post: (message: FromIntegration) => void
   /** The port the browser delivered for the stream with this id, whenever it arrives. */
   readonly waitForPort: (handleId: string) => Promise<PortLike>
+  /** Whether the declaration's `kinds` holds `udp`; absent means it does not. */
+  readonly datagrams?: boolean
 }
 
 export interface HostTunnel {
   readonly bridge: HostTunnelBridge
   /** A `tunnel-open` the browser sent. */
-  readonly open: (message: Extract<ToIntegration, { type: 'tunnel-open' }>) => void
+  readonly open: (message: TunnelStreamOpen) => void
 }
 
 /** Bytes of any realm: a chunk crosses the bridge as a copy made in the other world, so `instanceof` would name the wrong `Uint8Array`. */
@@ -70,7 +77,7 @@ function guarded (socket: MainWorldSocketBridge): MainWorldSocketBridge {
 export function createHostTunnel (deps: HostTunnelDeps): HostTunnel {
   let run: TunnelRun | undefined
 
-  async function open (message: Extract<ToIntegration, { type: 'tunnel-open' }>): Promise<void> {
+  async function open (message: TunnelStreamOpen): Promise<void> {
     let answered = false
     const answer = (ok: boolean, code?: unknown, words?: unknown): void => {
       if (answered) return
@@ -105,6 +112,7 @@ export function createHostTunnel (deps: HostTunnelDeps): HostTunnel {
 
   return {
     bridge: {
+      datagrams: deps.datagrams === true,
       provide: (registered) => {
         if (run !== undefined) throw toOrivonError('invalid', { message: 'the tunnel opener was registered already' })
         run = registered

@@ -188,7 +188,10 @@ export type {
   IntegrationImplementation,
   TunnelTarget,
   TunnelStream,
-  TunnelOpener
+  TunnelOpener,
+  TunnelDatagram,
+  TunnelDatagrams,
+  TunnelDatagramOpener
 } from './integration-host.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'

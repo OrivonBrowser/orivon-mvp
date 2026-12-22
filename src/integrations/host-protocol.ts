@@ -104,6 +104,8 @@ export type ToIntegration =
   /** `platformCode` is `BUDGET_REASON` when the failure is a `limit` that is a spent daily budget, the one `platformCode` a document may rely on, and is absent otherwise. */
   | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON }
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
+  /** A datagram channel for one identity: the stream has no far end of its own, since each datagram names one. */
+  | { readonly type: 'tunnel-open', readonly id: number, readonly kind: 'udp', readonly isolation: string }
   /** The answer to a `row-fetch`: the server's response as data, its body read to the end within `ROW_FETCH.bodyBytes`. A failure carries the code alone. */
   | { readonly type: 'row-fetched', readonly id: number, readonly ok: true, readonly status: number, readonly statusText: string, readonly headers: ReadonlyArray<readonly [string, string]>, readonly body: Uint8Array }
   | { readonly type: 'row-fetched', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
@@ -114,7 +116,8 @@ export type ToIntegration =
  * answering, which this request is made inside.
  */
 export type FromIntegration =
-  | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: true }
+  /** `tunnel` says `provideTunnel` has run, and `datagrams` that it was given an opener of datagram channels too. */
+  | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: boolean, readonly datagrams?: boolean }
   /** The host's preload refused to take `code` because the implementation lacks `missing`, functions of the standard that the integration was built without. */
   | { readonly type: 'lacks', readonly code: string, readonly missing: readonly string[] }
   /** `proven` (true, when the function said its answer is proven by `IntegrationCallContext.prove`) and `block` (the block it said it proved it at) travel beside the value, never inside it. */
@@ -220,12 +223,12 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
   const { type, id } = data
   switch (type) {
     case 'ready': {
-      const extra = keysOnly(data, ['type', 'provides', 'tunnel'])
+      const extra = keysOnly(data, ['type', 'provides', 'tunnel', 'datagrams'])
       if (extra !== undefined) return refuse(undefined, extra)
       if (!Array.isArray(data.provides) || data.provides.length > MAX_PROVIDED || !data.provides.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return refuse(undefined, 'provides is a list of standard codes')
-      if (data.tunnel === undefined) return { ok: true, message: { type, provides: [...data.provides as string[]] } }
-      if (data.tunnel !== true) return refuse(undefined, 'tunnel is true when the integration registered its opener')
-      return { ok: true, message: { type, provides: [...data.provides as string[]], tunnel: true } }
+      if (data.tunnel !== undefined && data.tunnel !== true) return refuse(undefined, 'tunnel is true when the integration registered its opener')
+      if (data.datagrams !== undefined && typeof data.datagrams !== 'boolean') return refuse(undefined, 'datagrams is true or false')
+      return { ok: true, message: { type, provides: [...data.provides as string[]], ...(data.tunnel === true ? { tunnel: true } : {}), ...(data.datagrams === true ? { datagrams: true } : {}) } }
     }
     case 'lacks': {
       const extra = keysOnly(data, ['type', 'code', 'missing'])
@@ -436,12 +439,14 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       return { ok: true, message: { type, id, ok: true, status, statusText, headers: (headers as Array<[string, string]>).map(([name, value]): [string, string] => [name, value]), body } }
     }
     case 'tunnel-open': {
-      const extra = keysOnly(data, ['type', 'id', 'host', 'port', 'isolation'])
+      const udp = data.kind !== undefined
+      const extra = keysOnly(data, udp ? ['type', 'id', 'kind', 'isolation'] : ['type', 'id', 'host', 'port', 'isolation'])
       if (extra !== undefined) return refuse(id, extra)
-      const { host, port, isolation } = data
-      if (typeof host !== 'string' || host.length === 0 || host.length > MAX_HOST_LENGTH || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535) return refuse(id, 'tunnel-open names a host and a port')
+      const { kind, host, port, isolation } = data
+      if (udp && kind !== 'udp') return refuse(id, 'the only kind a tunnel-open names is udp')
+      if (!udp && (typeof host !== 'string' || host.length === 0 || host.length > MAX_HOST_LENGTH || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535)) return refuse(id, 'tunnel-open names a host and a port')
       if (typeof isolation !== 'string' || isolation.length === 0 || isolation.length > MAX_ISOLATION_LENGTH) return refuse(id, 'tunnel-open carries the isolation token of the connection')
-      return { ok: true, message: { type, id, host, port, isolation } }
+      return { ok: true, message: udp ? { type, id, kind: 'udp', isolation } : { type, id, host: host as string, port: port as number, isolation } }
     }
     default:
       return refuse(id, 'an unknown message type')
