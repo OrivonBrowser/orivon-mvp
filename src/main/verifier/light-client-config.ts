@@ -1,7 +1,7 @@
 // The light client's part of the host's config, built each time the host starts: the servers it asks (Orivon's or the
 // person's), the checkpoint it starts from, and why there is no light client when there can not be. No `electron` import.
 
-import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
+import type { HostConfig, LightClientOffNotice } from '../../protocols/verifier-host/protocol.js'
 import type { CheckpointChoice } from './checkpoint.js'
 import type { FetchProblem, ToldSilence } from './checkpoint-fetch.js'
 import { ethServersLine } from './eth-servers.js'
@@ -21,6 +21,12 @@ export function noCheckpoint (choice: Extract<CheckpointChoice, { ok: false }>, 
   // A checkpoint is fetched again later, but a clock further off than is made up for does not set itself right.
   const retryAt = renewal.problem() === 'clock-off' ? undefined : renewal.retryAt?.()
   return { reason: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem(), servers.own.consensus, renewal.clockLeadMs(), renewal.silent?.())}`, retryAt }
+}
+
+/** Tells a running host, started with no checkpoint, that there is none still; nothing once there is one. */
+export function tellNoCheckpoint (host: { readonly send: (notice: LightClientOffNotice) => unknown }, renewal: Omit<LightClientConfigDeps['renewal'], 'chooseForStart'> & { readonly choose: () => CheckpointChoice }, servers: EthServers): void {
+  const choice = renewal.choose()
+  if (!choice.ok) host.send({ type: 'light-client-off', ...noCheckpoint(choice, renewal, servers) })
 }
 
 export async function lightClientConfig (deps: LightClientConfigDeps): Promise<Pick<HostConfig, 'lightClient' | 'lightClientOff' | 'lightClientOffRetryAt'>> {

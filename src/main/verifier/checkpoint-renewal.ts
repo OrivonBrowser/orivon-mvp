@@ -150,7 +150,7 @@ export class CheckpointRenewal {
   /** The computer is back online: the wait after a failure ends, and a running host that was started with no checkpoint has one asked for. */
   networkReturned (): void {
     this.hurry()
-    if (this.startedWith === undefined) void this.renewForHost()
+    if (this.startedWith === undefined) void this.renewForHost() // orivon:floating-ok -- it catches its own failure
   }
 
   /**

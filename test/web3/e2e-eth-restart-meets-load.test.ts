@@ -19,6 +19,8 @@ const TITLE = 'restart meets load fixture'
 const URL_ASKED = 'https://opens.eth/'
 const GENESIS_SECONDS = 1_606_824_023
 const ROOT = `0x${'a'.repeat(64)}`
+/** The two beacon fixtures answer at two host names, so `localhost` must resolve. */
+const RESOLVER = '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'
 /** How long the checkpoint servers answer nothing, counted from the launch. */
 const SILENT_MS = 40_000
 /** Past the silence, the wait after the failures met during it, and the page's own reload. */
@@ -88,27 +90,27 @@ async function withLateCheckpoint (name: string, restored: boolean): Promise<voi
     let app: ElectronApplication | undefined
     try {
       if (restored) {
-        const first = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env, seedProfile })
+        const first = await launchElectron({ appPath: '.', args: [RESOLVER], env, seedProfile })
         let profile = ''
         try {
           const chrome = await ready(first)
           await clickAddressBarRetrying(chrome, URL_ASKED)
           await waitFor(async () => await title(first).catch(() => undefined) !== undefined, 60_000)
-          profile = profileDirOf(first)
+          profile = profileDirOf(first) ?? ''
         } finally {
           await closeElectron(first, { keepProfile: true })
         }
         // The beacons fall silent again for the start that restores the tab.
         for (const beacon of beacons) beacon.server.close()
         const again = [await lateBeacon(), await lateBeacon()] as const
-        app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ...env, ORIVON_TEST_BEACON_APIS: `http://127.0.0.1:${String(again[0].port)},http://localhost:${String(again[1].port)}` }, reuseProfile: profile })
+        app = await launchElectron({ appPath: '.', args: [RESOLVER], env: { ...env, ORIVON_TEST_BEACON_APIS: `http://127.0.0.1:${String(again[0].port)},http://localhost:${String(again[1].port)}` }, reuseProfile: profile })
         try {
           check('the restored tab opens its page with no click', await shown(app, TITLE, OPENS_WITHIN_MS), String(await title(app)))
         } finally {
           for (const beacon of again) { beacon.server.closeAllConnections(); beacon.server.close() }
         }
       } else {
-        app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env, seedProfile })
+        app = await launchElectron({ appPath: '.', args: [RESOLVER], env, seedProfile })
         const chrome = await ready(app)
         await clickAddressBarRetrying(chrome, URL_ASKED)
         check('the page first says it cannot be checked', await shown(app, 'Cannot check this site right now', 60_000), String(await title(app)))
