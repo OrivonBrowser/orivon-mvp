@@ -6,14 +6,14 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
-import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../../../../test/support/ipfs-gateway-names.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>opens by itself fixture</title><body>here</body>' }
 const URL_ASKED = 'https://opens.eth/'
 /** Long enough that the first load and at least one reload find it not synced. */
 const NOT_SYNCED_MS = 8_000
 
-const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS + DEFAULT_ACTION_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS + 90_000
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS + DEFAULT_ACTION_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS + 120_000
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -42,13 +42,13 @@ async function shown (app: ElectronApplication, title: string, within = 30_000):
 
 it('[app:eth-page-opens-by-itself] a .eth page that cannot open yet says so, and opens by itself once it can', async () => {
   await runPhase('eth-opens-by-itself', async (check) => {
-    const gateway = await startFixtureGateway({ site: SITE })
+    const gateway = await startNamedGateway({ site: SITE })
     let app: ElectronApplication | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'opens.eth': `ipfs://${gateway.roots['site']!}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_ETH_NOT_SYNCED_MS: String(NOT_SYNCED_MS) }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'opens.eth': `ipfs://${gateway.roots['site']!}` }), ...ipfsGatewayEnv(gateway), ORIVON_TEST_ETH_NOT_SYNCED_MS: String(NOT_SYNCED_MS) }
       })
       const running = app
       await waitFor(() => running.windows().length === 2)
@@ -56,7 +56,8 @@ it('[app:eth-page-opens-by-itself] a .eth page that cannot open yet says so, and
       await waitForAddressBarStable(chrome)
       await clickAddressBarRetrying(chrome, URL_ASKED)
 
-      const waiting = await shown(running, 'Cannot verify this name yet')
+      // A new profile's first page is let go once the packages it comes with are added.
+      const waiting = await shown(running, 'Cannot verify this name yet', 60_000)
       check('the page first says it cannot verify yet', waiting !== undefined, JSON.stringify(waiting))
       check('and says that it opens by itself', waiting?.text.includes('This page opens by itself as soon as it can.') === true, waiting?.text)
 
