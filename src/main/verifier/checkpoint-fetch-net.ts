@@ -4,6 +4,7 @@
 // what the answers are worth is checkpoint-fetch.ts.
 
 import type { ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
+import type { WebFetch } from '../../protocols/verifier-host/egress.js'
 import { ownFetch } from '../route/own-requests.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
@@ -49,7 +50,7 @@ export async function beaconJson (url: string, local?: string, heard?: (reading:
     response = await ownFetch(async (target, options) => await net.fetch(target, options))(url, init)
   }
   const serverMs = Date.parse(response.headers.get('date') ?? '')
-  if (Number.isFinite(serverMs)) heard?.({ serverMs, sentAt, receivedAt: Date.now() })
+  if (Number.isFinite(serverMs)) heard?.({ serverMs, sentAt, receivedAt: Date.now(), server: new URL(url).hostname })
   const shown = displayEndpoint(url)
   if (response.status === 404) throw new NotFoundAnswer(`${shown} answered 404`)
   if (response.status === 429) throw new RateLimited(`${shown} answered 429`, retryAfterMs(response.headers.get('retry-after')))
@@ -61,6 +62,20 @@ export async function beaconJson (url: string, local?: string, heard?: (reading:
     return JSON.parse(text)
   } catch {
     throw new MalformedAnswer(`${shown} did not answer with JSON`)
+  }
+}
+
+/** The fetch a clock reading of a light client's server is made with: the same path as `beaconJson`, a server in `local` straight over Node's sockets. */
+export function clockFetch (local: readonly string[]): WebFetch {
+  const localOrigins = new Set(local.map((url) => new URL(url).origin))
+  return async (url, init) => {
+    const options = { ...init, cache: 'no-store', redirect: 'error', credentials: 'omit' } as const
+    if (localOrigins.has(new URL(url).origin)) {
+      localFetch ??= createLocalRpcFetch()
+      return await localFetch(url, options)
+    }
+    const { net } = await import('electron')
+    return await ownFetch(async (target, sent) => await net.fetch(target, sent))(url, options)
   }
 }
 

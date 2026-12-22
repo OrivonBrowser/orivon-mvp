@@ -52,6 +52,8 @@ export interface ControllerDeps {
   readonly proxyConfigured: () => Promise<boolean>
   /** The tunnel the node runs through while the whole browser is on it. Absent: the node always runs directly. */
   readonly route?: NodeRoute
+  /** The lead for the node's wall clock (node-clock.ts), and when it changes. Absent: the node reads this computer's. */
+  readonly clock?: { readonly lead: () => number, readonly onMoved: (listener: () => void) => () => void }
   /** Why the node must not start, in words (a hermetic test run), or undefined. */
   readonly disabled?: () => string | undefined
   readonly apiPort: () => number
@@ -95,6 +97,7 @@ export class LocalNodeController {
   private refusal: string | undefined
   private portWasTaken = false
   private readonly stopWatchingRoute: (() => void) | undefined
+  private readonly stopWatchingClock: (() => void) | undefined
   /** Counts the starts of the process, so an answer to a route ask goes only to the process that asked. */
   private starts = 0
   /** The one ask of the tunnel in flight: every ask that arrives meanwhile is answered from it. */
@@ -133,6 +136,7 @@ export class LocalNodeController {
       this.supervisor.send({ type: 'route-reset' })
       this.recheckRoute().catch((error: unknown) => { console.error(`[${deps.kind.name}] checking the tunnel after it moved failed:`, error) })
     })
+    this.stopWatchingClock = deps.clock?.onMoved(() => { this.supervisor.send({ type: 'clock', leadMs: deps.clock?.lead() ?? 0 }) })
     this.lifecycle = new HostLifecycle({
       start: () => { this.supervisor.start() },
       idle: () => { this.supervisor.idle() },
@@ -220,6 +224,7 @@ export class LocalNodeController {
 
   stop (): void {
     this.stopWatchingRoute?.()
+    this.stopWatchingClock?.()
     this.lifecycle.dispose()
     this.supervisor.stop()
   }
@@ -276,11 +281,12 @@ export class LocalNodeController {
       throw new RefusedToStart(verdict.reason)
     }
     const options = this.deps.options?.()
+    const clockLeadMs = this.deps.clock?.lead() ?? 0
     // Read again after every wait above: the setting can have moved, and a node started direct while the tunnel should carry it is the one thing this must not do.
     const routed = this.deps.route?.required() === true
     // The setting moved during the waits above: what was approved is for the other path, so the check is made again.
     if (routed !== verdict.routed) return await this.configure()
-    return { ...(routed ? { routed: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }) }
+    return { ...(routed ? { routed: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }), ...(clockLeadMs === 0 ? {} : { clockLeadMs }) }
   }
 
   /** A node that runs while its tunnel cannot carry it is stopped and says why, so its card never reads as running with nothing to run on. */

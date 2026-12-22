@@ -29,6 +29,8 @@ export interface NodeServiceDeps {
   readonly route?: RouteSource
   /** The fetch behind the node's DNS-over-HTTPS lookups, which only ever reaches `config.dohEndpoints`; the process's own `fetch` by default. */
   readonly dohFetch?: WebFetch
+  /** How far the node's wall clock is moved from this computer's, in ms, read each time the node asks the time. */
+  readonly clockLead?: () => number
   /** Every log line the node writes, as it writes it. */
   readonly onLog?: (line: string) => void
   readonly pollEveryMs?: number
@@ -86,6 +88,8 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
       stdout: lineSink(onLine),
       stderr: lineSink(onLine)
     })
+    const clockLead = deps.clockLead
+    if (clockLead !== undefined) imports['wasi:clocks/wall-clock'] = movedWallClock(imports['wasi:clocks/wall-clock'] as unknown as WallClock, clockLead)
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
     throw error
@@ -124,6 +128,21 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
     stop: () => {
       stopped = true
       readiness?.stop()
+    }
+  }
+}
+
+type WasiTime = { readonly seconds: bigint, readonly nanoseconds: number }
+type WallClock = Record<string, unknown> & { readonly now: () => WasiTime }
+
+/** `clock` with its `now` moved by `leadMs()`: the node judges its records by it, and its own TLS the certificate dates. */
+export function movedWallClock (clock: WallClock, leadMs: () => number): WallClock {
+  return {
+    ...clock,
+    now: () => {
+      const { seconds, nanoseconds } = clock.now()
+      const moved = seconds * 1_000_000_000n + BigInt(nanoseconds) + BigInt(Math.round(leadMs())) * 1_000_000n
+      return { seconds: moved / 1_000_000_000n, nanoseconds: Number(moved % 1_000_000_000n) }
     }
   }
 }

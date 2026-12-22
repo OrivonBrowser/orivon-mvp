@@ -23,6 +23,7 @@ vi.mock('../checkpoint-fetch-net.js', () => ({
     if (beaconTime.aheadMs !== undefined) heard?.({ serverMs: Date.now() + beaconTime.aheadMs, sentAt: Date.now(), receivedAt: Date.now() })
     const answer = answers.get(url)
     if (answer === undefined) throw new (await import('../checkpoint-fetch.js')).NotFoundAnswer('404')
+    if (answer instanceof Error) throw answer
     return answer
   }
 }))
@@ -53,7 +54,7 @@ const LOCAL_OWN = 'http://127.0.0.1:5052'
 
 interface Harness { renewal: CheckpointRenewal, saved: Array<{ root: string, replacing: ReadonlySet<string> }>, restarts: () => number, host: { running: boolean }, stored: { value: StoredCheckpoint | undefined } }
 
-function harness (saveThrows = false, onSave: () => void = () => {}, consensus?: () => { url: string, local: boolean }): Harness {
+function harness (saveThrows = false, onSave: () => void = () => {}, consensus?: () => { url: string, local: boolean, fallbacks?: readonly string[] }): Harness {
   const saved: Harness['saved'] = []
   const stored: Harness['stored'] = { value: undefined }
   const host = { running: true }
@@ -392,4 +393,47 @@ describe('CheckpointRenewal', () => {
       })
     })
   })
+  describe('when the beacon server the light client bootstraps from does not give the bootstrap', () => {
+    const [ROOT_ONLY] = DEFAULT_ENDPOINTS.checkpointRootApis
+    const bootstrapOf = (server: string): string => `${server}/eth/v1/beacon/light_client/bootstrap/${FRESH}`
+
+    /** The second beacon server and the root server name `FRESH`; the second one alone serves its bootstrap. */
+    function serveWithoutTheFirst (): void {
+      serve(FRESH)
+      answers.delete(bootstrapOf(CONSENSUS!))
+      answers.set(`${ROOT_ONLY!}/eth/v1/beacon/blocks/${String(EPOCH_FIRST)}/root`, { execution_optimistic: false, data: { root: FRESH } })
+      answers.set(bootstrapOf(OTHER!), { data: { header: { beacon: { slot: String(EPOCH_FIRST) } } } })
+    }
+
+    async function renew (renewal: CheckpointRenewal): Promise<void> {
+      renewal.chooseForStart()
+      renewal.recoverUnserved()
+      await settle()
+    }
+
+    it('takes the second server\'s when the first is silent', async () => {
+      const { renewal, saved } = harness()
+      serveWithoutTheFirst()
+      for (const url of [`${CONSENSUS!}/eth/v1/beacon/headers/finalized`, `${CONSENSUS!}/eth/v1/beacon/headers/${String(EPOCH_FIRST)}`, bootstrapOf(CONSENSUS!)]) answers.set(url, new Error('timed out'))
+      await renew(renewal)
+      expect(saved.map((s) => s.root)).toEqual([FRESH])
+      expect(asked).toContain(bootstrapOf(OTHER!))
+    })
+
+    it('does not pass over a root the first has no bootstrap for and the second serves', async () => {
+      const { renewal, saved } = harness()
+      serveWithoutTheFirst()
+      await renew(renewal)
+      expect(saved.map((s) => s.root)).toEqual([FRESH])
+    })
+
+    it('asks no second server when there is none to fall back to, as with a server of the person\'s', async () => {
+      const { renewal, saved } = harness(false, () => {}, () => ({ url: OWN, local: false, fallbacks: [] }))
+      serveWithoutTheFirst()
+      await renew(renewal)
+      expect(saved).toEqual([])
+      expect(asked).not.toContain(bootstrapOf(OTHER!))
+    })
+  })
+
 })
