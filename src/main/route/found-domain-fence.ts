@@ -40,7 +40,7 @@ export function foundRefusal (record: FoundDomain | undefined, via: SessionRoute
   if (record === undefined) return undefined
   if (record.state === 'off') return 'found-off'
   if (record.carrier.kind === 'socks5') return via === 'socks5' ? undefined : 'found-proxy'
-  return via !== undefined && via !== 'held' && supplier === record.carrier.principal ? undefined : 'found-tunnel'
+  return via !== undefined && via !== 'held' && via !== 'socks5' && via !== 'nym' && supplier === record.carrier.principal ? undefined : 'found-tunnel'
 }
 
 /** What the fence reads of the record of found domains; the record is not there before its subsystem has started, and then nothing is found. */

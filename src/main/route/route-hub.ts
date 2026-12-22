@@ -1,7 +1,7 @@
 // Which origins (installed apps and websites alike) go through the proxy, and what each needs running for it: its
 // route (read by the broker and the loader), its loopback front (read by Chromium) and its health (read by the Settings
 // page and the site-info popover). Electron-free. Every tunnel has a front, an identity and a route of its own, by its key. A routed origin whose tunnel has no address,
-// or is gone, gets a route that refuses: it never falls back to a direct one or to another tunnel. When the store cannot say what the person set, every origin goes through the default tunnel.
+// or is gone, gets a route that refuses: it never falls back to a direct one or to another tunnel. When the store cannot say what the person set, every origin goes through the default tunnel, or through Nym when that is the person's address and none is set.
 
 import type { Route, RouteFor, RouteProvider } from '../../broker/route/provider.js'
 import { createSocks5Provider, isolationCredentials } from '../../broker/route/socks5.js'
@@ -20,7 +20,7 @@ import { answeredRoutes } from './answered-routes.js'
 import { answering, nodeRouteNoter, REFUSING_PROVIDER, REFUSING_ROUTE, resolvingByRoute, tracked } from './route-providers.js'
 import { noteTunnelAnswered } from './tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
-import { profileOf } from './site-partition.js'
+import { kindOfProfile, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 
 /** `switch`: the origin's routing changed (its own entry, or the default it follows), `proxy`: the tunnel changed. */
@@ -92,7 +92,7 @@ export function answeredRouteOf (identity: string): AnsweredRoute | undefined {
 export function unreadableTunnel (hub: Pick<RouteHub, 'unreadable' | 'profileFor'>): TunnelKind | undefined {
   if (!hub.unreadable()) return undefined
   const profile = hub.profileFor(SHARED_ORIGIN)
-  return profile === undefined ? undefined : keyOfProfileOrigin(profile)
+  return profile === undefined ? undefined : kindOfProfile(profile)
 }
 
 /** What the Settings page and the popover say about an app's route: `idle` is a route nothing has used yet. */
@@ -233,6 +233,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const isApp = options.isApp ?? (() => true)
   const lookupEndpoints = options.lookupEndpoints ?? []
   const build = (key: string, target: RouteTarget): RouteProvider => options.providerFor?.(key, target) ?? createSocks5Provider({ host: target.host, port: target.port, credentials: credentials(key) })
+  /** An unreadable list does not say which tunnel an origin picked: every origin goes through the default one, or through Nym while the default is the person's own address and none is set. Never direct, and an installed tunnel that is gone stays the default, which refuses. */
+  const unreadableKind = (fallback: TunnelKind): TunnelKind => fallback === 'socks5' && options.targetOf(fallback) === undefined ? 'nym' : fallback
   /** The tunnel `origin` goes through when the default tunnel is `fallback` and the whole browser is `onEverywhere`, or undefined when it is not routed. */
   const kindWith = (origin: string, fallback: TunnelKind, onEverywhere: boolean): TunnelKind | undefined => {
     const own = keyOfProfileOrigin(origin)
@@ -241,7 +243,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     // The shared identity follows the browser-wide setting alone: an unreadable list puts every website in a tunnel profile, but Orivon's own requests do not change with it.
     if (origin === SHARED_ORIGIN) return onEverywhere ? fallback : undefined
     // An unreadable list is not "nothing routed", and does not say which tunnel an origin picked: every origin goes through the default tunnel, which refuses when it cannot carry it.
-    if (store.unreadable()) return fallback
+    if (store.unreadable()) return unreadableKind(fallback)
     const state = tunnelStateOf(store.stateOf(origin), onEverywhere, fallback)
     return state === 'off' ? undefined : state
   }
@@ -255,7 +257,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   /** Whose front and credentials carry `origin`'s traffic: an app its own; a website whose entry is a tunnel that tunnel's profile's, which every such website shares; any other website the shared one. */
   const identityOf = (origin: string): string => {
     if (origin === SHARED_ORIGIN || origin === DIRECT_PROFILE_ORIGIN || keyOfProfileOrigin(origin) !== undefined || isApp(origin)) return origin
-    if (store.unreadable()) return profileOrigin(defaultKind())
+    if (store.unreadable()) return profileOrigin(unreadableKind(defaultKind()))
     const entry = store.stateOf(origin)
     if (entry !== undefined && entry !== 'off') return profileOrigin(entry)
     return entry === undefined && everywhere() ? SHARED_ORIGIN : origin
@@ -388,11 +390,11 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     kindsInUse: () => {
       const kinds = new Set<TunnelKind>()
       if (everywhere()) kinds.add(defaultKind())
-      if (store.unreadable()) kinds.add(defaultKind())
+      if (store.unreadable()) kinds.add(unreadableKind(defaultKind()))
       for (const [, entry] of store.entries()) if (entry !== 'off') kinds.add(entry)
       return [...kinds]
     },
-    profileFor: (origin) => isApp(origin) ? undefined : store.unreadable() ? profileOf(defaultKind()) : profileOf(store.stateOf(origin)),
+    profileFor: (origin) => isApp(origin) ? undefined : store.unreadable() ? profileOf(unreadableKind(defaultKind())) : profileOf(store.stateOf(origin)),
     unreadable: () => store.unreadable(),
     state: (origin) => {
       const kind = kindOf(origin)
@@ -434,9 +436,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       carrierMoved('socks5')
       const candidates = new Set([...(routed(SHARED_ORIGIN) || fronts.has(SHARED_ORIGIN) ? [SHARED_ORIGIN] : []), ...store.origins(), ...fronts.keys(), ...(store.unreadable() || everywhere() ? options.installed?.() ?? [] : [])])
       for (const origin of candidates) {
-        if (kindOf(origin) !== 'socks5') continue
+        // With the list unreadable the address appearing or going moves every origin between Nym and the proxy.
+        if (kindOf(origin) !== 'socks5' && !(store.unreadable() && origin !== SHARED_ORIGIN && defaultKind() === 'socks5')) continue
         void fronts.get(origin)?.then((front) => { front.closeTunnels() }, () => {})
-        emit(origin, true, 'proxy')
+        emit(origin, routed(origin), 'proxy')
       }
     },
     defaultKindChanged: (previous) => {

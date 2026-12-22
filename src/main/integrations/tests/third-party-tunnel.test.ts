@@ -57,7 +57,7 @@ describe('the active tunnel integration', () => {
 })
 
 describe('the tunnels handed to the routes', () => {
-  it('tell the routes after each change of the registry or the grants, and close the servers of every tunnel that is not the active one', () => {
+  it('tell the routes after each change of the registry or the grants, and close the servers of every tunnel that is no longer on', () => {
     const service = open()
     service.install(installed(TUNNEL, 'browser'))
     const stopped: boolean[][] = []
@@ -73,6 +73,9 @@ describe('the tunnels handed to the routes', () => {
     heard.mockClear()
     service.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'on'))
     expect(heard).toHaveBeenCalled()
+    expect(stopped.at(-1), 'a tunnel the person can still pick keeps its server').toEqual([false, true])
+
+    service.change((rows) => setState(rows, REF, 'off'))
     expect(stopped.at(-1)).toEqual([true, true])
 
     stop()

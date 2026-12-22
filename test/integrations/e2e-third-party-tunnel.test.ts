@@ -2,10 +2,10 @@
 // that the person installed and made the active one; the routes file names one website and one `.eth` name as `integration`. Each
 // arrives only through the tunnel's own sockets (the tunnel records the name it was asked for), a decoy on the name's own address is
 // never reached, a website with no pick keeps its own way, a tab set to direct keeps the tunnel such a website picked while it sends
-// the others direct, and when the tunnel is removed the sites that picked it go through the built-in tunnel at once, with their pick
-// and their profile where they were. The person chooses the tunnel where they choose the others: Settings > Tunnels lists it as the
+// the others direct. Before the tunnel is on, and after it is removed, the sites that picked it stop: never through another
+// tunnel and never direct, with their pick and their profile where they were. The person chooses the tunnel where they choose the others: Settings > Tunnels lists it as the
 // default tunnel's third option (after a question about what Orivon's own requests then depend on), the site-info tunnel page lists
-// it beside Nym and the proxy and sends one site through it, and after the removal both say which tunnel went and where sites go now.
+// it beside Nym and the proxy and sends one site through it, and after the removal neither offers it.
 // With the whole browser on the installed tunnel, a site with no pick and the gateway a `.eth` name is read from leave through it
 // alone, and a site it cannot reach fails with no fallback to the built-in tunnel or a direct one.
 //
@@ -190,12 +190,13 @@ const open = async (url: string, title: string): Promise<void> => {
 
 const WEB_ORIGIN = (): string => urlOf(WEB, decoyWeb.port).replace(/\/$/, '')
 
-it('[third-party-tunnel] a website that picked the tunnel before one is active goes through the built-in tunnel, never direct', async () => {
+it('[third-party-tunnel] a website that picked the tunnel before one is on stops, never through the built-in tunnel and never direct', async () => {
   const facts = await tunnel('facts', WEB_ORIGIN())
-  expect(facts, 'the pick reads as the built-in tunnel while no integration is active, and the site keeps its profile').toMatchObject({ kind: 'nym', profile: 'integration' })
+  expect(facts, 'the pick stays the tunnel\'s while no integration is on, and the site keeps its profile').toMatchObject({ kind: 'integration', profile: 'integration' })
 
-  await open(urlOf(WEB, decoyWeb.port), 'through-nym')
-  expect(nymLines().some((line) => line.startsWith('tcp ') && line.endsWith(`${WEB}:${String(decoyWeb.port)}`)), nymLines().join('|')).toBe(true)
+  await clickAddressBarRetrying(chrome, urlOf(WEB, decoyWeb.port))
+  expect((await waitForTab(chrome, { address: urlOf(WEB, decoyWeb.port), title: 'through-nym' }, 8_000)).ok, 'the load fails').toBe(false)
+  expect(nymLines().some((line) => line.includes(WEB)), nymLines().join('|')).toBe(false)
   expect(decoyWeb.hits(), 'it never went direct').toBe(0)
 }, 4 * QA_TEST_TIMEOUT_MS)
 
@@ -357,37 +358,34 @@ it('[third-party-tunnel] with the whole browser on the installed tunnel, a site 
   await again.close()
 }, 8 * QA_TEST_TIMEOUT_MS)
 
-it('[third-party-tunnel] removing the tunnel sends what picked it through the built-in tunnel at once, with its pick and its profile where they were', async () => {
+it('[third-party-tunnel] removing the tunnel stops what picked it, with its pick and its profile where they were', async () => {
   const nymBefore = nymLines().filter((line) => line.includes(WEB)).length
   expect(await tunnel('remove', RELAY)).toEqual({ ok: true })
-  expect(await waitFor(async () => (await tunnel('facts', WEB_ORIGIN())).kind === 'nym', 30_000), 'the site leaves through the built-in tunnel').toBe(true)
+  await delay(500)
 
   const facts = await tunnel('facts', WEB_ORIGIN())
-  expect(facts.profile, 'its profile is where it was').toBe('integration')
-  expect(facts.fallback, 'the person is told which tunnel went and where the sites go now').toEqual({ name: 'Relay tunnel', builtIn: 'nym' })
+  expect(facts, 'the site keeps the tunnel that is gone').toMatchObject({ kind: 'integration', profile: 'integration' })
   const profile = profileDirOf(app)
   if (profile === undefined) throw new Error('the launch has no profile directory')
   const saved = JSON.parse(readFileSync(join(profile, 'routes.json'), 'utf8')) as { via: Record<string, string> }
   // A plain-http origin's setting is held until the next start and never written, so the saved pick is the .eth site's.
   expect(saved.via[`https://${ETH_SITE}`], 'and a saved pick is still saved').toBe('integration')
 
-  await open(`${urlOf(WEB, decoyWeb.port)}after-removal`, 'through-nym')
-  expect(nymLines().filter((line) => line.includes(WEB)).length, 'the next load went through Nym').toBeGreaterThan(nymBefore)
+  const url = `${urlOf(WEB, decoyWeb.port)}after-removal`
+  await clickAddressBarRetrying(chrome, url)
+  expect((await waitForTab(chrome, { address: url, title: 'through-nym' }, 8_000)).ok, 'the load fails').toBe(false)
   await delay(500)
+  expect(nymLines().filter((line) => line.includes(WEB)).length, 'nothing went through the built-in tunnel').toBe(nymBefore)
   expect(decoyWeb.hits(), 'and never direct').toBe(0)
 }, 4 * QA_TEST_TIMEOUT_MS)
 
-it('[third-party-tunnel] after the removal Settings and the site-info page say which tunnel went and where sites go now, and offer only the two built in', async () => {
-  const told = `${NAME} was removed, so sites use Nym again.`
+it('[third-party-tunnel] after the removal Settings and the site-info page offer only the two built in', async () => {
   const settings = await openSettings(app, chrome, 'tunnels')
   await settings.waitForSelector('#row-route-kind select')
   expect(await settings.locator('#row-route-kind option').allTextContents(), 'the installed tunnel is no longer a choice').toEqual(['Nym (built in)', 'Your own SOCKS5 address'])
-  expect(await settings.locator('#row-route-kind').textContent(), 'and the default tunnel row says what went').toContain(told)
-  expect(await settings.locator('#row-route-kind select').inputValue(), 'the saved choice reads as Nym meanwhile').toBe('nym')
   await settings.close()
 
   const popover = await openTunnelPage()
   expect(await popover.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel']))).toEqual(['nym', 'socks5'])
-  expect(await popover.locator('.tunnel-section').textContent(), 'the page of a site that picked it says the same').toContain(told)
   await closeTunnelPage()
 }, 4 * QA_TEST_TIMEOUT_MS)
