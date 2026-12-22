@@ -38,7 +38,7 @@ function joined (store, address, skip, seen) {
 }
 
 /**
- * @param {{ feedsRoute?: boolean, tamperAll?: boolean, holdChunks?: boolean }} [options] `feedsRoute`: answer `/feeds/...` with the newest index (default: a 501); `tamperAll`: flip a byte of every chunk served; `holdChunks`: keep every chunk answer back until `releaseChunks()`, as a node that is slow to answer does
+ * @param {{ feedsRoute?: boolean, tamperAll?: boolean, holdChunks?: boolean, chunkDelayMs?: number }} [options] `feedsRoute`: answer `/feeds/...` with the newest index (default: a 501); `tamperAll`: flip a byte of every chunk served; `holdChunks`: keep every chunk answer back until `releaseChunks()`, as a node that is slow to answer does; `chunkDelayMs`: how long each chunk the store has waits before it is answered, as one a slow line brings does
  */
 export async function startSwarmFixture (options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -66,7 +66,8 @@ export async function startSwarmFixture (options = {}) {
       if (tamperAll || tampered.has(chunk[1])) body[body.length - 1] ^= 0x01
       const answer = () => { answered++; res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(body) }
       if (holding) held.push(answer)
-      else answer()
+      else if (options.chunkDelayMs === undefined) answer()
+      else setTimeout(answer, options.chunkDelayMs)
       return
     }
     const subtree = /^\/bytes\/([0-9a-f]{64})$/.exec(url.pathname)

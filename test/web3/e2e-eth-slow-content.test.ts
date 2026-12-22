@@ -1,12 +1,11 @@
 // A .eth name that is proved and whose content is slow still opens with no click: a Swarm node that gives nothing for a
-// minute (its page reloads itself), and an IPFS root block that trickles for a minute (the mount's deadline is for
+// minute (its page reloads itself), and one whose chunks each come late but keep coming (the mount's deadline is for
 // silence). Content nobody gives still ends on its error page after about the 45 s a mount has.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const URL_ASKED = 'https://slow.eth/'
@@ -15,6 +14,11 @@ const SITE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${TITL
 /** Longer than the 45 s one mount has. */
 const SLOW_MS = 60_000
 const OPEN_WITHIN_MS = 150_000
+/** Under the 30 s one chunk may take, and enough chunks in a row to pass the 45 s in all. */
+const CHUNK_DELAY_MS = 17_000
+/** A key made for this suite; it signs fixture feed updates and nothing else. */
+const FEED_KEY = `0x${'33'.repeat(32)}` as const
+const FEED_TOPIC = 'ef'.repeat(32)
 /** The mount's 45 s, and the room a loaded machine takes to show a page. */
 const SILENT_FAILS_WITHIN_MS = 75_000
 
@@ -73,32 +77,35 @@ it('[app:eth-slow-content-opens] a .eth site on a Swarm node that gives nothing 
   })
 }, TEST_TIMEOUT_MS)
 
-it('a .eth site whose IPFS root trickles for a minute opens, with no error page on the way', async () => {
-  await runPhase('eth-trickling-ipfs', async (check) => {
-    const gateway = await startFixtureGateway({ site: SITE })
-    gateway.trickleRoot('site', SLOW_MS, 20)
+it('a .eth site whose chunks arrive slowly but keep arriving opens, with no error page on the way', async () => {
+  await runPhase('eth-slow-chunks', async (check) => {
+    const node = await startSwarmFixture({ chunkDelayMs: CHUNK_DELAY_MS })
+    // A feed, so that the mount reads one chunk after another: its manifest, its updates, then the site's.
+    const feed = node.addFeed({ privateKey: FEED_KEY, topic: FEED_TOPIC })
+    await feed.publish(node.addSite(SITE))
     try {
       const { found, seen } = await open(
-        { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `ipfs://${gateway.roots['site']!}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url },
+        { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `bzz://${feed.manifest}` }), ORIVON_TEST_SWARM_ENDPOINTS: node.url },
         TITLE, OPEN_WITHIN_MS)
       check('the site is served', found, JSON.stringify(seen))
       check('and nothing else was shown first', seen.join() === TITLE, JSON.stringify(seen))
     } finally {
-      await gateway.close()
+      await node.close()
     }
   })
 }, TEST_TIMEOUT_MS)
 
 it('a .eth site whose content nobody gives still ends on its error page in the time one mount has', async () => {
-  await runPhase('eth-silent-ipfs', async (check) => {
-    const gateway = await startFixtureGateway({ site: SITE }, { hang: true })
+  await runPhase('eth-silent-content', async (check) => {
+    const node = await startSwarmFixture({ holdChunks: true })
+    const root = node.addSite(SITE)
     try {
       const { found, seen } = await open(
-        { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `ipfs://${gateway.roots['site']!}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url },
+        { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `bzz://${root}` }), ORIVON_TEST_SWARM_ENDPOINTS: node.url },
         'Cannot check this site right now', SILENT_FAILS_WITHIN_MS)
       check('the error page is shown', found, JSON.stringify(seen))
     } finally {
-      await gateway.close()
+      await node.close()
     }
   })
 }, TEST_TIMEOUT_MS)
