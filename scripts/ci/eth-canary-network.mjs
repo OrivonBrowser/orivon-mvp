@@ -10,16 +10,14 @@
  *   node scripts/ci/eth-canary-network.mjs --table <folder>     one table from every job's rows.json
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { createSocket } from 'node:dgram'
 import { Resolver, lookup } from 'node:dns/promises'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { connect } from 'node:net'
-import { connect as tlsConnect } from 'node:tls'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { startInspector } from './eth-canary-inspect.mjs'
+import { probe } from './eth-canary-probe.mjs'
 import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
@@ -307,53 +305,6 @@ const inNamespace = (command, env = {}) => {
   return ['ip', 'netns', 'exec', NS, 'setpriv', `--reuid=${uid}`, `--regid=${gid}`, '--init-groups', 'env', ...passedOn({ ...process.env, ...env }), ...command]
 }
 
-function dial (address, port, timeoutMs) {
-  return new Promise((done) => {
-    const socket = connect({ host: address, port, family: 4 })
-    const end = (got) => { socket.destroy(); done(got) }
-    socket.setTimeout(timeoutMs, () => end('timed out'))
-    socket.once('connect', () => end('connected'))
-    socket.once('error', (error) => end(error.code ?? error.message))
-  })
-}
-
-/** A DNS question for `github.com` sent to `server` over UDP. */
-function askUdp (server) {
-  const question = Buffer.from('12340100000100000000000006676974687562' + '03636f6d0000010001', 'hex')
-  return new Promise((done) => {
-    const socket = createSocket('udp4')
-    const end = (got) => { clearTimeout(timer); socket.close(); done(got) }
-    const timer = setTimeout(() => end('no answer'), 4000)
-    socket.once('message', () => end('answered'))
-    socket.once('error', (error) => end(error.code ?? error.message))
-    socket.send(question, 53, server)
-  })
-}
-
-/** `inspected` when a connection to the control host is answered with a certificate under `root`. */
-function inspected (root) {
-  return new Promise((done) => {
-    const socket = tlsConnect({ host: CONTROL_HOST, port: 443, servername: CONTROL_HOST, ca: readFileSync(root) })
-    const end = (got) => { socket.destroy(); done(got) }
-    socket.setTimeout(20_000, () => end('timed out'))
-    socket.once('secureConnect', () => end('inspected'))
-    socket.once('error', (error) => end(error.code ?? error.message))
-  })
-}
-
-/** Run inside the namespace: what can be reached from there. */
-async function probe ({ drop, reject, udp, filtered, root, resolver, timeoutMs }) {
-  const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
-    .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
-  const started = performance.now()
-  const control = await dial(CONTROL_HOST, 443, 20_000)
-  const controlMs = Math.round(performance.now() - started)
-  const extra = udp ? { udpResolver: await askUdp(resolver), udpOther: await askUdp(resolver === '1.1.1.1' ? '9.9.9.9' : '1.1.1.1') } : {}
-  if (filtered) extra.filtered = await lookup(Object.keys(filtered)[0], { family: 4 }).then((found) => found.address, (error) => error.code)
-  if (root !== undefined) extra.inspected = await inspected(root)
-  return { blocked, control, controlMs, ...extra }
-}
-
 function probeInside (spec) {
   const out = sudo(inNamespace([process.execPath, 'scripts/ci/eth-canary-network.mjs', '--probe', JSON.stringify(spec)]))
   return JSON.parse(out.trim().split('\n').at(-1))
@@ -497,7 +448,7 @@ if (isInvokedDirectly(import.meta.url)) {
     console.error('[eth-canary-network] this changes the computer\'s network and clock, so it runs only on a Linux GitHub runner')
     process.exit(2)
   } else if (argv.includes('--probe')) {
-    console.log(JSON.stringify(await probe(JSON.parse(flag('--probe')))))
+    console.log(JSON.stringify(await probe(JSON.parse(flag('--probe')), CONTROL_HOST)))
     process.exit(0)
   } else {
     const out = resolve(flag('--out') ?? join('qa-artifacts', 'eth-network'))
