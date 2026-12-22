@@ -5,8 +5,8 @@ asks to use, the hidden page asks `orivonIntegration.use` for the handle at the 
 tool per function of the group they allowed, written from the standard's own module: the parameter schema from the argument shapes,
 the description from the group's words and the module's description, the name from the code and the function. A code the person did
 not allow gives no handle and no tool, and the model is told in words which code it may not use and each group of a code that is off. A `plan` tool lets the agent put the
-calls it is about to make to the person before it makes them. One more tool works on a folder of the workspace without the model handling its bytes: `keep_site` keeps it in the IPFS node through the
-code's own import calls.
+calls it is about to make to the person before it makes them. Two more tools work on a folder of the workspace without the model handling its bytes: `keep_site` keeps it in the IPFS node through the
+code's own import calls, and `publish_folder` publishes it to Swarm through the code's own upload calls.
 
 | File | Job |
 |---|---|
@@ -17,7 +17,9 @@ code's own import calls.
 | `results.ts` | A result or a refusal as text for the model, and as the outcome and card words the person sees; the mark of a call the person said no to; and the code and function of each call of a plan, which the task keeps for its record |
 | `declines.ts` | The answers of the official codes that are the person's no, as a fixed table of code, function, result member and value, and the one question "is this answer one of them" |
 | `tools.ts` | The tools of one code: the argument check before any call, the call, and how it is counted |
-| `site-folder.ts` | What the tool that sends a folder uses: which folder, whether it fits what the browser takes, and the CAR the page makes of it |
+| `site-folder.ts` | What the tools that send a folder use: which folder, whether it fits what the browser takes, its files, and the CAR the page makes of it |
+| `folder-call.ts` | What those two tools share: what their calls ask, and one call of the code through its handle, counted |
+| `publish-folder.ts` | The `publish_folder` tool: sends a folder of the workspace as one ustar archive with `uploadBegin`, `uploadChunk`, `upload` and `uploadStatus` |
 | `keep-site.ts` | The `keep_site` tool: sends the CAR of a folder of the workspace with `importBegin`, `importChunk` and `importEnd` through the code's handle |
 | `plan-tool.ts` | The `plan` tool: the steps handed unchanged to the browser, and what each answer of the person means to the model |
 | `access.ts` | The tools of a task: which codes are allowed now, the tools of those, the `plan` tool, the codes that are not allowed, and the groups that are off |
@@ -26,7 +28,7 @@ code's own import calls.
 **Tied to Electron?** No. Plain TypeScript for a Chromium page; the counts take the storage they are given and run under
 `fake-indexeddb`. Durable: the module of a code is its standard, not an engine's API.
 
-**What it depends on.** [`../../../../contracts/`](../../../../contracts/) for the handle, the plan step and the shape types; [`../workspace/`](../workspace/) and [`../build/bounds.ts`](../build/bounds.ts) for the files `keep_site` reads and the name of the folder a build writes; [`../../../../protocols/car/`](../../../../protocols/car/) for the CAR's bytes;
+**What it depends on.** [`../../../../contracts/`](../../../../contracts/) for the handle, the plan step and the shape types; [`../workspace/`](../workspace/) and [`../build/bounds.ts`](../build/bounds.ts) for the files `keep_site` reads and the name of the folder a build writes; [`../../../../protocols/car/`](../../../../protocols/car/) for the CAR's bytes and [`../../../../protocols/tar/`](../../../../protocols/tar/) for the archive's;
 [`../../../../standards/`](../../../../standards/) for the JSON modules the tools are made from;
 [`../../../../broker/policy/`](../../../../broker/policy/) for the code grammar, the shape language's checker and its quantity expression, so a
 tool refuses an argument in the words and by the rule the browser would; the tool type of `@earendil-works/pi-agent-core`.

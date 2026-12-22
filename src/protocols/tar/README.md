@@ -1,7 +1,6 @@
 # `src/protocols/tar/`: a folder as one ustar archive
 
-**What lives here.** [`site-tar.ts`](site-tar.ts) writes the files of a folder as the POSIX ustar archive a Swarm node's `/bzz` takes for a
-collection: one regular file per entry, a fixed owner, mode and time, files in the order of their paths, so the same folder is always the same
+**What lives here.** [`site-tar.ts`](site-tar.ts) writes the files of a folder as the POSIX ustar archive a node takes for a folder: one regular file per entry, a fixed owner, mode and time, files in the order of their paths, so the same folder is always the same
 bytes. `pathProblem` says which paths it can hold, `tarLength` how long the archive of given sizes is, and `INDEX_DOCUMENT` and
 `ERROR_DOCUMENT` are the two names a collection is served by.
 

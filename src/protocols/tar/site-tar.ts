@@ -1,5 +1,5 @@
-// A folder as the tar archive the Swarm node's `/bzz` takes for a collection (`Swarm-Collection: true`): one regular file per entry, its path
-// the entry's name, so the manifest the node builds holds exactly the folder's files. A ustar archive with fixed owner, mode and time, files in
+// A folder as the tar archive a node takes for a collection: one regular file per entry, its path the entry's name, so the manifest the node builds
+// holds exactly the folder's files. A ustar archive with fixed owner, mode and time, files in
 // the order of their paths, so the same folder is the same bytes and so the same reference.
 
 export interface TarFile {
