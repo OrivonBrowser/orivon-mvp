@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { AGENT_DECLARATION_ID, AGENT_ORIGIN } from '../../src/builtin-agent/declaration.js'
+import { AGENT_DECLARATION_ID, AGENT_ORIGIN } from '../../src/packages/agent/integration/declaration.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 

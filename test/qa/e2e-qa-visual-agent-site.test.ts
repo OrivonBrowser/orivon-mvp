@@ -7,7 +7,7 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
+import { AGENT_NAME } from '../../src/packages/agent/integration/declaration.js'
 import { TITLE } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDiagnostics } from '../diagnostics-facts.js'
-import { MAX_INCLUDED_TASK_BYTES } from '../../../builtin-agent/last-task.js'
+import { MAX_INCLUDED_TASK_BYTES } from '../../../packages/agent/integration/last-task.js'
 import { agentTaskText, TASK_BEGIN, TASK_END } from '../agent-task-text.js'
 import { buildPayload, cut, fitDiagnostics, isSendable, LIMITS, previewText, taskBlock, wireBody, wireVersion } from '../report-payload.js'
 import { formatArgs, logLines } from '../log-ring.js'

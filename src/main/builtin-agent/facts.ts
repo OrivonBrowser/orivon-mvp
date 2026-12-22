@@ -1,7 +1,7 @@
 // What a bug report says of the built-in agent, which is never what it was asked or answered: whether its files are the ones the build pinned,
 // how many conversations it keeps and how much space they take. The files are checked here, through the loader's own re-verification. The
 // counts come from the agent's session: its hidden page writes them into a cookie of that session after each change, and the browser reads that.
-import { parseUsage } from '../../builtin-agent/usage-cookie.js'
+import { parseUsage } from '../../packages/agent/integration/usage-cookie.js'
 import { resolveVerifiedBundle } from '../../loader/serve/serve.js'
 import type { AgentExportCounts, BuiltInAgentReading } from '../diagnostics/builtin-agent-reading.js'
 import type { EmbeddedBundle } from '../shipped-bundle/assemble.js'

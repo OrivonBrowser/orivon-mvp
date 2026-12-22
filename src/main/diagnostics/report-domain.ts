@@ -5,7 +5,7 @@
 // next and a preview that differed from the send would not be the report.
 import type { WebContents } from 'electron'
 import { agentTaskText } from './agent-task-text.js'
-import type { LastTask } from '../../builtin-agent/last-task.js'
+import type { LastTask } from '../../packages/agent/integration/last-task.js'
 import { dumpFits } from './dumps.js'
 import type { DumpFile } from './dumps.js'
 import { newest } from './crash-records.js'

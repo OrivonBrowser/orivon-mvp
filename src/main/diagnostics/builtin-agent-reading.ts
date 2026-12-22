@@ -1,6 +1,6 @@
 // What a bug report states of the agent that comes with the browser: counts and bytes, never what is in them.
-import { FAILURE_ENDS } from '../../builtin-agent/bounds.js'
-import { TOOL_CODES } from '../../builtin-agent/codes/uses.js'
+import { FAILURE_ENDS } from '../../packages/agent/integration/bounds.js'
+import { TOOL_CODES } from '../../packages/agent/integration/codes/uses.js'
 
 export interface AgentTaskCounts {
   readonly done: number

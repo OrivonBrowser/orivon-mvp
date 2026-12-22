@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
+import { AGENT_ORIGIN } from '../../../packages/agent/integration/declaration.js'
 import { integrationPrincipal, PAYMENTS_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
 import { ADDRESSES } from '../../../protocols/address.js'
 import { ethOnTheIntegrationPath, noNamesOnThePath } from '../../integrations/tests/ens-row.test-helpers.js'

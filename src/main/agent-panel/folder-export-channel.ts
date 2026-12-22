@@ -2,8 +2,8 @@
 // it at is answered, and nothing else; what it sends is checked here and never trusted. Only then is the person's folder picker opened, and
 // what is written goes through ./folder-export.ts. The outcomes are tallied for a bug report as counts, never a path. No Electron import: the
 // web contents are given as the slice used here.
-import { EXPORT_OUTCOMES } from '../../builtin-agent/export-result.js'
-import type { ExportOutcome, ExportResult } from '../../builtin-agent/export-result.js'
+import { EXPORT_OUTCOMES } from '../../packages/agent/integration/export-result.js'
+import type { ExportOutcome, ExportResult } from '../../packages/agent/integration/export-result.js'
 import { AGENT_PANEL_CHANNEL } from '../channels.js'
 import type { PanelContents } from '../integration-host/panel-channel.js'
 import type { AgentExportCounts } from '../diagnostics/builtin-agent-reading.js'

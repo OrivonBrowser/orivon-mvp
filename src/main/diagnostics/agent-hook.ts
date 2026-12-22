@@ -1,6 +1,6 @@
 // How a report reads the AI agent's state, without importing the agent's panel: src/main/agent-panel/ fills the reader once, when it
 // starts. Before that, and in a unit test, the switch reads off and no agent is in use.
-import type { LastTask } from '../../builtin-agent/last-task.js'
+import type { LastTask } from '../../packages/agent/integration/last-task.js'
 import type { AgentReading } from './diagnostics-facts.js'
 
 const NONE: AgentReading = { switchOn: false, inUse: null, panelOpen: false, lastEnd: null }

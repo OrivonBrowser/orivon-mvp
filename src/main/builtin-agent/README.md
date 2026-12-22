@@ -1,6 +1,6 @@
 # `src/main/builtin-agent/`: how the browser carries and starts its own AI agent
 
-**What lives here.** Everything the browser does so that the agent in [`../../builtin-agent/`](../../builtin-agent/) runs the way an
+**What lives here.** Everything the browser does so that the agent in [`../../packages/agent/integration/`](../../packages/agent/integration/) runs the way an
 installed agent does. The files are made and pinned by their hash when the browser is built, and carried with it; the host session serves them
 through the loader's own path (the pin is read back and the whole tree re-verified before a byte is served); the agent's principal
 is an integration principal at an origin no site can hold; and nothing is granted until the person answers the question an install
@@ -60,5 +60,5 @@ and bytes, then tasks by how they ended with their steps and tokens, then the wo
 asking never creates a partition on disk.
 
 **The last task is read from cookies too, and only for a person who asked.** `readLastTask` in `facts-seam.ts` reads the two cookies in which the hidden page leaves
-its most recent task (`../../builtin-agent/last-task.ts`) and parses them as untrusted text. It runs when the person ticks the AI agent's task on the report form, never
+its most recent task (`../../packages/agent/integration/last-task.ts`) and parses them as untrusted text. It runs when the person ticks the AI agent's task on the report form, never
 when the form opens or a report is built without the box; the counts of `facts.ts` need no word of a task.

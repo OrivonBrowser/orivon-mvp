@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { AGENT_ROW_ID } from '../../../builtin-agent/declaration.js'
+import { AGENT_ROW_ID } from '../../../packages/agent/integration/declaration.js'
 import type { RegistryEdit, RegistryReplacement } from '../../../integrations/registry-edit.js'
 import { agentInUse } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ExportOutcome, ExportResult } from '../../../builtin-agent/export-result.js'
+import type { ExportOutcome, ExportResult } from '../../../packages/agent/integration/export-result.js'
 import { AGENT_PANEL_CHANNEL } from '../../channels.js'
 import type { PanelContents } from '../../integration-host/panel-channel.js'
 import type { FolderFs } from '../folder-export.js'

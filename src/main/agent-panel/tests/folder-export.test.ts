@@ -1,6 +1,6 @@
 import { join, sep, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MAX_FILE_BYTES, MAX_WORKSPACE_FILES } from '../../../builtin-agent/workspace/bounds.js'
+import { MAX_FILE_BYTES, MAX_WORKSPACE_FILES } from '../../../packages/agent/integration/workspace/bounds.js'
 import { isInside, planExport, saveToFolder } from '../folder-export.js'
 import type { EntryKind, FolderFs } from '../folder-export.js'
 

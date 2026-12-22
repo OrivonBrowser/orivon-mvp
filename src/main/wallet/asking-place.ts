@@ -3,7 +3,7 @@
 // tab's top frame is still on the site: never on "a tab of that origin". When the tab has gone, left the site, or the
 // page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
 // tab to ask on, and is asked on the wallet's page instead.
-import { AGENT_ORIGIN } from '../../builtin-agent/declaration.js'
+import { AGENT_ORIGIN } from '../../packages/agent/integration/declaration.js'
 import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import type { ProviderLook } from '../../trust/provider-look.js'

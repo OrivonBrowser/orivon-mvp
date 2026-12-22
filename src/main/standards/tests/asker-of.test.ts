@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_ORIGIN, AGENT_ROW_ID } from '../../../builtin-agent/declaration.js'
+import { AGENT_ORIGIN, AGENT_ROW_ID } from '../../../packages/agent/integration/declaration.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { SubsystemContext } from '../../registry.js'
 import { askerOf, isBuiltInAgent } from '../asker-of.js'

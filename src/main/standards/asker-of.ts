@@ -1,6 +1,6 @@
 // Who a question about a read names for a caller, from the registry's rows. Tied to nothing but the subsystem context: the question panel and the registry
 // are handed in by the files that ask.
-import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
+import { AGENT_ROW_ID } from '../../packages/agent/integration/declaration.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Asker } from '../agent-floor/asker-words.js'
 import type { SubsystemContext } from '../registry.js'

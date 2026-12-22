@@ -1,7 +1,7 @@
 // The text of the AI agent's last task as it joins a bug report the person chose to put it in: marked as included by them, redacted and then quoted line by
 // line so that nothing the person or the agent wrote can pass for the marks, and never more than `MAX_INCLUDED_TASK_BYTES`.
-import { MAX_INCLUDED_TASK_BYTES, cutChars } from '../../builtin-agent/last-task.js'
-import type { LastTask, LastTaskCall } from '../../builtin-agent/last-task.js'
+import { MAX_INCLUDED_TASK_BYTES, cutChars } from '../../packages/agent/integration/last-task.js'
+import type { LastTask, LastTaskCall } from '../../packages/agent/integration/last-task.js'
 import { AGENT_MODES } from '../../contracts/index.js'
 import { MODE_WORDS } from '../agent-floor/modes.js'
 
