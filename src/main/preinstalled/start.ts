@@ -17,6 +17,9 @@ import type { SiteExtensions } from '../integrations/carried-extensions.js'
 import { cameWithBuildOf } from '../integrations/carried-checks.js'
 import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
+import { createIntegrationUpdates } from '../integrations/integration-updates.js'
+import type { UpdateExtras } from '../integrations/integration-updates.js'
+import { compareVersions } from '../../broker/policy/version-order.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
 import { answerAsDrawn } from './as-drawn.js'
@@ -53,6 +56,8 @@ export interface StartPreinstallsDeps {
   readonly retriedAtStart?: (origin: string) => Promise<boolean>
   /** Takes every site of a pass for the length of the pass (`PreinstallDeps.holds`), so the person's Try again waits for it. */
   readonly holds?: Holds
+  /** What an update is made of, for the rows a packet's later id is added beside (`PreinstallDeps.bringToBuild`). Absent, they are left as they are. */
+  readonly updateExtras?: UpdateExtras
 }
 
 /** The integrations `site` lists by id, as the manifest of its checked `files` declares them: what the browser ships of the package, never what the network holds now. */
@@ -93,7 +98,26 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
   // What the build vouches for about each packet it embedded: only a site read from its own packet store has it, and only the origins of the packages it carries are asked.
   const vouched = new Map(deps.sites.flatMap((listed) => listed.fromBuild === undefined ? [] : [[listed.site, listed.fromBuild] as const]))
   const carriedBy = (site: PreinstalledSite, origin: string): BuildFacts | undefined => deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true ? undefined : vouched.get(site)
+  const heldGrants = (origin: string): ReadonlyArray<{ readonly version: string }> => base.integrations.grants.list().filter((grant) => grant.origin === origin)
+  /** The update a reload makes, from the packet's files: declarations as accepted move over other files, and one that would ask anything moves nothing, since the question is never shown. */
+  const bringToBuild = async (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>): Promise<'ready' | 'newer'> => {
+    const read = manifestOf(files)
+    if (read.ok && heldGrants(origin).some((grant) => (compareVersions(grant.version, read.manifest.version) ?? 0) > 0)) return 'newer'
+    if (deps.updateExtras === undefined || heldGrants(origin).length === 0) return 'ready'
+    const updates = createIntegrationUpdates({
+      ...base,
+      ...overFiles(base, deps.userData, origin, files),
+      ...deps.updateExtras,
+      ask: async (_caller, spec) => answerAsDrawn(spec),
+      publisher: async () => ({ ok: true, publisher: site.publisher }),
+      paused: () => false
+    }, deps.turns)
+    await updates.reload(origin)
+    return 'ready'
+  }
   return createPreinstaller({
+    holdsRows: (origin) => base.integrations.entries().some((row) => !row.builtIn && row.origin === origin),
+    bringToBuild,
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
     privateSession: deps.privateSession,

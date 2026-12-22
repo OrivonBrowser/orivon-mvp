@@ -132,7 +132,10 @@ export interface PacketListing {
    * being. What is refused is told in a notice, and it is not added again at a later start: the person adds it from the packet's site.
    */
   readonly optional?: readonly string[]
-  /** Ids a later build gave the package: a profile that already holds the packet tries each once, under its own key. */
+  /**
+   * Those of `ids` a later build gave the package. A profile that already holds rows of the packet tries each once, under its own key in the record of tries, after
+   * bringing those rows to the build's files where that asks nothing; a profile the packet was removed from is never given them.
+   */
   readonly later?: readonly string[]
   /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
   readonly starts?: Readonly<Record<string, PacketRowStart>>

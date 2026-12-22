@@ -10,7 +10,7 @@ import { manifestOf } from '../shipped-bundle/listed-files.js'
 import type { Holds } from './holds.js'
 import type { QuitNotice } from './launch.js'
 import type { ListedSite } from './listed.js'
-import { MAX_PREINSTALL_TRIES } from './record.js'
+import { MAX_PREINSTALL_TRIES, laterIdsOf, laterKey } from './record.js'
 import type { PreinstallOutcome, PreinstallRecord } from './record.js'
 import type { PreinstalledSite } from './sites.js'
 import { originOf } from '../integrations/install-entry-points.js'
@@ -48,6 +48,13 @@ export interface PreinstallDeps {
   readonly quit?: QuitNotice
   /** Takes every site of a pass for the length of the pass, so the person's Try again waits for it (`holds.ts`). */
   readonly holds?: Holds
+  /** Whether the profile holds a row of `origin`: only then is it tried with the ids a later build gave the site (`PacketListing.later`). Absent: none is tried. */
+  readonly holdsRows?: (origin: string) => boolean
+  /**
+   * Brings the rows the profile holds of `origin` to `files`, where that asks the person nothing, so an integration added from them runs beside them. `newer`: the rows are of a
+   * later version than the files, which are left alone, and nothing is added now.
+   */
+  readonly bringToBuild?: (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>) => Promise<'ready' | 'newer'>
   /** The clock the pass times each site with, in milliseconds; absent, the real one. */
   readonly now?: () => number
   /** Whether `site`'s try starts no test host because the build carries its files (`carriedByBuild`): the pass's line says so beside the try, so a start that held on to a host is told from one that ran none. Said only of a try that added the site or found it held. Absent, no try is. */
@@ -202,6 +209,97 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
   return { run: async () => await pass(false), again: async () => await pass(true) }
 }
 
+/** Tries `listed` as a whole when the record allows it. `quit`: the browser is going away, and nothing more is begun. */
+async function tryWhole (deps: PreinstallDeps, again: boolean, listed: ListedSite, origin: string, results: PreinstallResult[], timings: string[]): Promise<'quit' | 'done'> {
+  if (again && !isPassingOutcome(deps.record.outcomeOf(origin) ?? '')) return 'done'
+  if (!deps.record.mayTry(origin)) {
+    await settleInterrupted(deps, origin)
+    return 'done'
+  }
+  // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
+  const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
+  if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
+    results.push({ origin, outcome: 'skipped' })
+    return 'done'
+  }
+  if (!deps.record.start(origin)) {
+    noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
+    return 'done'
+  }
+  const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
+  const tried = (deps.now ?? Date.now)()
+  const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+  timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome}${(outcome === 'installed' || outcome === 'present') && deps.checkedByBuild?.(listed.site, origin) === true ? '; checked by the build' : ''})`)
+  leave?.()
+  // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
+  if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
+    deps.record.release(origin)
+    results.push({ origin, outcome })
+    return 'quit'
+  }
+  if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
+  // A packet added whole holds what a later build gave it, so a later id is never tried over it, and one the person removes stays removed.
+  if (outcome === 'installed' || outcome === 'present') {
+    for (const id of laterIdsOf(listed.site)) deps.record.finish(laterKey(origin, id), outcome, true)
+  }
+  results.push({ origin, outcome })
+  return 'done'
+}
+
+/** `site` as far as the one id `id` of it goes: what a try of it adds and how its row starts. */
+function onlyId (site: PreinstalledSite, id: string): PreinstalledSite {
+  const { optional: _optional, later: _later, starts, ...rest } = site
+  const start = starts?.[id]
+  return { ...rest, ids: [id], ...(start === undefined ? {} : { starts: { [id]: start } }) }
+}
+
+/** The ids a later build gave `listed`, each tried once over a profile that already holds the packet's rows. Its result is told in the log and the record alone: no caller reads it as the packet's. */
+async function tryLater (deps: PreinstallDeps, again: boolean, listed: ListedSite, origin: string, timings: string[]): Promise<void> {
+  if (deps.holdsRows === undefined || deps.record.mayTry(origin)) return
+  for (const id of laterIdsOf(listed.site)) {
+    const key = laterKey(origin, id)
+    if (deps.quit?.quitting() === true) return
+    if (again && !isPassingOutcome(deps.record.outcomeOf(key) ?? '')) continue
+    if (!deps.record.mayTry(key)) {
+      if (deps.record.cutShortOf(key) > 0) deps.record.giveUp(key, 'refused-interrupted')
+      continue
+    }
+    if (!deps.holdsRows(origin)) {
+      // The person removed the whole packet, which stays removed: written down so that an Add of one of its integrations brings no other with it at a later start.
+      if (deps.record.added(origin)) deps.record.giveUp(key, 'refused-removed')
+      continue
+    }
+    const one: ListedSite = { ...listed, site: onlyId(listed.site, id) }
+    if (!deps.record.start(key)) {
+      noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
+      continue
+    }
+    const leave = deps.quit?.whileTrying(() => { deps.record.release(key) })
+    const tried = (deps.now ?? Date.now)()
+    const loaded = await load(one, origin)
+    let held: 'ready' | 'newer' = 'ready'
+    try {
+      if ('files' in loaded) held = await deps.bringToBuild?.(one.site, origin, loaded.files) ?? 'ready'
+    } catch (error) {
+      deps.log?.(`[preinstalled] the rows of ${origin} were not brought to this build's files: ${String(error)}`)
+    }
+    if (held === 'newer') {
+      leave?.()
+      deps.record.release(key)
+      deps.log?.(`[preinstalled] ${origin} runs a later version than this build carries, so ${id} is not added from the build's files`)
+      continue
+    }
+    const outcome = await attempt(deps, one, origin, deps.record.triesOf(key) + 1, loaded)
+    timings.push(`${new URL(origin).host}#${id} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome})`)
+    leave?.()
+    if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
+      deps.record.release(key)
+      return
+    }
+    if (!deps.record.finish(key, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${key} ended could not be written; it stays recorded as started`)
+  }
+}
+
 async function tryEach (deps: PreinstallDeps, again: boolean, results: PreinstallResult[], timings: string[]): Promise<readonly PreinstallResult[]> {
   for (const listed of deps.sites) {
     let origin: string
@@ -213,34 +311,8 @@ async function tryEach (deps: PreinstallDeps, again: boolean, results: Preinstal
       continue
     }
     if (deps.quit?.quitting() === true) break
-    if (again && !isPassingOutcome(deps.record.outcomeOf(origin) ?? '')) continue
-    if (!deps.record.mayTry(origin)) {
-      await settleInterrupted(deps, origin)
-      continue
-    }
-    // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
-    const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
-    if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
-      results.push({ origin, outcome: 'skipped' })
-      continue
-    }
-    if (!deps.record.start(origin)) {
-      noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
-      continue
-    }
-    const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
-    const tried = (deps.now ?? Date.now)()
-    const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
-    timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome}${(outcome === 'installed' || outcome === 'present') && deps.checkedByBuild?.(listed.site, origin) === true ? '; checked by the build' : ''})`)
-    leave?.()
-    // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
-    if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
-      deps.record.release(origin)
-      results.push({ origin, outcome })
-      break
-    }
-    if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
-    results.push({ origin, outcome })
+    if (await tryWhole(deps, again, listed, origin, results, timings) === 'quit') break
+    await tryLater(deps, again, listed, origin, timings)
   }
   return results
 }
