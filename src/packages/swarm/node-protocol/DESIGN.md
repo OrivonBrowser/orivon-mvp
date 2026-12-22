@@ -149,7 +149,7 @@ figure the sheet gives, which says only that a site of a few megabytes is within
 once may stall until it comes back. A chequebook, which would let the node pay past the credit, is not needed for sites of a
 few megabytes; the package that publishes sites decides whether a larger one needs it.
 
-**An upload is one archive and one wait.** [`site-tar.ts`](site-tar.ts) writes a folder as the ustar archive the node's `/bzz` takes
+**An upload is one archive and one wait.** [`site-tar.ts`](../../../protocols/tar/site-tar.ts) writes a folder as the ustar archive the node's `/bzz` takes
 with `Swarm-Collection: true`: one regular file per path, owner, mode and time fixed and files in path order, so the same folder is the
 same bytes and the same reference. A path that is not a plain relative path, or that two files share, stops the archive. The node answers
 only once every chunk is taken, so the browser sees no count of chunks sent, and the node's own upload tag

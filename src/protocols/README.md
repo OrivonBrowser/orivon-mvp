@@ -7,7 +7,7 @@ URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`registry.ts`](registr
 fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); no protocol of its own: each is an integration of a package ([`../packages/`](../packages/)), added as "Adding a protocol" says; the
 gateway scheduling the content-addressed readers share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
-that runs a node of Orivon's own on this computer; [`car/`](car/), the one writer of a CAR; and [`nym-tunnel/`](nym-tunnel/), the
+that runs a node of Orivon's own on this computer; [`car/`](car/), the one writer of a CAR; [`tar/`](tar/), the one writer of the ustar archive a folder is posted to Swarm as; and [`nym-tunnel/`](nym-tunnel/), the
 process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`servers/`](servers/): the rules for a server address the person types.
 
 Three top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains and the address schemes no protocol

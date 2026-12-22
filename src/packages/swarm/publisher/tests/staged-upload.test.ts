@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tarOf } from '../../node-protocol/site-tar.js'
+import { tarOf } from '../../../../protocols/tar/site-tar.js'
 import type { Stamp } from '../../node-protocol/storage-plan.js'
 import type { NodeApi, PostedReference, UploadRequest } from '../node-api.js'
 import { BATCH_WORDS, FAILED_WORDS, NODE_DOWN, NOT_LISTED, NOT_WHOLE } from '../page-words.js'
