@@ -4,24 +4,18 @@
 import { fail } from '../../../broker/errors.js'
 import { parsePrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import { CLAUDE_CODE_ID } from '../claude-code/limits.js'
-import { MODEL_CODE } from '../model-providers/model-provider.js'
-import type { Catalogue } from '../model-providers/model-lists.js'
-import type { ModelRequest } from '../model-providers/model-types.js'
 import type { CodeProvider, ProviderContext, ProviderTable } from '../standard-router.js'
 import { paymentWalk } from '../who-pays.js'
 import type { PaymentWalk } from '../who-pays.js'
-import { buildIndex } from './canonical-models.js'
-import type { CanonicalIndex } from './canonical-models.js'
 import { listFor, rawIdOf } from './site-listing.js'
 import type { Listed, SiteScope } from './site-listing.js'
+
+const MODEL_CODE = 'LLM_0_1'
 
 /** How long a provider that has not listed its models is waited for: the others are listed without it. */
 export const SOURCE_WAIT_MS = 5_000
 
 export interface FaceDeps {
-  /** The library's catalogue of models, from every service it has one for. Rejects when it cannot be read. */
-  readonly catalogue: () => Promise<Catalogue>
   /** The key the ids of unknown models are made from (`site-key.ts`). */
   readonly key: () => Promise<Uint8Array>
   /** The person's setting: may a call a plan could not answer go on to a connection paid per request. */
@@ -48,14 +42,9 @@ const refusal = (): Error => fail('unavailable', 'no model here can answer this'
 const isUnavailable = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'unavailable'
 
 export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable {
-  const indexes = new WeakMap<Catalogue, CanonicalIndex>()
-
   function scopeOf (round: Round): Promise<SiteScope> {
     round.scope ??= (async () => {
-      const [catalogue, key] = await Promise.all([deps.catalogue(), deps.key()])
-      const index = indexes.get(catalogue) ?? buildIndex(catalogue)
-      indexes.set(catalogue, index)
-      return { caller: round.caller, key, index }
+      return { caller: round.caller, key: await deps.key() }
     })()
     return round.scope
   }
@@ -84,7 +73,7 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
   function listingOf (round: Round, context: ProviderContext): Promise<readonly Listed[]> {
     round.listing ??= (async () => {
       const scope = await scopeOf(round)
-      const sources = await Promise.all(round.providers.map(async (provider) => ({ id: provider.id, aliases: provider.id === CLAUDE_CODE_ID, entries: await rawList(round, provider, context) ?? [] })))
+      const sources = await Promise.all(round.providers.map(async (provider) => ({ id: provider.id, entries: await rawList(round, provider, context) ?? [] })))
       return listFor(scope, sources)
     })()
     return round.listing
@@ -98,7 +87,7 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
 
   /** The request with the model named in the provider's own id, or undefined when this provider does not offer it. A request that names no model is the provider's to answer. */
   async function translated (round: Round, provider: CodeProvider, args: readonly unknown[], context: ProviderContext): Promise<readonly unknown[] | undefined> {
-    const request = args[0] as ModelRequest
+    const request = args[0] as { readonly model?: string }
     if (request.model === undefined) return args
     const entries = await rawList(round, provider, context)
     if (entries === undefined) {
@@ -107,7 +96,7 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     }
     const scope = await scopeOf(round).catch(() => undefined)
     if (scope === undefined) return undefined
-    const own = rawIdOf(listFor(scope, [{ id: provider.id, aliases: provider.id === CLAUDE_CODE_ID, entries }]).find(({ entry }) => entry.id === request.model), provider.id)
+    const own = rawIdOf(listFor(scope, [{ id: provider.id, entries }]).find(({ entry }) => entry.id === request.model), provider.id)
     return own === undefined ? undefined : [{ ...request, model: own }, ...args.slice(1)]
   }
 

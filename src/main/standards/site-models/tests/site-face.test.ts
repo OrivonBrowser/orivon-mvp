@@ -4,17 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { CLAUDE_CODE_ID } from '../../claude-code/limits.js'
 import { failureError } from '../../model-providers/failure-kinds.js'
-import { HELLO, MODEL, OTHER_SITE, SITE, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, refusesAtOnce, respondOf, rig } from './face-support.js'
+import { HELLO, MODEL, OTHER_SITE, SITE, SONNET_KNOWN, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, refusesAtOnce, respondOf, rig } from './face-support.js'
 
 const KEY_CONNECTION = 'model-aaaaaaaaaaaa'
 const AGGREGATOR = 'model-bbbbbbbbbbbb'
 const LOCAL = 'model-eeeeeeeeeeee'
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = SONNET_KNOWN.id
 
-/** An API key and a plan that offer the same model: the key by its dated id, the plan by the alias of its family. */
+/** An API key and a plan that offer the same model: the key by the maker's id, the plan by an alias of its own, both saying which model it is. */
 function pair (over: { plan?: Parameters<typeof fake>[0]['respond'], key?: Parameters<typeof fake>[0]['respond'] } = {}) {
-  const key = fake({ id: KEY_CONNECTION, billing: 'per-request', models: [model('claude-sonnet-5-5', { contextTokens: 1_000_000, outputTokens: 128_000, images: true })], ...over.key === undefined ? {} : { respond: over.key } })
-  const plan = fake({ id: CLAUDE_CODE_ID, billing: 'subscription', models: [model('sonnet', { contextTokens: 200_000, outputTokens: 32_000, images: false })], ...over.plan === undefined ? {} : { respond: over.plan } })
+  const key = fake({ id: KEY_CONNECTION, billing: 'per-request', models: [model('claude-sonnet-5-5', { known: SONNET_KNOWN, contextTokens: 1_000_000, outputTokens: 128_000, images: true })], ...over.key === undefined ? {} : { respond: over.key } })
+  const plan = fake({ id: CLAUDE_CODE_ID, billing: 'subscription', models: [model('sonnet', { known: SONNET_KNOWN, contextTokens: 200_000, outputTokens: 32_000, images: false })], ...over.plan === undefined ? {} : { respond: over.plan } })
   return { key, plan }
 }
 
@@ -33,7 +33,7 @@ describe('models, for a site', () => {
     expect(await modelsOf(rigged)).toEqual(before)
   })
 
-  it('names a model the catalogue does not know by an id of this site alone, and by what it can do', async () => {
+  it('names a model no provider says it knows by an id of this site alone, and by what it can do', async () => {
     const local = fake({ id: LOCAL, billing: 'none', models: [model('llama3.2:latest', { name: 'Llama 3.2', images: false })] })
     const rigged = rig([local])
     const mine = await modelsOf(rigged, SITE) as Array<{ id: string, name: string }>
@@ -81,7 +81,7 @@ describe('models, for a site', () => {
 
 describe('respond, for a site', () => {
   it('is answered by the first connection in the person\'s order that offers the model, which is asked by its own id', async () => {
-    const aggregator = fake({ id: AGGREGATOR, billing: 'per-request', models: [model('anthropic/claude-sonnet-5.5')] })
+    const aggregator = fake({ id: AGGREGATOR, billing: 'per-request', models: [model('anthropic/claude-sonnet-5.5', { known: SONNET_KNOWN })] })
     const { key, plan } = pair()
     const rigged = rig([aggregator, key, plan])
     const answer = await respondOf(rigged, { model: SONNET })
@@ -104,7 +104,7 @@ describe('respond, for a site', () => {
     expect(JSON.stringify({ ...second, items: [] })).toBe(JSON.stringify({ ...first, items: [] }))
   })
 
-  it('is answered by a model of no catalogue through the id of this site, and by no other site\'s id for it', async () => {
+  it('is answered by a model no provider says it knows through the id of this site, and by no other site\'s id for it', async () => {
     const local = fake({ id: LOCAL, billing: 'none', models: [model('llama3.2:latest')] })
     const rigged = rig([local])
     const mine = (await modelsOf(rigged, SITE) as Array<{ id: string }>)[0]?.id ?? ''
@@ -115,7 +115,7 @@ describe('respond, for a site', () => {
   })
 
   it('does not take a connection\'s own id for a model, nor one it does not offer', async () => {
-    const aggregator = fake({ id: AGGREGATOR, billing: 'per-request', models: [model('anthropic/claude-sonnet-5.5'), model('llama3.2:latest')] })
+    const aggregator = fake({ id: AGGREGATOR, billing: 'per-request', models: [model('anthropic/claude-sonnet-5.5', { known: SONNET_KNOWN }), model('llama3.2:latest')] })
     const rigged = rig([aggregator])
     for (const asked of ['anthropic/claude-sonnet-5.5', 'llama3.2:latest', 'sonnet', 'no-such-model']) {
       expect(await respondOf(rigged, { model: asked }), asked).toMatchObject({ items: [], error: { code: 'unavailable' } })
@@ -163,7 +163,7 @@ describe('respond, and who pays', () => {
 
   it('skips a plan that does not offer the model without counting the plan as missed', async () => {
     const plan = fake({ id: CLAUDE_CODE_ID, billing: 'subscription', models: [model('haiku')] })
-    const key = fake({ id: KEY_CONNECTION, billing: 'per-request', models: [model('claude-sonnet-5-5')] })
+    const key = fake({ id: KEY_CONNECTION, billing: 'per-request', models: [model('claude-sonnet-5-5', { known: SONNET_KNOWN })] })
     expect((await respondOf(rig([plan, key]), { model: SONNET })).items).toEqual(HELLO)
     expect(key.asked.filter((each) => each.fn === 'respond')).toHaveLength(1)
   })
@@ -185,7 +185,7 @@ describe('respond, and who pays', () => {
 
   it('counts a plan that could not list its models as missed too', async () => {
     const plan = fake({ id: CLAUDE_CODE_ID, billing: 'subscription', models: async () => { throw failureError('auth') } })
-    const key = fake({ id: KEY_CONNECTION, billing: 'per-request', models: [model('claude-sonnet-5-5')] })
+    const key = fake({ id: KEY_CONNECTION, billing: 'per-request', models: [model('claude-sonnet-5-5', { known: SONNET_KNOWN })] })
     expect(await respondOf(rig([plan, key]), { model: SONNET })).toMatchObject({ error: { code: 'unavailable' } })
     expect(key.asked.filter((each) => each.fn === 'respond')).toEqual([])
   })

@@ -25,7 +25,7 @@ const memory = <Row>() => {
 }
 
 /** The browser half over the official module, with a budget no call here can spend, and one provider that sends one item and waits to be cancelled. */
-function build (overhead?: number) {
+function build (overhead?: number, reply: () => AsyncGenerator<unknown, unknown> = async function * () { yield { type: 'text', text: 'a' }; await new Promise(() => {}) }) {
   const meter = new MeterLedger({ storage: memory<MeterRow>() as MeterStorage, now: Date.now })
   const grants = new CodeGrantLedger({ storage: memory<PersistedCodeGrant>() as CodeGrantStorage, now: Date.now, onForget: (principal) => { meter.forget(principal) } })
   const registry = createOfficialRegistry()
@@ -40,7 +40,7 @@ function build (overhead?: number) {
     codes: [CODE],
     ...(overhead === undefined ? {} : { meterOverhead: overhead }),
     async call () {
-      return (async function * () { yield { type: 'text', text: 'a' }; await new Promise(() => {}) })() as never
+      return reply() as never
     }
   }
   const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code) => code === CODE ? [provider] : [], coreFor: () => [] }, now: Date.now, budgets: () => use.budgets })
@@ -51,7 +51,13 @@ function build (overhead?: number) {
     stream.cancel()
     return meter.used(SITE, CODE, 'respond')
   }
-  return { counted }
+  /** Makes a call that fails before anything is read and says what it cost the caller. */
+  const refused = async (request: unknown): Promise<{ code: string, used: number }> => {
+    const call = { ...topLevel(SITE, Date.now(), 20_000), code: CODE, fn: 'respond', args: [request] }
+    const code = await router.forBroker.stream(call, never).then(async (stream) => await stream.next()).then(() => 'none', (error: unknown) => (error as { code: string }).code)
+    return { code, used: meter.used(SITE, CODE, 'respond') }
+  }
+  return { counted, refused }
 }
 
 const picture = (length: number): { type: 'image', mediaType: string, data: Uint8Array } => ({ type: 'image', mediaType: 'image/png', data: new Uint8Array(length) })
@@ -81,5 +87,19 @@ describe('a call of LLM_0_1 that ends with no report', () => {
     const claude = await build(CLAUDE_METER_OVERHEAD).counted(request)
     expect(claude - plain).toBe(CLAUDE_METER_OVERHEAD)
     expect(claude).toBeGreaterThanOrEqual(PER_PICTURE + CLAUDE_METER_OVERHEAD + 1)
+  })
+})
+
+describe('a call of LLM_0_1 its provider ends before the first item', () => {
+  const request = asking(user(text('look')))
+  const failing = (code: string) => async function * () { throw Object.assign(new Error('no'), { code }) }
+
+  it.each(['limit', 'invalid'])('costs the caller nothing when the provider ends it with %s', async (code) => {
+    expect(await build(1000, failing(code)).refused(request)).toEqual({ code, used: 0 })
+  })
+
+  it('still counts at its bound when what the provider sent breaks the shape of the code', async () => {
+    const { code, used } = await build(undefined, async function * () { yield 4 }).refused(asking(user(text('look'))))
+    expect(used === 0 ? code : 'counted').toBe('counted')
   })
 })
