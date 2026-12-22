@@ -4,7 +4,7 @@
 // `https.connect` pattern, the pair's fees and limits come back as
 // whole satoshis, the making of a swap sends the invoice, the refund key and the pair hash and nothing else, a swap's status is null for a swap the service does
 // not know, a request that is not well formed never leaves this computer, a refused swap is `invalid` and a service that is down is `unavailable` for a read and a
-// `timeout` for the making of a swap (it may have been made). A site cannot ask for the code: it is the browser's own.
+// `timeout` for the making of a swap (it may have been made). A site may ask for the code, with the question every code draws.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/boltz/e2e/e2e-boltz-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -61,14 +61,16 @@ const value = (answer: Routed): Record<string, unknown> => {
 }
 const swapRequest = { invoice: INVOICE, refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH }
 
-it('[app:boltz-node-is-added-at-first-start] the Boltz node is a row of a fresh profile, added as Add adds it: the type, the one server its pattern names and the browser\'s own payments', async () => {
+it('[app:boltz-node-is-added-at-first-start] the Boltz node is a row of a fresh profile, added as Add adds it: the type, the one server its pattern names and no grant of its own for the browser\'s payments', async () => {
   const userData = profileOf(app)
   const rows = readInstalledEntries(userData).filter((entry) => entry.origin === ORIGIN)
   expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key }))).toEqual([{ id: ROW, type: 'network-node', key: CODE }])
   const records = readStoredGrants(userData).filter((record) => record.origin === ORIGIN)
   expect(records.map((record) => record.declarationId)).toEqual(['boltz-node'])
   const grants = records[0]?.grants ?? []
-  expect(grants.find((grant) => grant.id === 'browser-calls')).toMatchObject({ on: true, optional: false })
+  expect(grants.map((grant) => grant.id)).toContain('network-node')
+  // The code is any site's to ask for, so answering the browser's payments is no grant of its own.
+  expect(grants.map((grant) => grant.id)).not.toContain('browser-calls')
   // The one server is a pattern of the declaration, which the install granted to the node's principal; the record holds a row for no server.
   expect(BOLTZ_DECLARATION.capabilities?.net?.https?.connect).toEqual([`${SERVER_HOST}:443`])
   expect(grants.some((grant) => grant.id.startsWith('net:'))).toBe(false)
