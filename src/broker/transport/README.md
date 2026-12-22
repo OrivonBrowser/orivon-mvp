@@ -56,6 +56,11 @@ grant check comes first, so an app without `trust.score` learns nothing, not eve
 needs it and must not import `ipc.ts`, which imports `dispatchNet`: that is a cycle. `ipc.ts`
 re-exports it.
 
+### `door.*` ([`dispatch/door.ts`](dispatch/door.ts), [`door-validation.ts`](door-validation.ts))
+
+The calls of a `window` name an integration declared. `door.request` carries `{ door, method, args }` (at most 8 arguments and 360 KB) with no budget of the page; `door.wait` carries
+`{ door }` and is a long poll main ends itself. A door has no authority of its own: the handler (`ctx.compat.doors`) acts as the sending frame's origin.
+
 ### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
 
 **A shim has no authority of its own.** `compat.ethereum`, `compat.bitcoin` and `compat.nostr` carry `{ method, params? }` (the method at most 64
