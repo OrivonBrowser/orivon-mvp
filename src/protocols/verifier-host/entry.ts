@@ -27,6 +27,7 @@ import type { RelayedAddresses } from './relayed-addresses.js'
 import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
 import { applyTestClockOffset } from './test-clock.js'
+import { waitForSlowConnects } from '../slow-connects.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 /** The code of the chunk check thread as a string; the main build replaces this name with it, and fails if it cannot. */
@@ -45,6 +46,7 @@ function describe (error: unknown): string {
 const resolveOutside = async (name: string): Promise<readonly string[]> => (await lookup(name, { all: true })).map((entry) => entry.address)
 
 function main (): void {
+  waitForSlowConnects()
   applyTestClockOffset()
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
   process.on('unhandledRejection', (reason) => { console.error('[verifier] unhandled rejection:', reason) })
