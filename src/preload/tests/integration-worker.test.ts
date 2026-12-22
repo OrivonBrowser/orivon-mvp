@@ -59,7 +59,7 @@ function boot (script: Script, options: { provides?: Record<string, readonly str
   return { ...made, ...wire }
 }
 
-const call = (id: number, fn: string, args: unknown[] = []) => ({ type: 'call', id, code: CODE, fn, args, depth: 0, deadlineAt: 5_000 })
+const call = (id: number, fn: string, args: unknown[] = []) => ({ type: 'call', id, code: CODE, fn, args, depth: 1, deadlineAt: 5_000 })
 
 afterEach(() => { vi.useRealTimers() })
 

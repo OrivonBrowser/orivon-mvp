@@ -232,13 +232,13 @@ function readUses (entry: Fields, path: string): readonly Fields[] | undefined {
 function checkConsistency (type: IntegrationType, common: Fields, own: Fields, path: string): void {
   const module = common.module ?? own.module
   const hash = common.hash ?? own.hash
+  if (common.hosting === 'worker') checkWorker(type, common, own, path)
   if (type === 'extension') {
     if (module !== undefined) reject(`${path}.module is not a member of an extension: name the .crx in crx`)
     return
   }
   if (module !== undefined && hash === undefined) reject(`${path}.hash is required with module: a module is run by its hash`)
   if (module === undefined && hash !== undefined) reject(`${path}.hash needs the module it is the hash of`)
-  if (common.hosting === 'worker') checkWorker(type, common, own, path)
   if (common.hosting === 'component' && module === undefined) reject(`${path}.module is required when hosting is "component"`)
   if (common.export !== undefined && module === undefined) reject(`${path}.export needs the module that exports it`)
   if (type === 'library' && (common.uses !== undefined || common.capabilities !== undefined || common.background !== undefined)) reject(`${path} is a library, which has no grants of its own: it declares none of uses, capabilities and background`)

@@ -61,8 +61,8 @@ widget `name` has the same 60-character bound as an integration's.
 | `type` | One of the eighteen below. A browser that does not know a type skips that entry and loads the rest |
 | `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
 | `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
-| `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
-| `entry` | The hidden page of a page-hosted integration, or the page of a dashboard, as a path in the site's bundle |
+| `hosting` | `page`, `worker`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
+| `entry` | The hidden page of a page-hosted integration, the script of a `worker` one, or the page of a dashboard, as a path in the site's bundle |
 | `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
 | `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
@@ -1142,6 +1142,10 @@ special-use list, which the rule for a written name (`nameRefusal` of `src/stand
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
   channel it is handed. Suits accounts, resolvers, the dashboard and anything light or with a screen.
+- **Worker-hosted.** A classic script of the site's bundle, run as a Worker of a page of the browser's, with no document, storage or
+  network of its own. A name resolver, a network node, a protocol, a Crypto, a link scheme, an address list, a data gatherer and a
+  payment may be hosted so, and one that is declares no `capabilities`, `background`, `panel` or `runner` and draws no package's page.
+  Several may run in one process ([`integration-hosting.md`](integration-hosting.md), A Worker of a shared page).
 - **Component-hosted.** A hash-pinned WebAssembly component the browser runs, sealed, inside the
   integration's hidden host; it has no sockets of its own unless its type carries traffic and it
   holds that grant.
@@ -1149,7 +1153,7 @@ special-use list, which the rule for a written name (`nameRefusal` of `src/stand
 
 How each is hosted, and what a page or a component is handed, is in [`integration-hosting.md`](integration-hosting.md).
 
-None of the three needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
+None of them needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
 
 ## The panel
 

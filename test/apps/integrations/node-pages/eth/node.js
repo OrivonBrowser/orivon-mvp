@@ -71,6 +71,23 @@ const told = (word) => `0x${Array.from(new TextEncoder().encode(word), (byte) =>
 
 const refuse = (code, message) => Object.assign(new Error(message), { code })
 
+/** What of the network, storage and another Worker answered, as one word for each, or `nothing`. */
+async function reached () {
+  const tries = {
+    fetch: async () => await fetch('https://elsewhere.invalid/'),
+    idb: async () => indexedDB.open('probe'),
+    worker: async () => new Worker('worker.js')
+  }
+  const found = []
+  for (const [name, attempt] of Object.entries(tries)) {
+    try {
+      await attempt()
+      found.push(name)
+    } catch {}
+  }
+  return found.join(' ') || 'nothing'
+}
+
 function account (address) {
   if (typeof address !== 'string' || !ADDRESS.test(address)) throw refuse('invalid', 'not an address')
   return address.toLowerCase()
@@ -290,6 +307,8 @@ const readonly = {
         state.handed.push(Object.keys(context).sort())
         return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
+      case SPIN: for (;;) {}
+      case REACH: return told(await reached())
       case DECLINE: throw window.orivonIntegration.refusal('this address is declined')
       case REFUSE_SAYING: throw window.orivonIntegration.refusal('log: this address is declined', REFUSAL_WORDS)
       case LIMIT_SAYING: throw window.orivonIntegration.limit('log: this address is read too often', LIMIT_WORDS)

@@ -152,3 +152,13 @@ The streams of `channel-streams.ts` are read one item at a time. `createInboundS
 ## An address the declaration did not cover
 
 `createHostNet` takes an optional `askConnect(host, port, abandoned)`, given by the subsystem to every host but an install check's. For a `net.connect` with a string host and a number port it is awaited before the broker is called, under the call's own budget (the wait ends when `timeoutMs` is spent, and the rest of the budget goes to the connect), and its answer is ignored: the connect is the broker's decision over what the integration holds by then, so a refused question and a failed question end the same way, as `denied`. The asker is `../consent/ask-connect.ts`; it asks only an integration whose declaration says `net.tcp.askConnect`.
+
+**A shared page is grouped by what the browser vouches for** (`share-group.ts`). A publisher account would let a transfer of a name move
+somebody's code into another's process, and an id or a manifest's word is the publisher's to choose. Frames of one site would cost
+less than a Worker each, but one stuck member would stop them all and none could be ended alone.
+
+**A Worker's surface shares a realm with its script.** The script can therefore reach the port it was given. That port speaks for its
+own principal alone and main trusts no message on it, so this is no more than a page host's script can already say.
+
+**A member's files are under a random key.** `import()` cannot be taken off a Worker, and the policy lets it load any script of the
+page's origin, so a key that can be guessed would hand one member another's files.

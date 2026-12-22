@@ -92,6 +92,42 @@ Which hosts run, and when:
 - **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
   private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
 
+## A Worker of a shared page
+
+A declaration hosted as `worker` ([`integrations.md`](integrations.md), Hosting shapes) has no view of its own. It runs as a dedicated
+Worker of a page of the browser's, beside other such Workers, so several hosts share one renderer process. Its `entry` is a classic
+script of the bundle. Everything above about which hosts run, sleep, strikes, removal and switching off holds for it: ending a host
+ends its Worker, and the page goes with its last one.
+
+**Who shares a process** is who the code is from, what it does and the route it leaves by, and all three must be equal:
+
+- **Who.** The packets this build carries count as one, and only when the bundle hash the person's record accepted is the hash of a
+  packet the build carries for that origin. Anything else is its origin. Never a publisher account, since a name can pass to somebody
+  without the agreement of the people who added it, and never an id, a name or a manifest's word.
+- **What.** A Crypto, a link scheme, a payment and an address list are apart from the types that read the network, so what a person
+  signs is never built beside code that parses it.
+- **Route.** An instance on a tunnel's route never shares a process with one on another route.
+
+The test of an install or an update, and a host a site runs for itself, are alone. A process that dies ends every member with its exit
+code, and each is started again as any host is. When the process of one group dies twice within ten minutes, for the rest of the run
+each member of it runs in a process of its own, so the one at fault fails alone.
+
+**The page.** An offscreen view in a session in memory, sealed as a host's is, named by the group. Its one origin is
+`https://shared.integrations.invalid`, which the session answers itself: a blank document, the bootstrap `/worker.js`, and each
+member's pinned files under `/m/<key>/`, where the key is random and the files are gone when the member leaves. Everything else is
+`404`. The document and every Worker carry `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`. The page runs
+no script of anybody's; its preload starts and ends Workers on main's word and passes on whether each came up, why it failed and the
+warnings it wrote, bounded as a page host's console is.
+
+**Inside the Worker.** Before the script runs, the bootstrap takes the host's channel, stands `self.orivonIntegration` and takes off
+the global scope and its prototypes the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`,
+`EventSource`, `RTCPeerConnection`), storage (`indexedDB`, `caches`, `cookieStore`, `navigator.storage`, `.storageBuckets`, the file
+system entries), the ways to another member (`BroadcastChannel`, `Worker`, `SharedWorker`, `navigator.locks`, `.serviceWorker`), devices
+(`navigator.gpu`, `.usb`, `.hid`, `.serial`), `Notification` and `close`. If any of them cannot be taken, the script is not run. It runs
+with `importScripts`, which is taken off afterwards. A script that throws is logged and the host is up, as a page's is. `provide`, `use`,
+`refusal`, `limit`, `unavailable`, `condition` and `onForget` are a page's. There is no `net`, `router`, `provideTunnel` or `agent`, and
+`secrets` answers `unavailable`.
+
 ## Panels
 
 A hosted integration may draw a page of its own inside the browser's window, such as the runner of a network node (`runner` in its
