@@ -243,7 +243,6 @@ export class Sites {
     if (waiting !== undefined) await waiting
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
-    let deadline: MountDeadline | undefined
     let expired = false
     let stage: MountStage = 'waiting for a free slot'
     let expire: (afterMs: number) => void = () => {}
@@ -258,7 +257,7 @@ export class Sites {
         setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${seconds} s`)) }, ABORT_GRACE_MS).unref()
       }
     })
-    const watch = deadline = new MountDeadline(timeoutMs, (afterMs) => { expire(afterMs) })
+    const watch = new MountDeadline(timeoutMs, (afterMs) => { expire(afterMs) })
     const work = this.mounting.run(async () => await watchMount(watch, async () => {
       controller.signal.throwIfAborted()
       stage = 'proving the name'
@@ -284,7 +283,7 @@ export class Sites {
       }
       throw error
     } finally {
-      deadline.stop()
+      watch.stop()
     }
   }
 }
