@@ -2,6 +2,7 @@
 // the network. Adding a built-in protocol is a descriptor in ../builtin.ts
 // and its providers here; nothing else in the host changes.
 
+import { correctedNow } from './light-client/clock.js'
 import { defineProtocol } from '../protocol.js'
 import { namespacesOf } from '../protocol.js'
 import type { Protocol, ProtocolDescriptor } from '../protocol.js'
@@ -154,7 +155,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     log: (line) => { console.error(`[verifier] ${line}`) }
   })
   const gatewayFetch = allowlisted([...config.gateways, ...config.ipnsNameServices], reach, 'the IPFS gatherer')
-  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route }
+  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route, ipnsNow: correctedNow }
   const viaGateways = {
     fetch: async (url: string, init: Parameters<Fetch>[1]) => await gatewayFetch(url, init),
     gateways: config.gateways,
@@ -182,7 +183,7 @@ export interface IpfsFromNode {
   readonly nameServiceFetch: Fetch
   /** The gateways, reached only after the person's yes for the site (`controls.consent`). */
   readonly viaGateways: IpfsGathererOptions
-  readonly common: Pick<IpfsGathererOptions, 'resolveTxt' | 'ipnsSequences' | 'route'>
+  readonly common: Pick<IpfsGathererOptions, 'resolveTxt' | 'ipnsSequences' | 'route' | 'ipnsNow'>
   /** The route the node's reads wait for: the node's own network, which is direct unless the node runs through the tunnel. */
   readonly nodeRoute: RoutePace
   readonly controls: HostControls
