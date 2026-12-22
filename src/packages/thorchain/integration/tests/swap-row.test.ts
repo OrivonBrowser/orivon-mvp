@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BTC_DESTINATION, BTC_VAULT, ETH_DESTINATION, ETH_VAULT, USDC, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
+import { BTC_DESTINATION, BTC_VAULT, ETH_DESTINATION, ETH_VAULT, USDC, vault } from './thorchain-support.js'
 import { readSteps } from '../../../../payments/facilitator-steps.js'
 import { readRouterDeposit } from '../router.js'
 import { decodeApprove } from '../calls.js'
@@ -103,7 +103,7 @@ describe('prepare', () => {
     const written = readRouterDeposit(bytes(deposit))
     expect(written).toMatchObject({ vault: ETH_VAULT, asset: USDC, amount: BigInt(leg.input), memo: `=:BTC.BTC:${BTC_DESTINATION}:${leg.output}` })
     expect(Number(written?.expiration)).toBeLessThanOrEqual(NOW / 1000 + 600)
-    const read = readSteps(answer.steps, { from: { code: 'ETH_0_1', asset: 'USDC' }, input: BigInt(leg.input), contracts: leg.contracts, signs: 2 })
+    const read = readSteps(answer.steps, { from: { code: 'ETH_0_1', asset: 'USDC' }, input: BigInt(leg.input), contracts: leg.contracts, signs: 2, until: Number.MAX_SAFE_INTEGER })
     expect(read.ok || (read as { reason: string }).reason).toBeDefined()
   })
 

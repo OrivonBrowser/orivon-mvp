@@ -23,7 +23,7 @@ export const THORNODE_ROW_ID = `${THORCHAIN_ORIGIN}#${THORNODE_DECLARATION_ID}`
 export const THORNODE_ENTRY = 'thornode.html'
 export const THORNODE_SCRIPT_PATH = '/thornode.js'
 /** The picture the integration and its package are drawn with, a file of the packet. */
-export const THORNODE_ICON = 'icon.png'
+export const THORNODE_ICON = 'thorchain.png'
 
 /** The servers, as the `host:port` the declaration names them, which is what the broker holds the node to. */
 export const THORNODE_SERVERS: readonly string[] = THORNODE_OPERATORS.map(({ endpoint }) => `${new URL(endpoint).hostname}:443`)

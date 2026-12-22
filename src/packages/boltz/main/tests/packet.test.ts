@@ -16,14 +16,14 @@ const SCRIPTS = { [BOLTZ_SCRIPT_PATH]: 'console.log("boltz")', [SWAP_SCRIPT_PATH
 describe('the Boltz package as a packet', () => {
   it('is listed for the build to pre-install, from the name its site is added from', () => {
     expect(PREINSTALLED_PACKETS).toContain(BOLTZ_PACKET)
-    expect(BOLTZ_PACKET).toMatchObject({ name: 'boltz', address: 'boltz.orivon.eth', ids: [BOLTZ_DECLARATION_ID], publisher: { kind: 'owner' } })
+    expect(BOLTZ_PACKET).toMatchObject({ name: 'boltz', address: 'boltz.orivon.eth', ids: [BOLTZ_DECLARATION_ID, 'swap'], later: ['swap'], publisher: { kind: 'owner' } })
     expect(originOf(BOLTZ_PACKET)).toBe('https://boltz.orivon.eth')
   })
 
   it('assembles into the files of a site whose manifest is the package and declares the node and the swap', async () => {
     const built = await assemblePacket(BOLTZ_PACKET, packet, SCRIPTS)
     expect(built.store).toBe('boltz')
-    expect(built.site).toMatchObject({ address: 'boltz.orivon.eth', folder: 'boltz', ids: [BOLTZ_DECLARATION_ID] })
+    expect(built.site).toMatchObject({ address: 'boltz.orivon.eth', folder: 'boltz', ids: [BOLTZ_DECLARATION_ID, 'swap'] })
     expect([...built.files.keys()].sort()).toEqual([`/${BOLTZ_ENTRY}`, `/${SWAP_ENTRY}`, `/${BOLTZ_ICON_PATH}`, BOLTZ_SCRIPT_PATH, SWAP_SCRIPT_PATH, MANIFEST_PATH].sort())
     const read = await listedFiles(originOf(BOLTZ_PACKET), built.files)
     expect(read.ok).toBe(true)

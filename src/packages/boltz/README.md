@@ -4,7 +4,7 @@
 pays a Lightning invoice from Bitcoin through such a swap, with the lock the coins sit in, its refund and the reading of the swaps an earlier version made. It is a packet: the build turns this folder into a site's files under the
 name `boltz.orivon.eth`, carries them in the browser, and a profile's first start adds the integrations the listing names through the normal install, with the question answered as pressing Add answers it
 ([`../../main/preinstalled/`](../../main/preinstalled/README.md)). Each is an installed row, off in private windows until the person allows it there, removed by Remove, and holds no privilege a third party's lacks: the node
-reaches the one server in its declaration's `net`, and the payment reaches nothing by itself, only the codes it `uses`. The listing names the node; the payment integration is declared and not listed.
+reaches the one server in its declaration's `net`, and the payment reaches nothing by itself, only the codes it `uses`. The listing names both, and the carry of the swaps of an earlier version.
 
 **The lock.** A swap's coins are locked to a Taproot output of Boltz's key and a key of the person's made for the leg, spent by Boltz with the invoice's preimage or, from a block height on, by the person alone. The page
 refuses at `prepare` whatever is not the output it rebuilds itself. What the leg keeps (`keep`, version 1, read for ever) holds everything a refund is built from and nothing that moves coins: public keys, the payment hash, the

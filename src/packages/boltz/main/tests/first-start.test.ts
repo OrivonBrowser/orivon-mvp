@@ -62,7 +62,7 @@ describe('the Boltz packet at a profile\'s first start', () => {
     expect(ASKED.length).toBeGreaterThan(0)
     expect(new Set(ASKED)).toEqual(new Set(['createSubmarine', 'swapStatus']))
     const rows = made.integrations.entries().filter((entry) => !entry.builtIn)
-    expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key, name: entry.name }))).toEqual([{ id: ROW_ID, type: 'network-node', key: BOLTZ_CODE, name: BOLTZ_NODE_NAME }])
+    expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key, name: entry.name }))).toEqual([{ id: ROW_ID, type: 'network-node', key: BOLTZ_CODE, name: BOLTZ_NODE_NAME }, { id: `${ORIGIN}#swap`, type: 'payment', key: 'payment', name: 'Boltz' }])
   })
 
   it('records the grants an Add records: the type in the record, the one server in the broker\'s ledger, nothing seeded', async () => {

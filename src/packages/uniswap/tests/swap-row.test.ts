@@ -113,7 +113,7 @@ describe('preparing a leg', () => {
     expect(prepared).toMatchObject({ input: leg.input, output: leg.output, fee: leg.fee, target: MAINNET.router })
     expect(prepared.steps).toHaveLength(1)
     expect(prepared.steps[0]).toMatchObject({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: MAINNET.router, value: leg.input } })
-    expect(readSteps(prepared.steps, { from: { code: 'ETH_0_1', asset: 'ETH' }, input: BigInt(leg.input), contracts: leg.contracts, signs: leg.steps })).toMatchObject({ ok: true })
+    expect(readSteps(prepared.steps, { from: { code: 'ETH_0_1', asset: 'ETH' }, input: BigInt(leg.input), contracts: leg.contracts, signs: leg.steps, until: Number.MAX_SAFE_INTEGER })).toMatchObject({ ok: true })
   })
 
   it('writes the two approvals and the router call for a token, none above what was confirmed and none without a limit', async () => {

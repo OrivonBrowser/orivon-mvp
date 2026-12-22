@@ -1,6 +1,6 @@
 // The codes the swap uses, answered from memory: the THORNode stand-in of core's tests spelled as the standard spells it, and two chains that show only what a test puts there.
-import { createNode, LIMITS, NOW, ROUTER } from '../../../../payments/facilitators/tests/thorchain-support.js'
-import type { Node } from '../../../../payments/facilitators/tests/thorchain-support.js'
+import { createNode, LIMITS, NOW, ROUTER } from './thorchain-support.js'
+import type { Node } from './thorchain-support.js'
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import { BTC_READ_CODE, ETH_READ_CODE, THORNODE_CODE } from '../declaration.js'
 import { createSwapRow } from '../swap-row.js'

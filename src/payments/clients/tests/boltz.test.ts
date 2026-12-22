@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BoltzError, createBoltzClient } from '../boltz.js'
 import type { BoltzFetch } from '../boltz.js'
-import { ATTEMPT_MS, MAX_RESPONSE_BYTES } from '../bounded-fetch.js'
+import { ATTEMPT_MS, MAX_RESPONSE_BYTES } from '../../bounded-fetch.js'
 
 const BASE = 'https://boltz.test'
 const NOW = 1_800_000_000_000

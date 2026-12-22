@@ -1,9 +1,8 @@
-// A THORNode in memory for the tests of the THORChain facilitator and its executor: it prices a swap by a rate with some slippage that
+// A THORNode in memory for the tests of the THORChain swap: it prices a swap by a rate with some slippage that
 // grows with the size, records every request, and can be made to lie about the memo, the router, the vault or the pauses.
-import type { SwapQuote, SwapQuoteRequest } from '../../clients/thornode.js'
-import { ThornodeError } from '../../clients/thornode.js'
-import type { AgreedVault } from '../../clients/thornode-quorum.js'
-import type { ThorchainDeps, ThornodeReads } from '../thorchain.js'
+import type { SwapQuote, SwapQuoteRequest } from '../thornode.js'
+import { ThornodeError } from '../thornode.js'
+import type { AgreedVault } from '../thornode-quorum.js'
 import { swapMemo } from '../thorchain-memo.js'
 import { thorAssetOf } from '../thorchain-assets.js'
 
@@ -20,6 +19,12 @@ export const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 /** THORChain units out for each unit in, by the notation of what comes out; the pools' depth, in the units of the input. */
 const RATES: Readonly<Record<string, bigint>> = { 'ETH.ETH': 25n, 'ETH.USDC': 100_000n, 'BTC.BTC': 1n }
 const POOL = 1_000_000_000_000n
+
+/** What the package reads of the operators: a quote, and the vaults they agree on. */
+export interface ThornodeReads {
+  quote: (request: SwapQuoteRequest, signal?: AbortSignal) => Promise<SwapQuote>
+  inboundAddresses: (signal?: AbortSignal) => Promise<readonly AgreedVault[]>
+}
 
 export interface Node {
   /** Every quote request, in order. */
@@ -98,18 +103,4 @@ export function createNode (): Node {
     }
   }
   return node
-}
-
-export function deps (node: Node, over: Partial<ThorchainDeps> = {}): ThorchainDeps {
-  return {
-    now: () => NOW,
-    receiptsProvable: () => true,
-    ethereumChain: async () => 1,
-    ethereumFees: async () => ({ maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }),
-    bitcoinFeeRate: async () => 10,
-    bitcoinNetwork: 'mainnet',
-    thornode: node.reads,
-    code: async () => new Uint8Array(),
-    ...over
-  }
 }
