@@ -21,7 +21,9 @@ read of the stream, as a provider that fails before its first item does.
 3. The one the last text of the last message names, when it is exactly `script:<name>` of the built-in scripts below.
 4. `plain`.
 
-A spec reaches `setMode`, `queueScripts`, `nodeState` and `resetNodeState` with the host seam's `call` (`test/integrations/install-seam-support.ts`).
+A spec says which model a copy serves with `setKnown({ "<its own id>": { id, name } })`, which `models` then lists as `known`.
+
+A spec reaches `setKnown`, `setMode`, `queueScripts`, `nodeState` and `resetNodeState` with the host seam's `call` (`test/integrations/install-seam-support.ts`).
 
 **The built-in scripts.**
 
