@@ -48,8 +48,8 @@ import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import type { AppRoutes } from '../permissions/apps-domain.js'
 import { probeSocks5 } from '../../broker/route/socks5-probe.js'
-import { routeDomain } from '../route/route-domain.js'
-import { tunnelFactsFor } from '../route/tunnel-facts.js'
+import { routeDomain, tunnelFactsFor } from '../route/route-domain.js'
+import { defaultTunnelRow } from '../integrations/builtins/tunnels.js'
 import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
@@ -267,7 +267,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       agentSwitch: { get: () => services.settings.get('ai.agent'), set: (on) => services.settings.set('ai.agent', on).ok },
-      browserTunnel: () => ({ everywhere: routes.everywhere(), kind: routes.defaultKind() }),
+      browserTunnel: () => {
+        const kind = routes.defaultKind()
+        const row = defaultTunnelRow(integrations.entries(), kind)?.id
+        return { everywhere: routes.everywhere(), kind, ...(row === undefined ? {} : { row }) }
+      },
       scoreFilters: {
         isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
         set: (id, on) => {

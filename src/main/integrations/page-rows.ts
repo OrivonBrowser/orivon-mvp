@@ -216,6 +216,8 @@ export interface BrowserTunnelFacts {
   readonly everywhere: boolean
   /** The default tunnel as the routes read it now: an installed tunnel only while one is switched on, else a built-in one. */
   readonly kind: string
+  /** The id of that tunnel's row; absent while it has none, so nothing is drawn as carrying in its place. */
+  readonly row?: string
 }
 
 export interface PageList {

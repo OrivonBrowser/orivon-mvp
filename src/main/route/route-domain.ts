@@ -8,13 +8,15 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
+import type { SubsystemContext } from '../registry.js'
+import type { ShellServices } from '../shell/shell-services.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import { defaultTunnelRow, kindOfTunnelId } from '../integrations/builtins/tunnels.js'
 import type { IntegrationTunnelEndpoint } from './integration-tunnel-server.js'
 import type { NymTestResult, NymState } from './nym-status.js'
 import type { RouteSwitch } from './route-switch.js'
 import type { TunnelKind } from './route-state.js'
-import { SOCKS5_KEY, tunnelKeyOf } from './tunnel-keys.js'
+import { SOCKS5_KEY, defaultTunnelOfBuild, tunnelKeyOf } from './tunnel-keys.js'
 import type { TunnelState, TunnelView } from './tunnel-view.js'
 
 /** A tunnel as the pages draw it. */
@@ -41,6 +43,26 @@ export interface TunnelFacts {
   readonly builtIn?: (key: TunnelKind) => { readonly state: TunnelState, readonly reason?: string, readonly connections: number } | undefined
   /** The keys a site, an app or a tab is set to: one with no tunnel is listed as missing. */
   readonly referenced?: () => readonly TunnelKind[]
+}
+
+/** How the state of the tunnel the build runs itself reads on a page. */
+const BUILT_IN_STATE: Readonly<Record<NymState['state'], TunnelState>> = { off: 'idle', idle: 'idle', connecting: 'connecting', ready: 'ready', failed: 'failing', unavailable: 'off' }
+
+/** The facts from the live browser, read at each ask: one that is not there yet (the routes, the hosts) reads as nothing. */
+export function tunnelFactsFor (ctx: Pick<SubsystemContext, 'integrations' | 'integrationHealth' | 'integrationHost' | 'routes'>, settings: ShellServices['settings']): TunnelFacts {
+  return {
+    rows: () => ctx.integrations?.entries() ?? [],
+    healthOf: (row) => ctx.integrationHealth?.healthOf(row) ?? { status: 'working' },
+    proxy: () => settings.get('network.route.proxy'),
+    kind: () => settings.get('network.route.kind'),
+    connections: (principal) => ctx.integrationHost?.tunnelConnections(principal) ?? 0,
+    builtIn: (key) => {
+      const built = ctx.routes?.nym
+      if (key !== defaultTunnelOfBuild() || built === undefined) return undefined
+      const now = built.state()
+      return { state: BUILT_IN_STATE[now.state], ...('reason' in now && now.reason !== undefined ? { reason: now.reason } : {}), connections: built.tunnels().ready }
+    }
+  }
 }
 
 /** The name of a tunnel whose row is gone: the browser keeps no name of one. */
@@ -82,6 +104,20 @@ export function describeTunnels (facts: TunnelFacts): readonly TunnelDescription
 /** The installed tunnels in use: the default one, and each a site, an app or a tab is set to (`used`). */
 export function tunnelsInUse (tunnels: readonly TunnelDescription[], used: readonly TunnelKind[]): readonly TunnelDescription[] {
   return tunnels.filter((tunnel) => tunnel.installed && (tunnel.isDefault || used.includes(tunnel.key)))
+}
+
+/**
+ * The tunnels as a report states them. A tunnel is named only as the build knows it: by name when a package of the build carries it (`carried`, by the site it came from) or the build runs it, `proxy` for the
+ * person's own address, and `installed` for any other: never by the site it came from or what it says of itself.
+ */
+export function tunnelReadingsOf (tunnels: readonly TunnelDescription[], carried: (origin: string | undefined) => boolean): ReadonlyArray<{ readonly id: string, readonly on: boolean, readonly state: string, readonly connections: number, readonly strikes: number }> {
+  return tunnels.map((tunnel) => ({
+    id: tunnel.key === SOCKS5_KEY ? 'proxy' : !tunnel.installed || carried(tunnel.from) ? tunnel.name : 'installed',
+    on: tunnel.state !== 'off' && tunnel.state !== 'missing',
+    state: tunnel.state,
+    connections: tunnel.connections,
+    strikes: tunnel.strikes ?? 0
+  }))
 }
 
 /** Where a tunnel's test connects: one address everybody knows, so the test says whether the tunnel carries a connection and nothing about the person. */

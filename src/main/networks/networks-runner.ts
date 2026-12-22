@@ -3,6 +3,7 @@
 
 import { app } from 'electron'
 import { setNetworkReader } from '../diagnostics/network-hook.js'
+import { setTunnelReader } from '../diagnostics/tunnel-hook.js'
 import { withBuiltInRows } from '../integrations/installed-icons.js'
 import { isLocalNode, localNodes, useNode } from '../integrations/node-readers.js'
 import { nodesRunThroughTunnel } from '../verifier/node-route.js'
@@ -15,8 +16,7 @@ import { nodeRowsOf } from './node-rows.js'
 import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
 import { setState } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
-import { describeTunnels, tunnelsInUse } from '../route/route-domain.js'
-import { tunnelFactsFor } from '../route/tunnel-facts.js'
+import { describeTunnels, tunnelFactsFor, tunnelReadingsOf, tunnelsInUse } from '../route/route-domain.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
 
@@ -96,6 +96,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     },
     metrics: readMetrics
   })
+  setTunnelReader(() => tunnelReadingsOf(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), carried))
   // A report names a card by what the build knows of it: Nym, a node a package of the build carries by its name, any other installed node only as installed.
   setNetworkReader(() => source.states().map((state) => {
     if (state.id === 'nym') return state
