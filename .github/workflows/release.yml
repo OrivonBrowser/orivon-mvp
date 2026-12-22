@@ -268,7 +268,6 @@ jobs:
       # runs from node_modules, whose sandbox helper needs the setuid bit on this Ubuntu.
       - name: Time the start of the installed deb
         if: matrix.platform == 'linux'
-        continue-on-error: true
         run: |
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox

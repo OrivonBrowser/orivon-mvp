@@ -6,10 +6,10 @@
 
 /** The goal itself: a first window about a second after the click. No machine is held to less. */
 export const BUDGET_FLOOR_MS = 1000
-/** The installed package on a GitHub Linux runner (release.yml). Provisional: read from the gate's own runs. */
+/** The installed deb on GitHub's Linux runners (release.yml): Orivon took 2.1 to 2.8 times the bare app on three of them. */
 export const BUDGET_FACTOR_PACKAGE = 4
-/** The build from source under test, on a loaded machine (e2e-start-budget.test.ts). */
-export const BUDGET_FACTOR_SOURCE = 2 * BUDGET_FACTOR_PACKAGE
+/** The build from source under test (e2e-start-budget.test.ts): 2.4 to 2.6 times the bare app on a runner, so this holds a loaded machine. */
+export const BUDGET_FACTOR_SOURCE = 6
 /** A normal start sits at this much of its budget or less; the normal time of a stretch is its share of that. */
 export const NORMAL_OF_BUDGET = 0.75
 

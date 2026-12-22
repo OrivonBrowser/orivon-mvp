@@ -1,12 +1,10 @@
 /**
- * Times how long a packaged Orivon takes to show itself after a click, from outside, so it works on any build
- * (an installed deb, an AppImage, the NSIS install, a mounted or copied dmg app) and on every system.
- *
+ * Times a packaged Orivon from a click to showing itself, from outside: any build on any system.
  * Usage: node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs <executable> [--runs N] [--json <file>]
  *          [--label <text>] [--offline] [--profile <folder>] [--seed <folder>]
  *          [--bare <electron executable> [--budget]] [-- extra app arguments]
  *
- * Two series of N launches each (default 5), every launch on a throwaway profile and asked to quit when measured:
+ * Two series of N launches each (default 5), each on a throwaway profile and asked to quit when measured:
  *   first start  a new profile each launch, with the welcome screen and defaults a package has, as a first click gets
  *   next start   one profile; a first launch that is not counted, then N launches on it
  * A launch is timed from just before the spawn to the first poll (every 25 ms) that sees the shell page rendered, and

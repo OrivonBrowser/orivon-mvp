@@ -18,8 +18,8 @@ describe('median', () => {
 })
 
 describe('the constants', () => {
-  it('holds the build from source to twice the package, over shares that cover the whole start', () => {
-    expect(BUDGET_FACTOR_SOURCE).toBe(2 * BUDGET_FACTOR_PACKAGE)
+  it('holds the build from source to a looser factor than the package, over shares that cover the whole start', () => {
+    expect(BUDGET_FACTOR_SOURCE).toBeGreaterThan(BUDGET_FACTOR_PACKAGE)
     expect(STRETCHES.reduce((sum, stretch) => sum + stretch.share, 0)).toBeCloseTo(1)
   })
 })

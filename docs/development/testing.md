@@ -462,7 +462,7 @@ would mean something else on every machine ([`scripts/qa/start-budget.mjs`](../.
 
 - **The package**: the Release workflow's "Time the start of the installed deb" (`BUDGET_FACTOR_PACKAGE`).
 - **The build from source**: [`test/window/e2e-start-budget.test.ts`](../../test/window/e2e-start-budget.test.ts), a new
-  profile and its next start, with twice the factor so that a loaded machine holds it (`BUDGET_FACTOR_SOURCE`).
+  profile and its next start, with a looser factor so that a loaded machine holds it (`BUDGET_FACTOR_SOURCE`).
 
 A series over budget is measured once more, and only two failures fail. The message reads:
 
