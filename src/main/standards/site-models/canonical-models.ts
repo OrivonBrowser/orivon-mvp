@@ -1,4 +1,4 @@
-// The id the browser gives a model that a site is offered: the catalogue's own id, whatever name a service calls the model by. Plain TypeScript over the
+// The catalogue's own id for a model, whatever name a service calls it by. Plain TypeScript over the
 // library's catalogue, which is handed in.
 import type { Catalogue } from '../model-providers/model-lists.js'
 

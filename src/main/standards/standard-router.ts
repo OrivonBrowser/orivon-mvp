@@ -1,7 +1,6 @@
-// Routes one call of a standard code to the provider that answers it: the person's order for the code, the
-// providers of a keyed call's namespace, the core's own providers for a code the core answers. A page's call and
-// the browser's own call take different doors: only `callInternal` reaches a browser-only function, and the
-// router the broker holds has no way to make one. The router never tells a caller which provider answered.
+// Routes one call of a standard code to the provider that answers it: the person's order for the code, the providers of a keyed call's
+// namespace, the core's own providers for a code the core answers. A page's call and the browser's own call take different doors: only
+// `callInternal` reaches a browser-only function, and the router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
@@ -26,7 +25,7 @@ import { createProviderWork, type TrackedCall } from './provider-work.js'
 import { abandonedAs, wordsFor } from './router-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
-import { startMetering, type MeteredCall } from './use-metering.js'
+import { startMetering, type MeteredCall, unspentIfRefused } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 import { isTunnelKind } from '../route/route-state.js'
 import { createTunnelLackLine } from './tunnel-lack-line.js'
@@ -173,12 +172,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return wordsSaid(error)
   }
 
-  /** A provider that refused a call, or reached a limit of its own, before its first item spent nothing of the caller's budget. */
-  function unspentIfRefused (error: unknown, metered: Admitted['metered']): void {
-    const kind = unreachable(error)
-    if (kind === 'invalid' || kind === 'limit') metered?.unspent()
-  }
-
   /** The context a provider is handed, which the router can trace back to the call it serves. */
   function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
@@ -241,7 +234,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         } catch (error) {
           if (mark !== undefined) mark.open = false
           if (!isOrivonErrorLike(error)) crashed = true
-          unspentIfRefused(error, metered)
+          unspentIfRefused(metered, unreachable(error))
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
           payment.missed(provider)
@@ -329,8 +322,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         const asked = now()
         metered?.begin(provider.meterOverhead)
         const { handed, controller } = handOut(context, endAt, internal, provider)
-        // Set when the provider threw: the router's own refusal of what a provider sent is not the provider's.
-        let threw = false
         const session = openStream({
           open: () => provider.call(found.moduleCode, fn, args, handed),
           checker: streamChecker(found.spec) as NonNullable<ReturnType<typeof streamChecker>>,
@@ -340,7 +331,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           endAt,
           now,
           refuse: (kind) => fail(kind, wordsFor(kind)),
-          kindOf: (error) => { threw = true; return unreachable(error) },
+          kindOf: (error) => unspentIfRefused(metered, unreachable(error)),
           abandonedAs: () => abandonedAs(abandoned)
         })
         hold(heldKey, session.finished, endAt, abandoned) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
@@ -348,7 +339,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         try {
           head = await session.stream.next()
         } catch (error) {
-          if (threw) unspentIfRefused(error, metered)
           afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
           metered?.unspent()
           payment.missed(provider)
