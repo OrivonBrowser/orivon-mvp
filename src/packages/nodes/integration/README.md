@@ -1,6 +1,6 @@
 # `src/packages/nodes/integration/`: the pages of the Bitcoin node and the prices node
 
-**What lives here.** The source of two hidden pages, each a `network-node` integration with `hosting: 'page'`. The browser bundles each page into one script, puts both in one bundle with a manifest that declares the two
+**What lives here.** The source of two `network-node` integrations: `bitcoin`, a hidden page (`hosting: 'page'`), and `prices`, a Worker (`hosting: 'worker'`). The browser bundles each into one script, puts both in one bundle with a manifest that declares the two
 integrations like any site would, and the browser adds that site at a profile's first start ([`../main/`](../main/)). A page runs exactly as an installed node's does: it provides the functions of
 its codes (`provide`), refuses a call that is malformed (`refusal`, which the asker reads as `invalid` and which ends the walk) and holds no privilege a third party's node lacks. The Bitcoin page makes its requests
 with its own `fetch`, which the broker holds to the two servers it declares; the prices page declares no server and reads through `context.use('ETH_NET_0_1_READONLY')`.
@@ -13,9 +13,9 @@ with its own `fetch`, which the broker holds to the two servers it declares; the
 | `prices-row.ts` | The `price` function of `ETH_PRICE_0_1` and `BTC_PRICE_0_1`: one `latestRoundData()` of the coin's USD feed through the call being answered, in dollars only, as one source |
 | `chainlink.ts` | The feeds, the encoding of the call and the decoding of the answer, and what makes an answer a price (not zero, not negative, not older than two hours) |
 | `esplora/` | The Esplora client and the order of the servers ([`README.md`](esplora/README.md)) |
-| `pages.ts`, `bitcoin-host.ts`, `prices-host.ts` | The two documents and the script each loads, which hands its rows to the browser |
+| `pages.ts`, `bitcoin-host.ts`, `prices-host.ts` | The document of the Bitcoin node and the two scripts, each of which hands its rows to the browser |
 
-**Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; the two `*-host.ts` files are the only ones that touch `window`. Durable: nothing here would change with the engine.
+**Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; the two `*-host.ts` files are the only ones that touch `window` or `self`. Durable: nothing here would change with the engine.
 
 **What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declaration, [`../../../standards/`](../../../standards/) in its tests, and `viem` (the ABI of a feed's call), bundled into the prices script. It is no native module.
 

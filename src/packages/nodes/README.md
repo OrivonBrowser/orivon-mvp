@@ -2,7 +2,7 @@
 
 **What it is.** The Bitcoin node and the prices node that come with the browser, as one packet: the files of the site `nodes.orivon.eth`, which the build makes from this folder and the browser adds at a profile's first start, with no question, as the rows
 an Add of the same files writes (`../../main/preinstalled/`). The site declares two `network-node` integrations: `bitcoin` (`BTC_NET_0_1`, the reads of an address, a transaction and the fees, and the broadcast, from mempool.space and
-blockstream.info) and `prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`, the dollars of a Chainlink feed read through the person's Ethereum node, stored as one row for each code). Each hosts a hidden page that provides its codes, declared as any installed
+blockstream.info) and `prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`, the dollars of a Chainlink feed read through the person's Ethereum node, stored as one row for each code). `bitcoin` runs in a hidden page, since it connects to its servers, and `prices` as a Worker; each provides its codes and is declared as any installed
 network node declares itself, so the rows are `https://nodes.orivon.eth#bitcoin` and `#prices`, removable and off in a private window until the person allows them, and each host starts from the copy the profile pinned. The package is named
 `orivon.nodes` (its manifest's `id`) ([`../README.md`](../README.md) says what a package is).
 
