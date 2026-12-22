@@ -22,6 +22,8 @@ import { seatedPublishedAddresses } from './published-seat.js'
 import { createSendBook } from './send-book.js'
 import { seatSendBook } from './send-book-seat.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
+import { createDoorAlso } from './page-door-also.js'
+import type { PageDoorInstallDeps } from './page-door-install.js'
 import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
 import { createConnectNotes } from './connect-notes.js'
@@ -62,6 +64,8 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
   /** Pays the invoice of a page's `window.webln.sendPayment` through the payment sheet. Read when a page asks, because the payments start after the wallet does. */
   readonly webln?: WeblnHandler
+  /** Pays what a page door's `pay` step orders; read like `webln`. */
+  readonly doorPay?: PageDoorInstallDeps['pay']
   /** Drops what the browser kept of one name (its cached walk and the mount of its site): asked for each name a signed name call carries, so the next load reads the new record. */
   readonly forgetName?: (name: string) => void
   readonly now?: () => number
@@ -103,7 +107,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     events
   })
   const notes = createConnectNotes()
-  const connecting = { service, triage: wallet.triage, connections: wallet.connections, notes }
+  const also = createDoorAlso()
+  const connecting = { service, triage: wallet.triage, connections: wallet.connections, notes, also }
   publishWallet({ connect: createWalletConnect({ ...connecting, accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
@@ -149,7 +154,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   // What a request that finds no Account waits for: the Accounts' first reads, and the wallet's following of them (`refresh`), both of which a host still starting has not given yet. Set below, once `refresh` is made.
   let followed: () => Promise<void> = async () => {}
-  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln, async () => { await followed() })
+  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln, async () => { await followed() }, { wallet: { service, triage: wallet.triage }, also, ...(deps.doorPay === undefined ? {} : { pay: deps.doorPay }) })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {

@@ -12,6 +12,7 @@ import { applyChoices, groupLabel } from './site-choice.js'
 import type { AddressPick, ChoiceDeps } from './site-choice.js'
 import type { ConnectionHow, Connections } from './connections.js'
 import type { ConnectNotes } from './connect-notes.js'
+import type { DoorAlso } from './page-door-also.js'
 
 /** What the score says of the asking site, as the question read it. */
 export interface ConnectFacts {
@@ -84,6 +85,8 @@ export interface WalletConnectDeps extends ChoiceDeps {
   readonly connections: Connections
   /** What a shim noted for the question it asks; left out, every question names one address per code. */
   readonly notes?: ConnectNotes
+  /** What a page door's `ask` step adds to the question, under its Crypto's name. */
+  readonly also?: Pick<DoorAlso, 'lines'>
   /** Says when an installed Account's list of accounts changed, and reads again the one whose first list failed while it is listened to (`WalletConnect.onAccountsChange`). */
   readonly accountsChanged?: (listener: () => void) => () => void
   /** Whether the first list of an installed Account that has never failed is being read now, and the end of those reads (`InstalledAccounts.coldReadsOnTheirWay`, `coldReadsEnd`): what `WalletConnect.firstListsEnd` is made from. */
@@ -148,7 +151,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       }
       return {
         silent,
-        lines: accounts === undefined ? views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]) : [],
+        lines: accounts === undefined ? [...views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]), ...views.flatMap((view) => (deps.also?.lines(principal, view.code) ?? []).map((line) => `${line.label}: ${shortAddress(line.address)} (${line.by})`))] : [],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),
         ...(accounts === undefined ? {} : { accounts }),

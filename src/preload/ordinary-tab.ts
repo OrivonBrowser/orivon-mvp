@@ -8,6 +8,7 @@ import { exposeEthereum } from './expose-ethereum.js'
 import { exposeNostr } from './expose-nostr.js'
 import { exposeBitcoinProvider } from './expose-bitcoin.js'
 import { exposeWebln } from './expose-webln.js'
+import { exposePageDoors } from './expose-page-doors.js'
 import { exposeLanguageModel } from './expose-language-model.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
@@ -77,6 +78,8 @@ export function exposeOrdinaryTabSurface (): void {
   exposeBitcoinProvider()
   // `window.webln`, whose one working method pays an invoice through the payment sheet (surface/webln.ts). Same order rule as the provider above.
   exposeWebln()
+  // The names integrations declare (surface/page-doors.ts). After core's own names, which a door never takes; same order rule as they.
+  exposePageDoors()
   // `LanguageModel`, the web's Prompt API over the person's models (surface/language-model.ts): a secure page's top frame, a website's or a Web3site's, under the same order rule.
   exposeLanguageModel()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and
