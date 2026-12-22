@@ -8,7 +8,7 @@ export type ToPage =
   | { readonly type: 'fetch', readonly id: number, readonly url: string, readonly method: string, readonly headers: HeaderPairs, readonly body?: ArrayBuffer }
   | { readonly type: 'fetch-abort', readonly id: number }
   | { readonly type: 'socket-open', readonly id: number, readonly url: string, readonly protocols: readonly string[] }
-  | { readonly type: 'socket-send', readonly id: number, readonly data: string | ArrayBuffer | Blob }
+  | { readonly type: 'socket-send', readonly id: number, readonly data: string | ArrayBuffer }
   | { readonly type: 'socket-close', readonly id: number, readonly code?: number, readonly reason?: string }
 
 export type ToWorker =
