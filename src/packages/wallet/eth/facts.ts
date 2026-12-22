@@ -36,3 +36,23 @@ export function ethFacts (payload: Uint8Array): CryptoFacts | null {
   }
   return { headline: cut(first, MAX_HEADLINE), rows: rows.slice(0, MAX_ROWS), chips }
 }
+
+/** `facts` under the dangers only the asking site makes worth saying: the dangers first, and what no longer fits the four chips kept whole as `Warning` rows. */
+export function withDangers (facts: CryptoFacts, dangers: readonly string[]): CryptoFacts {
+  if (dangers.length === 0) return facts
+  const chips = [...dangers.map((text) => ({ kind: 'danger' as const, text: cut(text, MAX_CHIP) })), ...facts.chips]
+  const over = chips.slice(MAX_CHIPS).map((chip) => ({ label: 'Warning', value: chip.text }))
+  return { headline: facts.headline, rows: [...facts.rows, ...over].slice(0, MAX_ROWS), chips: chips.slice(0, MAX_CHIPS) }
+}
+
+/** `facts` with `cautions` after the ones it has, each cut to a chip as the reading's own are: a text past the chip's bound, or past the four chips, is kept whole as a `Warning` row. */
+export function withCautions (facts: CryptoFacts, cautions: readonly string[]): CryptoFacts {
+  const chips = [...facts.chips]
+  const rows = [...facts.rows]
+  for (const text of cautions) {
+    const chip = chips.length < MAX_CHIPS
+    if (chip) chips.push({ kind: 'caution', text: cut(text, MAX_CHIP) })
+    if (!chip || text.length > MAX_CHIP) rows.push({ label: 'Warning', value: text })
+  }
+  return { headline: facts.headline, rows: rows.slice(0, MAX_ROWS), chips }
+}
