@@ -22,7 +22,7 @@ the top-level `registry.ts`.
 
 ## Design notes
 
-**The first window shows before any web page may load, and before the packages the build carries are added, with no tab when the plan fills it.** A restored session or the
+**The first window shows before any web page may load, and before the packages the build carries are added, with no tab when the plan fills it (an address given to the start is read at that filling, when a package's scheme is known).** A restored session or the
 command line's addresses open once the gate does, and the session file is held until then (`SessionLog.hold`), so a start
 that ends early keeps the previous session. A caller that needs the tab a deferred open makes waits for `webContentReady()`.
 

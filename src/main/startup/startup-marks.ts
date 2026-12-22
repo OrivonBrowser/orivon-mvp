@@ -14,7 +14,7 @@ export const STARTUP_LINE_PREFIX = '[orivon][startup] '
 
 /**
  * The moments recorded, in the order a first start reaches them. The tail runs beside the stores and the first window, so on a
- * next start with few installed apps `afterWindowDone` and `webContentReady` can come before `storesLoaded` and `firstWindowCreated`; a first tab
+ * next start with few installed apps `afterWindowDone`, `packetsStart`, `packetsAdded` and `webContentReady` can come before `storesLoaded` and `windowShown`; a first tab
  * that is a restored session loads after the gate opens, so `firstTabLoaded` comes after `webContentReady` there.
  */
 export const STARTUP_MARKS = [

@@ -16,7 +16,7 @@ const built = vi.hoisted(() => ({
   calls: [] as string[],
   callInternal: vi.fn(),
   // What the build lists to add at the first start: the packets (each with its package name's folder) and the vendored sites.
-  listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> },
+  listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string, address: string } }>, sites: Array<{ site: { folder: string, address: string } }> },
   // What the wallet subsystem started, once it has: the install reads it when a removal asks, since the wallet starts after it.
   wallet: undefined as undefined | Record<string, unknown>,
   // The `package` blocks the packets' reading gives, which the records of the packages the build carries are completed from.
@@ -165,7 +165,7 @@ describe('the integration install subsystem', () => {
   it('publishes the install before the pass that adds the packages, and settles without waiting for that pass', async () => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
-    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [{ site: { folder: 'vendored', address: 'vendored.orivon.eth' } }] }
     let finish: () => void = () => {}
     const passes: string[] = []
     vi.mocked(startPreinstalls).mockImplementationOnce((async ({ sites }: { sites: ReadonlyArray<{ site: { folder: string } }> }) => {
@@ -186,7 +186,7 @@ describe('the integration install subsystem', () => {
     built.shown = new Promise<void>((resolve) => { show = resolve })
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
-    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [] }
     vi.mocked(startPreinstalls).mockClear()
     await integrationInstallSubsystem.afterReady?.(ctx)
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -205,7 +205,7 @@ describe('the integration install subsystem', () => {
       const { ctx } = started(false)
       const { startPreinstalls } = await import('../../preinstalled/start.js')
       const { PACKETS_WINDOW_WAIT_MS } = await import('../../preinstalled/launch.js')
-      built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+      built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [] }
       vi.mocked(startPreinstalls).mockClear()
       await integrationInstallSubsystem.afterReady?.(ctx)
       await vi.advanceTimersByTimeAsync(PACKETS_WINDOW_WAIT_MS - 1)
@@ -218,6 +218,20 @@ describe('the integration install subsystem', () => {
       log.mockRestore()
       vi.useRealTimers()
     }
+  })
+
+  it('begins the pass at once when the record lets no packet be tried, though no window is ever shown', async () => {
+    built.shown = new Promise<void>(() => {})
+    const { ctx, userData } = started(false)
+    const { createPreinstallRecord } = await import('../../preinstalled/record.js')
+    const record = createPreinstallRecord({ userData })
+    record.start('https://one.orivon.eth')
+    record.finish('https://one.orivon.eth', 'installed', true)
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [] }
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    await ctx.integrationInstall?.firstPass
+    expect(built.marks).not.toContain('waited for windowShown')
+    expect(built.marks).toContain('packetsAdded')
   })
 
   it('waits for no window in a private session, which shows the pass nothing to add', async () => {
@@ -245,7 +259,7 @@ describe('the integration install subsystem', () => {
     const { ctx } = started(false)
     const { startPreinstalls, retryPreinstalls } = await import('../../preinstalled/start.js')
     const { RETRY_WAITS_MS } = await import('../../preinstalled/launch.js')
-    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [{ site: { folder: 'vendored', address: 'vendored.orivon.eth' } }] }
     vi.mocked(retryPreinstalls).mockClear()
     vi.mocked(startPreinstalls).mockResolvedValueOnce([{ origin: 'https://one.orivon.eth', outcome: 'refused-node-not-started' }]).mockResolvedValueOnce([{ origin: 'https://vendored.example', outcome: 'installed' }])
     await integrationInstallSubsystem.afterReady?.(ctx)
@@ -259,7 +273,7 @@ describe('the integration install subsystem', () => {
   it('asks for the way that starts no test host for a carried package in the first pass of the packages and in the background rounds, and in no other start', async () => {
     const { ctx } = started(false)
     const { startPreinstalls, retryPreinstalls } = await import('../../preinstalled/start.js')
-    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [{ site: { folder: 'vendored', address: 'vendored.orivon.eth' } }] }
     vi.mocked(retryPreinstalls).mockClear()
     vi.mocked(startPreinstalls).mockClear()
     vi.mocked(startPreinstalls).mockResolvedValueOnce([{ origin: 'https://one.orivon.eth', outcome: 'refused-node-not-started' }]).mockResolvedValueOnce([])
@@ -276,7 +290,7 @@ describe('the integration install subsystem', () => {
     try {
       const { ctx } = started(false)
       const { startPreinstalls } = await import('../../preinstalled/start.js')
-      built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+      built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [] }
       let finish: () => void = () => {}
       vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
       await integrationInstallSubsystem.afterReady?.(ctx)
@@ -292,7 +306,7 @@ describe('the integration install subsystem', () => {
   it.each([[undefined, true], ['on', true], ['off', false]])('tells the pre-install whether the extensions are added from the default profile\'s switch (%s)', async (value, expected) => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
-    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [{ site: { folder: 'vendored', address: 'vendored.orivon.eth' } }] }
     const before = process.env['ORIVON_DEFAULT_PROFILE']
     if (value === undefined) delete process.env['ORIVON_DEFAULT_PROFILE']
     else process.env['ORIVON_DEFAULT_PROFILE'] = value
@@ -334,7 +348,7 @@ describe('the integration install subsystem', () => {
   it('goes on when the packages could not be added, and holds the names of the packages only for the origins the build lists them with', async () => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
-    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [] }
     vi.mocked(startPreinstalls).mockRejectedValueOnce(new Error('the disk is full'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     await integrationInstallSubsystem.afterReady?.(ctx)

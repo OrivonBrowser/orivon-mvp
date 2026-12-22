@@ -29,6 +29,7 @@ import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCar
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
+import { anyMayBeTried } from '../preinstalled/record.js'
 import { PACKETS_WINDOW_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, packetsHeldForTest, settledWithin } from '../preinstalled/launch.js'
 import { preinstallPassEnded } from '../preinstalled/carry-inputs.js'
 import { switchOffNamed } from '../preinstalled/rows-off.js'
@@ -77,7 +78,6 @@ import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
 // What the rest of the browser takes from `../preinstalled/`, which only this file imports: how long web pages wait for the packets, the origins the build lists and the names of the preference files its packets list, which only read,
 // and the one helper that copies those files into a private session, which writes inside that session's own directory. None of them adds a site or starts anything on import.
-export { PACKETS_WEB_WAIT_MS } from '../preinstalled/launch.js'
 export { preinstalledOrigins } from '../preinstalled/listed.js'
 export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/preference-files.js'
 
@@ -266,10 +266,12 @@ export const integrationInstallSubsystem: Subsystem = {
         preinstallPassEnded()
       }
     }
-    // Adds the packets: it begins when the first window is shown, so it costs that window nothing, or after a cap when none is (a private session's pass adds nothing and begins at once).
+    // Adds the packets: it begins when the first window is shown, so it costs that window nothing, or after a cap when none is. With nothing to add (a private session, or a record that lets no packet be tried) it begins at once.
     // It never rejects, and settles once the packets' rows are in the registry and the namespaces of the resolvers not added are listed.
+    // Read after `reopen`, which gives a resolver that was given up a fresh run of tries.
+    const toAdd = !ctx.privateSession && anyMayBeTried(ctx.app.getPath('userData'), listed.packets)
     const addPackets = async (): Promise<readonly PreinstallResult[]> => {
-      if (!ctx.privateSession && !await settledWithin(whenMarked('windowShown'), PACKETS_WINDOW_WAIT_MS)) console.log(`[preinstalled] no window was shown within ${String(PACKETS_WINDOW_WAIT_MS)} ms: the packages this browser carries are added without one`)
+      if (toAdd && !await settledWithin(whenMarked('windowShown'), PACKETS_WINDOW_WAIT_MS)) console.log(`[preinstalled] no window was shown within ${String(PACKETS_WINDOW_WAIT_MS)} ms: the packages this browser carries are added without one`)
       markStartup('packetsStart')
       let results: readonly PreinstallResult[] = []
       try {

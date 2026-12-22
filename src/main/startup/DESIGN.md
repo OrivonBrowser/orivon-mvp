@@ -25,7 +25,8 @@ where it always ran, and does not await it; the shell's services, its stores and
 tail ends by opening the gate, which then waits for its holds (a critical failure of it ends the start with the error dialog and the gate never opens); and
 `endStart` fills the first window once both the tail and the window exist, and only then answers a second launch, so it
 never meets a window with no tabs or opens a second one. The gate therefore opens when the tail ends, not when the boot
-reaches the window, and on a next start that can be before the window is made.
+reaches the window, and on a next start, where the pass that adds the packages has nothing to add and begins at once, that
+can be before the window is made.
 
 **`startTail` never rejects.** The end of the start awaits the tail some hundreds of milliseconds after the boot makes it, so
 a rejection in between would be unhandled, and the process ends on one (`start.ts`). A throw no subsystem caught is therefore

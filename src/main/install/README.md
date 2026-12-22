@@ -20,7 +20,7 @@ applies the offered root on Yes or a confirmed Trust & Force, and reloads every 
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
 runner, the question and the broker's doors for an integration's principal. It publishes `ctx.integrationInstall` and reads the standards of the
-installed integrations back into the live registry at each start, and adds the build's packages (`../preinstalled/`) after the first window (`firstPass`). `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and record. Its removal forgets the principal's grants, files folder (`forgetPrincipalFiles`) and node pins. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
+installed integrations back into the live registry at each start, and adds the build's packages (`../preinstalled/`) after the first window, or at once when there is nothing to add (`firstPass`). `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and record. Its removal forgets the principal's grants, files folder (`forgetPrincipalFiles`) and node pins. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
 drive it through.
 
 **Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
