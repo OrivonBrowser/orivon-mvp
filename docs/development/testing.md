@@ -263,6 +263,12 @@ built app, and unless the build is the ordinary one (`ORIVON_ORDINARY_BUILD=1`),
 does; it binds 9000 and 6667. The server's release check may reach `api.github.com` from the main process
 (`--host-resolver-rules` does not cover it); no assertion depends on the answer.
 
+[`e2e-bare-pear-desktop.test.ts`](../../test/capabilities/e2e-bare-pear-desktop.test.ts) runs a Pear desktop app built by
+the SDK's `pear-desktop` template: its Bare worker, allowed at the highest warning level, meets a native peer on a HyperDHT
+testnet of this machine and a line goes each way, and closing the tab ends the worker. The app is built outside this
+repository, so it skips unless `ORIVON_PEAR_DESKTOP_APP` names the built output and `ORIVON_PEAR_DESKTOP_MODULES` the
+template's installed dependencies, which the native peer loads.
+
 A spec that needs a USB HID device makes one with
 [`virtual-hid`](../../test/support/virtual-hid/README.md): a Docker container creates it through `/dev/uhid`
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
