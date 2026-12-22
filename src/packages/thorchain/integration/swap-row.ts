@@ -33,6 +33,8 @@ const SECOND_MARGIN_BPS = 150n
 const IF_IT_FAILS = 'THORChain sends a swap it cannot finish back to the address your deposit came from, less its fees. A deposit under its minimum may not come back at all. Nothing leaves your wallet until you confirm each signature.'
 const FALLBACK_SECONDS = { BTC: 3600, ETH: 900 }
 /** How long a deposit may wait, signed, before it is never sent: a router refuses it afterwards, and a vault named long ago may be retired. */
+const UNCHECKED_DESTINATION = 'the destination could not be checked for a contract'
+
 export const DEPOSIT_VALID_MS = 10 * 60_000
 /** The longest a person is given to sign one transaction in the wallet's sheet. */
 export const SHEET_DEADLINE_MS = 60_000
@@ -66,7 +68,9 @@ function rateOf (rate: bigint | null): number | undefined {
 export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, options: SwapRowOptions = {}): IntegrationImplementation {
   const now = options.now ?? Date.now
   const network = options.network ?? 'mainnet'
+  // A refusal is the answer to the payee itself and ends a later leg; anything that may read differently on another look is told as the service not answering, which is asked again.
   const refuse = (words: string): never => { throw host.refusal(words) }
+  const notNow = (words: string): never => { throw Object.assign(new Error(words), { code: 'unavailable' }) }
   const readsOf = (context: IntegrationCallContext): SwapReads => createSwapReads(context, host)
 
   /** Whether an Ethereum leg can be paid and proven now: the chain is mainnet and a node proves what is at the router. */
@@ -82,7 +86,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
     if (unusable !== undefined) return unusable
     if (to.kind !== 'ether') return undefined
     const code = await reads.code(destination).catch(() => null)
-    return code === null ? 'the destination could not be checked for a contract' : contractRefusal(to, code)
+    return code === null ? UNCHECKED_DESTINATION : contractRefusal(to, code)
   }
 
   async function quoteLeg (reads: SwapReads, from: ThorAsset, to: ThorAsset, request: { from: unknown, to: unknown }, amount: bigint): Promise<Record<string, unknown> | undefined> {
@@ -166,19 +170,20 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
       const promised = unitsOf(record(leg)['output'])
       if (typeof destination !== 'string' || input === undefined || promised === undefined) return refuse('not a leg of this swap')
       const reads = readsOf(context)
-      if (!await usable(reads)) return refuse('the payment could not be checked: no node proves what is on Ethereum')
+      if (!await usable(reads)) return notNow('the payment could not be checked: no node proves what is on Ethereum')
       const problem = await destinationProblem(reads, to, destination)
+      if (problem === UNCHECKED_DESTINATION) return notNow(problem)
       if (problem !== undefined) return refuse(problem)
       const amount = toThorUnits(from, input)
       if (amount <= 0n || fromThorUnits(from, amount) !== input) return refuse('THORChain counts eight decimals and this amount has more')
       // The vaults are read again and never kept: the one the quote named may have been retired since.
       const read = vaultsFor(await reads.vaults(), pair, network)
-      if ('refusal' in read) return refuse(read.refusal)
+      if ('refusal' in read) return notNow(read.refusal)
       const { vault } = read
       const asked: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination }
       const quote = await reads.quote(asked)
       const refused = quoteRefusal(quote, { from, to, amount, destination, now: now() }, vault)
-      if (refused !== undefined) return refuse(refused)
+      if (refused !== undefined) return notNow(refused)
       // What the person confirmed is the least it pays out, so a price that moved in their favour changes nothing they saw and one that moved against them is a change, which they confirm again.
       const least = limitOf(quote.expectedAmountOut)
       const holds = least >= toThorUnits(to, promised)
@@ -193,7 +198,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
       if (from.chain === 'BTC') {
         if (new TextEncoder().encode(memo).length > MAX_OP_RETURN_BYTES) return refuse('the memo does not fit in a Bitcoin data output')
         const feeRate = rateOf(vault.gasRate)
-        if (feeRate !== undefined && feeRate > MAX_BTC_FEE_RATE) return refuse('THORChain asks a fee rate above what Orivon pays')
+        if (feeRate !== undefined && feeRate > MAX_BTC_FEE_RATE) return notNow('THORChain asks a fee rate above what Orivon pays')
         return {
           ...answer,
           target: vault.address,
@@ -205,7 +210,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
       const router = ethereumRouter()
       const token = from.token?.contract ?? null
       const expiration = BigInt(Math.floor(Math.min(quote.expiresAt, now() + DEPOSIT_VALID_MS) / 1000))
-      if (Number(expiration) * 1000 - now() < 2 * SHEET_DEADLINE_MS) return refuse('the quote lapses before the signatures could be made')
+      if (Number(expiration) * 1000 - now() < 2 * SHEET_DEADLINE_MS) return notNow('the quote lapses before the signatures could be made')
       const call = (callTo: string, value: bigint, data: Uint8Array): Record<string, unknown> => ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: MAINNET_CHAIN_ID, to: callTo, value: String(value), data: `0x${bytesToHex(data)}` } })
       const keep = writeKeep({ source: 'ETH', payout, deposit: { vault: vault.address, asset: token, amount: String(input), router } })
       // What cannot be read back would leave the leg with no way to be followed, so nothing is answered for it.

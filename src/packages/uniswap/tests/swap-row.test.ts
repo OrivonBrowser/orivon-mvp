@@ -139,7 +139,7 @@ describe('preparing a leg', () => {
     const r = rig()
     const leg = await quoted(r)
     r.world.pools = (key) => key === single(token('WETH'), token('USDC'), 500) ? BigInt(leg.input) + 1n : undefined
-    await expect(r.call('prepare', leg, { destination: PAYEE })).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('moved past the limit') })
+    await expect(r.call('prepare', leg, { destination: PAYEE })).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('moved past the limit') })
     r.world.pools = () => undefined
     await expect(r.call('prepare', leg, { destination: PAYEE })).rejects.toMatchObject({ code: 'unavailable' })
   })
@@ -148,7 +148,7 @@ describe('preparing a leg', () => {
     const r = rig()
     const leg = await quoted(r)
     await expect(r.call('prepare', leg, { destination: token('USDC') })).rejects.toMatchObject({ code: 'invalid' })
-    await expect(r.call('prepare', { ...leg, expiresAt: NOW }, { destination: PAYEE })).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('has ended') })
+    await expect(r.call('prepare', { ...leg, expiresAt: NOW }, { destination: PAYEE })).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('has ended') })
     for (const other of [{ ...leg, mechanism: 'transfer' }, { ...leg, target: PAYEE }, { ...leg, target: undefined }, { ...leg, to: asset('WETH') }, { ...leg, input: '0' }]) {
       await expect(r.call('prepare', other, { destination: PAYEE })).rejects.toMatchObject({ code: 'invalid' })
     }

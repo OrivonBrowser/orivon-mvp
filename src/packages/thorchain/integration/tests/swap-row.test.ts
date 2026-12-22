@@ -139,7 +139,7 @@ describe('prepare', () => {
       const r = swapRig()
       const leg = await quoted(r, BTC, ETH, 10n ** 17n)
       spoil(r)
-      await expect(prepare(r, leg, ETH_DESTINATION), name).rejects.toMatchObject({ code: 'invalid' })
+      await expect(prepare(r, leg, ETH_DESTINATION), name).rejects.toMatchObject({ code: 'unavailable' })
     }
   })
 

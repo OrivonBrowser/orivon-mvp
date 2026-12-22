@@ -39,7 +39,7 @@ describe('the files of the THORChain packet, made from the package folder', () =
     expect(THORCHAIN_ORIGIN).toBe('https://thorchain.orivon.eth')
     expect(THORNODE_ROW_ID).toBe('https://thorchain.orivon.eth#thornode')
     expect(built.store).toBe('thorchain')
-    expect(built.site).toMatchObject({ address: 'thorchain.orivon.eth', folder: 'thorchain', ids: ['thornode'] })
+    expect(built.site).toMatchObject({ address: 'thorchain.orivon.eth', folder: 'thorchain', ids: ['thornode', 'swap'] })
   })
 
   it('holds the two hidden pages, their scripts, the picture and the manifest, and nothing else', () => {

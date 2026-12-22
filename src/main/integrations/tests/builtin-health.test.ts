@@ -21,10 +21,10 @@ import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/we
 import { ETHFS_DECLARATION, ETHFS_ORIGIN, ETHFS_RECORD, ETHFS_ROW_ID, ETHFS_SCHEME } from '../../../packages/ethfs/integration/declaration.js'
 import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_SCHEME } from '../../../packages/swarm/integration/declaration.js'
 import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
-import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
+import { SWAP_DECLARATION as BOLTZ_SWAP } from '../../../packages/boltz/integration/declaration.js'
+import { SWAP_DECLARATION as THORCHAIN_SWAP } from '../../../packages/thorchain/integration/declaration.js'
+import { SWAP_DECLARATION as UNISWAP_SWAP, UNISWAP_ORIGIN } from '../../../packages/uniswap/integration/declaration.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
-import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
-import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { UNREAD_SERVER_WORDS } from '../unread-server.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
@@ -37,8 +37,17 @@ const SWARM_ORIGIN = 'https://swarm.orivon.eth'
 const SWARM_LOAD_ROW_ID = `${SWARM_ORIGIN}#${SWARM_PROTOCOL_DECLARATION.id}@${SWARM_RECORD}`
 
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
-/** A row a service reports failing: the facilitator row of THORChain, one of the rows the build describes. */
-const OWN_ROW_ID = 'builtin:thorchain'
+/** The payment rows the build's packets add. */
+const UNISWAP_ID = `${UNISWAP_ORIGIN}#${UNISWAP_SWAP.id}`
+const THORCHAIN_ID = `${THORCHAIN_ORIGIN}#${THORCHAIN_SWAP.id}`
+const BOLTZ_FACILITATOR_ID = `https://boltz.orivon.eth#${BOLTZ_SWAP.id}`
+const swapRows = (): NewInstalled[] => [
+  installed(UNISWAP_SWAP, 'payment', UNISWAP_ORIGIN),
+  installed(THORCHAIN_SWAP, 'payment', THORCHAIN_ORIGIN),
+  installed(BOLTZ_SWAP, 'payment', 'https://boltz.orivon.eth')
+]
+/** A row a service reports failing: the direct transfer, one of the rows the build describes. */
+const OWN_ROW_ID = DIRECT_TRANSFER_ID
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
 const PRICES_ROW_ID = `${NODES_ORIGIN}#${PRICES_DECLARATION.id}`
 /** The Ethereum node as the first start leaves it: the row added from the site of the Helios packet. */
@@ -87,7 +96,7 @@ function world (): World {
     unlisted: new Map(),
     providers: new Set(),
     // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3://, eth:// and bzz:// integrations with the rows they declare, the `.eth` resolver, the Ethereum and Bitcoin Cryptos, the THORNode node and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), installed(SWARM_PROTOCOL_DECLARATION, SWARM_SCHEME, SWARM_ORIGIN), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_ORIGIN, { row: { record: SWARM_RECORD } }), ensPacketRow(), ethereumWallet(), bitcoinWallet(), thornodeNode(), boltzNode()),
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), installed(SWARM_PROTOCOL_DECLARATION, SWARM_SCHEME, SWARM_ORIGIN), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_ORIGIN, { row: { record: SWARM_RECORD } }), ensPacketRow(), ethereumWallet(), bitcoinWallet(), thornodeNode(), boltzNode(), ...swapRows()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
