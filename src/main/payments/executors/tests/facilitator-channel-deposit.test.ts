@@ -403,6 +403,17 @@ describe('how a leg of an installed facilitator ends', () => {
     }
   })
 
+  it('keeps the page\'s words of why a payment failed', async () => {
+    const r = channelRig()
+    const s = await sent(r)
+    r.world.status = () => ({ state: 'waiting', words: 'Waiting for the swap' })
+    const waiting = await s.step()
+    r.world.status = () => ({ state: 'failed', words: 'The coins were spent another way.' })
+    expect(await s.step(waiting)).toMatchObject({ phase: 'failed', words: 'The coins were spent another way.' })
+    r.world.status = () => ({ state: 'failed' })
+    expect((await s.step(waiting)).words).toBeUndefined()
+  })
+
   it('keeps a leg whose step is due, sends nothing for it, and ends it when the coins come back', async () => {
     const r = channelRig()
     r.ports.btc.legKey = async () => KEY

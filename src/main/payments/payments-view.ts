@@ -430,7 +430,7 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
       title,
       status: 'stopped',
       legs,
-      now: kept?.now ?? (siteSure ? SITE_SURE_WORDS : `It stopped: ${stopWords(current, context.requests?.get(payment.id))}.`),
+      now: kept?.now ?? (siteSure ? SITE_SURE_WORDS : `It stopped: ${stopWords(current, context.requests?.get(payment.id))}.${saidWords(current)}`),
       ifItStops: [kept?.ifItStops ?? fundsWords(payment), ...holding ? [HELD_STEP_WORDS] : [], ...siteLetGo ? [SITE_HOLD_WORDS] : []].join(' '),
       actions: siteLetGo ? ['dismiss', 'let-go'] : ['dismiss'],
       ...(risk === '' ? {} : { dismissRisk: risk })

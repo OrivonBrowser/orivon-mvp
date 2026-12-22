@@ -99,8 +99,8 @@ export interface PayoutDeps {
 
 export type Payout =
   | { readonly outcome: 'paid', readonly amount: bigint, readonly ref?: string, readonly preimage?: string }
-  | { readonly outcome: 'failed' | 'returned' }
-  | { readonly outcome: 'waiting' | 'step', readonly words?: string }
+  | { readonly outcome: 'returned' }
+  | { readonly outcome: 'waiting' | 'step' | 'failed', readonly words?: string }
 const WAITING: Payout = { outcome: 'waiting' }
 
 /**
@@ -170,12 +170,12 @@ export async function payout (deps: PayoutDeps, claims: Set<string>, facilitator
   return paid.outcome === 'waiting' ? { outcome: 'waiting', ...words } : paid
 }
 
-/** The leg as `payout` leaves it, with the facilitator's words only while it has something to wait for. */
+/** The leg as `payout` leaves it, with the facilitator's words while it has something to wait for and when it failed. */
 export function settled (state: LegState, paid: Payout): LegState {
   const { words: _words, ...rest } = state
   switch (paid.outcome) {
     case 'paid': return { ...rest, phase: 'done', delivered: paid.amount.toString(), ...(paid.ref === undefined ? {} : { payout: paid.ref }), ...(paid.preimage === undefined ? {} : { preimage: paid.preimage }) }
-    case 'failed': return failed(rest, 'the facilitator could not finish the payment')
+    case 'failed': return { ...failed(rest, 'the facilitator could not finish the payment'), ...(paid.words === undefined ? {} : { words: paid.words }) }
     case 'returned': return { ...undelivered(rest), phase: 'refunded' }
     case 'step': return { ...rest, phase: 'refund-pending', ...(paid.words === undefined ? {} : { words: paid.words }) }
     case 'waiting': return { ...rest, phase: 'confirming', ...(paid.words === undefined ? {} : { words: paid.words }) }
