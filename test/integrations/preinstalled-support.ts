@@ -110,5 +110,5 @@ export async function packetDeclarations (packet: Pick<PacketListing, 'name' | '
   const manifest = JSON.parse(new TextDecoder().decode(bytes)) as { integrations?: ReadonlyArray<Record<string, unknown>> }
   return (manifest.integrations ?? [])
     .filter((declaration) => packet.ids.includes(String(declaration['id'])))
-    .map((declaration) => ({ id: String(declaration['id']), type: String(declaration['type']), name: String(declaration['name'] ?? ''), ...(typeof declaration['address'] === 'string' ? { address: declaration['address'] } : {}), ...(Array.isArray(declaration['schemes']) ? { schemes: declaration['schemes'].map(String) } : {}), ...(Array.isArray(declaration['codes']) ? { codes: declaration['codes'].map(String) } : {}) }))
+    .map((declaration) => ({ id: String(declaration['id']), type: String(declaration['type']), name: String(declaration['name'] ?? ''), ...(typeof declaration['address'] === 'string' ? { address: declaration['address'] } : {}), ...(Array.isArray(declaration['schemes']) ? { schemes: declaration['schemes'].map(String) } : {}), ...(Array.isArray(declaration['codes']) ? { codes: declaration['codes'].map(String) } : {}), ...(Array.isArray(declaration['paths']) ? { paths: declaration['paths'] as AddressListPath[] } : {}) }))
 }
