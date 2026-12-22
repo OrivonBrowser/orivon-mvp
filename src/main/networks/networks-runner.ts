@@ -13,6 +13,10 @@ import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { GRANTS_FILE } from '../integrations/stored-file.js'
 import { nodeRowsOf } from './node-rows.js'
 import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
+import { setState } from '../../integrations/registry-edit.js'
+import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
+import { describeTunnels, tunnelsInUse } from '../route/route-domain.js'
+import { tunnelFactsFor } from '../route/tunnel-facts.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
 
@@ -74,6 +78,10 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
     nodesThroughTunnel: nodesRunThroughTunnel,
     nym: nymSourceFor(ctx),
+    installedTunnels: {
+      list: () => tunnelsInUse(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), ctx.routes?.hub.kindsInUse() ?? []),
+      use: (tunnel, on) => tunnel.row !== undefined && (ctx.integrations?.change((entries) => setState(entries, { id: tunnel.row as string, key: BROWSER_SCOPE }, on ? 'on' : 'off')).ok ?? false)
+    },
     tunnel: tunnelSourceFor(ctx),
     integrations: {
       // The nodes that run on this computer and the tunnel have cards of their own above; the built-in Account has none, so it is listed here when it needs the person. A node's card has no button to

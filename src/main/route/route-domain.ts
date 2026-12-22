@@ -79,6 +79,11 @@ export function describeTunnels (facts: TunnelFacts): readonly TunnelDescription
   return [...listed, ...missing].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
 }
 
+/** The installed tunnels in use: the default one, and each a site, an app or a tab is set to (`used`). */
+export function tunnelsInUse (tunnels: readonly TunnelDescription[], used: readonly TunnelKind[]): readonly TunnelDescription[] {
+  return tunnels.filter((tunnel) => tunnel.installed && (tunnel.isDefault || used.includes(tunnel.key)))
+}
+
 /** Where a tunnel's test connects: one address everybody knows, so the test says whether the tunnel carries a connection and nothing about the person. */
 const TEST_DESTINATION = { host: 'example.com', port: 443 } as const
 /** How long a test waits, as long as a tunnel's own slowest open. */
