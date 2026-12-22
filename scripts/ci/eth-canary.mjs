@@ -175,8 +175,15 @@ function sampleProcessors (ms) {
   return busyShare(before, cpus())
 }
 
-/** Whether setting the clock for this row, or putting it right again after it, jumps far enough forward to wake overdue work. */
+/**
+ * Whether setting the clock for this row jumps far enough forward to wake overdue work.
+ * @param {{ clockSeconds?: number }} setting
+ */
 export const wakesOnSet = ({ clockSeconds }) => clockSeconds !== undefined && clockSeconds >= WAKING_JUMP_S
+/**
+ * The same for putting the clock right again after the row.
+ * @param {{ clockSeconds?: number }} setting
+ */
 export const wakesOnRestore = ({ clockSeconds }) => clockSeconds !== undefined && clockSeconds <= -WAKING_JUMP_S
 
 /** What a clock row's note says of the wait. */
