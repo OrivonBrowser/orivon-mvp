@@ -112,7 +112,7 @@ export function createHostTunnel (deps: HostTunnelDeps): HostTunnel {
 
   return {
     bridge: {
-      datagrams: deps.datagrams === true,
+      ...(deps.datagrams === true ? { datagrams: true } : {}),
       provide: (registered) => {
         if (run !== undefined) throw toOrivonError('invalid', { message: 'the tunnel opener was registered already' })
         run = registered

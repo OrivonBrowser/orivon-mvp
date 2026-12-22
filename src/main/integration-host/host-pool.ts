@@ -32,10 +32,7 @@ export const hostIdOf = (principal: Principal, route?: TunnelKind): string => ro
 /** What starts one host: the declaration it runs for and the files it is allowed to read. */
 export interface HostSpec {
   readonly principal: Principal
-  /**
-   * The tunnel this instance's own requests leave by, whatever route its offering site has; absent for the declaration's own host, which takes
-   * its offering site's. Only an installed integration has an instance on a route, and one never runs in the background.
-   */
+  /** The tunnel this instance's own requests leave by, whatever route its offering site has; absent for the declaration's own host, which takes its offering site's. Only an installed integration has an instance on a route, and one never runs in the background. */
   readonly route?: TunnelKind
   readonly origin: string
   readonly declarationId: string
@@ -54,9 +51,8 @@ export interface HostSpec {
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** Whether its row is an AI agent's: only its host is given `orivonIntegration.agent`, and the browser asks the person before its calls that write or spend (src/main/agent-floor/). */
   readonly agent?: true
-  /** Whether it is a tunnel whose host is given `net`: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
+  /** Whether it is a tunnel whose host is given `net`: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it; `tunnelDatagrams` where its `kinds` hold `udp`. */
   readonly tunnel: boolean
-  /** A tunnel whose declared `kinds` holds `udp`: its `provideTunnel` takes an opener of datagram channels. */
   readonly tunnelDatagrams?: true
   /** The declared entry document, as an address; for a component, the host's own document. */
   readonly entryUrl: string
