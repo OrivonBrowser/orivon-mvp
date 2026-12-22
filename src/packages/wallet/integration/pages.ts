@@ -1,14 +1,6 @@
-// The documents of the wallet package: the hidden page of an Address list, the hidden page of the Account's host, which loads its script from the bundle and nothing from anywhere else, the page of the
+// The documents of the wallet package: the hidden page of the Account's host, which loads its script from the bundle and nothing from anywhere else, the page of the
 // Account's panel, which is its setup and the body its signing sheet draws, the hidden pages of the Ethereum, Bitcoin and Nostr Cryptos' hosts and the hidden page of the links row. None loads a style, a font or an image from outside the bundle.
 import { ACCOUNT_NAME, BTC_CRYPTO_NAME, BTC_HOST_SCRIPT_PATH, ETH_CRYPTO_NAME, ETH_HOST_SCRIPT_PATH, HOST_SCRIPT_PATH, LINKS_NAME, LINKS_SCRIPT_PATH, NOSTR_CRYPTO_NAME, NOSTR_HOST_SCRIPT_PATH, PANEL_SCRIPT_PATH } from './declaration.js'
-import { LISTS_SCRIPT_PATH } from './lists.js'
-
-/** The hidden page of an Address list: it loads the one script every list shares from the bundle, and nothing from anywhere else. The list is the page's own path. */
-export const listPage = (name: string): string => `<!doctype html>
-<meta charset="utf-8">
-<title>${name}</title>
-<script src="${LISTS_SCRIPT_PATH}"></script>
-`
 
 export const HOST_PAGE = `<!doctype html>
 <meta charset="utf-8">

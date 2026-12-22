@@ -15,7 +15,7 @@ prompt / reject).
 | [`reach/`](reach/) | The third-party reach path |
 | [`electron/`](electron/) | The Electron-specific machinery: `protocol.handle`, `net`, DNS |
 
-**What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (`library-ref.ts`) and [`src/broker/`](../broker/)
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (`library-ref.ts`), [`src/wallet/`](../wallet/) (`key-list.ts`, the path grammar) and [`src/broker/`](../broker/)
 (for storage and the grant ledger); `electron/` also reaches [`src/main/route/verifier-name-guard.ts`](../main/route/verifier-name-guard.ts)
 (whether the session's proxy would carry a name the verifier serves, before it is fetched).
 

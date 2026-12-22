@@ -51,6 +51,7 @@ const INTEGRATION_INTERFACES = {
   AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS' },
   AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS' },
+  AddressListPath: { arrayName: 'ADDRESS_LIST_PATH_KEYS' },
   PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS' },
   NetworkNodeIntegration: { arrayName: 'NETWORK_NODE_INTEGRATION_KEYS' },
   TunnelIntegration: { arrayName: 'TUNNEL_INTEGRATION_KEYS' },

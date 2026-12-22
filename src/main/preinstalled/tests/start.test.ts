@@ -401,7 +401,7 @@ describe('a package the build carries starts no test host', () => {
         turns: createTurns(),
         userData: made.userData,
         privateSession: false,
-        sites: [over.fromBuild === false ? listed : { ...listed, fromBuild: {} }],
+        sites: [over.fromBuild === false ? listed : { ...listed, fromBuild: true as const }],
         packageOrigins: over.origins ?? new Set([ORIGIN]),
         ...(over.testHosts === 'unasked' ? {} : { testHosts: 'not-for-carried' as const })
       })

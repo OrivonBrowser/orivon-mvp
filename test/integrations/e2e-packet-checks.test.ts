@@ -87,19 +87,20 @@ async function triedPackets (): Promise<ReadonlyArray<{ readonly packet: PacketL
   return tried
 }
 
-/** Each Address list pin a record holds for a packet that declares the descriptions its lists answer, compared with the description the listing declares for it: how many were compared, and the ones that differ. */
-function pinsAgainstListing (grants: readonly IntegrationGrant[]): { readonly compared: number, readonly differing: string[] } {
+/** Each Address list pin a record holds for a packet, compared with the path the packet's manifest declares for that coin: how many were compared, and the ones that differ. */
+async function pinsAgainstDeclarations (grants: readonly IntegrationGrant[]): Promise<{ readonly compared: number, readonly differing: string[] }> {
   let compared = 0
   const differing: string[] = []
   for (const packet of PREINSTALLED_PACKETS) {
-    if (packet.describes === undefined) continue
     const origin = originOf(packet)
+    const declarations = await packetDeclarations(packet)
     for (const grant of grants.filter((each) => each.origin === origin)) {
+      const declaration = declarations.find((each) => each.id === grant.declarationId)
       for (const [code, pin] of Object.entries(grant.listPins ?? {})) {
-        const answer = packet.describes(grant.declarationId, code as never)
-        const declared = answer === undefined ? undefined : pinOfList({ id: grant.declarationId, code: code as never, label: grant.declarationId, ...answer })
+        const path = declaration?.type === 'address-list' ? declaration.paths?.find((each) => each.code === code) : undefined
+        const declared = path === undefined ? undefined : pinOfList({ id: grant.declarationId, code: code as never, label: grant.declarationId, kind: 'derivation', pathTemplate: path.pathTemplate, ...(path.format === undefined ? {} : { format: path.format }) })
         compared += 1
-        if (declared !== pin) differing.push(`${grant.declarationId} ${code}: recorded ${pin}, listing says ${String(declared)}`)
+        if (declared !== pin) differing.push(`${grant.declarationId} ${code}: recorded ${pin}, manifest says ${String(declared)}`)
       }
     }
   }
@@ -115,7 +116,7 @@ async function listedAddressLists (): Promise<number> {
   return count
 }
 
-it('adds each package the build carries with no test host at a first start, recording no test count for it and pinning each Address list under the description its listing declares', async () => {
+it('adds each package the build carries with no test host at a first start, recording no test count for it and pinning each Address list under the path its manifest declares', async () => {
   const tried = await triedPackets()
   expect(tried, 'the build carries packets a first start tries').not.toEqual([])
   const start = await firstStart({})
@@ -127,10 +128,10 @@ it('adds each package the build carries with no test host at a first start, reco
     expect(own.filter((grant) => grant.conformance !== undefined).map((grant) => grant.declarationId), `no record of ${packet.name} holds the count of tests a host ran`).toEqual([])
   }
   expect(start.output, 'no host of an install check failed or was refused in the first pass').not.toMatch(/\(install check\)/)
-  const pins = pinsAgainstListing(start.grants)
+  const pins = await pinsAgainstDeclarations(start.grants)
   const lists = await listedAddressLists()
   expect(lists, 'the build carries Address lists').toBeGreaterThan(0)
-  expect(pins.compared, 'every Address list a package of the build lists is pinned under the description its listing declares').toBe(lists)
+  expect(pins.compared, 'every Address list a package of the build lists is pinned under the path its manifest declares').toBe(lists)
   expect(pins.differing).toEqual([])
 }, TEST_TIMEOUT_MS)
 
@@ -144,7 +145,7 @@ it('makes every check a person\'s install makes when a test build asks for them,
   }
   const counted = start.grants.filter((grant) => tried.some(({ origin }) => origin === grant.origin) && grant.conformance !== undefined)
   expect(counted.length, 'the tests of the hosts were counted for what the build carries').toBeGreaterThan(0)
-  const pins = pinsAgainstListing(start.grants)
+  const pins = await pinsAgainstDeclarations(start.grants)
   expect(pins.compared, 'every Address list of the build answered its description through its host, and its listing declares one').toBe(await listedAddressLists())
   expect(pins.differing, 'the description each list\'s page answered is the one its listing declares').toEqual([])
 }, TEST_TIMEOUT_MS)

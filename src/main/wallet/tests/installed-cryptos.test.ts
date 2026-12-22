@@ -240,6 +240,30 @@ describe('the installed Cryptos the wallet reads', () => {
   })
 })
 
+describe('an installed Address list hosted as data', () => {
+  const data = (pathTemplate: string): Integration => ({ type: 'address-list', id: 'my-list', name: 'My accounts', hosting: 'data', codes: ['ETH_0_1'], paths: [{ code: 'ETH_0_1', pathTemplate }] })
+
+  it('is offered with its declared path and calls no host, on the first ask', async () => {
+    const entries = registry(installed(data(TEMPLATE), 'ETH_0_1'))
+    const { cryptos, calls, strikes } = cryptosOf(() => entries)
+    expect((await cryptos.offers()).lists).toEqual([{ id: LIST_ROW, code: 'ETH_0_1', label: 'My accounts', kind: 'derivation', pathTemplate: TEMPLATE }])
+    expect(calls).toEqual([])
+    expect(strikes).toEqual([])
+  })
+
+  it('is not offered when its path is not the one it was added with', async () => {
+    const entries = registry(installed(data('m/44\'/60\'/0\'/2/{i}'), 'ETH_0_1'))
+    const { cryptos, strikes } = cryptosOf(() => entries)
+    expect((await cryptos.offers()).lists).toEqual([])
+    expect(strikes).toEqual(['described a template other than the one it was added with'])
+  })
+
+  it('is not offered while its row is off', async () => {
+    const entries = registry(installed(data(TEMPLATE), 'ETH_0_1')).map((row) => row.id === LIST_ROW ? { ...row, state: 'off' as const } : row)
+    expect((await cryptosOf(() => entries).cryptos.offers()).lists).toEqual([])
+  })
+})
+
 describe('the context the wallet calls an installed Crypto in, inside the call that asked', () => {
   const SITE = 'https://shop.example'
   const MIDDLE = 'integration:https://middle.example#middle'

@@ -230,6 +230,12 @@ function newKeys (old: Integration, declaration: Integration): boolean {
   return declaration.descriptors.some((descriptor) => !was.some((prior) => coveredBy(prior, descriptor)))
 }
 
+/** Whether `next` runs another way than the person was asked about. An Address list that moves to `data` runs no code at all, so it asks for nothing more. */
+function runsAnotherWay (installed: Integration, next: Integration): boolean {
+  const hosting = effectiveHosting(next)
+  return hosting !== effectiveHosting(installed) && !(next.type === 'address-list' && hosting === 'data')
+}
+
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
@@ -259,7 +265,7 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const widening: IntegrationWidening = {
     id: next.id,
     ...(next.background === true && installed.background !== true && { background: true as const }),
-    ...(effectiveHosting(next) !== effectiveHosting(installed) && { hosting: true as const }),
+    ...(runsAnotherWay(installed, next) && { hosting: true as const }),
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(kinds.length > 0 && { capabilities: kinds }),
     ...(hosts.length > 0 && { gateways: hosts }),

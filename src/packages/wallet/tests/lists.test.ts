@@ -2,8 +2,8 @@
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { describe, expect, it } from 'vitest'
 import { parseManifest } from '../../../loader/manifest/manifest.js'
+import { integrationWideningFrom } from '../../../loader/update-route.js'
 import type { ConformanceDeps } from '../../../main/integrations/conformance-at-install.js'
-import type { StartedNode } from '../../../main/integrations/node-hosting.js'
 import { checkWalletCode } from '../../../main/integrations/wallet-code-checks.js'
 import ethVectors from '../../../standards/coins/eth-0-1.vectors.json'
 import { formatsOf } from '../../../standards/coins/index.js'
@@ -21,10 +21,8 @@ import { derivePrivateKey } from '../../../wallet/keys/hd.js'
 import { seedFromPhrase } from '../../../wallet/keys/mnemonic.js'
 import { parseTemplate, templatesCollide } from '../../../wallet/key-list.js'
 import { ACCOUNT_DESCRIPTORS, LINKS_DECLARATION_ID, walletManifest } from '../integration/declaration.js'
-import { LISTS_SCRIPT_PATH, LIST_DECLARATIONS, LIST_IDS, LIST_STARTS, WALLET_LISTS, listAt, listEntry } from '../integration/lists.js'
+import { LIST_DECLARATIONS, LIST_IDS, LIST_STARTS, WALLET_LISTS } from '../integration/lists.js'
 import type { WalletList } from '../integration/lists.js'
-import { listPage } from '../integration/pages.js'
-import { answersOf } from '../lists/answers.js'
 import { WALLET_PACKET } from '../main/index.js'
 import { packet } from '../packet.js'
 
@@ -49,27 +47,22 @@ describe('the Address lists of the wallet package', () => {
     expect([idsOf('ETH_0_1')[0], idsOf('BTC_0_1')[0], idsOf('NOSTR_0_1')[0]]).toEqual(['eth-metamask', 'btc-bip84', 'nostr-nip06'])
   })
 
-  it('declare one page-hosted list each, for its own coin, at a page of its own, and the manifest that holds them with the Account, the Ethereum Crypto and the links row is one the loader reads', () => {
+  it('declare one list each as data, for its own coin, with its path and nothing to run, and the manifest that holds them with the Account, the Ethereum Crypto and the links row is one the loader reads', () => {
     expect(LIST_DECLARATIONS).toHaveLength(10)
     for (const [at, declaration] of LIST_DECLARATIONS.entries()) {
       const list = WALLET_LISTS[at] as WalletList
-      expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'page', entry: `lists/${list.id}.html`, icon: list.icon, codes: [list.code] })
+      expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'data', icon: list.icon, codes: [list.code], paths: [{ code: list.code, pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) }] })
     }
-    const paths = ['index.html', 'panel.html', 'eth.html', 'btc.html', 'nostr.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js', 'lists.js', ...WALLET_LISTS.map((list) => listEntry(list.id))]
+    const paths = ['index.html', 'panel.html', 'eth.html', 'btc.html', 'nostr.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js']
     const read = parseManifest(walletManifest(paths))
     expect(read.ok).toBe(true)
     expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
+    expect(read.ok ? read.manifest.integrations?.filter((declaration) => declaration.type === 'address-list') : []).toEqual(LIST_DECLARATIONS)
   })
 
-  it('serve a page each from the packet, all loading the one script that finds its list from its own path', () => {
-    for (const list of WALLET_LISTS) {
-      const page = packet.pages[`/${listEntry(list.id)}`]
-      expect(page, list.id).toBe(listPage(list.name))
-      expect(page, list.id).not.toMatch(/https?:|\/\/[a-z]/i)
-      expect(listAt(`/${listEntry(list.id)}`), list.id).toBe(list)
-    }
-    expect(packet.scripts[LISTS_SCRIPT_PATH]).toBe('src/packages/wallet/lists/host.ts')
-    for (const path of ['/index.html', '/lists/nothing.html', '/lists/eth-metamask.html/x', '/lists/../index.html', '']) expect(listAt(path), path).toBeUndefined()
+  it('leave nothing in the packet to run: no page and no script is a list\'s', () => {
+    expect(Object.keys(packet.pages).filter((path) => path.includes('list'))).toEqual([])
+    expect(Object.keys(packet.scripts).filter((path) => path.includes('list'))).toEqual([])
   })
 
   it('are listed in the build with the Account, the Ethereum Crypto and the links row, in the one listing of the packet', () => {
@@ -146,29 +139,15 @@ describe('the paths of the lists', () => {
   })
 })
 
-describe('the host of a list', () => {
-  it('describes the path of its own coin and shows no address; for any other coin it only shows', () => {
-    for (const list of WALLET_LISTS) {
-      const answers = answersOf(list)
-      expect(answers['describe']?.({}, list.code), list.id).toEqual({ kind: 'derivation', pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) })
-      expect(answers['describe']?.({}, 'XMR_0_1'), list.id).toEqual({ kind: 'fixed' })
-      expect(answers['addresses']?.({}, list.code, 0, 5), list.id).toEqual([])
-    }
-  })
-
+describe('the install of a list', () => {
   const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
-  const hosted = (list: WalletList): StartedNode => ({
-    ok: true,
-    invokeFor: () => async (fn, args) => await (answersOf(list)[fn] as (context: unknown, ...rest: readonly unknown[]) => unknown)({}, ...args),
-    end: async () => undefined
-  })
   const checked = async (list: WalletList, extra: Partial<ConformanceDeps> = {}): Promise<Awaited<ReturnType<typeof checkWalletCode>>> => {
     const declaration = LIST_DECLARATIONS[LIST_IDS.indexOf(list.id)]
     if (declaration === undefined) throw new Error(`no declaration for ${list.id}`)
-    return await checkWalletCode(declaration, { files: { origin: 'https://wallet.orivon.eth', read: async () => undefined }, registry, startNode: async () => hosted(list), ...extra })
+    return await checkWalletCode(declaration, { files: { origin: 'https://wallet.orivon.eth', read: async () => undefined }, registry, ...extra })
   }
 
-  it('passes the install checks of an Address list: it follows the standard, fits its coin and names a format its coin file lists', async () => {
+  it('passes with no host: each path fits its coin, names a format its coin file lists and is pinned as declared', async () => {
     for (const list of WALLET_LISTS) {
       const outcome = await checked(list)
       expect(outcome, list.id).not.toHaveProperty('refusal')
@@ -176,7 +155,7 @@ describe('the host of a list', () => {
     }
   })
 
-  it('is refused at install for a path another list that is on already gives to another index, as any Address list is', async () => {
+  it('is refused for a path another list that is on already gives to another index, as any Address list is', async () => {
     const ledger = listById('eth-ledger-live')
     const gives = (pathTemplate: string): Partial<ConformanceDeps> => ({ offeredLists: () => [{ label: 'Another list', pathTemplate }] })
     expect(await checked(ledger, gives("m/44'/60'/1'/0/{i}"))).toHaveProperty('refusal')
@@ -185,23 +164,11 @@ describe('the host of a list', () => {
   })
 })
 
-describe('what the packet\'s listing declares of each list, which the first start pins it under', () => {
-  it('is what the page of the list answers to describe, for its own coin and for any other', () => {
-    for (const list of WALLET_LISTS) {
-      const page = answersOf(list)['describe']
-      for (const coin of ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']) expect(WALLET_PACKET.describes?.(list.id, coin as never), `${list.id} for ${coin}`).toEqual(page?.(undefined, coin))
-    }
-  })
-
-  it('names no description for an id the packet has no list of', () => {
-    expect(WALLET_PACKET.describes?.('no-such-list', 'ETH_0_1')).toBeUndefined()
-  })
-
-  it('pins every list under a description that fits its coin\'s keys', () => {
-    for (const list of WALLET_LISTS) {
-      const answer = WALLET_PACKET.describes?.(list.id, list.code as never)
-      if (answer?.kind !== 'derivation') throw new Error(`${list.id} has no derivation`)
-      expect(pinOfList({ id: list.id, code: list.code as never, label: list.name, ...answer })).toBe(pinOfList(info(list)))
-    }
+describe('a profile that added the lists as pages', () => {
+  it.each(WALLET_LISTS.map((list) => [list.id, list] as const))('is asked nothing for %s when the packet moves it to data, under the same id', (_id, list) => {
+    const before = { type: 'address-list', id: list.id, name: list.name, hosting: 'page', entry: `lists/${list.id}.html`, icon: list.icon, codes: [list.code] } as const
+    const after = LIST_DECLARATIONS[LIST_IDS.indexOf(list.id)]
+    expect(after?.id).toBe(before.id)
+    expect(integrationWideningFrom(before, after)).toBeNull()
   })
 })

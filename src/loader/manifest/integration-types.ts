@@ -5,6 +5,8 @@
 import { INTEGRATION_LIMITS, SEARCH_KEYWORD_PATTERN } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { LIBRARY_ID_PATTERN } from '../../integrations/library-ref.js'
+import { MAX_TEMPLATE, parseTemplate } from '../../wallet/key-list.js'
+import { ADDRESS_LIST_PATH_KEYS } from './integrations.js'
 import { LOADING_DETAIL_LIMIT, LOADING_TITLE_LIMIT, SCHEME } from '../../protocols/protocol.js'
 import { isFixedReservedScheme } from '../../protocols/reserved-names.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
@@ -174,7 +176,10 @@ function nonDefaultPortOffComputer (endpoint: string): boolean {
 /** Readers for every type but `account`, keyed by `type`. */
 export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
   crypto: codes,
-  'address-list': codes,
+  'address-list': (raw, path) => {
+    const own = codes(raw, path)
+    return compact({ ...own, paths: readListPaths(raw, path, own.codes as readonly string[] | undefined ?? []) })
+  },
   payment: (raw, path) => ({
     legs: stringList(raw, path, 'legs', (leg, at) => { if (!LEG.test(leg)) reject(`${at} must look like atomic-swap:BTC>XMR, got ${describeValue(leg)}`) }, true)
   }),
@@ -215,4 +220,27 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     return { panel: bundlePath(raw, path, 'panel', true) }
   },
   protocol: (raw, path) => protocolMembers(raw, path)
+}
+
+/** The paths of an Address list hosted as `data`, held to what an answer of a hosted list is held to. Whether a coin's keys allow a path, or has the named spelling, is the install's. */
+function readListPaths (raw: Fields, path: string, codes: readonly string[]): readonly Fields[] | undefined {
+  const value = present(raw, 'paths')
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) reject(`${path}.paths must be an array, got ${describeValue(value)}`)
+  if (value.length === 0) reject(`${path}.paths must not be empty when present -- omit the field instead`)
+  if (value.length > codes.length) reject(`${path}.paths has ${String(value.length)} entries, more than the list has codes`)
+  const seen = new Set<string>()
+  return value.map((entry: unknown, index) => {
+    const at = `${path}.paths[${String(index)}]`
+    if (!isRecord(entry)) return reject(`${at} must be an object, got ${describeValue(entry)}`)
+    const extra = extraKey(entry, ADDRESS_LIST_PATH_KEYS)
+    if (extra !== null) skip(`${at} has an unrecognised field: ${describeValue(extra)}`)
+    const code = requiredText(entry, at, 'code')
+    if (!codes.includes(code)) reject(`${at}.code is not one of the list's codes: ${describeValue(code)}`)
+    if (seen.has(code)) reject(`${at}.code repeats an earlier path: ${describeValue(code)}`)
+    seen.add(code)
+    const pathTemplate = present(entry, 'pathTemplate')
+    if (typeof pathTemplate !== 'string' || pathTemplate.length > MAX_TEMPLATE || parseTemplate(pathTemplate) === null) reject(`${at}.pathTemplate must be a derivation path with exactly one {i}, got ${describeValue(pathTemplate)}`)
+    return compact({ code, pathTemplate, format: optionalText(entry, at, 'format', 64) })
+  })
 }

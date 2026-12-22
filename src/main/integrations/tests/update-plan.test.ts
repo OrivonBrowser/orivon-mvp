@@ -282,3 +282,15 @@ describe('the question for an update', () => {
     expect(describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items, asks: false }).question.message).toBe(`${ORIGIN} has a new version of these integrations.`)
   })
 })
+
+describe('an Address list that moves from a page to data, as a version already installed meets its next one', () => {
+  const page: Integration = { type: 'address-list', id: 'mine', name: 'My accounts', entry: 'list.html', codes: ['ETH_0_1'] }
+  const data: Integration = { type: 'address-list', id: 'mine', name: 'My accounts', hosting: 'data', codes: ['ETH_0_1'], paths: [{ code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }] }
+
+  it('asks the person nothing more: the reload applies it, under the same row', async () => {
+    const update = await updateOf(page, data, 'list.html')
+    expect(update.items.map((item) => [item.id, item.kind])).toEqual([[`${ORIGIN}#mine`, 'moved']])
+    expect(update.asks).toBe(false)
+    expect(update.refusals).toEqual([])
+  })
+})
