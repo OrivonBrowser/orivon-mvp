@@ -40,7 +40,8 @@ import { chooseNameEvidence } from './name-evidence.js'
 import { lastProvenance } from './kept-provenance.js'
 import type { NameEvidence } from './name-evidence.js'
 import { lightClientLog, lightClientView } from './status-view.js'
-import { lightClientConfig } from './light-client-config.js'
+import { lightClientConfig, noCheckpoint } from './light-client-config.js'
+import { CutLoads, watchCutLoads } from './cut-loads.js'
 import { EthServersSource } from './eth-servers-source.js'
 import { ipfsReadFromNode, nodeEndpointNames, swarmEndpoints } from './node-endpoints.js'
 import type { EthServers } from './eth-servers.js'
@@ -87,6 +88,9 @@ let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
 /** Asks for the host: starts it if it is not running and restarts its idle wait. */
 let startHost: () => void = () => {}
+/** How many times the running host has gone away, asleep or failed: a load it cut is told apart by this. */
+let hostsLost = 0
+const cutLoads = new CutLoads({ hostsLost: () => hostsLost, hostComing: () => listeningGate.coming() })
 /** Whether any open tab shows an origin the verifier serves; set once the shell's windows exist. */
 let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
@@ -204,8 +208,16 @@ function consensusOf (): { readonly url: string, readonly local: boolean, readon
   return { url: consensusRpc, local: localEndpoints.includes(consensusRpc), fallbacks: consensusFallbackRpcs }
 }
 
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
+const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, stayedOff: () => { tellStillOff() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
 const ipfsFromNode = (seam: EthTestSeam | undefined): boolean => ipfsReadFromNode(seam, ipfsSourceChoice())
+
+/** Set with the host: tells it that a later attempt at a checkpoint gave none either. */
+let tellStillOff: () => void = () => {}
+/** What a load of `url` waits for before it connects: a checkpoint being asked for, for a name the light client proves. An address needs none. */
+function checkpointAsked (url: string): Promise<void> | undefined {
+  const namespace = BUILTIN_ADDRESSES.servedName(new URL(url).hostname)?.namespace
+  return namespace === undefined || namespace.endsWith(':') ? undefined : renewal.renewForHost()
+}
 
 async function hostConfig (): Promise<HostConfig> {
   // Started before anything is awaited, so the requests waiting for the host count their time to start from its end.
@@ -237,7 +249,7 @@ async function hostConfig (): Promise<HostConfig> {
     ...(ipfsFromNode(seam) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
-    ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }) }),
+    ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }), ...(seam.needCheckpoint === true && { fixturesNeedCheckpoint: true }) }),
     shell: hostShell()
   }
 }
@@ -285,6 +297,7 @@ export async function verifierNameEvidence (origin: string, pin: PinRecord | nul
 export async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentAddress | undefined> {
   if (!servedByVerifier(origin)) return undefined
   startHost()
+  await checkpointAsked(origin)
   await listeningGate.whenSettled()
   if (supervisor === undefined) throw new Error('the verifier has not started')
   return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routeOf(origin), ...(latest ? { latest } : {}) }, mountCeilingMs(hostThroughTunnel || routeOf(origin).route !== undefined) + MOUNT_GRACE_MS))
@@ -375,7 +388,15 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, () => { renewal.hurry() }) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, {
+      asked: (page) => {
+        // A page asked for (typed, reloaded, Try again) ends the wait after a failed checkpoint fetch.
+        renewal.hurry()
+        cutLoads.requested(page)
+      },
+      waitsFor: checkpointAsked
+    }) })
+    watchCutLoads(app, cutLoads)
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: hostConfig,
@@ -389,6 +410,7 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         idle: () => {
+          hostsLost++
           resetFirstContacts()
           ledger.fold()
           fingerprint = undefined
@@ -411,13 +433,16 @@ export const verifierSubsystem: Subsystem = {
           listeningGate.listening()
           changed()
         },
-        down: (reason) => {
+        down: (reason, restarting) => {
+          hostsLost++
           ledger.fold()
           fingerprint = undefined
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
-          listeningGate.down()
+          // A host forked again on its backoff is waited for, as one starting is; one that stays down is not.
+          if (restarting) listeningGate.starting()
+          else listeningGate.down()
           console.error(`[verifier] ${reason}`)
           changed()
         },
@@ -465,6 +490,10 @@ export const verifierSubsystem: Subsystem = {
       }
     })
     supervisor = host
+    tellStillOff = () => {
+      const choice = renewal.choose()
+      if (!choice.ok) host.send({ type: 'light-client-off', ...noCheckpoint(choice, renewal, ethServers.current()) })
+    }
     onNetworkReturn(() => { renewal.networkReturned(); host.send({ type: 'network-back' }) })
     const responder = serveShell(host)
     followNodes(NODES, host, changed)
@@ -477,8 +506,8 @@ export const verifierSubsystem: Subsystem = {
       privateSession: ctx.privateSession
     })
     startHost = () => {
-      // A running host started with no checkpoint, so without a light client: once the servers may be asked again, it sleeps and this start renews.
-      if (!hostAsleep && renewal.due()) idleHost()
+      // A running host started with no checkpoint, so without a light client: once the servers may be asked again, they are.
+      void renewal.renewForHost()
       lifecycle.request()
     }
     provideVerifierAccess({

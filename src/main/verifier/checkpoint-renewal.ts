@@ -35,6 +35,8 @@ export interface RenewalDeps {
   readonly hostRunning: () => boolean
   /** Puts the host to sleep and starts it again, so that its configuration is built with the checkpoint now chosen. */
   readonly restartHost: () => void
+  /** A running host that has no checkpoint still has none after an attempt: it is told the reason and when the next one may be. */
+  readonly stayedOff?: () => void
   /** The beacon server the light client bootstraps from, when the person named one (`local`: it is on this computer or a home network, so a request to it must not go through a proxy or a tunnel). Absent: Orivon's. */
   readonly consensus?: () => { readonly url: string, readonly local: boolean, readonly fallbacks?: readonly string[] }
   /** Told how each request to one of `servers()` ended, by its place there (from 1): for a bug report. */
@@ -56,6 +58,9 @@ export class CheckpointRenewal {
 
   /** The last choice made, which a gateway address asks about on every navigation without reading the stored file again. */
   chosen: CheckpointChoice | undefined
+
+  /** The attempt made for a running host, with what follows it. */
+  private forHost: Promise<void> | undefined
 
   /** The root the running host was given, so that a bootstrap failure is held against the checkpoint that caused it. */
   private startedWith: string | undefined
@@ -142,10 +147,36 @@ export class CheckpointRenewal {
     this.fetcher.hurry()
   }
 
-  /** The computer is back online: the wait after a failure ends, and a running host that was started with no checkpoint restarts, which renews it. */
+  /** The computer is back online: the wait after a failure ends, and a running host that was started with no checkpoint has one asked for. */
   networkReturned (): void {
     this.hurry()
-    if (this.startedWith === undefined && this.deps.hostRunning() && this.due()) this.deps.restartHost()
+    if (this.startedWith === undefined) void this.renewForHost()
+  }
+
+  /**
+   * For a running host with no usable checkpoint: asks the servers when they may be asked, and restarts the host only when
+   * that gave it another checkpoint to start from. Returns the attempt under way, which a load of a name waits for; undefined
+   * with none. A host that is not running renews as it starts (`start`). Never rejects.
+   */
+  renewForHost (): Promise<void> | undefined {
+    if (this.forHost !== undefined) return this.forHost
+    if (!this.deps.hostRunning() || !this.due()) return undefined
+    this.forHost = this.fetcher.renew()
+      .then(() => {
+        this.forHost = undefined
+        const choice = this.choose()
+        if (this.deps.hostRunning()) {
+          if (!choice.ok) {
+            if (this.startedWith === undefined) this.deps.stayedOff?.()
+          } else if (choice.checkpoint.root !== this.startedWith) this.deps.restartHost()
+        }
+        this.deps.changed()
+      })
+      .catch((error: unknown) => {
+        this.forHost = undefined
+        console.error('[verifier] could not renew the checkpoint of a running host:', error)
+      })
+    return this.forHost
   }
 
   /** The server the light client bootstraps from, and the one whose bootstrap a renewed checkpoint must have; a test build's first server stands in for it. It is the person's own when they named one. */

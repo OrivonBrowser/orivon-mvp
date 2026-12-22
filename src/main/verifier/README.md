@@ -143,9 +143,20 @@ request that finds it asleep would reach a closed port and leave the tab on the 
 session starts the host at once if it is not running, then holds the request until the host
 listens, reports it cannot serve, or `LISTEN_WAIT_MS` passes. The bound is about three times the
 slowest start measured, so a host that never answers still ends in the ordinary error. A restart
-and a wake after sleep hold requests again. `verifierContentAddress` waits the same way for a cache-served origin. An
+a fork again after a crash and a wake after sleep hold requests again; a hold taken while a request is already
+counting its bound holds that request too, since a restarted host is configured only once the old one has exited. `verifierContentAddress` waits the same way for a cache-served origin. An
 embed guest's session starts the host and waits for it from its own handler
 ([`../embed/embed-host.ts`](../embed/embed-host.ts)).
+
+**A failed renewal restarts nothing.** A running host with no usable checkpoint is kept: the servers are asked from the
+shell (`checkpoint-renewal.ts`'s `renewForHost`), a page of a name the light client proves waits for the answer at the
+gate (an address does not), and the host is restarted only when that gave it a checkpoint to start from. Otherwise it is
+sent the new reason and the time of the next attempt (`light-client-off`), which its error page reloads after. So the
+servers are asked on their schedule while a tab shows that page, and not at all with no tab waiting.
+
+**A load the host's going away cut is made again** ([`cut-loads.ts`](cut-loads.ts)). A tab left on Chromium's own error
+page, because the host was put to sleep, restarted or crashed under its load, reloads once for that, and three times in a
+row at most until a page commits. Only a `GET` is sent again. A subresource that was cut stays failed, as with any server.
 
 **The first request to a host connects alone, and the rest wait for its TLS session.** Chromium verifies the run's
 self-signed certificate on every full handshake. Of several connections opened at once to a host with no TLS session

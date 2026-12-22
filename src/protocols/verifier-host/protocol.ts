@@ -186,6 +186,8 @@ export interface HostConfig {
   readonly fixtures?: Readonly<Record<string, string>>
   /** Test builds only: how long after the first ask a fixture name answers `not-synced`, as a light client still syncing does. */
   readonly fixturesNotSyncedMs?: number
+  /** Test builds only: a host with no light client does not answer a fixture name, so it fails as a real one does. */
+  readonly fixturesNeedCheckpoint?: boolean
   /**
    * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
    * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
@@ -233,6 +235,9 @@ export interface HostReplies {
   status: LightClientState
 }
 
+/** A host started with no light client has none still: the reason its names' pages give from here on, and when the shell asks again (`HostConfig.lightClientOffRetryAt`). */
+export interface LightClientOffNotice { readonly type: 'light-client-off', readonly reason: string, readonly retryAt: number | undefined }
+
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }
@@ -241,6 +246,7 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The computer is back online: a light client that failed tries again now. */
   | { readonly type: 'network-back' }
+  | LightClientOffNotice
   | ShellServes
   | RelayToHost
   | AddressAnswer

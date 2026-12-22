@@ -21,6 +21,8 @@ export interface EthTestSeam {
   readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number }
   /** How long after its first ask a fixture name answers `not-synced`, as a light client still syncing does. */
   readonly notSyncedMs?: number
+  /** A fixture name answers only from a host that was started with a checkpoint: without one it says why there is none, as a real name does. */
+  readonly needCheckpoint?: true
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -40,7 +42,7 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
   const notSyncedMs = Number(env['ORIVON_TEST_ETH_NOT_SYNCED_MS'])
-  return { ...(Number.isFinite(notSyncedMs) && notSyncedMs > 0 && { notSyncedMs }), fixtures: parsed as Record<string, string>, gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }) }
+  return { ...(env['ORIVON_TEST_ETH_FIXTURES_NEED_CHECKPOINT'] === '1' && { needCheckpoint: true as const }), ...(Number.isFinite(notSyncedMs) && notSyncedMs > 0 && { notSyncedMs }), fixtures: parsed as Record<string, string>, gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }) }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {

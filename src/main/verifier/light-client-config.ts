@@ -16,6 +16,13 @@ export interface LightClientConfigDeps {
   readonly servers: EthServers
 }
 
+/** Why there is no light client with no usable checkpoint, and when one is asked for again: what a host is started with, and what a running one is told. */
+export function noCheckpoint (choice: Extract<CheckpointChoice, { ok: false }>, renewal: Omit<LightClientConfigDeps['renewal'], 'chooseForStart'>, servers: EthServers): { readonly reason: string, readonly retryAt: number | undefined } {
+  // A checkpoint is fetched again later, but a clock further off than is made up for does not set itself right.
+  const retryAt = renewal.problem() === 'clock-off' ? undefined : renewal.retryAt?.()
+  return { reason: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem(), servers.own.consensus, renewal.clockLeadMs(), renewal.silent?.())}`, retryAt }
+}
+
 export async function lightClientConfig (deps: LightClientConfigDeps): Promise<Pick<HostConfig, 'lightClient' | 'lightClientOff' | 'lightClientOffRetryAt'>> {
   if (deps.switchedOff) return { lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth or .og name can be verified' }
   const { servers } = deps
@@ -25,9 +32,8 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
   await deps.renewing
   const choice = deps.renewal.chooseForStart()
   if (!choice.ok) {
-    // A checkpoint is fetched again later, but a clock further off than is made up for does not set itself right.
-    const retryAt = deps.renewal.problem() === 'clock-off' ? undefined : deps.renewal.retryAt?.()
-    return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus, deps.renewal.clockLeadMs(), deps.renewal.silent?.())}`, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
+    const { reason, retryAt } = noCheckpoint(choice, deps.renewal, servers)
+    return { lightClient: undefined, lightClientOff: reason, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
   }
   return {
     lightClient: {
