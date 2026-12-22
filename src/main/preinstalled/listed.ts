@@ -107,6 +107,23 @@ export function pairedNamesOf (packets: readonly ListedSite[]): PairedNames {
   return (name, origin) => pairs.get(name) === origin
 }
 
+/**
+ * Whether `bundleHash` is the hash of a packet this build carries for `origin`: what lets the hosts of the browser's own packages share a process
+ * (`../integration-host/share-group.ts`). It reads the lists alone, so a package whose files a person added from elsewhere is none, and a site the
+ * build vendors is another publisher's code and is none either.
+ */
+export function carriedPacketsOf (packets: readonly ListedSite[]): (origin: string, bundleHash: string) => boolean {
+  const carried = new Set(packets.flatMap(({ site, read }) => {
+    try {
+      return read === undefined || site.bundleHash === '' ? [] : [JSON.stringify([originOf(site), site.bundleHash])]
+    } catch {
+      // An address no site can have is refused where the packet is tried; it carries nothing.
+      return []
+    }
+  }))
+  return (origin, bundleHash) => carried.has(JSON.stringify([origin, bundleHash]))
+}
+
 /** Where each of `packets` has its integrations added from, and which ids: what a choice held under an older name is read against, before any row is added. */
 export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAdd[] {
   return packets.flatMap(({ site }) => {

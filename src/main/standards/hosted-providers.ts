@@ -336,7 +336,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     providerFor (entry) {
       const { declaration, principal } = entry
       const hosting = declaration === undefined ? undefined : effectiveHosting(declaration)
-      if (principal === undefined || declaration === undefined || (hosting !== 'page' && hosting !== 'component')) return undefined
+      if (principal === undefined || declaration === undefined || (hosting !== 'page' && hosting !== 'worker' && hosting !== 'component')) return undefined
       // A Crypto and an Address list for the coins the wallet runs never answer a site: the wallet answers it, and asks them through their channel.
       if (isWalletDeclaration(declaration)) return undefined
       const provided = providesOf(declaration)
@@ -349,14 +349,14 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       return createIntegrationProvider({
         principal,
         name: entry.name,
-        where: `${hosting === 'component' ? 'a hidden program of' : 'a hidden page of'} ${entry.origin === undefined ? 'its site' : new URL(entry.origin).host}`,
+        where: `${hosting === 'page' ? 'a hidden page of' : 'a hidden program of'} ${entry.origin === undefined ? 'its site' : new URL(entry.origin).host}`,
         codes,
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
         ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), siteOf: hostedSiteOf, handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }, route?: TunnelKind) => { forgets.handed(who, space, { keeping: keepsThrough(call), ...(call.site === undefined ? {} : { site: call.site }), ...(route === undefined ? {} : { route }) }) } }),
         // A component's host is handed none yet, so it is recorded for no id it cannot read.
-        ...(siteIdFor === undefined || hosting !== 'page' ? {} : { siteIdFor }),
+        ...(siteIdFor === undefined || hosting === 'component' ? {} : { siteIdFor }),
         ...checkFor(ctx, entry, declaration, said),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

@@ -678,3 +678,41 @@ describe('manifest.integrations: the contracts a name resolver declares', () => 
   })
 })
 
+
+describe('manifest.integrations: hosting "worker"', () => {
+  const worker = (sample: Integration, extra: Record<string, unknown> = {}): Record<string, unknown> => {
+    const { module: _module, hash: _hash, export: _export, runner: _runner, background: _background, onTheFly: _fly, entry: _entry, followsNames: _follows, loadingScreen: _screen, endpoint: _endpoint, ...rest } = sample as unknown as Record<string, unknown>
+    return { ...rest, hosting: 'worker', entry: 'host.js', ...extra }
+  }
+
+  it.each(['name-resolution', 'network-node', 'protocol', 'crypto', 'link-scheme', 'address-list', 'data-gathering', 'payment'] as const)('reads a %s hosted as a Worker back unchanged, with the script it names', (type) => {
+    const entry = worker(SAMPLES[type])
+    expect(read([entry])).toEqual({ integrations: [entry], ignored: [] })
+    expect(effectiveHosting(entry as unknown as Integration)).toBe('worker')
+  })
+
+  it.each(['tunnel', 'account', 'dashboard', 'ai-agent', 'extension', 'library', 'standard', 'catalogue', 'search', 'web3-score'] as const)('refuses a %s hosted as a Worker, and says which types may be', (type) => {
+    // A library, a standard and an extension name a file whatever hosts them, which their own reader asks for first.
+    const own = type === 'library' || type === 'standard' ? { module: (SAMPLES[type] as { module?: string }).module, hash: SHA } : type === 'extension' ? { hash: SHA } : {}
+    expect(rejection([worker(SAMPLES[type], own)])).toContain(`integrations[0].hosting "worker" is not for the type ${type}`)
+  })
+
+  it.each([
+    ['capabilities', { capabilities: { net: { tcp: { connect: ['a.example:443'] } } } }, 'network-node'],
+    ['background', { background: true }, 'network-node'],
+    ['panel', { panel: 'panel.html' }, 'payment'],
+    ['runner', { runner: 'runner.html' }, 'network-node']
+  ] as const)('refuses %s beside it', (member, extra, type) => {
+    expect(rejection([worker(SAMPLES[type], extra)])).toContain(`integrations[0].${member} is not allowed when hosting is "worker"`)
+  })
+
+  it('refuses one that names no script', () => {
+    const { entry: _entry, ...bare } = worker(SAMPLES.crypto)
+    expect(rejection([bare])).toContain('integrations[0].entry is required when hosting is "worker"')
+  })
+
+  it('cannot draw a package\'s page', () => {
+    const result = parseManifest(manifestWith({ integrations: [worker(SAMPLES.crypto)], package: { gui: 'gui.html', guiHost: SAMPLES.crypto.id } }))
+    expect(result.ok ? '' : result.reason).toContain('package.guiHost must name an integration that runs a page of its own')
+  })
+})

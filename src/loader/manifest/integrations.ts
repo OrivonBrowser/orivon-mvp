@@ -62,7 +62,9 @@ const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   protocol: PROTOCOL_INTEGRATION_KEYS
 }
 
-const HOSTINGS = ['page', 'component', 'data']
+const HOSTINGS = ['page', 'worker', 'component', 'data']
+/** The types that may be hosted as `worker`: none of them draws a page or holds what only a host of its own may. */
+const WORKER_TYPES: readonly IntegrationType[] = ['name-resolution', 'network-node', 'protocol', 'crypto', 'link-scheme', 'address-list', 'data-gathering', 'payment']
 const HELD = ['here', 'device', 'elsewhere']
 const WORD = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
 const INTERFACE_NAME = /^[a-z][a-z0-9:/@._-]{0,127}$/
@@ -97,6 +99,12 @@ export function effectiveHosting (declaration: Integration): IntegrationHosting 
     case 'web3-score': case 'standard': case 'catalogue': case 'search': return 'data'
     default: return 'page'
   }
+}
+
+/** Whether the declaration's `entry` is run by the browser, as a hidden page or as the script of a Worker. */
+export function runsScript (declaration: Integration): boolean {
+  const hosting = effectiveHosting(declaration)
+  return hosting === 'page' || hosting === 'worker'
 }
 
 /**
@@ -174,7 +182,7 @@ function readCommon (entry: Fields, type: IntegrationType, path: string): Fields
   checkId(id, `${path}.id`)
   const name = requiredText(entry, path, 'name', INTEGRATION_LIMITS.nameLength)
   const hosting = present(entry, 'hosting')
-  if (hosting !== undefined && (typeof hosting !== 'string' || !HOSTINGS.includes(hosting))) skip(`${path}.hosting must be "page", "component" or "data", got ${describeValue(hosting)}`)
+  if (hosting !== undefined && (typeof hosting !== 'string' || !HOSTINGS.includes(hosting))) skip(`${path}.hosting must be "page", "worker", "component" or "data", got ${describeValue(hosting)}`)
   const background = present(entry, 'background')
   if (background !== undefined && background !== true) reject(`${path}.background must be true when present, got ${describeValue(background)}`)
   const onTheFly = present(entry, 'onTheFly')
@@ -230,9 +238,18 @@ function checkConsistency (type: IntegrationType, common: Fields, own: Fields, p
   }
   if (module !== undefined && hash === undefined) reject(`${path}.hash is required with module: a module is run by its hash`)
   if (module === undefined && hash !== undefined) reject(`${path}.hash needs the module it is the hash of`)
+  if (common.hosting === 'worker') checkWorker(type, common, own, path)
   if (common.hosting === 'component' && module === undefined) reject(`${path}.module is required when hosting is "component"`)
   if (common.export !== undefined && module === undefined) reject(`${path}.export needs the module that exports it`)
   if (type === 'library' && (common.uses !== undefined || common.capabilities !== undefined || common.background !== undefined)) reject(`${path} is a library, which has no grants of its own: it declares none of uses, capabilities and background`)
+}
+
+/** A Worker has no document, storage or network of its own, so it declares nothing that would need one, and names the script it runs. */
+function checkWorker (type: IntegrationType, common: Fields, own: Fields, path: string): void {
+  if (!WORKER_TYPES.includes(type)) reject(`${path}.hosting "worker" is not for the type ${type}: only ${WORKER_TYPES.join(', ')} may be hosted as a Worker`)
+  if (common.entry === undefined) reject(`${path}.entry is required when hosting is "worker": it is the script the Worker runs`)
+  const barred = [['capabilities', common.capabilities], ['background', common.background], ['panel', common.panel], ['runner', own.runner]].find(([, value]) => value !== undefined)
+  if (barred !== undefined) reject(`${path}.${String(barred[0])} is not allowed when hosting is "worker": a Worker holds no grant and draws no page`)
 }
 
 // --- account ---------------------------------------------------------------------------------------

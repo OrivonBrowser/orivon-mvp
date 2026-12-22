@@ -69,6 +69,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly listedDeclarations?: readonly Integration[]
   /** The rows of the packets in that list that took over from rows an earlier build kept in the load order, for what the person kept of those to be carried to them once. */
   readonly rowCarries?: readonly CarriedRow[]
+  /** Whether a bundle hash is the one of a packet this build carries for the origin (`../preinstalled/listed.ts`). */
+  readonly carriedPacket?: (origin: string, bundleHash: string) => boolean
   /** Settles, and never rejects, once the start's pass has added the packages the build carries; web pages wait for it. */
   readonly firstPass?: Promise<unknown>
   /**
