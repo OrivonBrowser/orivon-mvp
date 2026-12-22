@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -14,6 +13,8 @@ import { waitForTab } from '../support/smoke-helpers.mjs'
 import { standInTunnel } from '../support/stand-in-tunnel.js'
 
 const NAME = 'plain.standin.test'
+/** The members of the test build's tunnel seam this spec calls. */
+interface Seam { activate: (principal: string) => { ok: boolean }, keyOf: (principal: string) => string, choose: (origin: string, key: string) => Promise<void> }
 const cleanups: Array<() => Promise<void> | void> = []
 
 afterAll(async () => {
@@ -40,17 +41,17 @@ it('a website arrives through the stand-in tunnel, which logs what it was asked,
   const stand = await standInTunnel(configFile, { alongside: true })
   cleanups.push(stand.close)
 
-  const principal = integrationPrincipal('https://stand-in.example', 'nym')
+  const principal = integrationPrincipal('https://stand-in.example', 'nym') ?? ''
   const { app, chrome } = await launchShell({ env: stand.env, args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
   cleanups.push(async () => { await app.close().catch(() => {}) })
 
   const url = `http://${NAME}:${String(decoy)}/`
   // The stand-in's row arrives with the packets: it is switched on as soon as it is there, and this site is given it.
-  const switchedOn = async (): Promise<boolean> => await app.evaluate((_electron, asked) => (globalThis as unknown as { __orivonDevThirdPartyTunnel: ThirdPartyTunnelSeam }).__orivonDevThirdPartyTunnel.activate(asked as never).ok, principal)
+  const switchedOn = async (): Promise<boolean> => await app.evaluate((_electron, asked) => (globalThis as unknown as { __orivonDevThirdPartyTunnel: Seam }).__orivonDevThirdPartyTunnel.activate(asked as string).ok, principal)
   await expect.poll(switchedOn, { timeout: 60_000 }).toBe(true)
   await app.evaluate(async (_electron, [asked, origin]) => {
-    const seam = (globalThis as unknown as { __orivonDevThirdPartyTunnel: ThirdPartyTunnelSeam }).__orivonDevThirdPartyTunnel
-    await seam.choose(origin!, seam.keyOf(asked as never))
+    const seam = (globalThis as unknown as { __orivonDevThirdPartyTunnel: Seam }).__orivonDevThirdPartyTunnel
+    await seam.choose(origin!, seam.keyOf(asked as string))
   }, [principal, new URL(url).origin])
 
   await clickAddressBarRetrying(chrome, url)

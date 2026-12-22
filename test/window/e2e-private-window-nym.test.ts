@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, expect, it } from 'vitest'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { bindingOf, clickAddressBarRetrying, shownBinding } from '../support/e2e-helpers.js'
 import { shoot } from '../support/auth-support.js'
@@ -49,10 +49,6 @@ interface World { app: ElectronApplication, chrome: Page, decoy: Hosted, real: H
 async function launchHeld (failStart: boolean, filesMissing = false): Promise<World> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-private-nym-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   const decoy = await host('direct')
   const real = await host('tunnelled')
   cleanups.push(async () => { await decoy.close(); await real.close() })
@@ -60,12 +56,8 @@ async function launchHeld (failStart: boolean, filesMissing = false): Promise<Wo
   writeFileSync(logFile, '')
   const configFile = join(dir, 'fake.json')
   writeFileSync(configFile, JSON.stringify({ failStart, log: logFile, targets: { [`${NAME}:${String(decoy.port)}`]: { host: '127.0.0.1', port: real.port } } }))
-  // Without the stand-in the build looks for the real module in the checkout's resources, where an install that fetched it
-  // leaves it; naming an empty folder makes this a build without the files wherever it runs.
-  const emptyDir = join(dir, 'no-module')
-  mkdirSync(emptyDir)
   const { app, chrome } = await launchShell({
-    env: filesMissing ? { ORIVON_NYM_TUNNEL_DIR: emptyDir } : { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: (await standInTunnel(configFile, { broken: filesMissing, cleanups })).env,
     args: ['--orivon-private', FLAG, `--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify(CONTRARY)) }
   })

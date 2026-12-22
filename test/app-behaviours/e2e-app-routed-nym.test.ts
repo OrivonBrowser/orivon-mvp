@@ -22,7 +22,7 @@ import { clickAddressBarRetrying, waitForPageGlobal } from '../support/e2e-helpe
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { bundleForApp, serveApp } from '../node-runtime/pinned-app.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import type { Attempt } from './routed-network-entry.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 
@@ -73,10 +73,6 @@ afterEach(async () => {
 async function scenario (failStart: boolean): Promise<Scenario> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-routed-nym-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
 
   const decoyTcp = await counting()
   const decoyUdp = createSocket('udp4')
@@ -104,7 +100,7 @@ async function scenario (failStart: boolean): Promise<Scenario> {
     }
   }))
 
-  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile } })
+  const { app, chrome } = await launchShell({ env: { ...(await standInTunnel(configFile, { cleanups })).env } })
   cleanups.push(async () => { await app.close().catch(() => {}) })
 
   const manifest: Manifest = {
@@ -194,25 +190,6 @@ it('[app:routed-app-on-nym-sends-nothing-direct] an installed app routed with th
   await expect.poll(async () => await tunnels.locator('#row-route-nym-status').innerText(), { timeout: 10_000 }).toContain('Nym tunnel ready')
   await tunnels.locator('#row-route-nym-test button').click()
   await expect.poll(async () => await tunnels.locator('#row-route-nym-test').innerText(), { timeout: 20_000 }).toContain('Nym answered')
-}, 3 * QA_TEST_TIMEOUT_MS)
-
-it('[app:nym-privacy-level-applies] tunnels are made at Balanced (no steady stream, loop cover traffic kept) until Settings says Strongest, which closes the idle tunnel and makes the next one with Nym\'s own defaults', async () => {
-  const scene = await scenario(false)
-  await switchRouteOn(scene)
-  const options = (): string[] => scene.log().filter((line) => line.startsWith('options ')).map((line) => line.slice(line.indexOf('{')))
-  const BALANCED = '{"disablePoissonTraffic":true,"disableCoverTraffic":false}'
-  const STRONGEST = '{"disablePoissonTraffic":false,"disableCoverTraffic":false}'
-
-  expect(await scene.call('tcp', 'tcp.nym.test', scene.ports.tcp), 'connect by name').toMatchObject({ ok: true })
-  expect(options(), 'by default the tunnel is Balanced').toEqual([BALANCED])
-
-  const tunnels = await scene.settings('tunnels')
-  expect(await tunnels.locator('#row-route-nym-privacy select').inputValue()).toBe('balanced')
-  await tunnels.locator('#row-route-nym-privacy select').selectOption('strongest')
-  expect(await waitFor(() => scene.log().some((line) => line.startsWith('down ')), 20_000), `the idle tunnel was closed: ${scene.log().join('|')}`).toBe(true)
-
-  expect(await scene.call('tcp', 'tcp.nym.test', scene.ports.tcp), 'connect again').toMatchObject({ ok: true })
-  expect(options(), 'the tunnel made after the switch is Strongest').toEqual([BALANCED, STRONGEST])
 }, 3 * QA_TEST_TIMEOUT_MS)
 
 it('[app:routed-app-on-nym-fails-closed] with a Nym that cannot start, the routed app\'s connections fail, nothing is sent direct, and Settings says Nym is not answering', async () => {

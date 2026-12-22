@@ -16,7 +16,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { FrontEndpoint, FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
@@ -106,10 +106,6 @@ async function connectVia (endpoint: FrontEndpoint, target: string): Promise<{ r
 it('[tunnel-name-reads] a resolver that opens no connection and reads Ethereum while it answers resolves a website that has a tunnel, and the read it makes leaves by that tunnel', async () => {
   await runPhase('tunnel-name-reads', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-tunnel-name-reads-'))
-    const moduleDir = join(dir, 'module')
-    mkdirSync(moduleDir)
-    writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-    writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
     const nymLog = join(dir, 'fake.log')
     writeFileSync(nymLog, '')
     const nymConfig = join(dir, 'fake.json')
@@ -144,7 +140,7 @@ it('[tunnel-name-reads] a resolver that opens no connection and reads Ethereum w
         names: { [SITE]: 'reading' },
         owners: ownedByPublisher(SITE),
         args: [NAMED_HOST_RULES],
-        env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: nymConfig, ORIVON_TEST_ETH_RPC: chain.url },
+        env: { ...(await standInTunnel(nymConfig)).env, ORIVON_TEST_ETH_RPC: chain.url },
         seed: (profile) => {
           // The website's entry is Nym, as a person's pick is saved: its traffic goes by the Nym profile, whose front the seam names.
           writeFileSync(join(profile, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [NYM_ORIGIN], via: { [NYM_ORIGIN]: 'nym' }, off: [], apart: [], apartProxy: [], apartDirect: [], apartIntegration: [] }))

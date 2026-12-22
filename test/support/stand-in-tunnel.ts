@@ -42,11 +42,26 @@ export interface StandInOptions {
   readonly broken?: boolean
   /** Adds the stand-in beside the build's own packets, under the folder `stand-in`, where the build carries no tunnel package to swap. */
   readonly alongside?: boolean
+  /** Takes the step that closes the stand-in, run with the spec's other cleanups. */
+  readonly cleanups?: Array<() => Promise<void> | void>
 }
 
 const sleep = async (ms: number): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, ms) }) }
 
+/** One stand-in for each file a spec writes: a profile launched again finds the address its pinned page was given. */
+const made = new Map<string, Promise<StandInTunnel>>()
+
 export async function standInTunnel (configFile: string, options: StandInOptions = {}): Promise<StandInTunnel> {
+  const held = made.get(configFile)
+  if (held !== undefined) return await held
+  const built = build(configFile, options)
+  made.set(configFile, built)
+  const stand = await built
+  options.cleanups?.push(async () => { made.delete(configFile); await stand.close() })
+  return stand
+}
+
+async function build (configFile: string, options: StandInOptions): Promise<StandInTunnel> {
   const config = (): Config => JSON.parse(readFileSync(configFile, 'utf8')) as Config
   const log = (line: string): void => { appendFileSync(config().log, `${line}\n`) }
   const tunnels = new Map<string, Promise<boolean>>()
