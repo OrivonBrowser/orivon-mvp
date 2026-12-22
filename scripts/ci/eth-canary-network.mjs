@@ -90,7 +90,10 @@ export function groupsOf (rows, size = ROWS_PER_JOB) {
   return groups
 }
 
-/** netem arguments for what leaves the namespace (`up`) and what arrives (`down`): the delay is added one way. */
+/**
+ * netem arguments for what leaves the namespace (`up`) and what arrives (`down`): the delay is added one way.
+ * @param {{ delayMs?: number, lossPct?: number, rateKbit?: number }} netem
+ */
 export function netemArgs ({ delayMs, lossPct, rateKbit }) {
   const shape = [...(lossPct === undefined ? [] : ['loss', `${lossPct}%`]), ...(rateKbit === undefined ? [] : ['rate', `${rateKbit}kbit`])]
   const limit = rateKbit === undefined ? '10000' : '100'
@@ -103,6 +106,7 @@ const fromInside = `iifname "${OUTER}"`
 /**
  * The nftables ruleset of a row, on the forwarding hook, so a block is silent as a firewall's is and only the
  * namespace's traffic meets it. `drop` and `reject` are IPv4 addresses; `resolver` is the one DNS server UDP may reach.
+ * @param {{ drop?: string[], reject?: string[], udp?: boolean, resolver: string }} blocks
  */
 export function ruleset ({ drop = [], reject = [], udp = false, resolver }) {
   const rules = []
@@ -168,7 +172,7 @@ export function table (entries) {
 function sh (command, { input, optional = false } = {}) {
   const [file, ...args] = command
   const { status, stdout, stderr, error } = spawnSync(file, args, { encoding: 'utf8', input, timeout: 120_000 })
-  if (status !== 0 && !optional) throw new Error(`${command.join(' ')} failed (${error?.message ?? status}): ${`${stdout ?? ''}${stderr ?? ''}`.trim()}`)
+  if (status !== 0 && !optional) throw new Error(`${command.join(' ').slice(0, 120)} failed (${error?.message ?? status}): ${`${stdout ?? ''}${stderr ?? ''}`.trim().slice(-600)}`)
   return stdout ?? ''
 }
 const sudo = (command, options) => sh(['sudo', ...command], options)
@@ -241,8 +245,14 @@ function slowDown (netem) {
   if (down.length > 0) sudo(['tc', 'qdisc', 'add', 'dev', OUTER, 'root', 'netem', ...down])
 }
 
-/** A command run inside the namespace as the runner's own user, with this process's environment. */
-const inNamespace = (command) => ['-E', 'ip', 'netns', 'exec', NS, 'sudo', '-E', '-u', userInfo().username, 'env', `PATH=${process.env.PATH}`, `HOME=${process.env.HOME}`, ...command]
+/** The environment a command inside the namespace keeps: sudo passes none of it on. */
+export const passedOn = (env) => Object.entries(env).filter(([name, value]) => value !== undefined && /^(PATH|HOME|CI|GITHUB_ACTIONS|TMPDIR|LANG|LC_.*|ORIVON_.*)$/.test(name)).map(([name, value]) => `${name}=${value}`)
+
+/** A command for `sudo` that runs inside the namespace as the runner's own user. */
+const inNamespace = (command, env = {}) => {
+  const { uid, gid } = userInfo()
+  return ['ip', 'netns', 'exec', NS, 'setpriv', `--reuid=${uid}`, `--regid=${gid}`, '--init-groups', 'env', ...passedOn({ ...process.env, ...env }), ...command]
+}
 
 function dial (address, port, timeoutMs) {
   return new Promise((done) => {
@@ -291,9 +301,7 @@ const flushRules = () => sudo(['nft', 'flush', 'chain', 'inet', TABLE, 'forward'
 
 /** Runs the spec inside the namespace, calling `onLine` for every line it prints. */
 function runSpec (env, onLine) {
-  const child = spawn('sudo', inNamespace([process.execPath, 'scripts/run/run-headless.mjs', 'npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC]), {
-    env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe']
-  })
+  const child = spawn('sudo', inNamespace([process.execPath, 'scripts/run/run-headless.mjs', 'npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC], env), { stdio: ['ignore', 'pipe', 'pipe'] })
   for (const stream of [child.stdout, child.stderr]) {
     let rest = ''
     stream.setEncoding('utf8')

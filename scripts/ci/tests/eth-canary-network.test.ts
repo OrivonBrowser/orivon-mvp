@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { OTHER_SITES, SITES } from '../eth-canary-sites.mjs'
-import { ROWS, chosenRows, gather, groupsOf, netemArgs, notApplied, readingFiles, rowRed, ruleset, table, verdict } from '../eth-canary-network.mjs'
+import { ROWS, chosenRows, gather, groupsOf, netemArgs, notApplied, passedOn, readingFiles, rowRed, ruleset, table, verdict } from '../eth-canary-network.mjs'
 
 const opened = { attempt: { ok: true, ms: 12_300, title: 'x', words: '' } }
 const failed = { attempt: { ok: false, ms: 120_000, title: 'Cannot verify this name yet', words: 'a | b' } }
@@ -39,6 +39,10 @@ describe('the eth canary\'s network rows', () => {
     expect(rules).toContain('reject with tcp reset')
     expect(rules).toContain('ip daddr 192.0.2.53 udp dport 53 accept')
     expect(rules.split('\n').filter((line) => /drop$|reject with/.test(line) && !line.includes('veth-eth'))).toEqual([])
+  })
+
+  it('passes on inside only what the load needs', () => {
+    expect(passedOn({ PATH: '/bin', ORIVON_X: '1', GITHUB_TOKEN: 'no', CI: 'true', LANG: undefined })).toEqual(['PATH=/bin', 'ORIVON_X=1', 'CI=true'])
   })
 
   it('knows the node\'s second request by its log line', () => {
