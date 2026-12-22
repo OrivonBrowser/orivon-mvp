@@ -20,7 +20,7 @@ import { readerChecks, readsFromNodeOnly } from '../../../standards/record-readi
 import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../../standards/record-types/index.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
 import type { EndpointSource, GatherSource, PageSourceRecordType } from '../../../protocols/verifier-host/protocol.js'
-import { effectiveHosting } from '../../../loader/manifest/integrations.js'
+import { runsScript } from '../../../loader/manifest/integrations.js'
 import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 import { rowReachesNode } from '../declared-sockets.js'
 import { ORIVON_MARK } from './marks.js'
@@ -98,7 +98,7 @@ export function installedRowsOf (entries: readonly IntegrationEntry[], preinstal
   const rows: Record<string, InstalledRow> = {}
   for (const { row, source } of loadTableOf(entries)) {
     const declaration = source.declaration
-    const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && effectiveHosting(declaration) === 'page'
+    const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && runsScript(declaration)
     if (pageOnly && gatherRecordOf(source.key) === undefined) continue
     if (source.builtIn || !(RECORD_TYPES as readonly string[]).includes(source.key)) continue
     // A server named for a record type whose reader reads this computer alone is read by no reader of this build (install refuses it): one already installed lists no row, and says why in its health.
@@ -143,7 +143,7 @@ export function gatherSourcesOf (entries: readonly IntegrationEntry[]): GatherSo
   return loadTableOf(entries).flatMap(({ row, source }) => {
     const declaration = source.declaration
     const record = gatherRecordOf(source.key)
-    if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page' || record === undefined) return []
+    if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint !== undefined || !runsScript(declaration) || record === undefined) return []
     return [{ row: row.id, record, name: source.name }]
   })
 }

@@ -161,7 +161,7 @@ export async function checkProvides (declaration: Integration, name: string, dep
     if (deps.carried === true) continue
     const invoke = deps.invokeFor?.(declaration, code)
     // A page or component cannot be reached in a build with no way to invoke it, so its vectors would blame the publisher.
-    if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
+    if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'worker', 'component'].includes(effectiveHosting(declaration) ?? '')) {
       return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
     }
     const covered = deps.registry.groupsFor(code)

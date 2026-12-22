@@ -58,6 +58,10 @@ drops the field, or the one integration entry, and lists a note in `ignoredInteg
 `otherDomains` is dropped whole with a note, and an app with no `domain` has no home, so its manifest binds no judged level to it; every
 other field stays strict. Install-time reading is unchanged.
 
+**A `worker` declaration is held to what a Worker can do.** Only the types that draw no page and hold nothing a host of its own guards may be
+hosted so, it names its script in `entry`, and `capabilities`, `background`, `panel` and `runner` beside it refuse the manifest, each with
+words. It cannot be `package.guiHost`, which names a declaration that runs a page.
+
 **`declarationHashOf` hashes the validated declaration, not the manifest text.** Its input is the canonical JSON
 (`../../standards/canonical-json.ts`) of what this parser returned, so key order and whitespace in the manifest do not
 change it, and a member this build drops cannot either. What an update changes in these hashes is

@@ -25,6 +25,9 @@ const REFUSE = '0x00000000000000000000000000000000000000f4'
 const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
 const DECLINE = '0x00000000000000000000000000000000000000f7'
+/** Addresses whose reading never ends, and whose reading tries to reach what a Worker has none of and answers with what it reached. */
+const SPIN = '0x00000000000000000000000000000000000000e3'
+const REACH = '0x00000000000000000000000000000000000000e4'
 /** Addresses that make the node ask the browser for a balance of its own, with proof asked or not, and record what came back (`nodeState().asked`). */
 const ASK_WITH = '0x00000000000000000000000000000000000000f8'
 const ASK_ONLY = '0x00000000000000000000000000000000000000f9'
@@ -67,6 +70,23 @@ window.resetNodeState = () => { for (const each of Object.values(state)) each.le
 const told = (word) => `0x${Array.from(new TextEncoder().encode(word), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
 
 const refuse = (code, message) => Object.assign(new Error(message), { code })
+
+/** What of the network, storage and another Worker answered, as one word for each, or `nothing`. */
+async function reached () {
+  const tries = {
+    fetch: async () => await fetch('https://elsewhere.invalid/'),
+    idb: async () => indexedDB.open('probe'),
+    worker: async () => new Worker('worker.js')
+  }
+  const found = []
+  for (const [name, attempt] of Object.entries(tries)) {
+    try {
+      await attempt()
+      found.push(name)
+    } catch {}
+  }
+  return found.join(' ') || 'nothing'
+}
 
 function account (address) {
   if (typeof address !== 'string' || !ADDRESS.test(address)) throw refuse('invalid', 'not an address')
@@ -287,6 +307,8 @@ const readonly = {
         state.handed.push(Object.keys(context).sort())
         return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
+      case SPIN: for (;;) {}
+      case REACH: return told(await reached())
       case DECLINE: throw window.orivonIntegration.refusal('this address is declined')
       case REFUSE_SAYING: throw window.orivonIntegration.refusal('log: this address is declined', REFUSAL_WORDS)
       case LIMIT_SAYING: throw window.orivonIntegration.limit('log: this address is read too often', LIMIT_WORDS)

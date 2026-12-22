@@ -148,7 +148,7 @@ export function readInstalledHostSpec (integrations: Pick<IntegrationsService, '
   // A dashboard's page is shown in a tab of its own (src/main/newtab/), never run hidden.
   if (first.type === 'dashboard') return none('a dashboard runs no host')
   const hosting = effectiveHosting(declaration)
-  if (hosting !== 'page' && hosting !== 'component') return none(`its declaration is hosted as ${hosting ?? 'nothing'}, which runs no page`)
+  if (hosting !== 'page' && hosting !== 'worker' && hosting !== 'component') return none(`its declaration is hosted as ${hosting ?? 'nothing'}, which runs no page`)
   const grant = integrations.grants.get(principal)
   if (grant === undefined) return none('the record of what was accepted holds none for it')
   if (grant.bundleHash === undefined) return none('the record holds no bundle hash, so nothing was pinned to serve')
@@ -183,7 +183,7 @@ export function readInstalledHostSpec (integrations: Pick<IntegrationsService, '
   const offer = hostOfferOf(principal)
   const values = hostValuesOf(principal)
   const report = hostReportOf(principal)
-  return { spec: { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash, ...(offer === undefined ? {} : { offer }), ...(values === undefined ? {} : { values }), ...(report === undefined ? {} : { report }) } } }
+  return { spec: { ...common, ...(hosting === 'worker' ? { worker: { script: path, type: declaration.type } } : {}), provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash, ...(offer === undefined ? {} : { offer }), ...(values === undefined ? {} : { values }), ...(report === undefined ? {} : { report }) } } }
 }
 
 /** The spec of the host `principal` runs in, or null when it has none (`readInstalledHostSpec` says why). */
@@ -222,5 +222,5 @@ export function checkedHostSpec (origin: string, declaration: PageIntegration, b
   if (declaration.entry === undefined) return null
   const path = entryCanonicalPath(origin, declaration.entry)
   if (path === null) return null
-  return { ...common, egress: declaresSocketKind(declaration), provides: hostProvides(declaration, functionsOf), entryUrl: `${origin}${path}`, source: { storage: bundles, bundleHash } }
+  return { ...common, ...(effectiveHosting(declaration) === 'worker' ? { worker: { script: path, type: declaration.type } } : {}), egress: declaresSocketKind(declaration), provides: hostProvides(declaration, functionsOf), entryUrl: `${origin}${path}`, source: { storage: bundles, bundleHash } }
 }

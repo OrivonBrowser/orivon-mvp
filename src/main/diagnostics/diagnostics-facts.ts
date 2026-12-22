@@ -127,7 +127,7 @@ export interface IntegrationScoreReading {
 
 /** The hosts integrations run in, as a report states them: kinds, sources and states, never a name, a site or an address. */
 export interface IntegrationHostsReading {
-  /** Each host the browser holds. `kind`: `page` or `component`. `background`: it runs with no tab of its site open. `source`: `installed`, `on-the-fly` or `install-check`. `state`: `live` or `restarting` (its process is gone and starts again; it still counts). `route`: `own` for the host that takes the route its declaration has, else the kind of the tunnel an instance runs on. */
+  /** Each host the browser holds. `kind`: `page`, `worker` or `component`. `background`: it runs with no tab of its site open. `source`: `installed`, `on-the-fly` or `install-check`. `state`: `live` or `restarting` (its process is gone and starts again; it still counts). `route`: `own` for the host that takes the route its declaration has, else the kind of the tunnel an instance runs on. */
   readonly hosts: ReadonlyArray<{ readonly kind: string, readonly background: boolean, readonly source: string, readonly state: string, readonly route: string }>
   /** The last host put to sleep because the machine was short of memory; absent when none was. */
   readonly lastSlept?: HostSleepReading

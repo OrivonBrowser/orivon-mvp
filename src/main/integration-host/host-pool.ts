@@ -10,18 +10,17 @@ import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { createStartHold } from './start-hold.js'
-import { HostSupervisor } from './host-process.js'
-import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
+import { HostSupervisor, type HostMessage, type HostPort, type HostProcessAdapter } from './host-process.js'
 import { hostLabel } from './host-label.js'
 import { createRefusalLog } from './host-refusal-log.js'
 import { MEMORY_CHECK_MS, isLow } from './memory-pressure.js'
 import type { MemoryReading } from './memory-pressure.js'
 
 /** What a host is made of: a page is one renderer, a component is a renderer and a Worker in it. */
-export type HostKind = 'page' | 'component'
+export type HostKind = 'page' | 'worker' | 'component'
 
 /** What a declaration's host is made of: a component integration's host is a component host, any other is a page. */
-export const hostKindOf = (spec: Pick<HostSpec, 'component'>): HostKind => spec.component === undefined ? 'page' : 'component'
+export const hostKindOf = (spec: Pick<HostSpec, 'component' | 'worker'>): HostKind => spec.component !== undefined ? 'component' : spec.worker === undefined ? 'page' : 'worker'
 /** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
 export const EXIT_WAIT_MS = 10_000
 export { REFUSAL_LINES_UP_TO } from './host-refusal-log.js'
@@ -61,6 +60,7 @@ export interface HostSpec {
   readonly source: HostSource
   /** Set for a component integration: what its host document runs and answers. */
   readonly component?: ComponentLaunch
+  readonly worker?: import('./share-group.js').WorkerScript
 }
 
 /** What happened to a host, for whoever keeps its health: its document came up, it stopped when nobody asked it to, or it is gone. */
