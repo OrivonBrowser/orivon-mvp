@@ -30,7 +30,7 @@ describe('the words next to the Technical details box', () => {
   })
 
   it('names why .eth names do or do not open and which DNS answers, with no name and no server', () => {
-    expect(DIAGNOSTICS_HINT).toMatch(/why \.eth names do or do not open and the same of Gnosis Chain's light client \(states, codes and counts, never which names\)/)
+    expect(DIAGNOSTICS_HINT).toMatch(/why \.eth names do or do not open and the same of any other light client \(states, codes and counts, never which names\)/)
     expect(DIAGNOSTICS_HINT).toMatch(/which DNS answers lookups now \(a fixed word\)/)
   })
 
