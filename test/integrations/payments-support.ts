@@ -30,8 +30,6 @@ export const problems = async (app: ElectronApplication): Promise<ReturnType<Dev
   await app.evaluate(() => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.problems())
 export const outcomes = async (app: ElectronApplication): Promise<DevPayments['outcomes']> =>
   await app.evaluate(() => [...(globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.outcomes])
-export const takeRefundIndex = async (app: ElectronApplication): Promise<number> =>
-  await app.evaluate(() => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.takeRefundIndex())
 export const dismiss = async (app: ElectronApplication, id: string): Promise<boolean> =>
   await app.evaluate((_electron, which) => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.dismiss(which), id)
 
