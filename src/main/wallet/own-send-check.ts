@@ -4,7 +4,7 @@ import type { SignRequest } from '../../wallet/account.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, payerOf } from './asking-place.js'
-import { paysEntry } from './own-send-bytes.js'
+import { paysEntry } from './send-book.js'
 import type { SendBook, SendEntry } from './send-book.js'
 import type { SignJob } from './sign-flow.js'
 

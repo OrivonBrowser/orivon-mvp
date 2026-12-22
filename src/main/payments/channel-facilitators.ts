@@ -7,6 +7,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { FACILITATOR_CODE } from '../../integrations/dependency-graph.js'
 import { BITCOIN_DECIMALS, ETHEREUM_CODE, ETHEREUM_DECIMALS, LIGHTNING, readDirectAsset } from '../../payments/assets.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
+import { isTestAsset } from '../../payments/facilitators/transfer.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import type { Facilitator, LegKey } from '../../payments/facilitator.js'
 import type { EthFees } from '../../payments/fees.js'
@@ -31,7 +32,7 @@ export interface ChannelFacilitatorsDeps {
   readonly ethereumFees?: (origin: string, signal: AbortSignal | undefined) => Promise<EthFees | null>
   /** The same for a Bitcoin deposit, in satoshis per virtual byte. */
   readonly bitcoinFeeRate?: (origin: string, signal: AbortSignal | undefined) => Promise<number | null>
-  /** Whether the person has Ethereum test networks on. Left out, off: a route of a test network's asset is not offered. */
+  /** Whether the person has test networks on. Left out, off: a route of a test network's asset is not offered. */
   readonly testNetworks?: () => boolean
   /** Makes the key of one leg for the paying site. Left out, a leg that asks for one is not offered. */
   readonly takeLegKey?: (origin: string, signal: AbortSignal) => Promise<LegKey>
@@ -49,13 +50,8 @@ export interface ChannelFacilitators extends InstalledFacilitators {
 const rowOf = (entries: readonly IntegrationEntry[], id: string): IntegrationEntry | undefined =>
   entries.find((entry) => entry.id === id && entry.type === 'payment' && !entry.builtIn)
 
-const isTest = (asset: DeclaredLeg['from']): boolean => {
-  const read = readDirectAsset(asset)
-  return read !== undefined && read.kind !== 'bitcoin' && read.test
-}
-
-/** Whether the browser must be able to check an Ethereum receipt to carry a route out: it spends or delivers an asset of Ethereum's main network. */
-const needsReceipts = (leg: DeclaredLeg): boolean => (leg.from.code === ETHEREUM_CODE || leg.to.code === ETHEREUM_CODE) && !isTest(leg.from)
+/** Whether the browser must be able to check an Ethereum receipt to carry a route out: it spends or delivers an asset of Ethereum, on no test network. */
+const needsReceipts = (leg: DeclaredLeg): boolean => (leg.from.code === ETHEREUM_CODE || leg.to.code === ETHEREUM_CODE) && !isTestAsset(leg.from)
 
 /**
  * The assets a row brings to the planner, once each: the coin or token each declared route takes in, and an invoice for a route that ends in one, since only an ask for an
@@ -74,7 +70,7 @@ export function startingAssets (entry: IntegrationEntry, offers: (leg: DeclaredL
 
 export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): ChannelFacilitators {
   const memory = createChannelMemory(deps.now)
-  const offers = (leg: DeclaredLeg): boolean => (!isTest(leg.from) || deps.testNetworks?.() === true) && (!needsReceipts(leg) || deps.receiptsProvable())
+  const offers = (leg: DeclaredLeg): boolean => (!isTestAsset(leg.from) || deps.testNetworks?.() === true) && (!needsReceipts(leg) || deps.receiptsProvable())
 
   async function askRow (facilitator: string, origin: string, fn: 'status' | 'next', args: readonly unknown[], signal: AbortSignal): Promise<unknown> {
     const entry = rowOf(deps.entries(), facilitator)

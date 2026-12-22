@@ -18,8 +18,8 @@ import { readText } from '../../payments/check-quote.js'
 import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../../payments/fees.js'
 import type { EthFees } from '../../payments/fees.js'
 import { gasReserve } from '../../payments/gas-reserve.js'
-import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL, readDirectAsset } from '../../payments/assets.js'
-import { bitcoinTransferCost, ethereumTransferCost, transferTarget } from '../../payments/transfer.js'
+import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { paysByRate, transferLeg, transferTargetOf } from '../../payments/facilitators/transfer.js'
 import { networkFeeOf } from '../../payments/network-fee.js'
 import type { Leg, LegFee, Mechanism, NetworkCost, QuotedLeg } from '../../payments/types.js'
 import { assetKey, sameAsset, sameContracts } from '../../payments/types.js'
@@ -76,21 +76,6 @@ export function createChannelMemory (now: () => number): ChannelMemory {
 
 /** The one step of a transfer: the browser holds the amount, the asset and the payee already, so it says nothing but its kind. */
 const isTransferStep = (steps: unknown): boolean => Array.isArray(steps) && steps.length === 1 && record(steps[0])?.['kind'] === 'transfer' && Object.keys(steps[0] as object).length === 1
-
-/**
- * A transfer as the person is shown it: what the browser will do, priced from the going fee, which is the whole of its fee. Custody and who can stop it are facts of
- * the browser's own send, so none of them is the answer's. Undefined when the going fee for its coin was not read.
- */
-function transferLeg (leg: QuotedLeg, fees: EthFees | undefined, rate: number | undefined): QuotedLeg | undefined {
-  const asset = readDirectAsset(leg.from)
-  if (asset === undefined) return undefined
-  const cost = asset.kind === 'bitcoin'
-    ? rate === undefined ? undefined : bitcoinTransferCost(rate)
-    : fees === undefined ? undefined : ethereumTransferCost(asset, fees)
-  return cost === undefined
-    ? undefined
-    : { ...leg, fee: cost.fee, network: cost.network, custody: 'none', whoCanStop: ['nobody'], ...(asset.kind === 'token' ? { target: asset.token.contract } : {}) }
-}
 
 /**
  * What identifies a quote: the facilitator, the fields `prepare` is handed back, and the contracts the quote named, so the amounts the person saw and the contracts the leg was
@@ -239,10 +224,10 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       reads.push(read.quoted)
     }
     // A going fee that cannot be read, or that the browser would not pay, leaves nothing to reserve and no leg to offer: the direct transfer hides a route the same way. Each fee is read only for an answer that pays it.
-    const paysIn = (read: QuotedWire, bitcoin: boolean): boolean => read.shape === 'transfer' ? (read.leg.from.code !== ETHEREUM_CODE) === bitcoin : (read.shape === 'deposit') === bitcoin
-    const fees = deps.ethereumFees === undefined || !reads.some((read) => paysIn(read, false)) ? undefined : await deps.ethereumFees(signal).catch((): null => null)
+    const byRate = (read: QuotedWire): boolean => read.shape === 'transfer' ? paysByRate(read.leg.from) : read.shape === 'deposit'
+    const fees = deps.ethereumFees === undefined || reads.every(byRate) ? undefined : await deps.ethereumFees(signal).catch((): null => null)
     if (fees !== undefined && !ethFeesInBounds(fees)) throw new FeeUnreadable()
-    const rate = deps.bitcoinFeeRate === undefined || !reads.some((read) => paysIn(read, true)) ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
+    const rate = deps.bitcoinFeeRate === undefined || !reads.some(byRate) ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
     if (rate !== undefined && !btcRateInBounds(rate)) throw new FeeUnreadable()
     return reads.flatMap((read) => {
       const { leg: answered, ...memo } = read
@@ -287,9 +272,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const memo = await memoOf(leg, signal)
     // The browser sends a transfer, so where it may go is its own rule and holds whatever the integration answers.
     if (memo.shape === 'transfer') {
-      const asset = readDirectAsset(leg.from)
-      const found = asset === undefined ? undefined : transferTarget(asset, destination)
-      if (found === undefined) return 'not a transfer this browser makes'
+      const found = transferTargetOf(leg.from, destination)
       if (!found.ok) return found.words
     }
     let answer: Record<string, unknown> | undefined
@@ -335,9 +318,8 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     let target: string
     let deposit: PreparedLeg['deposit']
     if (memo.shape === 'transfer') {
-      const asset = readDirectAsset(leg.from)
-      const found = asset === undefined ? undefined : transferTarget(asset, details.destination)
-      if (found === undefined || !found.ok) throw new PayeeRefused('a transfer to this payee is not made')
+      const found = transferTargetOf(leg.from, details.destination)
+      if (!found.ok) throw new PayeeRefused('a transfer to this payee is not made')
       if (!isTransferStep(answer.steps)) return refuse('answered steps that are not one transfer')
       if (input !== leg.input || output !== leg.output) return refuse('answered a transfer of another amount than was asked')
       // Nothing of the answer is carried: the leg keeps the fee it was priced at, and the target is the browser's own.

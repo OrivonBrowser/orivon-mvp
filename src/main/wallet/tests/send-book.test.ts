@@ -8,8 +8,7 @@ import { encodeAddress } from '../../../wallet/btc/btc-address.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import { isOwnSendRoot, ownSendPayer, ownSendRootOf, ownSendTokenOf } from '../own-send-origin.js'
-import { paysEntry } from '../own-send-bytes.js'
-import { createSendBook as createBook, OWN_SEND_ORIGIN } from '../send-book.js'
+import { createSendBook as createBook, OWN_SEND_ORIGIN, paysEntry } from '../send-book.js'
 import type { PaidAsset, SendEntry } from '../send-book.js'
 
 /** The book as a signature meets it: the entry of the payer's token and coin, held to what the bytes pay (`own-send-check.ts`). */

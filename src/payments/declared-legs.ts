@@ -31,7 +31,7 @@ const INVOICE: AssetRef = { code: 'LN_0_1', asset: 'BTC' }
 
 const mainnet = (symbol: string): AssetRef => ({ code: 'ETH_0_1', asset: symbol })
 
-/** The asset of a declared symbol: Bitcoin on the person's network, or the coin or a pinned token of Ethereum, on a test network only where `tests` says so. */
+/** The asset of a declared symbol: Bitcoin on the person's network, or the coin or a pinned token of the other chain, on a test network only where `tests` says so. */
 function assetOf (symbol: string, tests: boolean): AssetRef | undefined {
   if (symbol === BITCOIN_ASSET.asset) return BITCOIN_ASSET
   const ref = mainnet(symbol)
@@ -73,10 +73,7 @@ export function readDeclaredLegs (texts: readonly string[]): { readonly ok: true
 
 /** The routes in the words the install prompt shows: `swap ETH to USDC`. */
 export function describeDeclaredLeg (leg: DeclaredLeg): string {
-  if (leg.mechanism === 'transfer') {
-    const [symbol, network] = leg.from.asset.split('@')
-    return `send ${leg.from.code === BITCOIN_ASSET.code ? 'Bitcoin' : symbol ?? leg.from.asset}${network === undefined ? '' : ` on the ${network} test network`}`
-  }
+  if (leg.mechanism === 'transfer') return `send ${assetWords(leg.from).replace(/@(.*)$/, ' on the $1 test network')}`
   if (leg.to.code === INVOICE.code) return `pay ${assetWords(leg.to)} from ${assetWords(leg.from)}`
   return `${MECHANISM_WORDS[leg.mechanism] ?? leg.mechanism} ${assetWords(leg.from)} to ${assetWords(leg.to)}`
 }
