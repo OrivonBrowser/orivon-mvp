@@ -456,7 +456,7 @@ describe('fetchAgreedCheckpoint by the servers\' time', () => {
 
   async function fetchAt (localNow: number, clocks: Record<string, number> = { [A]: REAL_NOW, [B]: REAL_NOW }): Promise<{ outcome: FetchOutcome, leads: number[] }> {
     const leads: number[] = []
-    const outcome = await fetchAgreedCheckpoint(dated(clocks, localNow), [A, B], A, localNow, { onLead: (leadMs) => leads.push(leadMs) })
+    const outcome = await fetchAgreedCheckpoint(dated(clocks, localNow), [A, B], A, localNow, { onLead: ({ ms }) => leads.push(ms) })
     return { outcome, leads }
   }
 
@@ -492,5 +492,40 @@ describe('fetchAgreedCheckpoint by the servers\' time', () => {
     const { outcome, leads } = await fetchAt(REAL_NOW - HOUR, clocks as Record<string, number>)
     expect(outcome).toEqual({ ok: false, problem: 'future' })
     expect(leads).toEqual([])
+  })
+})
+
+describe('fetchAgreedCheckpoint with a clock days off', () => {
+  const DAY = 86_400
+  const REAL_NOW = slotTimestamp(SLOT) + 780
+  const ONE = 'https://beacon.one.example'
+  const TWO = 'https://beacon.two.example'
+
+  const beacons = (localNow: number): BeaconGet => {
+    const get = servers({ [ONE]: header(), [TWO]: header() }, SERVED)
+    return async (url, heard) => {
+      heard?.({ serverMs: REAL_NOW * 1000, sentAt: localNow * 1000, receivedAt: localNow * 1000, server: new URL(url).hostname })
+      return await get(url)
+    }
+  }
+  const third = (localNow: number, serverNow: number) => async () => ({ readings: [{ serverMs: serverNow * 1000, sentAt: localNow * 1000, receivedAt: localNow * 1000, server: 'rpc.three.example' }], asked: 1 })
+
+  it.each([['behind', -30 * DAY], ['ahead', 30 * DAY]])('uses the checkpoint with the clock weeks %s when a third operator agrees', async (_side, off) => {
+    const local = REAL_NOW + off
+    const outcome = await fetchAgreedCheckpoint(beacons(local), [ONE, TWO], ONE, local, { otherClocks: third(local, REAL_NOW) })
+    expect(outcome).toMatchObject({ ok: true })
+  })
+
+  it('does not move the age limit on the beacon servers\' word alone, or with the third server against them', async () => {
+    const local = REAL_NOW + 30 * DAY
+    for (const otherClocks of [undefined, third(local, local)]) {
+      const outcome = await fetchAgreedCheckpoint(beacons(local), [ONE, TWO], ONE, local, otherClocks === undefined ? {} : { otherClocks })
+      expect(outcome).toMatchObject({ ok: false, problem: 'clock-off' })
+    }
+  })
+
+  it('says the date is wrong when both servers are refused for their certificates\' dates', async () => {
+    const get: BeaconGet = async () => { throw new Error('net::ERR_CERT_DATE_INVALID') }
+    await expect(fetchAgreedCheckpoint(get, [ONE, TWO], ONE, REAL_NOW)).resolves.toEqual({ ok: false, problem: 'wrong-date' })
   })
 })

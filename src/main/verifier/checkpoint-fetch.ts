@@ -5,12 +5,13 @@
 // Its date is judged by the servers' time when their `Date` headers agree that this computer's clock is off (ADR-0092).
 // No `electron` import: the request, the clock and the servers come in.
 
-import { clockLead, MAX_LEAD_MS } from '../../protocols/verifier-host/light-client/clock.js'
-import type { ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
+import { clockLead, judgeClock, MAX_LEAD_MS } from '../../protocols/verifier-host/light-client/clock.js'
+import type { ClockLead, ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
+import { isCertificateDateError } from '../../protocols/verifier-host/light-client/cert-dates.js'
 import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 
-export type FetchProblem = 'unreachable' | 'malformed' | 'not-finalized' | 'disagree' | 'future' | 'too-old' | 'clock-off' | 'too-few-servers' | 'no-bootstrap'
+export type FetchProblem = 'unreachable' | 'malformed' | 'not-finalized' | 'disagree' | 'future' | 'too-old' | 'clock-off' | 'wrong-date' | 'too-few-servers' | 'no-bootstrap'
 
 /** A GET of a beacon server's answer; `heard` is told the server's `Date` and when the request left and the answer came. */
 export type BeaconGet = (url: string, heard?: (reading: ClockReading) => void) => Promise<unknown>
@@ -87,6 +88,14 @@ function leadPastCap (readings: readonly ClockReading[], asked: number): number 
   return rest !== undefined && Math.abs(rough + rest) > MAX_LEAD_MS ? rough + rest : undefined
 }
 
+/** A lead past `MAX_LEAD_MS` that the beacon servers agree on, when the light client's other servers bring it the operators it needs. */
+async function widerLead (readings: readonly ClockReading[], distinct: readonly string[], options: FetchOptions): Promise<ClockLead | undefined> {
+  if (options.otherClocks === undefined || leadPastCap(readings, distinct.length) === undefined) return undefined
+  const others = await options.otherClocks(distinct)
+  const wider = judgeClock([...readings, ...others.readings], distinct.length + others.asked)
+  return wider !== undefined && Math.abs(wider.ms) > MAX_LEAD_MS ? wider : undefined
+}
+
 type RootAnswer = { readonly kind: 'root', readonly root: string } | { readonly kind: 'none' } | { readonly kind: 'malformed' } | { readonly kind: 'not-finalized' } | { readonly kind: 'unreachable' }
 
 /** The block root a server names at a slot: `none` when it has no block there, which is its answer and not a failure. */
@@ -122,7 +131,9 @@ export interface FetchOptions {
   readonly unserved?: ReadonlySet<string>
   readonly deadlineMs?: number
   /** Told how far the clock is behind the servers' (negative when ahead) each time their headers agree on it. */
-  readonly onLead?: (leadMs: number) => void
+  readonly onLead?: (lead: ClockLead) => void
+  /** What the light client's other servers say of the clock: asked when the beacon servers agree on more than `MAX_LEAD_MS`, which takes a third operator. */
+  readonly otherClocks?: (beacons: readonly string[]) => Promise<{ readonly readings: readonly ClockReading[], readonly asked: number }>
 }
 
 /**
@@ -157,13 +168,17 @@ export async function fetchAgreedCheckpoint (get: BeaconGet, servers: readonly s
 async function walk (get: BeaconGet, distinct: readonly string[], consensusRpc: string, localNowSeconds: number, options: FetchOptions, expired: () => boolean): Promise<FetchOutcome> {
   const unserved = options.unserved ?? new Set<string>()
   const readings: ClockReading[] = []
+  let wrongDates = 0
   const settled = await Promise.all(distinct.map(async (server): Promise<Answer | 'unreachable'> => {
     try {
       return readFinalizedHeader(await get(`${server}${FINALIZED_HEADER_PATH}`, (reading) => readings.push(reading)))
     } catch (error) {
+      if (isCertificateDateError(error)) wrongDates++
       return error instanceof MalformedAnswer ? 'malformed' : 'unreachable'
     }
   }))
+  // Two servers refused for their certificates' dates at once is this computer's date, not their being down.
+  if (wrongDates >= 2) return { ok: false, problem: 'wrong-date' }
   if (settled.includes('unreachable')) return { ok: false, problem: 'unreachable' }
   const answers = settled as Answer[]
   const problem = firstProblem(answers)
@@ -172,8 +187,9 @@ async function walk (get: BeaconGet, distinct: readonly string[], consensusRpc: 
   if (first === undefined || !answers.every((a) => typeof a !== 'string' && a.root === first.root && a.slot === first.slot)) return { ok: false, problem: 'disagree' }
   const flags = (answers as Array<Exclude<Answer, string>>).map((a) => a.finalized)
   if (flags.includes(false) && !flags.includes(true)) return { ok: false, problem: 'not-finalized' }
-  const leadMs = clockLead(readings, distinct.length)
-  if (leadMs !== undefined) options.onLead?.(leadMs)
+  const lead = judgeClock(readings, distinct.length) ?? await widerLead(readings, distinct, options)
+  const leadMs = lead?.ms
+  if (lead !== undefined) options.onLead?.(lead)
   const nowSeconds = localNowSeconds + Math.round((leadMs ?? 0) / 1000)
   // A date the clock cannot explain is the servers' answer; one that a clock past the cap explains is reported as that.
   const refusedByDate = (problem: 'future' | 'too-old'): FetchOutcome => {

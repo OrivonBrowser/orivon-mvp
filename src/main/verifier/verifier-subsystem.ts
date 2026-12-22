@@ -5,6 +5,7 @@
 // sleep once nothing has needed it for a while. Not critical: without it
 // every such load fails closed and nothing else changes.
 
+import { setNodeClockLead } from './node-clock.js'
 import { join } from 'node:path'
 import { app, session } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
@@ -202,7 +203,18 @@ function consensusOf (): { readonly url: string, readonly local: boolean } {
   return { url: consensusRpc, local: localEndpoints.includes(consensusRpc) }
 }
 
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
+const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { lendNodeClock(); changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
+
+/** The lead the light client last synced with, when it rests on three operators; 0 for none; undefined before a sync. */
+let syncedLead: number | undefined
+
+/** The IPFS node's wall clock takes the lead the light client or the checkpoint fetch measured on three operators' word; a lead two servers gave alone stays out of it. */
+function lendNodeClock (): void {
+  // A client that is catching up again, or failed, keeps what it last said: the node's clock does not flicker with it.
+  if (lightClient.state === 'synced') syncedLead = lightClient.clockLeadBroad === true ? lightClient.clockLeadMs ?? 0 : 0
+  else if (lightClient.state === 'off') syncedLead = undefined
+  setNodeClockLead(syncedLead ?? renewal.broadLeadMs())
+}
 
 const ipfsFromNode = (seam: EthTestSeam | undefined): boolean => ipfsReadFromNode(seam, ipfsSourceChoice())
 
@@ -393,6 +405,7 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsleep = true
           lightClient = { state: 'off' }
+          lendNodeClock()
           for (const node of NODES.values()) node.verifierIdle()
           noteVerifierListening(false)
           // Whoever asks next starts it, and waits for it to listen.
@@ -422,6 +435,7 @@ export const verifierSubsystem: Subsystem = {
         status: (value) => {
           lightClient = value
           ethReport.status(value)
+          lendNodeClock()
           const line = logLightClient(value)
           if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
           if (value.state === 'failed' && value.bootstrapMissing === true) renewal.recoverUnserved()
