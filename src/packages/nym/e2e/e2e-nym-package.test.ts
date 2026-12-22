@@ -170,7 +170,7 @@ describe('the Nym package in the browser, over a stand-in client', () => {
   }, 240_000)
 
   it('shows the tunnels on the package\'s page, and the level the person picks reaches the next tunnel', async () => {
-    const chrome = await waitForChromeView(app)
+    const chrome = (await waitForChromeView(app))!
     await openPackagePage(app, chrome, PACKAGE)
     const url = `${ORIGIN}/nym.html`
     await expect.poll(() => drawnPage(app, url) !== undefined, { timeout: 30_000 }).toBe(true)
