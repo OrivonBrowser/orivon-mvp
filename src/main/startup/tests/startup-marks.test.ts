@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LOG_MESSAGE_LIMIT, logLines } from '../../diagnostics/log-ring.js'
 import { createStartupMarks, processAgeMs, STARTUP_LINE_PREFIX, STARTUP_MARKS, startupLine } from '../startup-marks.js'
 import type { StartupClock } from '../startup-marks.js'
 
@@ -125,7 +126,7 @@ describe('createStartupMarks', () => {
 
   it('carries the facts of the start, and is a snapshot: a mark after it is not in it', () => {
     const marks = createStartupMarks(fakeClock(1_000_000))
-    marks.setFacts({ firstRun: true, electron: '44.0.0', app: '0.1.0', packaged: true })
+    marks.setFacts({ firstRun: true, electron: '44.0.0', node: '24.0.0', app: '0.1.0', packaged: true, launch: 'appimage' })
     const before = marks.record()
     marks.mark('extensionsSeeded')
     expect(before.firstRun).toBe(true)
@@ -136,17 +137,49 @@ describe('createStartupMarks', () => {
 })
 
 describe('startupLine', () => {
+  const read = (line: string): Record<string, any> => JSON.parse(line.slice(STARTUP_LINE_PREFIX.length)) as Record<string, any>
+
   it('is one line: the prefix a probe looks for and then the record as JSON, with the keys in a fixed order', () => {
     const marks = createStartupMarks(fakeClock(1_000_000))
-    marks.setFacts({ firstRun: false, electron: '44.0.0', app: '0.1.0', packaged: false })
+    marks.setFacts({ firstRun: false, electron: '44.0.0', node: '24.0.0', app: '0.1.0', packaged: false, launch: 'source' })
+    marks.mark('entry')
     marks.hook({ name: 'broker', phase: 'afterReady', ms: 40 })
-    const line = startupLine(marks.record())
+    const line = startupLine(marks.record(), LOG_MESSAGE_LIMIT)
     expect(line.startsWith(STARTUP_LINE_PREFIX)).toBe(true)
     expect(STARTUP_LINE_PREFIX).toBe('[orivon][startup] ')
     expect(line).not.toContain('\n')
-    const parsed = JSON.parse(line.slice(STARTUP_LINE_PREFIX.length)) as Record<string, unknown>
-    expect(Object.keys(parsed)).toEqual(['schema', 'base', 'complete', 'firstRun', 'electron', 'app', 'packaged', 'marks', 'hooks'])
-    expect(parsed['hooks']).toEqual([{ name: 'broker', phase: 'afterReady', ms: 40 }])
+    const parsed = read(line)
+    expect(Object.keys(parsed)).toEqual(['schema', 'base', 'complete', 'firstRun', 'electron', 'node', 'app', 'packaged', 'launch', 'marks', 'hooks', 'leftOut'])
+    expect(parsed['schema']).toBe(2)
+    expect(parsed['marks']).toEqual({ entry: 0 })
+    expect(parsed['hooks']).toEqual({ afterReady: { broker: 40 } })
+    expect(parsed['leftOut']).toEqual({})
+  })
+
+  it('groups the hooks by phase, the slowest first', () => {
+    const marks = createStartupMarks(fakeClock(1_000_000))
+    marks.hook({ name: 'quick', phase: 'afterReady', ms: 1 })
+    marks.hook({ name: 'early', phase: 'beforeReady', ms: 3 })
+    marks.hook({ name: 'slow', phase: 'afterReady', ms: 90 })
+    const { hooks } = read(startupLine(marks.record(), LOG_MESSAGE_LIMIT))
+    expect(Object.keys(hooks['afterReady'])).toEqual(['slow', 'quick'])
+    expect(hooks['beforeReady']).toEqual({ early: 3 })
+  })
+
+  it('survives the cut of the log whatever the number of hooks: the quickest are added up, the marks stay', () => {
+    const marks = createStartupMarks(fakeClock(1_000_000))
+    for (const name of STARTUP_MARKS) marks.mark(name)
+    for (let at = 0; at < 200; at++) marks.hook({ name: `a-subsystem-with-a-rather-long-name-${at}`, phase: 'afterReady', ms: at })
+    const [logged] = logLines('error', startupLine(marks.record(), LOG_MESSAGE_LIMIT), new Date(0))
+    const parsed = JSON.parse((logged as string).slice((logged as string).indexOf('{'))) as Record<string, any>
+    expect(Object.keys(parsed['marks'])).toEqual([...STARTUP_MARKS])
+    const named = Object.values(parsed['hooks']['afterReady'] as Record<string, number>)
+    const { count, ms } = parsed['leftOut']['afterReady'] as { count: number, ms: number }
+    expect(named.length).toBeGreaterThan(0)
+    expect(named.length + count).toBe(200)
+    expect(Math.min(...named)).toBe(count)
+    expect(ms).toBe(count * (count - 1) / 2)
+    expect(marks.record().hooks).toHaveLength(200)
   })
 })
 
