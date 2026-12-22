@@ -14,7 +14,7 @@ import { CID } from 'multiformats/cid'
 const HOST = '127.0.0.1'
 
 /**
- * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
+ * @param {Record<string, Record<string, string | Uint8Array> | string | Uint8Array>} sites site name -> path -> content (text, or bytes for a binary file); a string or bytes is a site whose root is that one file
  * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean }} [options] `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does
  */
 export async function startFixtureGateway (sites, options = {}) {
@@ -27,8 +27,8 @@ export async function startFixtureGateway (sites, options = {}) {
   const store = { put: async (cid, bytes) => { blocks.set(cid.toString(), bytes); return cid } }
 
   for (const [site, contents] of Object.entries(sites)) {
-    if (typeof contents === 'string') {
-      for await (const entry of importer([{ content: new TextEncoder().encode(contents) }], store, { cidVersion: 1, rawLeaves: true })) roots[site] = entry.cid.toString()
+    if (typeof contents === 'string' || contents instanceof Uint8Array) {
+      for await (const entry of importer([{ content: typeof contents === 'string' ? new TextEncoder().encode(contents) : contents }], store, { cidVersion: 1, rawLeaves: true })) roots[site] = entry.cid.toString()
       continue
     }
     const candidates = Object.entries(contents).map(([path, content]) => ({ path, content: typeof content === 'string' ? new TextEncoder().encode(content) : content }))

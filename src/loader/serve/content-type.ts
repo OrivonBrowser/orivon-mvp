@@ -11,9 +11,9 @@
 // executable."
 //
 // The one type that is not from a name: an IPFS root that is itself a single
-// file has no extension, so the verifier's file reader (protocols/ipfs)
-// sniffs that root's first bytes for an HTML document. No path is ever
-// typed from its bytes here.
+// file has no extension, so the verifier's file reader takes it from that
+// root's first bytes (protocols/ipfs/sniff.ts). No path is ever typed from
+// its bytes here.
 
 /** Never returned for anything but a genuinely unrecognised extension -- the browser will not execute this as script or a stylesheet. */
 export const DEFAULT_CONTENT_TYPE = 'application/octet-stream'
