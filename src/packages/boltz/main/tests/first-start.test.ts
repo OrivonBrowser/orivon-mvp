@@ -10,7 +10,7 @@ import type { Rig } from '../../../../main/integrations/tests/install-rig.js'
 import type { NodeHosting } from '../../../../main/integrations/node-hosting.js'
 import type { ListedSite } from '../../../../main/preinstalled/listed.js'
 import { startPreinstalls } from '../../../../main/preinstalled/start.js'
-import { BOLTZ_CODE, BOLTZ_DECLARATION_ID, BOLTZ_NODE_NAME, BOLTZ_SCRIPT_PATH, BOLTZ_SERVER } from '../../integration/declaration.js'
+import { BOLTZ_CODE, BOLTZ_DECLARATION_ID, BOLTZ_NODE_NAME, BOLTZ_SCRIPT_PATH, BOLTZ_SERVER, SWAP_SCRIPT_PATH } from '../../integration/declaration.js'
 import { createBoltzRow } from '../../integration/boltz-row.js'
 import { packet } from '../../packet.js'
 import { BOLTZ_PACKET } from '../index.js'
@@ -46,7 +46,7 @@ const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); ASKED.length = 0 })
 
 async function firstStart (): Promise<{ made: Rig, outcomes: Awaited<ReturnType<typeof startPreinstalls>> }> {
-  const built = await assemblePacket(BOLTZ_PACKET, packet, { [BOLTZ_SCRIPT_PATH]: 'console.log("boltz")' })
+  const built = await assemblePacket(BOLTZ_PACKET, packet, { [BOLTZ_SCRIPT_PATH]: 'console.log("boltz")', [SWAP_SCRIPT_PATH]: 'console.log("swap")' })
   const listed: ListedSite = { site: built.site, read: async () => built.files }
   const made = createRig()
   rigs.push(made)
