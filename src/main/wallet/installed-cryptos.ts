@@ -231,7 +231,7 @@ export function walletCallInside (parties: ServedParties, serving: { readonly de
  * The function's own deadline is counted from the host being ready: a host that is not running is started first, and that start has its own bound (the document's preload reporting ready,
  * then the window the channel gives the document to provide), so a cold start never takes the time the function was given. A call made inside a site's call still ends with it.
  */
-async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined): Promise<unknown> {
+export async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined): Promise<unknown> {
   const { standards } = ctx
   const channels = standards === undefined ? undefined : hostedChannelsOf(standards)
   const spec = standards?.view.lookup(code)?.functions[fn]

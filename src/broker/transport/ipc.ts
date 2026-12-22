@@ -44,6 +44,7 @@ import { dispatchIntegrations } from './dispatch/integrations.js'
 import { dispatchUse } from './dispatch/use.js'
 import { reusedIdKind, reusedIdRefusal } from './dispatch/use-stream.js'
 import { dispatchCompat } from './dispatch/compat.js'
+import { dispatchDoor } from './dispatch/door.js'
 import { senderCaller } from './sender-caller.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
 import type { ControlEvent, PortTransport } from './relay/port-transport.js'
@@ -170,6 +171,9 @@ async function dispatch (
     case 'compat.bitcoin':
     case 'compat.nostr':
       return await dispatchCompat(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
+    case 'door.request':
+    case 'door.wait':
+      return await dispatchDoor(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     case 'bare.run':
     case 'bare.paths':
     case 'bare.close':

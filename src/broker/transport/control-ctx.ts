@@ -4,6 +4,7 @@
 import type { CapabilityRequest, InstalledPackage, MarkResult, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
 import type { CompatEvent, CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
+import type { DoorRequest, DoorWait } from './door-validation.js'
 import type { InstallHost } from './install-host.js'
 import type { PayCtx, PayGrant } from './pay-host.js'
 
@@ -172,6 +173,12 @@ export interface CompatWait {
  */
 export type CompatWaiter = (origin: string, wait: CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
 
+/** Main's answer to the page doors (`door.request`, `door.wait`): a reply for a call, and for a wait the events owed to the page, or null when it ended with none. */
+export interface DoorHost {
+  readonly request: (origin: string, request: DoorRequest, tools: CompatTools) => Promise<CompatReply>
+  readonly wait: (origin: string, wait: DoorWait & CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
+}
+
 /** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.bitcoin` is `bitcoin`, `compat.nostr` is `nostr`, `compat.webln` is `webln`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
 export interface CompatHost {
   readonly ethereum?: CompatHandler | undefined
@@ -179,6 +186,7 @@ export interface CompatHost {
   readonly bitcoin?: CompatHandler | undefined
   readonly nostr?: CompatHandler | undefined
   readonly ethereumEvents?: CompatWaiter | undefined
+  readonly doors?: DoorHost | undefined
 }
 
 export interface CompatCtx {

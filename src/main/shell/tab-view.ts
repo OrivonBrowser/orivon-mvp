@@ -47,6 +47,7 @@ import { wireTabSignals } from './tab-signals.js'
 import { readableNow } from '../reader/reader-signal.js'
 import { APP_TAB_FLAG, appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionChangedByPage, partitionForTab, prepareTabPartition } from './tab-partition.js'
 import { noteTabVisit } from './tab-tunnel-facts.js'
+import { noteDoorsOf, pageDoorsArg } from './page-doors-arg.js'
 import { isWebsitePageOfApp } from './app-session.js'
 import { isWebContentReady } from '../startup/web-ready.js'
 
@@ -81,9 +82,11 @@ const NEW_TAB_PRELOAD = join(import.meta.dirname, '../preload/newtab.js')
  * dialog event, which Chromium raises per frame once its own checks pass. */
 export function tabWebPreferences (preload: string, partition: string | undefined, additionalArguments?: string[]): WebPreferences {
   const appTab = additionalArguments?.includes(APP_TAB_FLAG) === true
+  const doors = pageDoorsArg()
+  const argv = doors === undefined ? additionalArguments : [...additionalArguments ?? [], doors]
   return {
     preload,
-    ...(additionalArguments !== undefined ? { additionalArguments } : {}),
+    ...(argv !== undefined ? { additionalArguments: argv } : {}),
     ...(partition !== undefined ? { partition } : {}),
     contextIsolation: true,
     sandbox: true,
@@ -127,6 +130,7 @@ export function makeTabView (preload: string, partition: string | undefined, add
     view.setBackgroundColor(opts.backgroundColor)
     recordViewBackground(view.webContents.id, opts.backgroundColor)
   }
+  noteDoorsOf(view)
   watchAppTab(view, additionalArguments, opts.target)
   return view
 }

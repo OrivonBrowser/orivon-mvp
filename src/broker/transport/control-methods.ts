@@ -35,6 +35,7 @@ export type ControlMethod =
   | 'use.request' | 'use.call' | 'use.stream' | 'use.next' | 'use.cancel'
   | 'pay.request' | 'pay.status'
   | 'compat.ethereum' | 'compat.awaitEvent' | 'compat.bitcoin' | 'compat.nostr' | 'compat.webln'
+  | 'door.request' | 'door.wait'
   | BareControlMethod
 
 /**
@@ -45,7 +46,7 @@ export type ControlMethod =
  */
 export function mayCarryNoBudget (method: string): boolean {
   return method === 'use.request' || method === 'use.call' || method === 'pay.request' ||
-    method === 'compat.ethereum' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln' ||
+    method === 'compat.ethereum' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln' || method === 'door.request' ||
     // A host's reads of a program it runs, which last as long as the program does (`main/integration-host/native-bridge.ts`).
     method === 'native.read' || method === 'native.wait'
 }
@@ -76,5 +77,6 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'use.request' || method === 'use.call' || method === 'use.stream' || method === 'use.next' || method === 'use.cancel' ||
     method === 'pay.request' || method === 'pay.status' ||
     method === 'compat.ethereum' || method === 'compat.awaitEvent' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln' ||
+    method === 'door.request' || method === 'door.wait' ||
     isBareControlMethod(method)
 }
