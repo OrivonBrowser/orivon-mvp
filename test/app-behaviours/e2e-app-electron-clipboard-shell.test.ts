@@ -1,12 +1,16 @@
 // What a page that bundles the `electron` shim can count on from `clipboard` and `shell` (catalogue: Page
-// platform and storage): a synchronous `clipboard.readText()` inside a paste answers the pasted text and is
-// empty outside one, and `shell.openExternal` opens the URL in a new Orivon tab, or meets the external-link
-// question for a scheme the browser does not serve. The paste is dispatched with page-level events, never the
-// system clipboard, and the OS opener is replaced in the main process, so nothing reaches the machine.
+// platform and storage): `clipboard.readText()` inside a paste answers the pasted text; outside one it answers
+// what the page last pasted or wrote, as Electron does, where the installed shim keeps that, and `''` where it
+// does not; and `shell.openExternal` opens the URL in a new Orivon tab, or meets the external-link
+// question for a scheme the browser does not serve. The paste is dispatched with page-level events, and the page's
+// copy and `writeText` are replaced, never the system clipboard, and the OS opener is replaced in the main process, so nothing reaches the machine.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-clipboard-shell.test.ts
 import { fileURLToPath } from 'node:url'
 import { shimTsconfigRaw } from '@orivon/shim'
+import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import esbuild from 'esbuild'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -17,6 +21,8 @@ import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQ
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
+/** Whether the installed shim keeps what a page knows of the clipboard: what was last pasted or written on it. */
+const keepsClipboard = existsSync(join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim-electron/clipboard-mirror.ts'))
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
@@ -36,6 +42,14 @@ const settle = (key: string, promise: Promise<unknown>): void => {
 document.addEventListener('paste', () => { window.__r['pasted'] = clipboard.readText() })
 const copies: string[] = []
 Object.defineProperty(navigator.clipboard, 'writeText', { value: async (text: string) => { copies.push(text) }, configurable: true })
+// The page's own copy, which a shim may use in place of writeText, goes to a transfer of the fixture's.
+document.execCommand = (command: string): boolean => {
+  if (command !== 'copy') return false
+  const data = new DataTransfer()
+  document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
+  copies.push(data.getData('text/plain'))
+  return true
+}
 ;(window as unknown as { shim: unknown }).shim = {
   readNow: () => clipboard.readText(),
   paste: (text: string) => {
@@ -43,7 +57,12 @@ Object.defineProperty(navigator.clipboard, 'writeText', { value: async (text: st
     data.setData('text/plain', text)
     document.getElementById('field')?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
   },
-  write: (text: string) => { window.__r['writeReturn'] = String(clipboard.writeText(text)); window.__r['copies'] = [...copies] },
+  write: async (text: string) => {
+    const returned: unknown = clipboard.writeText(text)
+    window.__r['writeReturn'] = String(returned)
+    window.__r['writeResolved'] = String(await returned)
+    window.__r['copies'] = [...copies]
+  },
   open: (key: string, url: unknown) => { settle(key, shell.openExternal(url as string)) },
   rawOpen: (url: string) => { window.open(url, '_blank', 'noopener,noreferrer') }
 }`
@@ -90,7 +109,7 @@ async function stubOpener (app: ElectronApplication): Promise<void> {
 }
 const opened = async (app: ElectronApplication): Promise<string[]> => await app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened)
 
-it('[app:electron-clipboard-reads-the-pasted-text] clipboard.readText answers the text being pasted inside the paste event and an empty string outside one, and writeText returns undefined', async () => {
+it('[app:electron-clipboard-reads-the-pasted-text] clipboard.readText answers the text being pasted inside the paste event, and writeText copies what it is given', async () => {
   const { app, chrome } = await launchShell()
   try {
     await runPhase('electron clipboard', async (check) => {
@@ -100,10 +119,23 @@ it('[app:electron-clipboard-reads-the-pasted-text] clipboard.readText answers th
       check('[app:electron-clipboard-reads-the-pasted-text] outside a paste readText is empty', await shimCall(view, 'readNow') === '')
       await shimCall(view, 'paste', 'magnet:?xt=urn:btih:abc')
       check('[app:electron-clipboard-reads-the-pasted-text] inside the app\'s own paste listener readText is the pasted text', await read(view, 'pasted') === 'magnet:?xt=urn:btih:abc', JSON.stringify(await read(view, 'pasted')))
-      check('[app:electron-clipboard-reads-the-pasted-text] once the paste is over readText is empty again', await waitFor(async () => await shimCall(view, 'readNow') === ''))
+      if (keepsClipboard) {
+        check('[app:electron-clipboard-reads-the-pasted-text] once the paste is over readText still answers the pasted text, which is still on the clipboard', await shimCall(view, 'readNow') === 'magnet:?xt=urn:btih:abc')
+      } else {
+        check('[app:electron-clipboard-reads-the-pasted-text] once the paste is over readText is empty again', await waitFor(async () => await shimCall(view, 'readNow') === ''))
+      }
 
       await shimCall(view, 'write', 'copied text')
-      check('[app:electron-clipboard-reads-the-pasted-text] writeText returns undefined and hands the text to the browser clipboard', await read(view, 'writeReturn') === 'undefined' && JSON.stringify(await read(view, 'copies')) === JSON.stringify(['copied text']), JSON.stringify(await read(view, 'copies')))
+      const wrote = { returned: await read(view, 'writeReturn'), resolved: await read(view, 'writeResolved'), copies: await read(view, 'copies') }
+      check('[app:electron-clipboard-reads-the-pasted-text] writeText hands the text to the browser clipboard', JSON.stringify(wrote.copies) === JSON.stringify(['copied text']), JSON.stringify(wrote))
+      if (keepsClipboard) {
+        // The app here states no Electron version, so it gets Electron 44's: writeText returns a promise.
+        check('[app:electron-clipboard-reads-the-pasted-text] writeText returns a promise of nothing, as Electron 44 does', wrote.returned === '[object Promise]' && wrote.resolved === 'undefined', JSON.stringify(wrote))
+        check('[app:electron-clipboard-reads-the-pasted-text] and readText then answers the text written', await shimCall(view, 'readNow') === 'copied text')
+      } else {
+        check('[app:electron-clipboard-reads-the-pasted-text] writeText returns undefined', wrote.returned === 'undefined', JSON.stringify(wrote))
+        check('[app:electron-clipboard-reads-the-pasted-text] and readText stays empty', await shimCall(view, 'readNow') === '')
+      }
     })
   } finally {
     await closeElectron(app)
