@@ -280,7 +280,7 @@
     "src/preload/expose-ethereum.ts": 24,
     "src/preload/expose-nostr.ts": 22,
     "src/preload/expose-webln.ts": 1,
-    "src/preload/ordinary-tab.ts": 15,
+    "src/preload/ordinary-tab.ts": 2,
     "src/preload/sign-in-identity.ts": 1,
     "src/preload/surface/bitcoin-provider.ts": 12,
     "src/preload/surface/control-call.ts": 7,

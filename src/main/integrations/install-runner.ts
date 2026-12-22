@@ -65,7 +65,7 @@ import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turn, Turns } from './turns.js'
 
-export interface InstallRunDeps extends InstallPlanDeps {
+export interface InstallRunDeps extends InstallPlanDeps, Pick<CheckDeps, 'onePath'> {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
@@ -75,8 +75,6 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
   readonly broker: PrincipalBroker
   readonly provider: ProviderCheckDeps
-  /** See `ConformanceDeps.onePath`. */
-  readonly onePath?: CheckDeps['onePath']
   readonly decoders?: ConformanceDeps['decoders']
   /** Where a library's module is kept for the next site that carries it. Absent in a run with no store. */
   readonly libraries?: Pick<LibraryStore, 'keep'>
