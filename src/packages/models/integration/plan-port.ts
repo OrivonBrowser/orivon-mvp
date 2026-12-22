@@ -20,7 +20,7 @@ export interface PlanPort<Tokens extends PlanTokens = PlanTokens> {
   readonly words: Readonly<Record<string, string>>
   /** Signs in: `show` is told the address the person opens. `clientId` signs in as the client the service issued before. */
   signIn: (clientId: string | undefined, show: (url: string) => void, signal: AbortSignal) => Promise<SignedIn<Tokens>>
-  keep: (connectionId: string, tokens: Tokens) => Promise<boolean>
+  keep (connectionId: string, tokens: Tokens): Promise<boolean>
   accessFor: (connectionId: string) => Promise<string>
   /** `fetch` for the connection, which sends a request the service refused for its token once more with a renewed one. */
   renewing: (connectionId: string, fetch: EngineCall['fetch']) => EngineCall['fetch']
@@ -33,6 +33,6 @@ export interface PlanPort<Tokens extends PlanTokens = PlanTokens> {
   warm: (connectionIds: readonly string[]) => Promise<void>
   /** Revokes the sign-in at the service. False when the service did not accept it. */
   revoke: (connectionId: string) => Promise<boolean>
-  revokeTokens: (tokens: Tokens) => Promise<boolean>
+  revokeTokens (tokens: Tokens): Promise<boolean>
   forget: (connectionId: string) => void
 }
