@@ -12,7 +12,8 @@ import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { BuiltInTunnelKind, ThirdPartyTunnelView, TunnelRemoved } from '../permissions/site-info.js'
 import type { NymState, NymTestResult } from './nym-status.js'
 import type { RouteSwitch } from './route-switch.js'
-import type { TunnelKind } from './route-state.js'
+import type { BuiltInTunnel, TunnelKind } from './route-state.js'
+import { SOCKS5_KEY, defaultTunnelOfBuild } from './tunnel-keys.js'
 
 export interface RouteDomainDeps {
   /** The `network.route.proxy` setting as saved. */
@@ -91,7 +92,7 @@ export function routeDomain (deps: RouteDomainDeps): InternalDomain {
         // The tunnel asked about, or the one chosen for everything when the page names none. A tunnel integration is not tested from here: it answers when a site uses it.
         case 'test': {
           const asked = request.kind === 'nym' || request.kind === 'socks5' ? request.kind : deps.kind()
-          return asked === 'nym' || asked === 'socks5' ? await testTunnel(asked, deps) : undefined
+          return asked === SOCKS5_KEY || asked === defaultTunnelOfBuild() ? await testTunnel(asked as BuiltInTunnel, deps) : undefined
         }
         case 'list':
           return { rows: deps.routeSwitch.rows() }
