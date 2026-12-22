@@ -153,9 +153,9 @@ describe('a call of a metered function: what it counts as', () => {
     expect(built.usedBy(SITE)).toBe(500)
   })
 
-  it('counts the bound when the provider fails the call with an error that is not unavailable', async () => {
-    const built = build([provider('p', { answer: () => { throw fail('invalid', 'the request is wrong') } })], { budget: 100_000 })
-    expect(await codeOf(built.router.forBroker.call(call('answer', [REQUEST]), never))).toBe('invalid')
+  it('counts the bound when the provider fails the call with an error that does not say it spent nothing', async () => {
+    const built = build([provider('p', { answer: () => { throw fail('timeout', 'it took too long') } })], { budget: 100_000 })
+    expect(await codeOf(built.router.forBroker.call(call('answer', [REQUEST]), never))).toBe('timeout')
     expect(built.usedBy(SITE)).toBe(500)
   })
 })
@@ -458,10 +458,18 @@ describe('a stream of a metered function', () => {
     expect(built.usedBy(SITE)).toBe(0)
   })
 
-  it('counts the bound when the stream fails before its first item with something other than unavailable', async () => {
-    const built = build([provider('p', { respond: () => { throw fail('invalid', 'bad request') } })], { budget: 100_000 })
-    expect(await codeOf(built.router.forBroker.stream(call('respond', [REQUEST]), never))).toBe('invalid')
+  it('counts the bound when the stream fails before its first item with an error that does not say it spent nothing', async () => {
+    const built = build([provider('p', { respond: () => { throw fail('timeout', 'it took too long') } })], { budget: 100_000 })
+    expect(await codeOf(built.router.forBroker.stream(call('respond', [REQUEST]), never))).toBe('timeout')
     expect(built.usedBy(SITE)).toBe(500)
+  })
+
+  it.each(['invalid', 'limit'] as const)('counts nothing when the provider ends a plain call or a stream with %s before it sends anything', async (code) => {
+    const refuse = (): never => { throw fail(code, 'no') }
+    const built = build([provider('p', { answer: refuse, respond: refuse })], { budget: 100_000 })
+    expect(await codeOf(built.router.forBroker.call(call('answer', [REQUEST]), never))).toBe(code)
+    expect(await codeOf(built.router.forBroker.stream(call('respond', [REQUEST]), never))).toBe(code)
+    expect(built.usedBy(SITE)).toBe(0)
   })
 
   it('lets a stream under way finish after the budget is crossed, and refuses the next', async () => {
@@ -553,8 +561,8 @@ describe('a call that ends with no report: what it counts besides its output bou
   })
 
   it('counts a call that the provider failed at the input it was sent', async () => {
-    const built = withInput([provider('p', { answer: () => { throw fail('invalid', 'the request is wrong') } })])
-    expect(await codeOf(built.router.forBroker.call(call('answer', [asking({ prompt: 'x'.repeat(30_000) })]), never))).toBe('invalid')
+    const built = withInput([provider('p', { answer: () => { throw fail('timeout', 'it took too long') } })])
+    expect(await codeOf(built.router.forBroker.call(call('answer', [asking({ prompt: 'x'.repeat(30_000) })]), never))).toBe('timeout')
     expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(30_001)
   })
 
@@ -642,8 +650,8 @@ describe('what a provider adds to every call', () => {
   })
 
   it('is counted for a call a provider failed', async () => {
-    const failing = withInput([provider('p', { answer: () => { throw fail('invalid', 'bad') } }, { meterOverhead: 400 })])
-    expect(await codeOf(failing.router.forBroker.call(call('answer', [asking()]), never))).toBe('invalid')
+    const failing = withInput([provider('p', { answer: () => { throw fail('timeout', 'it took too long') } }, { meterOverhead: 400 })])
+    expect(await codeOf(failing.router.forBroker.call(call('answer', [asking()]), never))).toBe('timeout')
     expect(failing.usedBy(SITE)).toBeGreaterThanOrEqual(1 + 400)
   })
 

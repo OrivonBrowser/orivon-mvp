@@ -11,6 +11,8 @@ import type { Read } from './face-support.js'
 /** What the words a site reads must not hold: the names of the services, of the plans and programs behind them, and of where they run. */
 const NAMES = /openai|anthropic|claude|chatgpt|gpt|gemini|google|\bxai\b|grok|openrouter|ollama|llama|\bplans?\b|subscription|\bmax\b|program|this computer|local|\bkey\b|sign-in|signed|balance|quota|credit|usage limit|resets|connection|service|server/i
 
+const GPT_5 = model('gpt-5', { known: { id: 'gpt-5', name: 'GPT-5' } })
+
 const BAD_NEWS = [
   'Claude usage limit reached|resets at 5pm on your Max plan',
   'You have reached the usage limit of your ChatGPT plan',
@@ -27,16 +29,17 @@ function wordsOf (read: Read | undefined): string {
 describe('what a site reads when a connection fails', () => {
   it('names nothing for any failure kind, before the first item', async () => {
     for (const kind of FAILURE_KINDS) {
-      const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [model('gpt-5')], respond: failsFirst(failureError(kind)) })
+      const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond: failsFirst(failureError(kind)) })
       const read = await respondOf(rig([only]), { model: 'gpt-5' })
       expect(read.error, kind).toBeDefined()
       expect(wordsOf(read), kind).not.toMatch(NAMES)
+      expect(only.asked.filter((each) => each.fn === 'respond'), kind).toHaveLength(1)
     }
   })
 
   it('names nothing for any failure kind, after the first item', async () => {
     for (const kind of FAILURE_KINDS) {
-      const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [model('gpt-5')], respond: failsAfterFirst(failureError(kind)) })
+      const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond: failsAfterFirst(failureError(kind)) })
       const read = await respondOf(rig([only]), { model: 'gpt-5' })
       expect(read.items, kind).toEqual([HELLO[0]])
       expect(read.error, kind).toBeDefined()
@@ -48,7 +51,7 @@ describe('what a site reads when a connection fails', () => {
     for (const code of ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed', 'internal'] as const) {
       for (const said of BAD_NEWS) {
         for (const respond of [failsFirst(fail(code, said, undefined, 'usage-limit')), failsAfterFirst(fail(code, said, undefined, 'usage-limit')), failsFirst(new Error(said))]) {
-          const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [model('gpt-5')], respond })
+          const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond })
           const read = await respondOf(rig([only]), { model: 'gpt-5' })
           expect(read.error, `${code}: ${said}`).toBeDefined()
           expect(wordsOf(read), `${code}: ${said}`).not.toMatch(NAMES)
@@ -59,7 +62,7 @@ describe('what a site reads when a connection fails', () => {
   })
 
   it('names nothing when the model is one nobody offers, or when none can list', async () => {
-    const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [model('gpt-5')] })
+    const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5] })
     expect(wordsOf(await respondOf(rig([only]), { model: 'gpt-4' }))).not.toMatch(NAMES)
     const down = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: async () => { throw failureError('auth') } })
     const listed = await modelsOf(rig([down]))
@@ -68,7 +71,7 @@ describe('what a site reads when a connection fails', () => {
   })
 
   it('names nothing when the budget of the site is spent, and the connection is not asked', async () => {
-    const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [model('gpt-5')], respond: answers(HELLO) })
+    const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond: answers(HELLO) })
     const rigged = rig([only], { budget: 5 })
     expect((await respondOf(rigged, { model: 'gpt-5' })).final).toEqual(END)
     const read = await respondOf(rigged, { model: 'gpt-5' })
@@ -85,7 +88,11 @@ describe('what a site reads when the browser\'s own connections fail', () => {
     const runner = fakeRunner()
     runner.script = script
     const built = await build({ connection, runner })
-    return await respondOf(rig([built.provider]), { model: 'gpt-5' })
+    // The browser's own connection says nothing of which model it serves, so a site asks for it by the id it was offered.
+    const rigged = rig([built.provider])
+    const listed = await modelsOf(rigged) as Array<{ id: string }>
+    expect(listed).toHaveLength(1)
+    return await respondOf(rigged, { model: listed[0]?.id ?? '' })
   }
 
   it('names nothing when the service says the plan or the balance is spent, refuses the key or cannot be reached', async () => {

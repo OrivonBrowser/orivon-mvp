@@ -36,7 +36,6 @@ import { createHostIdentity } from './model-providers/plan-host-id.js'
 import { createPlanSessions } from './model-providers/plan-sessions.js'
 import { OPENAI_ISSUER } from './model-providers/plan-sign-in.js'
 import type { ProviderTable } from './router-types.js'
-import { knownModels } from './site-models/known-models.js'
 import { faceTable } from './site-models/site-face.js'
 import { createSiteKey } from './site-models/site-key.js'
 import type { StandardsService } from './standards-service.js'
@@ -131,6 +130,5 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   registerModelConditions(ownConditionsOf(ctx), service)
   exposeModelsForTests(service, () => ledger.entries())
   const siteKey = createSiteKey(vault)
-  const catalogue = knownModels(runner)
-  return { service, forSites: (table) => faceTable(table, { catalogue, key: async () => await siteKey.get(), allowPerRequest: inputs.fallbackToPerRequest }) }
+  return { service, forSites: (table) => faceTable(table, { key: async () => await siteKey.get(), allowPerRequest: inputs.fallbackToPerRequest }) }
 }

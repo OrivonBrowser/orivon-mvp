@@ -1,45 +1,41 @@
 # `src/main/standards/site-models/`: the person's models as a site is given them
 
 **What lives here.** A site that is granted `LLM_0_1` uses every model the person connected, subscriptions included, and never learns which connection answered or how it is paid for.
-This folder is the layer between the router and the providers that makes that true: one list of models in the browser's own ids, a call routed by the person's order, and nothing
+This folder is the layer between the router and the providers that makes that true: one list of models that names no connection, a call routed by the person's order, and nothing
 in an answer or a refusal that names a provider.
 
 | File | What it is |
 |---|---|
-| `canonical-models.ts` | the catalogue's id for a name a service gives a model: a vendor's prefix read off, a dot read as the dash the catalogue writes, a dated copy read as the model it copies, and the newest model of a Claude family for the alias a program takes |
-| `site-listing.ts` | the one list of models a site is offered, made of what every provider lists: a model offered twice is one entry with the least of what the providers allow, and a model the catalogue does not know has an id made for this site alone |
+| `canonical-models.ts` | the catalogue's id for a name a service gives a model. Nothing the browser runs reads it |
+| `site-listing.ts` | the one list of models a site is offered, made of what every provider lists: a model two providers say is one (`known`) is one entry with the least of what they allow, and a model none says it knows has an id made for this site alone |
 | `site-key.ts` | the key those ids are made from: 32 random bytes, made once and kept in the credential vault |
-| `known-models.ts` | the library's catalogue of the models of every service it has one for, as one map that is read once |
+| `known-models.ts` | the library's catalogue of the models of every service it has one for, as one map. Nothing the browser runs reads it |
 | `site-face.ts` | `faceTable`: the table of providers with the providers of `LLM_0_1` handed to a site behind a wrapper that reads the site's ids and passes each provider its own |
 
-[`../install-models.ts`](../install-models.ts) is the wiring: it builds the face over the vault and the library's catalogue and `install-standards.ts` puts it in charge of the order.
+[`../install-models.ts`](../install-models.ts) is the wiring: it builds the face over the vault and `install-standards.ts` puts it in charge of the order.
 
-**Tied to Electron?** No file here. A test hands each file a catalogue, a key, providers written by hand and the real router.
+**Tied to Electron?** No file here. A test hands each file a key, providers written by hand and the real router.
 
-**What it depends on.** [`../model-providers/`](../model-providers/README.md) (the shapes of a model, the catalogue type, the credential vault, the call record's notion of a site), [`../claude-code/limits.ts`](../claude-code/limits.ts)
-(the id of the one connection that names its models by alias), [`../standard-router.ts`](../standard-router.ts) and [`../router-types.ts`](../router-types.ts) (the provider and the table), [`../who-pays.ts`](../who-pays.ts) (the rule about who pays),
-[`../../../broker/errors.ts`](../../../broker/errors.ts) and [`../../../broker/policy/principal.ts`](../../../broker/policy/principal.ts).
+**What it depends on.** [`../model-providers/`](../model-providers/README.md) (the credential vault), [`../standard-router.ts`](../standard-router.ts) and [`../router-types.ts`](../router-types.ts) (the provider and the table), [`../who-pays.ts`](../who-pays.ts) (the rule about who pays),
+[`../../../broker/errors.ts`](../../../broker/errors.ts) and [`../../../broker/policy/principal.ts`](../../../broker/policy/principal.ts). `canonical-models.ts` and `known-models.ts` also read `../model-providers/`'s catalogue types.
 
-**What it must never import.** `electron`; the model library (the catalogue is handed in by `install-models.ts`, which reads it through `model-providers/pi-bridge.ts`, so the library stays out of the chunk the browser starts from).
+**What it must never import.** `electron`; the model library; a service's or a vendor's name, or a list of models: what a model is, its provider says.
 
 **Owner stream.** `broker`.
 
 ## Design notes
 
-**A site is offered the browser's own ids, not the services'.** A service's id says who serves the model: an aggregator's vendor prefix (`openai/gpt-5`), the alias a program takes (`sonnet`), the tag of a local server
-(`llama3.2:latest`), a dated copy. The module promises a site "never which provider answered or how the model is paid for", and a list made of the services' own ids would break it at the first call. So a site is offered
-the id the library's catalogue gives the model, and one entry for a model however many connections offer it. Its limits are the least any of them allows (context, output, tools and images alike), so moving a connection first
-changes which one answers and never what the site was told it could ask.
+**A site is offered one list that names no connection.** A connection's own id says who serves the model: an aggregator's vendor prefix (`openai/gpt-5`), the alias a program takes (`sonnet`), the tag of a local server
+(`llama3.2:latest`), a dated copy. The module promises a site "never which provider answered or how the model is paid for", and a list made of those ids would break it at the first call. So a provider that knows which model it serves says it
+in `known`, the public id and name its maker gives it, and a site is offered that: one entry for a model however many connections offer it. The browser holds no table of vendors or models and reads nothing out of an id. Its limits are the
+least any of them allows (context, output, tools and images alike), so moving a connection first changes which one answers and never what the site was told it could ask. Where providers word a name differently, the site reads the one that
+sorts first, so the order does not change it either. A provider's `known` is believed as the rest of its list is: it is an integration the person installed.
 
-**A model the catalogue does not know has an id of this site's own.** A local model or a new one has no catalogue id, and its own would say where it runs. It is offered under `m-` and 24 hex digits, an HMAC of the site, the
+**A model no provider says it knows has an id of this site's own.** A local model or a new one has no maker's id, and its own would say where it runs. It is offered under `m-` and 24 hex digits, an HMAC of the site, the
 connection and the connection's own id for it, under a key the browser keeps in the credential vault. The same site reads the same id every time; two sites cannot match their lists by it, and a site cannot work backwards from
 it. The same tag on two connections is two entries, since nothing says they are one model. Where the vault cannot keep the key (no system keyring, a private session) the key lasts the run, and ids saved by a site stop matching at
-the next start. The name of such a model says only what it can do ("Chat model with tools"): a connection's own name for a model the catalogue does not know says that it runs on this computer, or which provider the person uses, so a site is not
+the next start. The name of such a model says only what it can do ("Chat model with tools"): a connection's own name for such a model says that it runs on this computer, or which provider the person uses, so a site is not
 shown it, and `SHOW_OWN_NAME_OF_UNKNOWN_MODELS` in `site-listing.ts` is the one place that changes.
-
-**The alias of a program is read as the newest model of its family the catalogue holds.** The Claude connection asks its program for `sonnet`, `opus` or `haiku`, and the program decides which model that is. The newest undated
-`claude-<family>-<major>-<minor>` of the catalogue is the best guess without asking the program, and a library whose catalogue is behind the program's makes it a wrong one. Provisional until a live run reads which model answered an alias.
-A word is an alias only in the list of the connection that names its models that way: a local model called `sonnet` is an unknown model.
 
 **A call follows the person's order and the rule about who pays, and a site picks nothing.** The router walks the providers it is given in the person's order. For a site each is a wrapper that translates the site's id into the
 provider's own and answers `unavailable` for a model the provider does not offer, so the walk goes on before the first item as it does for any provider. A site's request has no field that names a connection, and a model
