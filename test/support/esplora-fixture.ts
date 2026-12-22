@@ -8,6 +8,8 @@ import type { RequestListener, Server } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
 import type { Server as SecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { hexToBytes } from '@noble/hashes/utils.js'
+import { Transaction } from '@scure/btc-signer'
 import { serverIdentity } from './integration-servers.js'
 import type { ServerIdentity } from './integration-servers.js'
 
@@ -58,10 +60,12 @@ export interface EsploraFixture {
   close: () => Promise<void>
 }
 
-export async function startEsploraFixture (options: { readonly coins?: readonly WalletCoin[], readonly tls?: { readonly cert: string, readonly key: string } } = {}): Promise<EsploraFixture> {
+export async function startEsploraFixture (options: { readonly coins?: readonly WalletCoin[], readonly tls?: { readonly cert: string, readonly key: string }, readonly mines?: boolean } = {}): Promise<EsploraFixture> {
   const coins = options.coins ?? []
   const coinStatus = { confirmed: true, block_height: 849_995, block_hash: 'b'.repeat(64), block_time: 1_700_000_000 }
   const requests: EsploraRequest[] = []
+  /** With `mines`: every transaction that was broadcast, by its id, as a block at the tip has it. */
+  const mined = new Map<string, string>()
   const state = { down: false, broadcast: 'accept' as 'accept' | 'refuse' }
   const tls = options.tls
   const make = (listener: RequestListener): Server | SecureServer => tls === undefined ? createServer(listener) : createSecureServer({ key: tls.key, cert: tls.cert }, listener)
@@ -79,9 +83,16 @@ export async function startEsploraFixture (options: { readonly coins?: readonly 
       const asJson = (value: unknown, status = 200): void => { send(status, 'application/json', JSON.stringify(value)) }
       if (state.down) send(503, 'text/plain', 'the explorer is down')
       else if (request.method === 'POST' && url === '/tx') {
-        if (state.broadcast === 'accept') send(200, 'text/plain', BROADCAST_TXID)
+        if (state.broadcast === 'accept' && options.mines === true) {
+          const id = Transaction.fromRaw(hexToBytes(body.trim()), { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true }).id
+          mined.set(id, body.trim())
+          send(200, 'text/plain', id)
+        } else if (state.broadcast === 'accept') send(200, 'text/plain', BROADCAST_TXID)
         else send(400, 'text/plain', 'sendrawtransaction RPC error: {"code":-26,"message":"bad-txns-inputs-missingorspent"}')
-      } else if (url === `/address/${KNOWN_ADDRESS}/utxo`) asJson([CONFIRMED_COIN, POOL_COIN])
+      } else if (mined.has(url.split('/')[2] ?? '') && url.endsWith('/hex')) send(200, 'text/plain', mined.get(url.split('/')[2] ?? '') ?? '')
+      else if (mined.has(url.split('/')[2] ?? '') && url.endsWith('/status')) asJson({ confirmed: true, block_height: TIP_HEIGHT, block_hash: 'b'.repeat(64), block_time: 1_700_000_900 })
+      else if (mined.has(url.split('/')[2] ?? '') && url.includes('/outspend/')) asJson({ spent: false })
+      else if (url === `/address/${KNOWN_ADDRESS}/utxo`) asJson([CONFIRMED_COIN, POOL_COIN])
       else if (url === `/address/${KNOWN_ADDRESS}/txs`) asJson(HISTORY)
       else if (coins.some((coin) => url === `/address/${coin.address}/utxo`)) asJson(coins.filter((coin) => url === `/address/${coin.address}/utxo`).map((coin) => ({ txid: coin.txid, vout: coin.vout ?? 0, status: coinStatus, value: coin.sats })))
       else if (coins.some((coin) => url === `/tx/${coin.txid}/hex`)) send(200, 'text/plain', coins.find((coin) => url === `/tx/${coin.txid}/hex`)?.hex ?? '')
@@ -130,11 +141,11 @@ export interface EsploraNames {
  * the explorer and the second name is only the fallback it would have been; with it, each name has a fixture of its own. Given an `identity` made for these names and others, the caller owns
  * it and closes it.
  */
-export async function startEsploraNames (options: { readonly coins?: readonly WalletCoin[], readonly separate?: boolean, readonly identity?: ServerIdentity } = {}): Promise<EsploraNames> {
+export async function startEsploraNames (options: { readonly coins?: readonly WalletCoin[], readonly separate?: boolean, readonly identity?: ServerIdentity, readonly mines?: boolean } = {}): Promise<EsploraNames> {
   const identity = options.identity ?? serverIdentity([...ESPLORA_NAMES])
   const tls = { cert: identity.cert, key: identity.key }
-  const first = await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls })
-  const second = options.separate === true ? await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls }) : first
+  const first = await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls, ...(options.mines === true ? { mines: true } : {}) })
+  const second = options.separate === true ? await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls, ...(options.mines === true ? { mines: true } : {}) }) : first
   const servers = { [`${ESPLORA_NAMES[0]}:443`]: first.port, [`${ESPLORA_NAMES[1]}:443`]: second.port }
   return {
     first,
