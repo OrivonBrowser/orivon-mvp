@@ -41,6 +41,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 ### Fixed
 
 - A start no longer downloads the spelling dictionary several times beside the first page: it is fetched once, when you type in a page or after the first page has loaded, and not at all with spell checking off.
+- **A Swarm site opens on a first visit on a modest or busy computer**, where it took minutes or failed: Orivon's Swarm node keeps 100 peers in place of 250, which kept its one thread busy with connections that did not last.
 - A Swarm site opened for the first time finds the newest version of its feed by asking several indexes together, in a few rounds where it took one round per index, and a search cut short goes on where it stopped.
 - A `.eth` page opened before the network answers, or while Orivon restarts its verifier, now opens by itself instead of being left on a connection-refused page.
 - **A `.eth` page with slow content opens by itself**: the 45 s a load has is now for silence, up to 135 s while bytes arrive; the wait for a starting Swarm or IPFS node is not counted, and the loading screen says Orivon is connecting; a page whose content did not arrive loads again three times before it stops. Content nobody gives fails when it did before.
@@ -48,6 +49,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **A name that points at one picture or video opens**: an IPFS root that is a single file is typed from its first bytes (images, audio, video, PDF), where it was saved as an unnamed download.
 - A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, names still do not open.
 - A computer whose clock is off no longer waits on an unreachable first beacon server while the second answers well: the age of an answer is judged by the servers' time, from the first request.
+- Where the first beacon server refuses the connection or its name is not found, Orivon waits for the second one's limit and asks it again, where the burst of requests used to be refused and the light client failed.
 - A computer whose date is days off opens `.eth` sites again when three independent servers agree on the time, IPNS records and the IPFS node included; otherwise a date that makes servers' certificates fail is named as the reason.
 - **`.eth` names open when one checkpoint server is blocked, rate limited or slow**: a fresh checkpoint now needs two of three to agree and none to differ, and after a failure it is tried again within seconds, or when you ask for the page again.
 - **The start-up timings stay whole in the log**: the `[orivon][startup]` line now fits what the log and a problem report keep of a line, so a start with many parts no longer loses its timings to the cut.
