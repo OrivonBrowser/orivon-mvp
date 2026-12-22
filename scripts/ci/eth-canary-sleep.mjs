@@ -4,6 +4,7 @@
  * as a router that forgot it drops them. The wall clock and the monotonic clock both move during the sleep, as on
  * Windows. The monotonic clock of a suspended Linux or macOS machine stands still, which no runner can be made to do.
  */
+import { spawn } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 /** How long past the time the same first load took a page may take after waking. */
@@ -98,6 +99,8 @@ export function sleeper ({ sleep, wakeFile, net }) {
     const lateMs = (sleep.lateS ?? 0) * 1000
     if (lateMs === 0) net.up()
     else later(lateMs, net.up)
+    spawn('sudo', ['timeout', '100', 'tcpdump', '-i', net.link, '-U', '-w', `${wakeFile}.pcap`, '-Z', 'root'], { stdio: 'ignore' })
+    console.log(`[eth-canary-network] dead: ${flows.map((flow) => `${flow.proto} ${flow.sport} ${flow.address}:${flow.dport}`).join(', ')}`)
     net.signal('CONT', stopped)
     writeFileSync(wakeFile, JSON.stringify({ awake, networkBack: awake + lateMs }))
   }
