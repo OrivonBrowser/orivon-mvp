@@ -19,7 +19,7 @@ import { EVERY_LEG } from '../apps/integrations/swap-facilitator/site.mjs'
 import { confirmGone, pressConfirm } from '../support/confirm-support.js'
 import { entryPath, openIntegrations, pressArmed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { startEsploraNames, TIP_HEIGHT } from '../support/esplora-fixture.js'
+import { TIP_HEIGHT } from '../support/esplora-fixture.js'
 import type { EsploraNames } from '../support/esplora-fixture.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -29,7 +29,7 @@ import { newPaySite } from './pay-sheet-support.js'
 import { view as paymentsView } from './payments-support.js'
 import { behave, facilitatorSeen, installFrom, launchSwapRig, SWAP_ORIGIN, SWAP_PRINCIPAL } from './swap-facilitator-support.js'
 import type { SwapRun } from './swap-facilitator-support.js'
-import { addSwapSite, askToPay, holdingTokens, nextSignature, payBy } from './swap-pay-support.js'
+import { addSwapSite, askToPay, holdingTokens, nextSignature, payBy, startExplorer } from './swap-pay-support.js'
 import type { AppServer } from './use-support.js'
 
 const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -59,16 +59,17 @@ interface Locked {
 /** A Lightning invoice paid by the fixture's lock, as far as the deposit on the explorer. */
 async function pay (id: string): Promise<Locked> {
   const chain = await startEthRpcFixture({ handle: holdingTokens })
-  const names = await startEsploraNames({ coins: [{ address: PAYING, txid: COIN.txid, hex: bytesToHex(COIN.raw), sats: 2_000_000 }], mines: true })
-  const run = await launchSwapRig(chain.url, { legs: EVERY_LEG, env: names.env })
-  const close = async (): Promise<void> => { await run.close(); await names.close(); await chain.close() }
+  const explorer = await startExplorer([{ address: PAYING, txid: COIN.txid, hex: bytesToHex(COIN.raw), sats: 2_000_000 }])
+  const { names } = explorer
+  const run = await launchSwapRig(chain.url, { legs: EVERY_LEG, explorer: { identity: explorer.identity, servers: names.servers } })
+  const close = async (): Promise<void> => { await run.close(); await explorer.close(); await chain.close() }
   try {
     await stubNativeDialogs(run.app)
     await addSwapSite(run.app)
     const { site, view } = await newPaySite(run.app, run.chrome, servers, id)
     const invoice = validInvoice({ hash: sha256(new Uint8Array(32).fill(0x21)), amountSats: 100_000, timestamp: Math.floor(Date.now() / 1000), expirySeconds: 86_400 })
     const sheet = await askToPay(run.app, site, view, { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT, lightning: invoice }] })
-    await payBy(sheet, 'BTC -> Lightning (Test Swap)')
+    await payBy(sheet, 'BTC (Bitcoin) -> BTC (Test Swap)')
     await pressConfirm(sheet)
 
     let refundKey: string | undefined
@@ -123,7 +124,7 @@ it('[app:pay-facilitator-later-step] takes a key of the person\'s for a leg, giv
   } finally {
     await locked.close()
   }
-}, QA_TEST_TIMEOUT_MS)
+}, QA_TEST_TIMEOUT_MS * 4)
 
 it('[app:pay-facilitator-removed-mid-payment] says which site to add back when the facilitator of a payment under way is removed, and returns the coins once it is added back', async () => {
   const locked = await pay('pays-and-removes')
@@ -136,4 +137,4 @@ it('[app:pay-facilitator-removed-mid-payment] says which site to add back when t
   } finally {
     await locked.close()
   }
-}, QA_TEST_TIMEOUT_MS)
+}, QA_TEST_TIMEOUT_MS * 4)

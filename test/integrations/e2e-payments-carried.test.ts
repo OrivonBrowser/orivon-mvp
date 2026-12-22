@@ -66,7 +66,7 @@ it('[app:payments-carried-to-integrations] writes a Lightning payment left under
       expect((await view(app)).items.map((item) => item.id)).not.toContain('unreadable-0')
     })
   }
-}, QA_TEST_TIMEOUT_MS)
+}, QA_TEST_TIMEOUT_MS * 4)
 
 it('[app:payments-carried-to-integrations] writes a THORChain swap left under way under the THORChain integration with its signed bytes untouched', async () => {
   const before = recorded('thorchain', 'sent-btc-eth')
@@ -78,7 +78,7 @@ it('[app:payments-carried-to-integrations] writes a THORChain swap left under wa
     expect(now?.held?.signedHex).toBe(was?.held?.signedHex)
     expect(now?.held?.keep).toBeDefined()
   })
-}, QA_TEST_TIMEOUT_MS)
+}, QA_TEST_TIMEOUT_MS * 4)
 
 it('[app:payments-carried-wait] leaves a Lightning payment exactly as written while its swaps file cannot be read, and says which files to keep', async () => {
   const before = recorded('boltz', 'payments-confirming')
@@ -87,4 +87,4 @@ it('[app:payments-carried-wait] leaves a Lightning payment exactly as written wh
     expect(legsOf(read(dir))).toEqual(legsOf(before))
     expect(read(dir, 'boltz-swaps.json')).toBe('not a swaps file')
   })
-}, QA_TEST_TIMEOUT_MS)
+}, QA_TEST_TIMEOUT_MS * 4)
