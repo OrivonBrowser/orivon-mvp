@@ -256,6 +256,9 @@ export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
 /** Main -> a package's own page: delivers the one end of its calling channel as a transferred port, over `WebContents.postMessage`; the page's preload (src/preload/integration-gui.ts) is the only listener. */
 export const INTEGRATION_GUI_PORT_CHANNEL = 'orivon-integration-gui:port'
 
+/** A package's own page -> main: an address its page asked to open in a new window, which the page's sandbox lets it open none of (src/main/integration-host/package-gui-links.ts). */
+export const INTEGRATION_GUI_LINK_CHANNEL = 'orivon-integration-gui:link'
+
 /** The launch argument that tells a package page's preload which document it is declared to run: the page's address. */
 export const INTEGRATION_GUI_URL_ARGUMENT = '--orivon-integration-gui-url='
 

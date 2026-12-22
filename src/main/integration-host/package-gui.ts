@@ -3,6 +3,7 @@
 // kept inside the tab's area and stacked directly above the tab's page, so the question panel and the sheets, which sit above the pages, stay above it, and it goes off the window while the tab is not in front.
 // It ends when the tab navigates or closes, when the package stops holding that page, and when its own renderer dies. It has no preload unless its package names the declaration that draws it (below), and no more than the integration has: its grants are the integration's.
 // A package that names the declaration drawing its page (`PackageInfo.guiHost`) gives the page that declaration's `use` over a port only the page's preload holds (`package-gui-channel.ts`): the page's calls are the declaration's.
+// A link the person presses on such a page opens a tab, as far as that declaration's grants cover it (`package-gui-links.ts`).
 // A package whose page is one of its dashboard integrations (`packageGuiOf`'s `dashboard`) is no view over the tab: it runs as its site, so the browser opens it as a tab of its own, in the session its
 // dashboard rows have, where it asks and the person answers as in any tab of a site.
 import { join } from 'node:path'
@@ -24,6 +25,8 @@ import { holdPanelOpen } from './panel-open.js'
 import type { PanelRect } from './panel-rect.js'
 import { connectGuiChannel } from './package-gui-channel.js'
 import type { GuiConnection } from './package-gui-channel.js'
+import { openPressedLinks } from './package-gui-links.js'
+import type { PageLinkGrants } from './package-gui-links.js'
 import { packageGuiOf, registeredGuiOf } from './package-gui-page.js'
 import type { BundleHolds, GuiDashboard, GuiRefusal, PackageGuiPage } from './package-gui-page.js'
 import { placeInArea } from './package-gui-place.js'
@@ -54,6 +57,8 @@ export interface PackageGuiDeps {
   readonly opened?: (name: string) => void
   /** Read at each opening: the channels of the hosts are published after the pages start. A package that names its drawing declaration is shown only where this answers. */
   readonly channels?: PackageGuiChannels
+  /** What a link pressed on a page may open and return to. Without it a page opens nothing. */
+  readonly links?: PageLinkGrants
 }
 
 export type PackageGuiReply =
@@ -225,7 +230,10 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
           parent: windowOf(entry),
           stackedByOwner: true,
           placement: () => null,
-          ...(channels === undefined ? {} : { preload: { path: join(import.meta.dirname, '../preload/integration-gui.js'), arguments: [`${INTEGRATION_GUI_URL_ARGUMENT}${entry.page.url}`], beforeLoad: (contents: WebContents) => { callingSurface(entry, contents, channels, host.principal) } } }),
+          ...(channels === undefined ? {} : { preload: { path: join(import.meta.dirname, '../preload/integration-gui.js'), arguments: [`${INTEGRATION_GUI_URL_ARGUMENT}${entry.page.url}`], beforeLoad: (contents: WebContents) => {
+            callingSurface(entry, contents, channels, host.principal)
+            if (deps.links !== undefined) openPressedLinks(contents, host.principal, deps.links, (url) => deps.windows.findTab(entry.owner)?.window.tabs.openTrusted(url)?.[1])
+          } } }),
           onClosed: (reason) => { if (reason !== 'closed') end(entry, true) }
         })
         if (!entry.live) {

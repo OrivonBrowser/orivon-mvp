@@ -39,7 +39,16 @@ export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<Shell
       tunnelOf: (target) => routes.controller.tunnelOf(target),
       stopped: (owner) => { services.internalPages.publish(PACKAGE_GUI_STOPPED, { view: owner.id }, ['package-gui']) },
       opened: packageGuiOpened,
-      channels
+      channels,
+      links: {
+        connectPatterns: (principal) => ctx.broker?.app.grantedPatternsSync(principal, 'https.connect'),
+        ownPorts: (principal) => {
+          const app = ctx.broker?.app
+          if (app === undefined) return new Set()
+          const others = app.listenedByOthersSync(principal)
+          return new Set([...app.listenPortsSync(principal)].filter((port) => !others.has(port)))
+        }
+      }
     })
     return host
   }
