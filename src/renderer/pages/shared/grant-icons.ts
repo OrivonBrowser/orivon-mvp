@@ -125,6 +125,16 @@ function folderIcon (): SVGSVGElement {
   return el
 }
 
+/** The person's own network: a router with its signal. */
+function routerIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(
+    rect(2, 14, 20, 8, 2), line(6, 18, 6.01, 18), line(10, 18, 10.01, 18), line(15, 10, 15, 14),
+    path('M17.84 7.17a4 4 0 0 0-5.66 0', '2'), path('M20.66 4.34a8 8 0 0 0-11.31 0', '2')
+  )
+  return el
+}
+
 function usbIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.append(rect(7, 2, 10, 9, 1), line(10, 5, 10, 7), line(14, 5, 14, 7), path('M12 11v11', '2'))
@@ -146,6 +156,7 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   'tcp.connect': globeIcon,
   'https.connect': globeIcon,
   'udp.send': globeIcon,
+  'udp.send.lan': routerIcon,
   // Inbound, this device only.
   'tcp.listen.local': monitorIcon,
   'udp.bind.local': monitorIcon,

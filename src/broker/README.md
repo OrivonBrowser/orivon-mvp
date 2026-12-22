@@ -66,7 +66,8 @@ outbound traffic generator from the user's IP on any port. The ports with an abu
 no legitimate use from a page are excluded from every blanket grant, and reached only by a
 pattern that names the exact port, which a person then approved. It does not limit egress rate
 (accepted, [`A82`](../../docs/open-questions.md)), and private addresses are already denied by
-`policy/address.ts`. `udp.send` gets the same rule, since `authorisedSend` reuses
+`policy/address.ts`, bar the device `udp.send.lan` reaches, which keeps its own list of closed ports
+(`policy/lan-send.ts`). `udp.send` gets the same rule, since `authorisedSend` reuses
 `checkConnect`. A wildcard host follows the same rule: `*:6697` names the port and reaches it,
 `*:*` and `*:6660-6699` do not, and the host must still be public unicast. `tcp.connect` and
 `https.connect` may declare a wildcard host with a port or a range; `udp.send` only `*:*`. An

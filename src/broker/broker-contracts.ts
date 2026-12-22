@@ -8,6 +8,7 @@ import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
 import type { PortRange } from './policy/bind.js'
 import type { Resolver } from './policy/connect.js'
+import type { BroadcastCheck } from './policy/lan-send.js'
 import type { RouteBrokerOptions } from './route/provider.js'
 import type { BrokerFs, BrokerFsMethods, PickPath } from './fs-contracts.js'
 import type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
@@ -157,6 +158,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly proxyConfigured: ProxyProbe
   /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
   readonly ownLoopbackPort?: (port: number) => boolean
+  /** True for the address where one of this computer's networks delivers to every device at once (../adapters/network-broadcasts.ts). Omitted, a `udp.send.lan` grant reaches nothing. Asked per datagram. */
+  readonly isNetworkBroadcast?: BroadcastCheck
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
@@ -290,8 +293,9 @@ export interface Broker {
      * other value is 'invalid'.
      *
      * The returned socket's `send` is ALREADY AUTHORISED PER DATAGRAM against
-     * this origin's live `udp.send` grant -- the caller cannot reach an
-     * unchecked send path, because there is not one. Re-read live rather than
+     * this origin's live `udp.send` grant, or `udp.send.lan` for a device on
+     * the person's own network -- the caller cannot reach an unchecked send
+     * path, because there is not one. Both are re-read live rather than
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */

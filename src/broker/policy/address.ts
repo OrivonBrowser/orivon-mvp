@@ -307,6 +307,29 @@ export function isPublicUnicast (addr: string): boolean {
   return classifyAddress(addr) === 'public'
 }
 
+const IPV4_MAPPED = '::ffff:'
+const UNIQUE_LOCAL = /^f[cd][0-9a-f]{2}:/
+
+/** Where a cloud answers its own machines inside unique-local space, as 169.254.169.254 does in link-local: AWS and Google. */
+const CLOUD_SERVICE_PREFIXES: readonly string[] = ['fd00:ec2:', 'fd20:ce:']
+
+/**
+ * `addr` as a device on a private network, or null when it is not one: RFC 1918 and IPv6 unique local, never
+ * loopback, link-local or carrier-grade NAT. The answer is the canonical spelling with an IPv4-mapped address
+ * unwrapped, so a caller compares one spelling of each address.
+ *
+ * NARROWER THAN THE CLASS `'private'`, which also covers a private IPv4 address inside 6to4 or NAT64. Those are
+ * carried to a relay or a translator somewhere else, so they are no way to name a device on this network.
+ */
+export function privateNetworkAddress (addr: string): string | null {
+  const canonical = canonicalAddress(addr)
+  if (canonical === null || classifyAddress(canonical) !== 'private') return null
+  const plain = canonical.startsWith(IPV4_MAPPED) ? canonical.slice(IPV4_MAPPED.length) : canonical
+  if (!plain.includes(':')) return plain
+  if (!UNIQUE_LOCAL.test(plain) || CLOUD_SERVICE_PREFIXES.some((prefix) => plain.startsWith(prefix))) return null
+  return plain
+}
+
 /**
  * True for a string that IS an address literal (so `classifyAddress` did
  * not answer `'unparseable'`) and is not `'public'` -- private, link-local,

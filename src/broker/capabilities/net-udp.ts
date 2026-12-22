@@ -13,6 +13,7 @@ import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
+import { lanAuthorises, lanLiteral } from '../policy/lan-send.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
 import { bindGrantFor, requestedScope } from './net-bind-grant.js'
 import { routeBoundUdp } from './net-udp-route.js'
@@ -57,6 +58,11 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    * also read live, and when it has appeared or gone since the bind, only
    * this machine can be reached, so a socket never sends where its app's
    * route does not say.
+   *
+   * `udp.send.lan` is the second grant, for a device on the person's own
+   * network, read live like the first. It authorises nothing for a routed
+   * app: sent directly it would go round the route, and through the route it
+   * would reach the network at the far end, which is not the person's.
    */
   async function authorisedSend (
     key: string,
@@ -65,12 +71,13 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     routing: RoutedUdpBinding | undefined
   ): Promise<SendOutcome> {
     const grant = ledger.currentGrant(key, 'udp.send')
-    if (grant === undefined) return { sent: false, code: 'denied' }
-
     const live = deps.routeFor?.(key)
+    const lan = live === undefined ? ledger.currentGrant(key, 'udp.send.lan') : undefined
+    if (grant === undefined && lan === undefined) return { sent: false, code: 'denied' }
+
     const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
     if (!direct) {
-      if (routing === undefined || live === undefined) return { sent: false, code: 'denied' }
+      if (grant === undefined || routing === undefined || live === undefined) return { sent: false, code: 'denied' }
       const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
       return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data) : { sent: false, code: 'denied' }
     }
@@ -83,9 +90,15 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         const probeUrl = proxyProbeUrl(datagram.address, datagram.port)
         if (probeUrl === null || await deps.proxyConfigured(probeUrl)) return { sent: false, code: 'denied' }
       }
+      const device = lan === undefined ? null : lanLiteral(lan.patterns, datagram.address, datagram.port, deps.isNetworkBroadcast)
+      if (device !== null) return await rawSend({ ...datagram, address: device })
+      if (grant === undefined) return { sent: false, code: 'denied' }
       // Only this machine is reached directly while a route is in force, and
       // that needs no resolver.
-      decision = await checkConnect(grant.patterns, datagram.address, datagram.port, live === undefined ? deps.resolve : NO_RESOLVER, ledger.parsedPatternsFor(grant))
+      decision = await checkConnect(
+        grant.patterns, datagram.address, datagram.port, live === undefined ? deps.resolve : NO_RESOLVER, ledger.parsedPatternsFor(grant),
+        lan === undefined ? undefined : (address) => lanAuthorises(lan.patterns, address, datagram.port, deps.isNetworkBroadcast)
+      )
     } catch (error) {
       const mapped = mapIoError(error, 'net')
       // The key is omitted, not set to undefined: exactOptionalPropertyTypes

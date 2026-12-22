@@ -26,6 +26,7 @@ import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
+import { networkBroadcastCheck } from '../adapters/network-broadcasts.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
@@ -427,6 +428,7 @@ export const brokerIpcSubsystem: Subsystem = {
         nodes: heldNodePorts,
         routeFront: (port) => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
       }),
+      isNetworkBroadcast: networkBroadcastCheck(),
       now: realNow,
       fs: nodeFs(ctx.app.getPath('userData')),
       ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),

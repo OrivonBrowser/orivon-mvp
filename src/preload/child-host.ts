@@ -49,7 +49,9 @@ if (isChildHostDocument()) {
   // only an individual CALL through it can fail, never the install itself.
   const orivon = target.orivon as Orivon
 
-  const host = createChildHost(orivon)
+  // The package carries its own copy of the contracts, which may not know a capability kind this
+  // build already has; it only passes grants on, so the newer shape is given to it as the older one.
+  const host = createChildHost(orivon as Parameters<typeof createChildHost>[0])
   ipcRenderer.on(CHILD_HOST_PAGE_CHANNEL, (event) => {
     const port = event.ports[0]
     if (port !== undefined) host.addPage(port)

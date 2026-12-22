@@ -46,6 +46,9 @@ rides `.network` alone. The first grant whose ports cover the port wins and the 
 inside its ranges only, so a wider grant beside it never lends ranges to a port the chosen one
 does not cover.
 
+**[`lan-send.ts`](lan-send.ts) decides `udp.send.lan`** (`ADR-TBD`): ports from the grant, the host from the
+address class alone. It judges addresses, never names.
+
 **[`own-loopback.ts`](own-loopback.ts) is the exclusion a loopback grant never overrides.** The
 loopback listeners Orivon runs (the verifier, held local nodes, route fronts) are kept from pages by
 a webRequest gate that an `orivon.net` socket never passes through, so `connect` and `connectSecure`

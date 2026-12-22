@@ -213,13 +213,18 @@ export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: s
  * actually correspond, so this parses fresh rather than trusting a caller's
  * mistake -- every OTHER validation and the live resolve below are unchanged
  * either way.
+ *
+ * `alsoAuthorises` is a second grant that speaks for a resolved address the
+ * patterns do not (./lan-send.ts). It is asked about answers only: whether a
+ * name may be resolved at all is still decided by `patterns` alone.
  */
 export async function checkConnect (
   patterns: readonly Pattern[],
   hostArg: string,
   port: number,
   resolveFn: Resolver,
-  parsedPatterns?: ReadonlyArray<ParsedPattern | null>
+  parsedPatterns?: ReadonlyArray<ParsedPattern | null>,
+  alsoAuthorises?: (address: string) => boolean
 ): Promise<ConnectDecision> {
   // Runtime shape guard, kept for the same reason hostArg and answer each get
   // one below: the type signature is a compile-time promise, not a runtime
@@ -270,7 +275,7 @@ export async function checkConnect (
     // that assumption. See address.ts's canonicalAddress.
     if (canonicalAddress(address) !== address) return deny('bad-answer', [...addresses, address])
 
-    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port))) {
+    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port)) && alsoAuthorises?.(address) !== true) {
       return deny('no-pattern-match', [...addresses, address])
     }
 

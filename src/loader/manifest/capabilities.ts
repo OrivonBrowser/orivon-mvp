@@ -33,6 +33,7 @@ import { ownProperty } from '../../broker/policy/own-property.js'
 import { webContextOriginRejection } from '../../broker/policy/web-context-origin.js'
 import { readDevices } from './devices.js'
 import { readEmbed } from './embed.js'
+import { validateLanPort } from './lan-ports.js'
 import { readMedia } from './media.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isAny, isRecord, optionalStringArray, reject } from './manifest.js'
 
@@ -55,7 +56,7 @@ const MIN_UNPRIVILEGED_PORT = 1024
 const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'devices', 'protocols']
 const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']
 const TCP_KEYS = ['connect', 'listen']
-const UDP_KEYS = ['bind', 'send']
+const UDP_KEYS = ['bind', 'send', 'sendLan']
 const BIND_SCOPES_KEYS = ['local', 'network']
 const HTTPS_KEYS = ['connect']
 const FS_KEYS = ['quotaBytes']
@@ -271,10 +272,12 @@ function readUdp (raw: unknown, path: string): UdpCapability {
   const send = optionalStringArray(raw, path, 'send', MAX_PATTERNS, (pattern, i) => {
     validateConnectPattern(pattern, `${path}.send[${i}]`, 'udp.send')
   })
+  const sendLan = optionalStringArray(raw, path, 'sendLan', MAX_PATTERNS, (pattern, i) => { validateLanPort(pattern, `${path}.sendLan[${i}]`) })
 
-  const result: { bind?: BindScopes, send?: readonly Pattern[] } = {}
+  const result: { bind?: BindScopes, send?: readonly Pattern[], sendLan?: readonly Pattern[] } = {}
   if (bind !== undefined) result.bind = bind
   if (send !== undefined) result.send = send
+  if (sendLan !== undefined) result.sendLan = sendLan
   return result
 }
 
