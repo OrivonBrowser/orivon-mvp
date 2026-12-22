@@ -25,6 +25,7 @@ import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import { holdWebContent } from '../startup/web-ready.js'
 import { installedOrigins, putBackHeldForTest, putBackInstalled } from './put-back-installed.js'
 import { createTurns } from '../integrations/turns.js'
+import { withFirstPassWrites } from '../preinstalled/first-pass-writes.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
 import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf } from '../preinstalled/listed.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
@@ -293,7 +294,7 @@ export const integrationInstallSubsystem: Subsystem = {
       let results: readonly PreinstallResult[] = []
       try {
         await packetsHeldForTest()
-        results = await startPreinstalls(notForCarried(listed.packets))
+        results = await withFirstPassWrites(ctx.app.getPath('userData'), async () => await startPreinstalls(notForCarried(listed.packets)), (line) => { console.log(line) })
       } catch (error) {
         console.error('[preinstalled] the packages this browser carries were not added:', error)
       }
