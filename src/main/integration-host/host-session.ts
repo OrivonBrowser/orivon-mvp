@@ -15,6 +15,7 @@ import { integrationHid, markIntegrationSession } from '../sessions/integration-
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createHostHandler, sealVerdict } from './host-handler.js'
 import type { HostSource } from './host-handler.js'
+import type { AppRequestHandler } from '../../loader/serve/serve.js'
 import { placedPanelOfFrame } from './hid-panel-route.js'
 import { cameraCheckAllowed, cameraRequestAllowed } from './panel-camera.js'
 import { partitionOfKind } from './host-partition.js'
@@ -176,7 +177,11 @@ function silenceSpellcheck (target: Session): void {
 
 /** Answers `https` and `http` with a handler built now, replacing whatever an earlier start of this session left. */
 export async function serveHostBundle (target: Session, source: HostSource, origin: string): Promise<void> {
-  const handler = await createHostHandler(source, origin)
+  serveThrough(target, await createHostHandler(source, origin))
+}
+
+/** Answers both schemes of the session with `handler`. */
+export function serveThrough (target: Session, handler: AppRequestHandler): void {
   for (const scheme of SCHEMES) {
     if (target.protocol.isProtocolHandled(scheme)) target.protocol.unhandle(scheme)
     target.protocol.handle(scheme, handler)
@@ -205,6 +210,13 @@ export async function openSealedSession (partition: string, spec: HostSessionSpe
 
 /** The session named `partition` for `principal`, which the caller validated: the same seal for every host. */
 async function sealSession (partition: string, principal: Principal, spec: HostSessionSpec): Promise<Session> {
+  const target = await sealPartition(partition, principal, spec)
+  await serveHostBundle(target, spec.source, spec.origin)
+  return target
+}
+
+/** The seal itself, with nothing served yet: what a page of Workers is given too (`shared-page.ts`), under a name of its own for `principal`. */
+export async function sealPartition (partition: string, principal: string, spec: Pick<HostSessionSpec, 'origin' | 'tunnelOf' | 'devices' | 'camera' | 'runs'>): Promise<Session> {
   const target = electronSession.fromPartition(partition, { cache: false })
   markOwnProxy(target)
   installSeal(target, spec.origin)
@@ -215,7 +227,6 @@ async function sealSession (partition: string, principal: Principal, spec: HostS
   answerSelections(target, principal, spec.devices === true, runs)
   silenceSpellcheck(target)
   await confineHostSession(target, spec.tunnelOf)
-  await serveHostBundle(target, spec.source, spec.origin)
   return target
 }
 

@@ -4,6 +4,7 @@
 // sleep at a time. No Electron: what makes a host and what reads the machine's memory are injected, so the pressure rule, the private-window rule
 // and the end of a host run under plain vitest.
 import { TEST_HOST_MARK, parsePrincipal, parseTestPrincipal } from '../../broker/policy/principal.js'
+import type { IntegrationType } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
@@ -18,10 +19,10 @@ import { MEMORY_CHECK_MS, isLow } from './memory-pressure.js'
 import type { MemoryReading } from './memory-pressure.js'
 
 /** What a host is made of: a page is one renderer, a component is a renderer and a Worker in it. */
-export type HostKind = 'page' | 'component'
+export type HostKind = 'page' | 'worker' | 'component'
 
 /** What a declaration's host is made of: a component integration's host is a component host, any other is a page. */
-export const hostKindOf = (spec: Pick<HostSpec, 'component'>): HostKind => spec.component === undefined ? 'page' : 'component'
+export const hostKindOf = (spec: Pick<HostSpec, 'component' | 'worker'>): HostKind => spec.component !== undefined ? 'component' : spec.worker === undefined ? 'page' : 'worker'
 /** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
 export const EXIT_WAIT_MS = 10_000
 export { REFUSAL_LINES_UP_TO } from './host-refusal-log.js'
@@ -61,6 +62,8 @@ export interface HostSpec {
   readonly source: HostSource
   /** Set for a component integration: what its host document runs and answers. */
   readonly component?: ComponentLaunch
+  /** Set for a host that runs as a Worker of a shared page (`shared-host.ts`): the path of its script in the bundle, and the declaration's type, which says who may share the page with it. */
+  readonly worker?: { readonly script: string, readonly type: IntegrationType }
 }
 
 /** What happened to a host, for whoever keeps its health: its document came up, it stopped when nobody asked it to, or it is gone. */

@@ -24,6 +24,7 @@ import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
 import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { partitionsOfKind } from './host-partition.js'
+import { electronSharedHosts, workerMemberOf } from './shared-hosting.js'
 import { createHostPool, hostIdOf } from './host-pool.js'
 import { readMemory } from './memory-pressure.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
@@ -151,6 +152,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         return routeNet(() => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback, answerRefused)), label, loopback)
       }
       const limiter = createControlLimiter(() => Date.now())
+      const workerHosts = electronSharedHosts(routes.controller, (origin, bundleHash) => ctx.integrationInstall?.carriedPacket?.(origin, bundleHash) === true)
       const tunnelConditions = createTunnelConditions({ log: warn, privateSession: ctx.privateSession })
       /** Whether each live host but one an install is testing was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. A test host is left out: no row speaks for it, and it ends with its test. */
       const netAtFork = new Map<string, { readonly principal: Principal, readonly egress: boolean }>()
@@ -192,6 +194,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
           const adapter = createHostProcess({
             open: async () => {
               const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
+              if (spec.worker !== undefined) return await workerHosts.open(workerMemberOf(spec, spec.worker, packageName, (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)))
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
