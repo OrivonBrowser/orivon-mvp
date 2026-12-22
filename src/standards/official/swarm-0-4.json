@@ -39,6 +39,7 @@
   },
   "functions": {
     "get": {
+      "sends": {"address": "reference", "path": "path", "scheme": "bzz", "to": "the Swarm network"},
       "group": "read",
       "args": [
         {
@@ -65,6 +66,7 @@
       "effect": "network"
     },
     "feedGet": {
+      "sends": {"address": "reference", "path": "path", "scheme": "bzz", "to": "the Swarm network"},
       "group": "read",
       "args": [
         {

@@ -55,7 +55,8 @@ if (isChildHostDocument()) {
   // only an individual CALL through it can fail, never the install itself.
   const orivon = target.orivon as Orivon
 
-  const host = createChildHost(orivon)
+  // The shim's copy of the contracts lists no `native.run`, a kind only an integration's principal holds and so no app's `Orivon` ever answers.
+  const host = createChildHost(orivon as unknown as Parameters<typeof createChildHost>[0])
   ipcRenderer.on(CHILD_HOST_PAGE_CHANNEL, (event) => {
     const port = event.ports[0]
     if (port !== undefined) host.addPage(port)

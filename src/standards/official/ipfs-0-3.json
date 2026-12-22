@@ -59,6 +59,7 @@
   },
   "functions": {
     "get": {
+      "sends": {"address": "cid", "scheme": "ipfs", "to": "the IPFS network", "path": "path"},
       "group": "read",
       "args": [
         {
@@ -85,6 +86,7 @@
       "effect": "network"
     },
     "stat": {
+      "sends": {"address": "cid", "scheme": "ipfs", "to": "the IPFS network", "path": "path"},
       "group": "read",
       "args": [
         {
@@ -124,6 +126,7 @@
       "effect": "network"
     },
     "nameGet": {
+      "sends": {"address": "name", "scheme": "ipns", "to": "the IPFS network", "path": "path"},
       "group": "read",
       "args": [
         {
@@ -150,6 +153,7 @@
       "effect": "network"
     },
     "resolve": {
+      "sends": {"address": "name", "scheme": "ipns", "to": "the IPFS network"},
       "group": "read",
       "args": [
         {
@@ -181,6 +185,7 @@
       "effect": "network"
     },
     "block": {
+      "sends": {"address": "cid", "scheme": "ipfs", "to": "the IPFS network"},
       "group": "read",
       "args": [
         {
@@ -214,6 +219,7 @@
       "effect": "network"
     },
     "providers": {
+      "sends": {"address": "cid", "scheme": "ipfs", "to": "the IPFS network"},
       "group": "read",
       "args": [
         {
@@ -272,6 +278,7 @@
       "effect": "network"
     },
     "nameRecord": {
+      "sends": {"address": "name", "scheme": "ipns", "to": "the IPFS network"},
       "group": "read",
       "args": [
         {

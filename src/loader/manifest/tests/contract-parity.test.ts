@@ -42,7 +42,7 @@ type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'widgets' | 'package'>
   // sample of each type. 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
   // fields, so a kitchen-sink manifest naming them would fail the round-trip
   // or prove nothing.
-  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices'> & {
+  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices' | 'native'> & {
     readonly devices: Omit<Full<DevicesCapability>, 'hid'> & { readonly hid: ReadonlyArray<Full<HidDeviceFilter>> }
     readonly media: Full<MediaCapability>
     readonly trust: Full<TrustCapability>

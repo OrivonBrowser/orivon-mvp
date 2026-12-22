@@ -59,6 +59,7 @@
   },
   "functions": {
     "get": {
+      "sends": {"address": "cid", "scheme": "ipfs", "to": "the IPFS network", "path": "path"},
       "group": "read",
       "args": [
         {
@@ -85,6 +86,7 @@
       "effect": "network"
     },
     "stat": {
+      "sends": {"address": "cid", "scheme": "ipfs", "to": "the IPFS network", "path": "path"},
       "group": "read",
       "args": [
         {

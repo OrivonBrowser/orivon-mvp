@@ -48,10 +48,10 @@ export const INTEGRATION_TYPES = [
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
 
 /**
- * The members of `Capabilities` that reach a network: `net` (tcp, udp, https and the sockets they hold), `fetch` and `web`. An
+ * The members of `Capabilities` that reach a network: `net` (tcp, udp, https and the sockets they hold), `fetch`, `web` and `native` (a program reaches what it pleases). An
  * integration of a type in `NETWORK_FREE_TYPES` may declare none of them.
  */
-export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web'] as const satisfies readonly (keyof Capabilities)[]
+export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web', 'native'] as const satisfies readonly (keyof Capabilities)[]
 
 /** The types that hold the person's keys and addresses: they may declare no member of `NETWORK_CAPABILITIES`. Every other type may declare any member a site can. */
 export const NETWORK_FREE_TYPES = ['account', 'crypto'] as const satisfies readonly IntegrationType[]

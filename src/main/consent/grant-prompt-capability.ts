@@ -118,6 +118,13 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
     // (../permissions.ts), where each live grant is its own revocable row
     // and must stay that way. describeCapabilitySet's own mergeInboundRows
     // is where the combined case lives, for the `.network` pair only.
+    // The words of a declaration's own programs, with their titles, are the install row's (../integrations/planned-grants.ts).
+    case 'native.run':
+      return {
+        warning: true,
+        message: `${WARNING_MARK}Run ${patterns.join(', ')} on this computer`,
+        explanation: 'A program runs as you, with everything you can open.'
+      }
     case 'fs':
       // AR-04: what an `fs` grant gives is an app-private directory the
       // broker roots and confines -- say that, not a mechanism ("a folder

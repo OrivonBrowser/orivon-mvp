@@ -6,7 +6,7 @@
 // src/loader/index.ts imports this directly.
 
 import { LIMITS } from '../../contracts/index.js'
-import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapability, Pattern } from '../../contracts/index.js'
+import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapability, Pattern, NativeCapability } from '../../contracts/index.js'
 import { hidFilterToPattern } from './hid-pattern.js'
 import { widensAuthority } from './update.js'
 import type { PatternSet } from './update.js'
@@ -52,6 +52,9 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   // the manifest named one. Found while wiring app.requestGrant, which is
   // the first caller that actually exercises this capability through this
   // function.
+  // `native.run`: one pattern for each program the declaration names.
+  const native = capabilities.native
+  if (native !== undefined) set['native.run'] = native.programs.map((program) => program.name)
   const secureConnect = capabilities.net?.https?.connect
   if (secureConnect !== undefined) set['https.connect'] = secureConnect
 
@@ -196,6 +199,15 @@ export function withoutSwitchedOffCapabilities (declared: PatternSet, granted: P
 }
 
 /**
+ * Whether a program of `next` is described as no program of `previous` was. A pattern holds the name alone, and the file, the command lines and the rest
+ * are what the name runs, so a description that changed in any of them is asked about again. Both sides are read by one reader, which orders their members alike.
+ */
+function describesProgramsAnew (previous: NativeCapability | undefined, next: NativeCapability | undefined): boolean {
+  const known = new Set((previous?.programs ?? []).map((program) => JSON.stringify(program)))
+  return (next?.programs ?? []).some((program) => !known.has(JSON.stringify(program)))
+}
+
+/**
  * The kinds `next` declares that reach further than `previous` did, by T19's subset rule: a kind `previous` did not declare, a pattern no pattern
  * of the same kind in `previous` covers, or a limit the kind is bounded by (a quota, a socket count, a curve) that grew. A narrower declaration, or one
  * that drops a kind, widens nothing. Either side may declare no capabilities at all.
@@ -205,6 +217,6 @@ export function widenedKinds (previous: Capabilities | undefined, next: Capabili
   const now = patternSetFromCapabilities(next ?? {})
   return (Object.keys(now) as CapabilityKind[]).filter((kind) => {
     const asked: PatternSet = { [kind]: now[kind] }
-    return widensAuthority(was, asked) || widensAskedLimits(previous, next ?? {}, asked)
+    return widensAuthority(was, asked) || widensAskedLimits(previous, next ?? {}, asked) || (kind === 'native.run' && describesProgramsAnew(previous?.native, next?.native))
   })
 }

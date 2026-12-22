@@ -57,7 +57,7 @@ const FREE_TYPES = INTEGRATION_TYPES.filter((type) => type !== 'library' && !(NE
 describe('integration.capabilities: the site manifest\'s reader, for every type', () => {
   it('lists the two types that may declare no network member, and the members that reach one', () => {
     expect([...NETWORK_FREE_TYPES]).toEqual(['account', 'crypto'])
-    expect([...NETWORK_CAPABILITIES]).toEqual(['net', 'fetch', 'web'])
+    expect([...NETWORK_CAPABILITIES]).toEqual(['net', 'fetch', 'web', 'native'])
   })
 
   it.each(FREE_TYPES.flatMap((type) => KINDS.map(([kind, capabilities]) => [type, kind, capabilities] as const)))(
@@ -72,7 +72,7 @@ describe('integration.capabilities: the site manifest\'s reader, for every type'
     for (const type of ['crypto', 'account'] as const) {
       const read = asIntegration(SAMPLES[type], capabilities)
       if (network !== undefined) {
-        expect(read, type).toContain(`integrations[0].capabilities.${network} is refused: a ${type} integration may declare no network member (net, fetch, web)`)
+        expect(read, type).toContain(`integrations[0].capabilities.${network} is refused: a ${type} integration may declare no network member (net, fetch, web, native)`)
       } else if (type === 'crypto' || (capabilities.devices === undefined && capabilities.media === undefined)) {
         expect(read, type).toEqual(asSite(capabilities))
       }
