@@ -43,6 +43,11 @@ export function foundRefusal (record: FoundDomain | undefined, via: SessionRoute
   return via !== undefined && via !== 'held' && via !== 'socks5' && via !== 'nym' && supplier === record.carrier.principal ? undefined : 'found-tunnel'
 }
 
+/** Whether a session on the tunnel `via` carries a name under `record`, with the integration that supplies that tunnel. */
+export function foundCarried (record: FoundDomain, via: SessionRoute, supplierOf: (via: TunnelKind) => string | undefined): boolean {
+  return foundRefusal(record, via, via === undefined || via === 'held' ? undefined : supplierOf(via)) === undefined
+}
+
 /** What the fence reads of the record of found domains; the record is not there before its subsystem has started, and then nothing is found. */
 export interface FenceRecord {
   readonly list: () => readonly FoundDomain[]
