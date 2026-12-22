@@ -11,7 +11,6 @@ import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { rowOf } from './marks.js'
 import { STANDARD_ID_PREFIX } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
-import { uniswapSource } from './uniswap.js'
 
 export interface BuiltinPackage {
   /** `orivon.<x>`. */
@@ -46,10 +45,6 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     gui: true
   },
   single(rowOf(tunnelsSource(), 'builtin:nym'), 'orivon.nym', 'Nym'),
-  // The THORNode node is a row of the packet that holds this name; the table keeps the facilitator row core still describes under it.
-  { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thorchain'] },
-  { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz-swap'] },
-  single(rowOf(uniswapSource(), 'builtin:uniswap'), 'orivon.uniswap', 'Uniswap'),
   single(rowOf(sqliteLibrarySource(), 'builtin:sqlite3'), 'orivon.sqlite', 'SQLite'),
   {
     ...COMPONENTS_PACKAGE,

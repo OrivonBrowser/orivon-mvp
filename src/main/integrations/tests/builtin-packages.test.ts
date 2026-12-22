@@ -74,7 +74,8 @@ describe('the packages this build ships', () => {
     expect(rows.filter((row) => row.type === 'search')).toEqual([])
     expect(of('builtin:gnosis-light-client')).toBeUndefined()
     expect(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes')).toEqual([])
-    expect(of('builtin:thorchain')).toBe('orivon.thorchain')
+    // THORChain, Boltz and Uniswap are packages of their packets alone: core describes no row of them, so no card is left for them here.
+    for (const name of ['orivon.thorchain', 'orivon.boltz', 'orivon.uniswap']) expect(BUILTIN_PACKAGES.some((each) => each.name === name), name).toBe(false)
     // EthFS is a package of its own made by its packet: core describes no row of it, so no card is left for it here.
     expect(of('builtin:ethfs')).toBeUndefined()
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ethfs')).toBe(false)
@@ -94,8 +95,6 @@ describe('the packages this build ships', () => {
     expect(of('builtin:ens')).toBeUndefined()
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ens')).toBe(false)
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
-    expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
-    expect(of('builtin:thorchain')).toBe('orivon.thorchain')
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
   })
 

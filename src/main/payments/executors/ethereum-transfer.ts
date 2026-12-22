@@ -15,7 +15,6 @@ import { holdLeg } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
-import { isThorchainState } from './thorchain-state.js'
 
 export const EXECUTOR_ID = 'direct-transfer'
 
@@ -137,31 +136,17 @@ function judge (state: LegState, receipt: EthReceipt, verified: boolean, testNet
 
 /**
  * A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. A leg the
- * person let go of ends its let-go with it, and the nonces of its leg signed before it (the allowance of a deposit) go back with its own, the highest first. The allowance
- * of a deposit that was not let go goes back with it only when the deposit never reached the network and no node lists the allowance: a deposit that was sent may still be
- * queued where the servers Orivon asks do not see it, and the next payment, signed at the allowance's number, would make it minable beside that payment. Its allowance keeps
- * its nonce, so the next payment signs at the deposit's own number and only one of the two can be mined.
+ * person let go of ends its let-go with it, and the nonces of its leg signed before it go back with its own, the highest first.
  */
 async function dropped (deps: EthereumDeps, state: LegState, why: string, signal: AbortSignal): Promise<LegState> {
   if (state.chainId !== undefined && state.nonce !== undefined) {
     const key = keyOf(state.chainId, state.from)
     const spoken = deps.nonces.letGoNonces(state.txid)
     if (spoken.length > 0) deps.nonces.unhold(key, state.nonce, state.txid)
-    const allowance = spoken.length > 0 || !neverSent(deps, state) ? [] : await unlistedAllowance(deps, state, signal)
-    const gone = spoken.length > 0 ? spoken : [state.nonce, ...allowance]
+    const gone = spoken.length > 0 ? spoken : [state.nonce]
     for (const nonce of [...gone].sort((a, b) => b - a)) deps.nonces.release(key, nonce)
   }
   return failed(state, why)
-}
-
-/** Whether a leg signed in this launch never reached the network: no send of it was recorded, in the file or by this process (`releaseHold` decides the same way). */
-const neverSent = (deps: EthereumDeps, state: LegState): boolean => state.phase === 'signed' && !sendRecorded(state, deps.graces) && state.signedAt >= deps.graces.startedAt
-
-/** The nonce of the allowance signed ahead of a deposit when no node lists the allowance's transaction, else none. */
-async function unlistedAllowance (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<readonly number[]> {
-  const approval = isThorchainState(state) ? state.swap.approval : undefined
-  if (approval === undefined) return []
-  return await deps.eth.isKnown(approval.txid, signal).then((known) => known ? [] : [approval.nonce], (): readonly number[] => [])
 }
 
 /**

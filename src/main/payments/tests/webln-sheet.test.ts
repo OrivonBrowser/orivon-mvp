@@ -1,20 +1,18 @@
-// The payment `window.webln.sendPayment` asks for, planned and shown by the payment sheet over the built-in Boltz leg: the ask compat-webln.ts
-// builds has a route only because the Boltz source lists Lightning among its assets, the row is the one Boltz leg, and the receipt of
+// The payment `window.webln.sendPayment` asks for, planned and shown by the payment sheet over a Lightning leg of an installed facilitator: the ask compat-webln.ts
+// builds has a route only because a facilitator lists Lightning among its assets, the row is that one leg, and the receipt of
 // a payment that ended is the preimage the runner read, never the lockup's transaction id.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import type { BoltzClient } from '../../../payments/clients/boltz.js'
-import { BITCOIN, createBoltzFacilitator, LIGHTNING } from '../../../payments/facilitators/boltz.js'
+import type { Facilitator } from '../../../payments/facilitator.js'
 import { validInvoice } from '../../../payments/tests/invoice-builder.js'
-import { BITCOIN_ASSET } from '../../../payments/assets.js'
+import { BITCOIN_ASSET, LIGHTNING } from '../../../payments/assets.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { Confirmation, PaymentHold } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
 import { createPaymentSheet } from '../ask-payment.js'
 import type { AskPaymentDeps } from '../ask-payment.js'
-import { boltzSource } from '../boltz-source.js'
 import { createWeblnCompat } from '../compat-webln.js'
 import type { PayOffer } from '../pay-offer.js'
 import type { PaymentSheetInput } from '../pay-sheet.js'
@@ -31,9 +29,15 @@ const LOCKUP = 'c'.repeat(64)
 const TAB = { id: 7 }
 const INVOICE = validInvoice({ hash: sha256(PREIMAGE), amountSats: 2100, timestamp: NOW / 1000, expirySeconds: 3600 })
 
-const service = {
-  pairs: async () => ({ hash: 'cd'.repeat(32), minimalSats: 1000, maximalSats: 25_000_000, feeMilliPercent: 100, minerFeeSats: 462 })
-} as unknown as BoltzClient
+/** A facilitator that pays a Lightning invoice from Bitcoin, as an installed one answers. */
+const lightning: Facilitator = {
+  id: 'https://boltz.orivon.eth#swap',
+  origin: 'https://boltz.orivon.eth',
+  mechanisms: ['lightning'],
+  quote: async (request) => [{ from: request.from, to: request.to, mechanism: 'lightning', input: request.amount + 465n, output: request.amount, fee: { asset: BITCOIN_ASSET, amount: 465n }, expiresAt: NOW + 120_000, duration: { expected: 1800, worst: 7200 }, custody: 'time-locked', timelockBlocks: 144, whoCanStop: ['provider'], ifItFails: 'refunded after the timeout' }],
+  // The swap itself is made at Pay, which the package's own tests cover.
+  prepare: async (leg) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: 'bc1pswapaddress' })
+}
 
 /** The ask compat-webln.ts hands the gate, taken from the call it makes. */
 async function askOf (): Promise<{ offer: PayOffer, ask: PaymentSheetInput['ask'] }> {
@@ -52,12 +56,9 @@ async function askOf (): Promise<{ offer: PayOffer, ask: PaymentSheetInput['ask'
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void }
 
 function setup (over: { preimage?: string | undefined, holdings?: bigint } = {}) {
-  const real = createBoltzFacilitator({ service, network: 'mainnet', now: () => NOW, tipHeight: async () => 850_000, refundKeys: { reserve: async () => ({ index: 0, publicKey: new Uint8Array(33) }) }, swaps: { save: async () => {} } })
-  // The quote is the real one; the swap itself is made at Pay, which the Boltz facilitator's own tests cover.
-  const facilitator = { ...real, prepare: async (leg: Parameters<typeof real.prepare>[0]) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: 'bc1pswapaddress' }) }
-  const supported = boltzSource({ now: () => NOW, network: 'mainnet', swaps: {} as never, portsFor: {} as never, clientFor: () => service }).assets()
+  const supported = [{ asset: BITCOIN_ASSET, decimals: 8 }, { asset: LIGHTNING, decimals: 8 }]
   const plan: PlanServices = {
-    facilitators: () => [facilitator],
+    facilitators: () => [lightning],
     supportedAssets: () => supported,
     holdings: async () => [{ asset: BITCOIN_ASSET, balance: over.holdings ?? 1_000_000n }],
     rules: () => ({ rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }),
@@ -92,7 +93,7 @@ function setup (over: { preimage?: string | undefined, holdings?: bigint } = {})
     ownAddress: async () => 'bc1qown',
     pending: () => [],
     siteScore: async () => ({ level: 4 }),
-    facilitatorName: (id) => id === 'builtin:boltz-swap' ? 'Boltz (built in)' : id,
+    facilitatorName: (id) => id === lightning.id ? 'Boltz' : id,
     account: async () => 'Main account',
     log: () => {}
   }
@@ -103,7 +104,7 @@ function setup (over: { preimage?: string | undefined, holdings?: bigint } = {})
 }
 
 describe('the sheet for a WebLN payment', () => {
-  it('lists the Boltz leg as the way to pay the invoice, with the invoice\'s own amount and nothing the invoice said', async () => {
+  it('lists the Lightning leg as the way to pay the invoice, with the invoice\'s own amount and nothing the invoice said', async () => {
     const { offer, ask } = await askOf()
     const made = setup()
     const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, unprotected: false, signal: new AbortController().signal })
@@ -113,7 +114,7 @@ describe('the sheet for a WebLN payment', () => {
     expect(body.amount).toBe('0.00002100 BTC')
     expect(body.routes).toHaveLength(1)
     expect(body.routes[0]).toMatchObject({ account: 'Main account', toFull: INVOICE, broken: undefined })
-    expect(body.routes[0]?.path).toBe('BTC (Bitcoin) -> BTC (Boltz (built in))')
+    expect(body.routes[0]?.path).toBe('BTC (Bitcoin) -> BTC (Boltz)')
     expect(JSON.stringify(made.opens[0]?.spec)).not.toContain('a test payment')
     made.opens[0]?.answer('reject')
     await expect(result).resolves.toEqual({ kind: 'closed' })
@@ -128,7 +129,7 @@ describe('the sheet for a WebLN payment', () => {
     made.opens[0]?.answer('confirm')
     const shown = await result
     expect(made.begun).toHaveLength(1)
-    expect(made.begun[0]?.legs.map((leg) => [leg.from, leg.to])).toEqual([[BITCOIN, LIGHTNING]])
+    expect(made.begun[0]?.legs.map((leg) => [leg.from, leg.to])).toEqual([[BITCOIN_ASSET, LIGHTNING]])
     expect(made.begun[0]?.details).toEqual([{ destination: INVOICE }])
     expect(made.begun[0]?.amount).toBe('0.00002100')
     if (shown.kind !== 'confirmed') throw new Error('not confirmed')

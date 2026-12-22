@@ -17,7 +17,7 @@ export const SWAP_NAME = 'Uniswap'
 export const SWAP_ROW_ID = `${UNISWAP_ORIGIN}#${SWAP_DECLARATION_ID}`
 export const SWAP_ENTRY = 'swap.html'
 export const SWAP_SCRIPT_PATH = '/swap.js'
-export const SWAP_ICON = 'icon.svg'
+export const SWAP_ICON = 'uniswap.svg'
 
 /** The code of the Ethereum read the page asks for, always with `proof: 'only'`: a price no node proved would choose what a swap may spend. */
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'

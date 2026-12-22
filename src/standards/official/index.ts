@@ -19,7 +19,6 @@ import eth from './eth-0-1.json'
 import ethNet from './eth-net-0-1.json'
 import ethfs from './ethfs-0-1.json'
 import ethPrice from './eth-price-0-1.json'
-import facilitator from './facilitator-0-1.json'
 import facilitator2 from './facilitator-0-2.json'
 import gnosisNet from './gnosis-net-0-1.json'
 import hoodiNet from './hoodi-net-0-1.json'
@@ -52,7 +51,7 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, ipfs2, ipfs3, swarm, swarm2, swarm3, swarm4, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator, facilitator2, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment, pinning
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator2, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment, pinning
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -71,7 +70,6 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   ETH_NET_0_1: '5d436926f9382eedbc39b22161702606018bc1bddd4fbef2b5c6bd78c32a2d12',
   ETH_PRICE_0_1: 'e7430d8e7d4fbb2697859718f3942bf422166ee45727af92dcbc6e4aa3c55c01',
   ETHFS_0_1: '2cc36f66a3b7227d8b38a1c54e78dc60da82fc6df1cdd01d19b27c86ff217d04',
-  FACILITATOR_0_1: '76241ec10abb08e438e0cd58b977175b87ede446eb20a65a7da45f2ae3870809',
   FACILITATOR_0_2: 'd029cef2149f980b4bf9d0077b86ea52b45bd840b0805b36a89353bf05a1b7d6',
   GNOSIS_NET_0_1: '3beeca6945aa35732dc6604139b0cb21d7b0593ed8ae665f2b004a3c1bc03d73',
   HOODI_NET_0_1: 'b88636819423c30482a4b7ad0a33912c0dd724ff33148fa396f071862d18c7bc',

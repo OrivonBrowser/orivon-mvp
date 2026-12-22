@@ -25,7 +25,7 @@ beforeAll(async () => {
 
 describe('the files of the Uniswap packet, made from the package folder', () => {
   it('lists the site `uniswap.orivon.eth` for the swap declaration, published by the account that controls the names under orivon.eth', () => {
-    expect(UNISWAP_PACKET).toEqual({ name: 'uniswap', address: 'uniswap.orivon.eth', ids: ['swap'], publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
+    expect(UNISWAP_PACKET).toEqual({ name: 'uniswap', address: 'uniswap.orivon.eth', ids: ['swap'], publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }, carries: [expect.objectContaining({ payment: 'builtin:uniswap', declaration: 'swap', executor: 'uniswap' })] })
     expect(SWAP_ROW_ID).toBe('https://uniswap.orivon.eth#swap')
     expect(built.store).toBe('uniswap')
   })
@@ -44,12 +44,12 @@ describe('the files of the Uniswap packet, made from the package folder', () => 
     expect(SWAP_DECLARATION.capabilities).toBeUndefined()
   })
 
-  it('puts the same files under the same hash every time they are made, and draws today\'s mark', async () => {
+  it('puts the same files under the same hash every time they are made, and draws the package\'s own mark', async () => {
     const script = { [SWAP_SCRIPT_PATH]: textOf(built.files.get(SWAP_SCRIPT_PATH)) }
     const { packet } = await import('../packet.js')
     const again = await assemblePacket(UNISWAP_PACKET, packet, script)
     expect(again.site.bundleHash).toBe(built.site.bundleHash)
-    const mark = new Uint8Array(readFileSync(new URL('../../../renderer/assets/integrations/uniswap.svg', import.meta.url)))
+    const mark = new Uint8Array(readFileSync(new URL('../icon.svg', import.meta.url)))
     expect(built.files.get(`/${SWAP_ICON}`)).toEqual(mark)
     expect(vetIcon(mark).ok).toBe(true)
   })

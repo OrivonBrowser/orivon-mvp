@@ -11,8 +11,6 @@ import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { FeeNotCovered, LegError } from '../executor.js'
 import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
 import { channelRig, quoteFor, DAI_INPUT, ETH_INPUT, OUTPUT } from './channel-rig.js'
-import { swapRig } from './uniswap-rig.js'
-import { UNISWAP_ID } from '../../../../payments/facilitators/uniswap.js'
 import type { Rig } from './rig.js'
 import { ask, BTC_ADDRESS, BTC_PAYEE, FEES, NOW, PAYEE, rig } from './rig.js'
 
@@ -244,41 +242,5 @@ describe('an installed facilitator: the planner and the executor agree on the ga
 
   it('has no leg from a test network to reserve gas for: a declaration admits only the mainnet', () => {
     expect(readDeclaredLegs(['swap:ETH@sepolia>USDC'])).toMatchObject({ ok: false, reason: 'form' })
-  })
-})
-
-describe('Uniswap: the planner reserves the gas of the swap, and of the allowances it still lacks, beside what the swap takes in', () => {
-  const plan: PaymentAsk = { unit: { symbol: 'USD', decimals: 2 }, accepts: [{ asset: USDC, amount: '1500' }] }
-  const request = (from: string): LegRequest => ({ from: ethereumAsset('mainnet', from), to: USDC, amount: 1_500_000_000n })
-  const swaps = async (r: ReturnType<typeof swapRig>, holdings: readonly Holding[]): Promise<number> =>
-    (await composeRoutes({ ask: plan, holdings, quoters: [r.facilitator], supported: SUPPORTED, now: NOW })).routes.filter((route) => route.legs[0]?.facilitator === UNISWAP_ID).length
-
-  it('with Ether in: offered at the cap, not a wei under it, and the executor signs wherever it is offered', async () => {
-    const probe = swapRig()
-    const leg = (await probe.confirm(request('ETH'))).leg
-    const gas = leg.network?.kind === 'gas' ? leg.network.amount : -1n
-    // The sheet shows the fee of a swap at 300,000 gas; the planner reserves the most the executor signs for it, 700,000.
-    expect(gas).toBe(700_000n * FEES.maxFeePerGas)
-    for (const [held, covers] of [[leg.input + gas, true], [leg.input + gas - 1n, false], [leg.input, false]] as const) {
-      const r = swapRig()
-      r.eth.world.coin = held
-      expect(await swaps(r, [{ asset: ETH, balance: held }]) > 0, `planner with ${String(held)} wei`).toBe(covers)
-      if (covers) expect(await refusedFor(r.executor().start(await r.confirm(request('ETH')), r.signal)), `executor with ${String(held)} wei`).toBeUndefined()
-    }
-  })
-
-  it('with a token in: offered with the Ether for the swap and both allowances at their caps, which is what the executor requires before it sends the first when none is yet given', async () => {
-    const probe = swapRig()
-    const leg = (await probe.confirm(request('DAI'))).leg
-    const gas = leg.network?.kind === 'gas' ? leg.network.amount : -1n
-    for (const [ether, covers] of [[gas, true], [gas - 1n, false], [0n, false]] as const) {
-      const r = swapRig()
-      r.eth.world.coin = ether
-      r.eth.world.token = leg.input
-      const dai = ethereumAsset('mainnet', 'DAI')
-      expect(await swaps(r, [{ asset: dai, balance: leg.input }, { asset: ETH, balance: ether }]) > 0, `planner with ${String(ether)} wei`).toBe(covers)
-      // The executor needs exactly this much when the token has no allowance yet: it refuses a wei under it, before the first allowance, and signs at it.
-      expect(await refusedFor(r.executor().start(await r.confirm(request('DAI')), r.signal)) === undefined, `executor with ${String(ether)} wei`).toBe(ether >= gas)
-    }
   })
 })

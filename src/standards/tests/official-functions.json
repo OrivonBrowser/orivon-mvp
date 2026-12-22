@@ -156,13 +156,6 @@
       "price": "read"
     }
   },
-  "FACILITATOR_0_1": {
-    "functions": {
-      "prepare": "prepare",
-      "quote": "quote",
-      "status": "status"
-    }
-  },
   "FACILITATOR_0_2": {
     "functions": {
       "check": "prepare",

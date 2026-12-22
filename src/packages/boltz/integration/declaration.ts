@@ -16,7 +16,7 @@ export const BOLTZ_DECLARATION_ID = 'boltz-node'
 export const BOLTZ_NODE_NAME = 'Boltz (api.boltz.exchange)'
 export const BOLTZ_ENTRY = 'boltz.html'
 export const BOLTZ_SCRIPT_PATH = '/boltz.js'
-export const BOLTZ_ICON_PATH = 'icon.svg'
+export const BOLTZ_ICON_PATH = 'boltz.svg'
 
 /** The server, as the `host:port` the declaration names it, which is what the broker holds the node to. */
 export const BOLTZ_SERVER = `${new URL(BOLTZ_ENDPOINT).hostname}:443`

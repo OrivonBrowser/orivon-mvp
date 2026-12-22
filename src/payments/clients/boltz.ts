@@ -3,8 +3,8 @@
 // amount is a whole number of satoshis, and a request that is not well formed is refused here, before anything is sent. What an
 // answer means for the person's coins is decided by the facilitator that asks, never here.
 
-import { createBoundedFetch } from './bounded-fetch.js'
-import type { BoundedCall, BoundedFetch, RequestFailure } from './bounded-fetch.js'
+import { createBoundedFetch } from '../bounded-fetch.js'
+import type { BoundedCall, BoundedFetch, RequestFailure } from '../bounded-fetch.js'
 
 export type BoltzFetch = BoundedFetch
 export type BoltzCall = BoundedCall

@@ -3,7 +3,6 @@
 // when the chain has passed its nonce with no receipt for it, not because a server does not know it.
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
-import { BTC_DESTINATION } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { createGraces, REFUSAL_GRACE_MS } from '../executor.js'
@@ -12,12 +11,9 @@ import { releaseHold, settleHold, unholdStep } from '../ethereum-holds.js'
 import { createNonceLedger, GAP_AFTER_MS } from '../nonce-ledger.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
-import type { ThorchainState } from '../thorchain-state.js'
 import { channelRig, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
 import { ask, ethWorld, ETH_ADDRESS, PAYEE, receiptOf, rig } from './rig.js'
-import { swapRig } from './uniswap-rig.js'
-import { thorRig } from './thorchain-rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -194,102 +190,12 @@ describe('the hold of a transaction let go is ended only by that transaction', (
   })
 })
 
-describe('a THORChain deposit after a transaction was let go', () => {
-  const USDC_DEPOSIT = { from: USDC, to: BITCOIN_ASSET, amount: SATS }
-
-  it('a THORChain token deposit after a let-go never signs at the let-go nonce: the allowance is at the missing one and the deposit past it', async () => {
-    const r = thorRig()
-    const nonces = createNonceLedger(() => r.clock.now)
-    letGoAt(nonces, 6, 5)
-    const state = await r.executor(nonces).start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
-    expect(state.swap.approval?.nonce).toBe(5)
-    expect(state.nonce).toBe(7)
-  })
-
-  it('does so as well when the chain\'s count has reached the let-go nonce', async () => {
-    const r = thorRig()
-    const nonces = createNonceLedger(() => r.clock.now)
-    letGoAt(nonces, 6, 5)
-    r.eth.world.count = 6
-    const state = await r.executor(nonces).start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
-    expect(state.swap.approval?.nonce).toBe(7)
-    expect(state.nonce).toBe(8)
-  })
-
-  it('lets go of the allowance with its deposit: the next token deposit signs neither at the allowance\'s nonce nor at the deposit\'s', async () => {
-    const r = thorRig()
-    const nonces = createNonceLedger(() => r.clock.now)
-    const executor = r.executor(nonces)
-    nonces.take(KEY, 5)
-    const state = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
-    expect([state.swap.approval?.nonce, state.nonce]).toEqual([6, 7])
-    const sent = await executor.advance(state, r.signal)
-    r.clock.now += GAP_AFTER_MS
-    await executor.advance(sent, r.signal)
-    expect(nonces.holdOn(state.txid)).toEqual({ missing: 5 })
-    // What the runner does on the person's second press: the deposit goes with the nonces of the allowance signed before it.
-    nonces.letGo(state.txid, undefined, [6])
-    const next = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
-    expect([next.swap.approval?.nonce, next.nonce]).toEqual([5, 8])
-  })
-
-  it('ends a deposit let go with its allowance as first in line once the count has reached the allowance\'s nonce, with the deposit\'s own nonce still ahead', async () => {
-    const r = thorRig()
-    const nonces = createNonceLedger(() => r.clock.now)
-    const executor = r.executor(nonces)
-    nonces.take(KEY, 5)
-    const state = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
-    const sent = await executor.advance(state, r.signal)
-    r.clock.now += GAP_AFTER_MS
-    await executor.advance(sent, r.signal)
-    nonces.letGo(state.txid, undefined, [6])
-    r.eth.world.known.add(state.txid)
-    r.eth.world.count = 6
-    await executor.advance(sent, r.signal)
-    expect(nonces.holdOn(state.txid)).toMatchObject({ taken: true, first: true })
-  })
-
-  it('ends a deposit let go with its allowance as dropped once the count has reached the allowance\'s nonce, and the next token deposit takes the allowance\'s place again', async () => {
-    const r = thorRig()
-    const nonces = createNonceLedger(() => r.clock.now)
-    const executor = r.executor(nonces)
-    nonces.take(KEY, 5)
-    const state = await executor.start(await r.confirm(USDC_DEPOSIT, BTC_DESTINATION), r.signal) as ThorchainState
-    expect([state.swap.approval?.nonce, state.nonce]).toEqual([6, 7])
-    const sent = await executor.advance(state, r.signal)
-    r.clock.now += GAP_AFTER_MS
-    await executor.advance(sent, r.signal)
-    nonces.letGo(state.txid, undefined, [6])
-    // Another payment took the missing 5 and the floor went past the let-go nonces.
-    nonces.take(KEY, 5)
-    r.eth.world.sendError = new PortError('rejected')
-    r.clock.now += 3_600_000 + REFUSAL_GRACE_MS
-    // Below the allowance's number the deposit is followed; at it the allowance is first in line, and nothing shows either.
-    expect(await executor.advance(sent, r.signal)).toMatchObject({ phase: 'broadcast' })
-    r.eth.world.count = 6
-    expect(await executor.advance(sent, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
-    expect(nonces.holdOn(state.txid)).toBeUndefined()
-    // Both nonces went back, so the next payment signs at the count and no gap is left at the allowance's number.
-    expect(await nonces.exclusive(KEY, async (floor) => nonces.free(KEY, Math.max(r.eth.world.count, floor)))).toBe(6)
-  })
-})
-
 describe('the steps of a leg signed after a transaction was let go', () => {
   /** Where the chain's count stands when the leg is signed: below the let-go nonce with each block counted, lagging behind the blocks, or already at the let-go nonce. */
   type Count = 'counted' | 'lagging' | 'reached'
   const place = (eth: ReturnType<typeof ethWorld>, count: Count): void => {
     if (count === 'lagging') eth.port.transactionCount = async () => 5
     if (count === 'reached') eth.world.count = 6
-  }
-
-  const swapOf = async (count: Count) => {
-    const r = swapRig()
-    r.eth.world.token = 10n ** 30n
-    place(r.eth, count)
-    const nonces = createNonceLedger(() => r.world.now)
-    letGoAt(nonces, 6, 5)
-    const state = await r.executor({ nonces }).start(await r.confirm({ from: DAI, to: USDC, amount: 1_500_000_000n }, PAYEE), r.signal)
-    return [...sentNonces(r.eth.world), state.nonce ?? -1]
   }
 
   const channelOf = async (count: Count) => {
@@ -303,7 +209,7 @@ describe('the steps of a leg signed after a transaction was let go', () => {
     return [...sentNonces(r.eth.world), state.nonce ?? -1]
   }
 
-  const legs = [['a Uniswap swap', swapOf], ['a leg of an installed facilitator', channelOf]] as const
+  const legs = [['a leg of an installed facilitator', channelOf]] as const
   const counts = [
     ['counted', 'when a block has the step before it and the count has reached the let-go nonce'],
     ['lagging', 'when its second step is signed before the node counts the first'],

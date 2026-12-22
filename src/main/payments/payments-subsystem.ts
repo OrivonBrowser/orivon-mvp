@@ -9,13 +9,9 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import type { Facilitator } from '../../payments/facilitator.js'
-import { BOLTZ_FACILITATOR_ID } from '../../payments/facilitators/boltz.js'
-import type { AskFreshRefund, BoltzNetwork } from '../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
-import { THORCHAIN_ID } from '../../payments/facilitators/thorchain.js'
-import { UNISWAP_ID } from '../../payments/facilitators/uniswap.js'
 import { sameAsset } from '../../payments/types.js'
 import type { Holding, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
@@ -25,7 +21,6 @@ import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { paymentsTestNetwork } from '../verifier/test-seam.js'
 import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { paymentsFeed, providePaymentsFeed } from '../wallet/payments-feed.js'
 import { registerStuckPayments } from './stuck-conditions.js'
@@ -34,42 +29,39 @@ import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { provideSiteNonces } from '../wallet/site-nonces.js'
 import type { SiteNonces } from '../wallet/site-nonces.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-import { boltzSource } from './boltz-source.js'
 import { directTransferSource } from './direct-transfer-source.js'
-import { createBoltzExecutor } from './executors/boltz.js'
-import type { BoltzPorts } from './executors/boltz-ports.js'
-import { createBoltzPorts, createRouterBoltzClient } from './executors/boltz-router-ports.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
 import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
-import type { PaymentPorts } from './executors/direct-transfer.js'
-import type { LegExecutor } from './executors/executor.js'
+import type { LegExecutor, LegState, Payer } from './executors/executor.js'
+import { createLaterStep } from './executors/facilitator-step.js'
+import type { PaymentPorts } from './executors/ports.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
 import type { NonceLedger } from './executors/nonce-ledger.js'
-import { createThorchainExecutor } from './executors/thorchain.js'
 import { createUnresolvedSends } from './executors/unresolved-sends.js'
-import type { ThorchainPorts } from './executors/thorchain-ports.js'
-import { createThorchainPorts } from './executors/thorchain-router-ports.js'
+import { createRouterPorts } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
-import { createUniswapExecutor } from './executors/uniswap.js'
-import type { UniswapPorts } from './executors/uniswap.js'
-import { createCallPort } from './executors/uniswap-ports.js'
+import { createTakeLegKey } from './leg-key.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount, mainAccountName, payingBalancesOf } from './holdings.js'
-import { devPaymentsSeam, devReceiptsProvable, devSeamEnabled, withDevQuoters } from './dev-fake-executor.js'
+import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
-import type { PaymentRunner, SwapsFile } from './runner.js'
+import type { PaymentRunner } from './runner.js'
+import type { AwayIntegration } from './runner-types.js'
 import { reasonWords } from './payments-view.js'
 import { createSiteNonces } from './site-nonces.js'
-import { openSwapStore } from './swap-store.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
 import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
 import { paymentCarriesOf } from '../install/integration-install-subsystem.js'
 import type { PaymentRulesStore } from './payment-rules-store.js'
-import { thorchainSource } from './thorchain-source.js'
-import { uniswapSource } from './uniswap-source.js'
+
+/** The origin of an installed facilitator's id (`origin#declaration`), or undefined for any other id. */
+function originOfFacilitator (facilitatorId: string): string | undefined {
+  const [origin, declaration] = facilitatorId.split('#')
+  return origin !== undefined && declaration !== undefined && origin.startsWith('https://') ? origin : undefined
+}
 
 export interface PaymentsServices {
   /** The facilitators of the rows that are on, in the person's order, for the site at `origin`. None in a private session. */
@@ -94,10 +86,8 @@ export interface PaymentsServices {
   readonly ruleSettings: PaymentRulesSettings
   /** How a site's own Ethereum transaction takes its nonce after the payments of its address: the one nonce ledger the executors share. */
   readonly siteNonces: SiteNonces
-  /** The file of Lightning swaps: why it cannot be read now, how many of its records are kept unread, and the copies of it that were set aside. */
-  readonly swapsFile: SwapsFile
-  /** Takes the next refund key index of the file of Lightning swaps, which rewrites the file. Only a test build has it, for its seam to have the real file written. */
-  readonly takeRefundIndex?: () => number
+  /** The integration a facilitator's row came from, when that integration is off or gone; undefined while its page can be asked, and for a facilitator of the browser's own. */
+  readonly awayOf: (facilitatorId: string) => AwayIntegration | undefined
   /** What the nonce ledger the Ethereum executors share knows of the transactions that hold an address, for the runner's panel and its Dismiss. */
   readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
   /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
@@ -124,10 +114,6 @@ export interface PaymentsOptions {
   readonly strike?: (principal: string, reason: string) => void
   /** Where the rules are kept. Without it they are kept in memory only. */
   readonly rules?: PaymentRulesStore
-  /** `<userData>/payments`, where the swaps made at Boltz are kept; left out, they are kept in memory only. */
-  readonly dir?: string
-  /** `regtest` only while a test build runs the payments on a regtest network (`paymentsTestNetwork`). */
-  readonly boltzNetwork?: BoltzNetwork
   /** Where the lines that tell why a holding was not read go; the console when left out. */
   readonly log?: (message: string) => void
   /** The budget of one read of the Bitcoin a payment can spend, and of each node call in it, in milliseconds; 15 seconds when left out. */
@@ -138,11 +124,11 @@ const COIN_READ_MS = 15_000
 /** The budget of the reads of what the paying address holds, in milliseconds. */
 const ETHER_READ_MS = 15_000
 
-/** The fresh address of the person's own that a swap's refund asks for when it falls due, or the words of why the wallet gave none, such as a wallet that has not started. */
-export function refundAddressOf (readers: () => WalletReaders | undefined): AskFreshRefund {
-  return async (accept, signal) => {
+/** A fresh address of the person's own for a later step to pay, or the words of why the wallet gave none, such as a wallet that has not started. */
+export function refundAddressOf (readers: () => WalletReaders | undefined): NonNullable<RouterPortsDeps['freshBitcoin']> {
+  return async (signal) => {
     const held = readers()
-    return held === undefined ? { ok: false, reason: 'the wallet is not started' } : await paymentsFreshBitcoin(held.service)(accept, signal)
+    return held === undefined ? { ok: false, reason: 'the wallet is not started' } : await paymentsFreshBitcoin(held.service)(() => undefined, signal)
   }
 }
 
@@ -154,55 +140,65 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
     const readers = options.readers()
     const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
-    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses }
+    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses, freshBitcoin: refundAddressOf(options.readers) }
   }
-  const portsFor = (origin: string): ThorchainPorts => createThorchainPorts(routerDeps())(origin)
-  const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
-  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now, noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } })
-  const boltz = {
-    now: options.now,
-    network: options.boltzNetwork ?? 'mainnet',
-    swaps: boltzSwaps,
-    portsFor: boltzPortsFor,
-    clientFor: (origin: string) => createRouterBoltzClient(() => routerDeps().callInternal, origin),
-    accountName: async (): Promise<string | undefined> => {
-      const readers = options.readers()
-      return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
-    }
-  }
-  const refundAddress = refundAddressOf(options.readers)
+  const portsFor = (origin: string): PaymentPorts => createRouterPorts(routerDeps())(origin)
   const nonces = createNonceLedger(options.monotonic)
   const unresolved = createUnresolvedSends()
   const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved }
-  const swaps = {
+  const takeLegKey = createTakeLegKey({
+    portsFor,
+    accountName: async () => {
+      const readers = options.readers()
+      return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
+    }
+  })
+  const channel = createChannelFacilitators({
+    entries: options.entries,
+    callInternal: options.callInternal,
+    strike: options.strike ?? (() => undefined),
     now: options.now,
-    monotonic: options.monotonic,
-    nonces,
     receiptsProvable: options.receiptsProvable,
-    portsFor: (origin: string): UniswapPorts => ({ ...portsFor(origin), call: createCallPort(options.provenRead() ?? noProvenRead, origin) })
-  }
-  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable, ethereumFees: async (origin, signal) => await portsFor(origin).eth.fees(signal ?? new AbortController().signal).catch((): null => null) })
+    ethereumFees: async (origin, signal) => await portsFor(origin).eth.fees(signal ?? new AbortController().signal).catch((): null => null),
+    bitcoinFeeRate: async (origin, signal) => await portsFor(origin).btc.feeRate(signal ?? new AbortController().signal).catch((): null => null),
+    takeLegKey
+  })
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
-    sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor }), boltzSource(boltz)],
+    sources: [directTransferSource(direct)],
     privateSession: options.privateSession
   })
-  const executors = new Map<string, LegExecutor>([
-    [DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)],
-    [UNISWAP_ID, createUniswapExecutor(swaps)],
-    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, monotonic: options.monotonic, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor, refundAddress, unresolved })],
-    [THORCHAIN_ID, createThorchainExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved })]
-  ])
+  const executors = new Map<string, LegExecutor>([[DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)]])
   const payoutClaims = new Set<string>()
   const channelExecutors = new Map<string, LegExecutor>()
+  // A leg of an installed facilitator goes on whether or not its row is still there: what is signed is sent and followed, and what needs the page waits for it (`awayOf`).
   const channelExecutorFor = (facilitatorId: string): LegExecutor | undefined => {
-    if (!channel.isInstalled(facilitatorId)) return undefined
+    if (originOfFacilitator(facilitatorId) === undefined) return undefined
     const have = channelExecutors.get(facilitatorId)
     if (have !== undefined) return have
-    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
-    channelExecutors.set(facilitatorId, made)
-    return made
+    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    const executor: LegExecutor = {
+      ...made,
+      refund: createLaterStep({
+        portsFor,
+        next: async (origin, transaction, keep, details, signal) => ({ kind: 'spend', standard: 'BTC_0_1', ...await channel.nextOf(facilitatorId, origin, transaction, keep, details, signal) }),
+        // What the facilitator's `status` says now, for a step that is due: it may have been paid after all, or the coins may have come back another way.
+        recheck: async (state, _payer: Payer, signal) => {
+          const { step: _step, ...unsigned }: LegState = state
+          const found = await made.advance(unsigned, signal)
+          return found.phase === 'done' || found.phase === 'refunded' ? found : undefined
+        }
+      })
+    }
+    channelExecutors.set(facilitatorId, executor)
+    return executor
+  }
+  const awayOf = (facilitatorId: string): AwayIntegration | undefined => {
+    const origin = originOfFacilitator(facilitatorId)
+    if (origin === undefined) return undefined
+    const row = options.entries().find((entry) => entry.id === facilitatorId && entry.type === 'payment')
+    return row?.state === 'on' ? undefined : { site: new URL(origin).host, off: row !== undefined }
   }
   const rules = options.rules ?? createPaymentRulesStore({ path: null })
   const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
@@ -234,11 +230,12 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
+    awayOf,
     executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
     portsFor,
     codeAt: async (origin, address, network, signal) => {
       try {
-        return (await portsFor(origin).code(address, signal, network)).length > 0
+        return (await portsFor(origin).eth.code(address, signal, network)).length > 0
       } catch {
         return null
       }
@@ -247,8 +244,6 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     priority: registry.priority,
     ruleSettings,
     siteNonces: createSiteNonces(nonces, { reads: (origin) => portsFor(origin).eth }),
-    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside, canSetAside: boltzSwaps.canSetAside, setAside: boltzSwaps.setAside },
-    ...(devSeamEnabled ? { takeRefundIndex: boltzSwaps.takeIndex } : {}),
     holds: nonces,
     heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
@@ -330,8 +325,6 @@ export const paymentsSubsystem: Subsystem = {
       monotonic: () => performance.now(),
       strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
       rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')), renamed: new Map(paymentCarriesOf().map((carry) => [carry.payment, carry.to])), noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } }),
-      ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
-      boltzNetwork: paymentsTestNetwork() ?? 'mainnet'
     })
     const services = base
     provideSiteNonces(services.siteNonces)
@@ -353,7 +346,7 @@ export const paymentsSubsystem: Subsystem = {
       heldSends: services.heldSends,
       now: Date.now,
       delay: realDelay,
-      swapsFile: services.swapsFile,
+      awayOf: services.awayOf,
       noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) },
       ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })
     })

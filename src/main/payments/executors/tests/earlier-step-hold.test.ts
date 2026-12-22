@@ -11,11 +11,8 @@ import type { After, NonceLedger } from '../nonce-ledger.js'
 import { channelRig, CONTRACT, ETH_INPUT, preparedFor, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
 import { ask, ETH_ADDRESS, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
-import { swapRig } from './uniswap-rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
-const DAI = ethereumAsset('mainnet', 'DAI')
-const USDC = ethereumAsset('mainnet', 'USDC')
 const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
 /** A payment that waits asks the chain again after a moment, whatever the ledger's clock says: the clock is moved by the test, and the wait is not for real time. */
@@ -54,27 +51,6 @@ const errorOf = async (run: Promise<unknown>): Promise<LegError> => {
   return caught
 }
 
-async function swap (): Promise<World> {
-  const r = swapRig()
-  r.eth.world.token = 10n ** 30n
-  r.world.mine = false
-  const nonces = createNonceLedger(() => r.world.now, quickly)
-  const executor = r.executor({ nonces })
-  const request = { from: DAI, to: USDC, amount: 1_500_000_000n }
-  return {
-    nonces, signal: r.signal, eth: r.eth,
-    first: async (told) => await errorOf(executor.start(recorded(await r.confirm(request, PAYEE), told), r.signal)),
-    next: async (signal) => await executor.start(await r.confirm(request, PAYEE), signal ?? r.signal),
-    mining: (on) => { r.world.mine = on },
-    signs: () => r.eth.world.signs,
-    pass: (ms) => { r.world.now += ms },
-    restart: () => {
-      const fresh = createNonceLedger(() => r.world.now, quickly)
-      return { executor: r.executor({ nonces: fresh }), nonces: fresh }
-    }
-  }
-}
-
 /** A facilitator whose first request is an allowance (a token goes in) or a call that moves no Ether (Ether goes in), then the request that pays. */
 async function channel (from: 'DAI' | 'ETH'): Promise<World> {
   const r = channelRig()
@@ -102,7 +78,6 @@ async function channel (from: 'DAI' | 'ETH'): Promise<World> {
 }
 
 const cases: ReadonlyArray<readonly [string, () => Promise<World>, SentStep]> = [
-  ['an allowance of a swap on Uniswap', swap, 'allowance'],
   ['an allowance ahead of a leg of an installed facilitator', async () => await channel('DAI'), 'step'],
   ['a call that moves no Ether ahead of a leg of an installed facilitator that takes Ether in', async () => await channel('ETH'), 'step']
 ]

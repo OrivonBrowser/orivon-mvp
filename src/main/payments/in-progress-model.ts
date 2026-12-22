@@ -15,9 +15,6 @@ import type { KeptLayout, KeptShape, Written } from '../integrations/kept-list.j
 import { unknownMembers } from '../integrations/unread-rows.js'
 import type { Ending, Expected, LegPhase, LegState, PendingStep, SentStep } from './executors/executor.js'
 import { ENDINGS, SENT_STEPS } from './executors/executor.js'
-import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
-import { MAX_REFUND_ADDRESSES } from './executors/thorchain-state.js'
-import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { isFinishedState, RUN_STATES } from './leg-states.js'
 import { readHeldNotes, readPreparedNotes } from './leg-notes.js'
@@ -160,49 +157,6 @@ function readExpected (value: unknown): Expected | undefined {
   return { kind, to, amount, ...(token === undefined ? {} : { token }), ...(senders === undefined ? {} : { senders: senders as string[] }) }
 }
 
-const SWAP_CHAINS: readonly SwapChain[] = ['BTC', 'ETH']
-
-function readPayout (value: unknown): SwapPayout | undefined {
-  if (!isObject(value)) return undefined
-  const { chain, kind, destination, notation, token, minimum } = value
-  if (!SWAP_CHAINS.includes(chain as never) || typeof destination !== 'string' || !ADDRESS.test(destination) || typeof notation !== 'string' || !ADDRESS.test(notation)) return undefined
-  if (typeof minimum !== 'string' || !DECIMAL.test(minimum)) return undefined
-  // Bitcoin pays Bitcoin; Ethereum pays Ether or a token, and a token is named exactly when the payout is one.
-  if (chain === 'BTC' ? kind !== 'bitcoin' || token !== undefined : kind === 'token' ? typeof token !== 'string' || !ADDRESS.test(token) : kind !== 'ether' || token !== undefined) return undefined
-  return { chain: chain as SwapChain, kind: kind as SwapPayout['kind'], destination, notation, ...(token === undefined ? {} : { token: token as string }), minimum }
-}
-
-function readSwapDeposit (value: unknown): SwapDeposit | undefined {
-  if (!isObject(value)) return undefined
-  const { vault, asset, amount, router, expiration } = value
-  if (typeof vault !== 'string' || !ADDRESS.test(vault) || typeof router !== 'string' || !ADDRESS.test(router)) return undefined
-  if (asset !== null && (typeof asset !== 'string' || !ADDRESS.test(asset))) return undefined
-  if (typeof amount !== 'string' || !DECIMAL.test(amount) || typeof expiration !== 'string' || !DECIMAL.test(expiration)) return undefined
-  return { vault, asset, amount, router, expiration }
-}
-
-function readApproval (value: unknown): SwapApproval | undefined {
-  if (!isObject(value)) return undefined
-  const { signedHex, txid, nonce } = value
-  if (typeof signedHex !== 'string' || signedHex.length > MAX_SIGNED_HEX || !HEX.test(signedHex) || typeof txid !== 'string' || !TXID.test(txid) || !natural(nonce)) return undefined
-  return { signedHex, txid, nonce }
-}
-
-/** What a THORChain leg is waiting on, or undefined when it is not the shape that executor writes: the leg could not be resumed from it, so the record stays text. */
-function readSwap (value: unknown, network: LegState['network']): SwapProgress | undefined {
-  if (!isObject(value)) return undefined
-  const { stage, source, refundTo } = value
-  const payout = readPayout(value['payout'])
-  const deposit = value['deposit'] === undefined ? undefined : readSwapDeposit(value['deposit'])
-  const approval = value['approval'] === undefined ? undefined : readApproval(value['approval'])
-  if (stage !== 'deposit' && stage !== 'swapping') return undefined
-  if (payout === undefined || !SWAP_CHAINS.includes(source as never) || (value['deposit'] !== undefined && deposit === undefined) || (value['approval'] !== undefined && approval === undefined)) return undefined
-  // The chain it is deposited on is the chain of the held transaction, and the chain it pays out on is the other one; an Ethereum deposit names the router that took it.
-  if (network !== (source === 'BTC' ? 'bitcoin' : 'ethereum') || payout.chain === source || (source === 'ETH') !== (deposit !== undefined)) return undefined
-  if (!Array.isArray(refundTo) || refundTo.length > MAX_REFUND_ADDRESSES || !refundTo.every((address) => typeof address === 'string' && ADDRESS.test(address))) return undefined
-  return { stage, source: source as SwapChain, payout, refundTo: refundTo as string[], ...(deposit === undefined ? {} : { deposit }), ...(approval === undefined ? {} : { approval }) }
-}
-
 /**
  * The ends a record kept before the end was a fixed code is known by: the words it was written with. A record that has these words and no code is read as that end, so that
  * what is kept and watched survives the words being worded again. The words here are frozen, never edited with the live ones.
@@ -300,11 +254,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(preimage === undefined ? {} : { preimage: preimage as string }),
     ...(payout === undefined ? {} : { payout: payout as string })
   }
-  if (executor !== THORCHAIN_EXECUTOR_ID) return held
-  const swap = readSwap(value['swap'], network)
-  if (swap === undefined) return undefined
-  const swapping: ThorchainState = { ...held, swap }
-  return swapping
+  return held
 }
 
 function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): StoredLeg | undefined {

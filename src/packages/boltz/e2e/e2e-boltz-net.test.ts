@@ -64,10 +64,10 @@ const swapRequest = { invoice: INVOICE, refundPublicKey: REFUND_KEY, pairHash: P
 it('[app:boltz-node-is-added-at-first-start] the Boltz node is a row of a fresh profile, added as Add adds it: the type, the one server its pattern names and no grant of its own for the browser\'s payments', async () => {
   const userData = profileOf(app)
   const rows = readInstalledEntries(userData).filter((entry) => entry.origin === ORIGIN)
-  expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key }))).toEqual([{ id: ROW, type: 'network-node', key: CODE }])
+  expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key }))).toEqual([{ id: ROW, type: 'network-node', key: CODE }, { id: `${ORIGIN}#swap`, type: 'payment', key: 'payment' }])
   const records = readStoredGrants(userData).filter((record) => record.origin === ORIGIN)
-  expect(records.map((record) => record.declarationId)).toEqual(['boltz-node'])
-  const grants = records[0]?.grants ?? []
+  expect(records.map((record) => record.declarationId).sort()).toEqual(['boltz-node', 'swap'])
+  const grants = records.find((record) => record.declarationId === 'boltz-node')?.grants ?? []
   expect(grants.map((grant) => grant.id)).toContain('network-node')
   // The code is any site's to ask for, so answering the browser's payments is no grant of its own.
   expect(grants.map((grant) => grant.id)).not.toContain('browser-calls')

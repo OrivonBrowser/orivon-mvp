@@ -119,11 +119,11 @@ export function createSwapRow (surface: Pick<OrivonIntegrationHost, 'refusal'>, 
       if (read === undefined) throw surface.refusal('not a leg of this facilitator')
       const payee = readPayee(details.destination)
       if ('refused' in payee) throw surface.refusal(payee.refused)
-      if (!(leg.expiresAt > now())) throw surface.refusal('the quote has ended; ask for the payment again')
+      if (!(leg.expiresAt > now())) throw unavailable('the quote has ended; ask for the payment again')
       const call = await proven(context)
       const priced = call === null ? null : await priceRoutes(call, read.pair, read.output)
       if (priced === null) throw unavailable('no pool prices the swap now')
-      if (priced.amountIn > read.input) throw surface.refusal('the price has moved past the limit that was confirmed')
+      if (priced.amountIn > read.input) throw unavailable('the price has moved past the limit that was confirmed')
       // What the swap may spend is the confirmed limit or, when the price is lower now, that price and its margin: no wrap and no allowance is above the fresh quote.
       const cap = amountInMaxOf(priced.amountIn) < read.input ? amountInMaxOf(priced.amountIn) : read.input
       const transactions = transactionsOf({ pair: read.pair, route: priced.route, amountOut: read.output, amountInMax: cap, recipient: payee.address, deadline: BigInt(Math.floor(leg.expiresAt / 1000)) })

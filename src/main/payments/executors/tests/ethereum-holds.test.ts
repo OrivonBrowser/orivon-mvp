@@ -1,5 +1,5 @@
-// Every Ethereum leg holds its paying address from its signature until a block shows it: a direct transfer of Ether or of a token, a swap on Uniswap and a leg of
-// an installed facilitator, as a THORChain deposit does. A payment begun from the address meanwhile waits, so a nonce is never taken behind an unsent one (a
+// Every Ethereum leg holds its paying address from its signature until a block shows it: a direct transfer of Ether or of a token and a leg of
+// an installed facilitator. A payment begun from the address meanwhile waits, so a nonce is never taken behind an unsent one (a
 // gap that strands every later payment) and a balance is never read that a payment sent and not mined has still to take (a transfer the chain mines as a revert).
 import { describe, expect, it } from 'vitest'
 import { ethereumAsset } from '../../../../payments/assets.js'
@@ -13,7 +13,6 @@ import { HOLD_STEP_MARGIN_MS } from '../ethereum-holds.js'
 import { channelRig } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
 import { ask, ETH_ADDRESS, NOW, PAYEE, receiptOf, rig } from './rig.js'
-import { swapRig } from './uniswap-rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -74,24 +73,6 @@ function direct (asset: typeof ETH, amount: bigint): () => Promise<World> {
   }
 }
 
-async function swap (): Promise<World> {
-  const r = swapRig()
-  r.world.mine = false
-  const nonces = createNonceLedger(() => r.world.now)
-  const executor = r.executor({ nonces })
-  return {
-    nonces, executor, signal: r.signal, eth: r.eth, mine: minedBy(r.eth),
-    pay: async (signal) => await executor.start(await r.confirm({ from: ETH, to: USDC, amount: 1_500_000_000n }, PAYEE), signal ?? r.signal),
-    signs: () => r.eth.world.signs,
-    setNow: (ms) => { r.world.now = ms },
-    restart: () => {
-      const fresh = createNonceLedger(() => r.world.now)
-      const next = r.executor({ nonces: fresh })
-      return { executor: next, nonces: fresh, pay: async (signal) => await next.start(await r.confirm({ from: ETH, to: USDC, amount: 1_500_000_000n }, PAYEE), signal ?? r.signal) }
-    }
-  }
-}
-
 async function channel (): Promise<World> {
   const r = channelRig()
   r.world.mine = false
@@ -113,7 +94,6 @@ async function channel (): Promise<World> {
 const cases: ReadonlyArray<readonly [string, () => Promise<World>]> = [
   ['a direct transfer of Ether', direct(ETH, 10n ** 17n)],
   ['a direct transfer of a token', direct(USDC, 1_000_000n)],
-  ['a swap on Uniswap', swap],
   ['a leg of an installed facilitator', channel]
 ]
 

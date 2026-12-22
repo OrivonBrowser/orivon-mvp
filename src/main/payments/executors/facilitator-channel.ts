@@ -10,7 +10,6 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { readDirectAsset } from '../../../payments/assets.js'
 import { decodeBolt11 } from '../../../payments/bolt11.js'
 import type { PreparedLeg } from '../../../payments/facilitator.js'
-import { readPayee } from '../../../payments/facilitators/uniswap.js'
 import { readSteps } from '../../../payments/facilitator-steps.js'
 import type { SignStep } from '../../../payments/facilitator-steps.js'
 import { ethFeesInBounds, STEP_GAS_LIMIT } from '../../../payments/fees.js'
@@ -20,6 +19,8 @@ import type { AssetRef, Leg } from '../../../payments/types.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
+import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/claimed-selectors.js'
+import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { abandonBitcoin, advanceBitcoin, DEPOSIT_LATE_FAILURE, SEEN_STEP_MS, signDeposit, watchSend } from './bitcoin-transfer.js'
 import type { BitcoinDeps } from './bitcoin-transfer.js'
@@ -185,6 +186,15 @@ async function sendAndWait (run: Run, turn: Turn, step: SignStep, cap: bigint): 
 /** A Lightning invoice is a destination of its own kind: nothing the browser reads shows it paid. */
 const isInvoice = (asset: AssetRef): boolean => asset.code === 'LN_0_1' && asset.asset === 'BTC'
 
+/** The payee as an address, or why funds sent there could not be taken back: not an address, the zero address, or a contract the browser pins (a token, a router, a stand-in a router reads). */
+function readPayee (destination: string): { readonly address: string } | { readonly refused: string } {
+  const bytes = parseAddress(destination)
+  if (bytes === null) return { refused: 'not an Ethereum address' }
+  if (bytes.every((byte) => byte === 0)) return { refused: 'the zero address cannot give funds back' }
+  if (isContractOfTheBrowser(destination)) return { refused: 'that address is a contract that cannot give funds back' }
+  return { address: toChecksumAddress(bytes) }
+}
+
 /** What the leg must pay out, from its output asset and destination; an invoice is kept by its payment hash. */
 function expectedOf (leg: Leg, destination: string, inputChain: number | undefined, contracts: readonly string[]): Expected {
   const amount = leg.output.toString()
@@ -200,7 +210,7 @@ function expectedOf (leg: Leg, destination: string, inputChain: number | undefin
   if (out.kind === 'bitcoin') return decodeAddress(destination) === null ? refuse('the payee is not a Bitcoin address') : { kind: 'bitcoin', to: destination, amount }
   if (out.test || (inputChain !== undefined && out.chainId !== inputChain)) return refuse('the leg is not between assets that can be carried out here')
   const payee = readPayee(destination)
-  if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
+  if ('refused' in payee) return refuse(`the payee is not one that can be paid: ${payee.refused}`)
   // A token the quote named (the one that goes in, for its approval) is never a contract whose Transfer pays out.
   const senders = contracts.filter((named) => !isPinnedContract(named))
   return out.kind === 'ether' ? { kind: 'ether', to: payee.address, amount } : { kind: 'token', to: payee.address, amount, token: out.token.contract, senders }

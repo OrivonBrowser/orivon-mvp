@@ -70,7 +70,7 @@ describe('what else is browser-only stays the browser\'s alone', () => {
     expect(view.isBrowserOnly('PASSWORD_0_1')).toBe(true)
     expect(codesOf(nodeDeclaration('n', ['PASSWORD_0_1']))).toEqual(['core-answered'])
     expect(codesOf(nodeDeclaration('n', ['ACCOUNT_0_1']))).toEqual(['wrong-kind'])
-    expect(codesOf(nodeDeclaration('n', ['FACILITATOR_0_1']))).toEqual(['wrong-kind'])
+    expect(codesOf(nodeDeclaration('n', ['FACILITATOR_0_2']))).toEqual(['wrong-kind'])
     expect(codesOf(nodeDeclaration('n', ['PROTOCOL_0_1']))).toEqual(['wrong-kind'])
   })
 

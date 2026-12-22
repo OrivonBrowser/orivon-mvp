@@ -5,7 +5,7 @@
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { FACILITATOR_CODE } from '../../integrations/dependency-graph.js'
-import { BITCOIN_DECIMALS, ETHEREUM_CODE, ETHEREUM_DECIMALS, readDirectAsset } from '../../payments/assets.js'
+import { BITCOIN_DECIMALS, ETHEREUM_CODE, ETHEREUM_DECIMALS, LIGHTNING, readDirectAsset } from '../../payments/assets.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import type { Facilitator, LegKey } from '../../payments/facilitator.js'
@@ -50,7 +50,10 @@ const rowOf = (entries: readonly IntegrationEntry[], id: string): IntegrationEnt
 /** Whether the browser must be able to check an Ethereum receipt to carry a route out: it spends or delivers an asset of Ethereum. */
 const needsReceipts = (leg: DeclaredLeg): boolean => leg.from.code === ETHEREUM_CODE || leg.to.code === ETHEREUM_CODE
 
-/** The assets a row can start a route from: the coin or token each declared route takes in, once each. */
+/**
+ * The assets a row brings to the planner, once each: the coin or token each declared route takes in, and an invoice for a route that ends in one, since only an ask for an
+ * asset listed here is planned at all (`composeRoutes`).
+ */
 export function startingAssets (entry: IntegrationEntry, offers: (leg: DeclaredLeg) => boolean = () => true): readonly SupportedAsset[] {
   const out: SupportedAsset[] = []
   for (const leg of declaredLegsOf(entry)) {
@@ -58,6 +61,7 @@ export function startingAssets (entry: IntegrationEntry, offers: (leg: DeclaredL
     if (direct === undefined || !offers(leg) || out.some((have) => sameAsset(have.asset, leg.from))) continue
     out.push({ asset: leg.from, decimals: direct.kind === 'bitcoin' ? BITCOIN_DECIMALS : direct.kind === 'ether' ? ETHEREUM_DECIMALS : direct.token.decimals })
   }
+  if (declaredLegsOf(entry).some((leg) => offers(leg) && sameAsset(leg.to, LIGHTNING))) out.push({ asset: LIGHTNING, decimals: BITCOIN_DECIMALS })
   return out
 }
 

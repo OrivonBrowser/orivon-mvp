@@ -113,7 +113,7 @@ describe('preparing a leg', () => {
     expect(prepared).toMatchObject({ input: leg.input, output: leg.output, fee: leg.fee, target: MAINNET.router })
     expect(prepared.steps).toHaveLength(1)
     expect(prepared.steps[0]).toMatchObject({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: MAINNET.router, value: leg.input } })
-    expect(readSteps(prepared.steps, { from: { code: 'ETH_0_1', asset: 'ETH' }, input: BigInt(leg.input), contracts: leg.contracts, signs: leg.steps })).toMatchObject({ ok: true })
+    expect(readSteps(prepared.steps, { from: { code: 'ETH_0_1', asset: 'ETH' }, input: BigInt(leg.input), contracts: leg.contracts, signs: leg.steps, until: Number.MAX_SAFE_INTEGER })).toMatchObject({ ok: true })
   })
 
   it('writes the two approvals and the router call for a token, none above what was confirmed and none without a limit', async () => {
@@ -139,7 +139,7 @@ describe('preparing a leg', () => {
     const r = rig()
     const leg = await quoted(r)
     r.world.pools = (key) => key === single(token('WETH'), token('USDC'), 500) ? BigInt(leg.input) + 1n : undefined
-    await expect(r.call('prepare', leg, { destination: PAYEE })).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('moved past the limit') })
+    await expect(r.call('prepare', leg, { destination: PAYEE })).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('moved past the limit') })
     r.world.pools = () => undefined
     await expect(r.call('prepare', leg, { destination: PAYEE })).rejects.toMatchObject({ code: 'unavailable' })
   })
@@ -148,7 +148,7 @@ describe('preparing a leg', () => {
     const r = rig()
     const leg = await quoted(r)
     await expect(r.call('prepare', leg, { destination: token('USDC') })).rejects.toMatchObject({ code: 'invalid' })
-    await expect(r.call('prepare', { ...leg, expiresAt: NOW }, { destination: PAYEE })).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('has ended') })
+    await expect(r.call('prepare', { ...leg, expiresAt: NOW }, { destination: PAYEE })).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('has ended') })
     for (const other of [{ ...leg, mechanism: 'transfer' }, { ...leg, target: PAYEE }, { ...leg, target: undefined }, { ...leg, to: asset('WETH') }, { ...leg, input: '0' }]) {
       await expect(r.call('prepare', other, { destination: PAYEE })).rejects.toMatchObject({ code: 'invalid' })
     }

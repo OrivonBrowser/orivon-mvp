@@ -4,8 +4,6 @@ import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
 import type { Leg } from '../../../payments/types.js'
 import { PayeeRefused } from '../../../payments/facilitator.js'
-import { ThorchainRefusal } from '../../../payments/facilitators/thorchain.js'
-import { UniswapRefusal } from '../../../payments/facilitators/uniswap.js'
 import { prepareLater, stopOfWaitingLeg } from '../prepare-later.js'
 import type { PrepareDeps } from '../prepare-later.js'
 import { fakeFacilitator, heldOf, legOf, NOW, OWN, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
@@ -56,27 +54,9 @@ describe('a later leg, when its turn comes', () => {
     expect(await prepareLater(depsOf(fakeFacilitator({ prepare: async () => { throw new Error('down') } })), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
   })
 
-  it('ends a leg whose payee its facilitator refuses with the words of a failed check and no retry, since another look cannot change that answer', async () => {
-    const refuses = (reason: ConstructorParameters<typeof ThorchainRefusal>[0]): Facilitator => fakeFacilitator({ prepare: async () => { throw new ThorchainRefusal(reason, 'the payee is a contract') } })
-    expect(await prepareLater(depsOf(refuses('destination')), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'check-failed', retry: false })
-    expect(await prepareLater(depsOf(refuses('halted')), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
-  })
-
-  it('ends a leg whose payee Uniswap refuses the same way, and retries any other refusal of it', async () => {
-    const refuses = (reason: ConstructorParameters<typeof UniswapRefusal>[0]): Facilitator => fakeFacilitator({ prepare: async () => { throw new UniswapRefusal(reason, 'no') } })
-    expect(await prepareLater(depsOf(refuses('lost-funds')), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'check-failed', retry: false })
-    expect(await prepareLater(depsOf(refuses('destination')), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'check-failed', retry: false })
-    expect(await prepareLater(depsOf(refuses('leg')), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
-  })
-
   it('ends a leg an installed facilitator refused, with no retry', async () => {
     const refuses = fakeFacilitator({ prepare: async () => { throw new PayeeRefused('the facilitator refused this payment') } })
     expect(await prepareLater(depsOf(refuses), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'check-failed', retry: false })
-  })
-
-  it('retries a leg whose payee it could not read the chain for, since that is the service failing and not an answer about the address', async () => {
-    const unread = fakeFacilitator({ prepare: async () => { throw new ThorchainRefusal('unchecked', 'the destination could not be checked for a contract') } })
-    expect(await prepareLater(depsOf(unread), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
   })
 
   it('is judged against the rules the person has now, and a rule set aside for this payment does not stop it', async () => {

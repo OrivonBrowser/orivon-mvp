@@ -4,7 +4,7 @@ import { PINNED_TOKENS } from '../../../../wallet/eth/tokens.js'
 import { fromThorUnits, quantized, shortNotationOf, thorAssetOf, thorPairOf, thorQuantum, toThorUnits, toThorUnitsCeil } from '../thorchain-assets.js'
 import type { ThorAsset } from '../thorchain-assets.js'
 import { expectedFor, limitOf, MAX_OP_RETURN_BYTES, memoMismatch, SLIPPAGE_BPS, swapMemo } from '../thorchain-memo.js'
-import { BTC_DESTINATION, ETH_DESTINATION } from '../../../../payments/facilitators/tests/thorchain-support.js'
+import { BTC_DESTINATION, ETH_DESTINATION } from './thorchain-support.js'
 
 const asset = (ref: Parameters<typeof thorAssetOf>[0]): ThorAsset => thorAssetOf(ref) as ThorAsset
 const BTC = asset(BITCOIN_ASSET)

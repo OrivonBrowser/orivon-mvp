@@ -26,8 +26,9 @@ import { readRows } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { seam } from './channel-support.js'
 import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig, startHost } from './swap-facilitator-support.js'
-import { addSwapSite, askToPay, holdingTokens, nextSignature, payBy, startExplorer } from './swap-pay-support.js'
+import { addSwapSite, askToPay, holdingTokens, nextSignature, payBy } from './swap-pay-support.js'
 import { EVERY_LEG } from '../apps/integrations/swap-facilitator/site.mjs'
+import { startEsploraNames } from '../support/esplora-fixture.js'
 import { BIP84, funding, ownScript } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import type { SwapRun } from './swap-facilitator-support.js'
 import { WALLET_ACCOUNT_LABEL } from './wallet-package-support.js'
@@ -213,8 +214,8 @@ const COIN = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 2_000_000
 
 it('[app:pay-third-party-facilitator-every-shape] asks a signature for a token allowed through Permit2 and a payout in Ether, for a Bitcoin deposit with its memo, and for Ether that pays Bitcoin', async () => {
   const chain = await startEthRpcFixture({ handle: holdingTokens })
-  const explorer = await startExplorer([{ address: PAYING, txid: COIN.txid, hex: Buffer.from(COIN.raw).toString('hex'), sats: 2_000_000 }])
-  const every = await launchSwapRig(chain.url, { legs: EVERY_LEG, explorer: { identity: explorer.identity, servers: explorer.names.servers } })
+  const names = await startEsploraNames({ coins: [{ address: PAYING, txid: COIN.txid, hex: Buffer.from(COIN.raw).toString('hex'), sats: 2_000_000 }], mines: true })
+  const every = await launchSwapRig(chain.url, { legs: EVERY_LEG, esplora: names })
   try {
     await stubNativeDialogs(every.app)
     await addSwapSite(every.app)
@@ -252,10 +253,10 @@ it('[app:pay-third-party-facilitator-every-shape] asks a signature for a token a
     expect(seen.prepares.map((each) => each.details['destination'])).toEqual([ETH_TO, ETH_TO, MERCHANT])
     expect(JSON.stringify(seen.quotes)).not.toContain(MERCHANT)
     expect(chain.sends).toEqual([])
-    expect(explorer.names.first.requests.filter((each) => each.method === 'POST')).toEqual([])
+    expect(names.first.requests.filter((each) => each.method === 'POST')).toEqual([])
   } finally {
     await every.close()
-    await explorer.close()
+    await names.close()
     await chain.close()
   }
-}, QA_TEST_TIMEOUT_MS * 4)
+}, QA_TEST_TIMEOUT_MS)

@@ -20,6 +20,7 @@ import { OG_PACKET } from './og/main/index.js'
 import { SEARCH_PACKET } from './search/main/index.js'
 import { SWARM_PACKET } from './swarm/listing.js'
 import { THORCHAIN_PACKET } from './thorchain/main/index.js'
+import { UNISWAP_PACKET } from './uniswap/main/index.js'
 import { WALLET_PACKET } from './wallet/main/index.js'
 import { WEB3_PACKET } from './web3/main/index.js'
 
@@ -33,6 +34,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   ETHFS_PACKET,
   WEB3_PACKET,
   THORCHAIN_PACKET,
+  UNISWAP_PACKET,
   ENS_PACKET,
   OG_PACKET,
   SEARCH_PACKET,

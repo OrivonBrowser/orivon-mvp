@@ -1,12 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
-import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
-import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
-import { node, single } from '../../../payments/facilitators/tests/uniswap-node.js'
-import { amountInMaxOf } from '../../../payments/facilitators/uniswap-swap.js'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { composeRoutes } from '../../../payments/compose.js'
 import { ASK, BTC as BTC_ASSET, ETH as ETH_ASSET, hold, NOW as PLAN_NOW, pair, quoted, quoter, SUPPORTED, USDC } from '../../../payments/tests/fixtures.js'
@@ -24,20 +19,11 @@ import { PAYMENT_KEY } from '../facilitator-registry.js'
 import { createPaymentsServices, refundAddressOf, storedRules } from '../payments-subsystem.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
-import type { BoltzExecutorDeps } from '../executors/boltz.js'
 
 const SITE = 'https://shop.eth'
 const ACCEPT = (): undefined => undefined
 const NEVER_STOPPED = new AbortController().signal
-const made = vi.hoisted(() => ({ boltz: [] as unknown[] }))
-vi.mock('../executors/boltz.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../executors/boltz.js')>()
-  return { ...actual, createBoltzExecutor: (deps: Parameters<typeof actual.createBoltzExecutor>[0]) => { made.boltz.push(deps); return actual.createBoltzExecutor(deps) } }
-})
 const direct: IntegrationEntry = { id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Direct transfer (built in)', scope: 'browser', state: 'on', order: 0, installedAt: 0 }
-const boltz: IntegrationEntry = { id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Boltz (built in)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
-const uniswap: IntegrationEntry = { id: UNISWAP_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Uniswap (on-chain)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
-
 function services (over: Partial<PaymentsOptions> = {}) {
   const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
   const options: PaymentsOptions = {
@@ -64,129 +50,32 @@ function services (over: Partial<PaymentsOptions> = {}) {
 }
 
 describe('the payments services', () => {
-  it('ships the direct transfer, Boltz, THORChain and then Uniswap as built-in rows of the payment type, on from the first start', () => {
+  it('ships the direct transfer as the one built-in row of the payment type, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
-    // The exact codes each row uses are held in payment-row-uses.test.ts.
-    expect(rows).toEqual([
-      { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0, icon: 'orivon', uses: expect.any(Array) },
-      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0, icon: 'boltz', uses: expect.any(Array) },
-      { builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain', uses: expect.any(Array) },
-      { builtIn: true, id: UNISWAP_ID, type: 'payment', key: 'payment', name: 'Uniswap (on-chain)', installedAt: 0, icon: 'uniswap', uses: expect.any(Array) }
-    ])
+    // The exact codes it uses are held in payment-row-uses.test.ts.
+    expect(rows).toEqual([{ builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0, icon: 'orivon', uses: expect.any(Array) }])
   })
 
-  it('offers Boltz for Bitcoin to Lightning when its row is on, reading the pair through the Boltz node as the payments principal for the paying site', async () => {
-    const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
-    const pair = { hash: 'ab'.repeat(32), minimalSats: 1_000, maximalSats: 25_000_000, feeMilliPercent: 100, minerFeeSats: 462 }
-    const r = services({
-      entries: () => [direct, boltz],
-      callInternal: () => (async (principal: string, code: string, fn: string, _args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
-        asked.push({ principal, code, fn, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
-        if (code === 'BOLTZ_NET_0_1' && fn === 'pairs') return pair
-        if (fn === 'estimateFees') return { fast: 12 }
-        throw fail('unavailable', 'no')
-      }) as never
-    })
-    const found = r.services.facilitators(SITE).find((facilitator) => facilitator.id === BOLTZ_FACILITATOR_ID)
-    const quoted = await found?.quote({ from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'LN_0_1', asset: 'BTC' }, amount: 100_000n })
-    expect(quoted).toHaveLength(1)
-    // The lockup is a Bitcoin payment, so the quote states the network fee at the going rate, read as the payments principal for the paying site too.
-    expect(asked).toHaveLength(2)
-    expect(asked).toContainEqual({ principal: 'internal:payments', code: 'BOLTZ_NET_0_1', fn: 'pairs', onBehalfOf: SITE })
-    expect(asked).toContainEqual({ principal: 'internal:payments', code: 'BTC_NET_0_1_READONLY', fn: 'estimateFees', onBehalfOf: SITE })
-    expect(r.services.executorFor(BOLTZ_FACILITATOR_ID)?.id).toBe('boltz-swap')
-  })
+  describe('a leg of an installed facilitator', () => {
+    const ID = 'https://boltz.orivon.eth#swap'
+    const row: IntegrationEntry = { id: ID, type: 'payment', key: PAYMENT_KEY, builtIn: false, name: 'Boltz', origin: 'https://boltz.orivon.eth', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
 
-  it('does not offer Boltz while its row is off, and offers no executor for it in a private session', () => {
-    expect(services({ entries: () => [direct, { ...boltz, state: 'off' }] }).services.facilitators(SITE).map((facilitator) => facilitator.id)).toEqual([DIRECT_TRANSFER_ID])
-    expect(services({ privateSession: true }).services.executorFor(BOLTZ_FACILITATOR_ID)).toBeUndefined()
-  })
-
-  it('offers Uniswap after the direct transfer, whose quote is one batched read through the light client as the payments principal for the paying site', async () => {
-    const reads: Array<{ fn: string, args: readonly unknown[], options: { caller: string, onBehalfOf?: string } }> = []
-    const r = services({
-      entries: () => [direct, uniswap],
-      provenRead: () => async (fn, args, options) => {
-        reads.push({ fn, args, options })
-        throw fail('unavailable', 'no')
+    it('has the executor its stored legs name whether or not its row is there, with the step a person signs later', () => {
+      for (const entries of [[direct, row], [direct, { ...row, state: 'off' as const }], [direct]]) {
+        const executor = services({ entries: () => entries }).services.executorFor(ID)
+        expect(executor?.id).toBe('facilitator-channel')
+        expect(executor?.refund).toBeTypeOf('function')
       }
-    })
-    const facilitators = r.services.facilitators(SITE)
-    expect(facilitators.map((facilitator) => facilitator.id)).toEqual([DIRECT_TRANSFER_ID, UNISWAP_ID])
-    const eth = { code: 'ETH_0_1', asset: 'ETH' }
-    await expect(facilitators[1]?.quote({ from: eth, to: { code: 'ETH_0_1', asset: 'USDC' }, amount: 1_500_000_000n })).resolves.toEqual([])
-    const call = reads.filter((read) => read.fn === 'call')
-    expect(call).toHaveLength(1)
-    expect(call[0]?.options).toMatchObject({ caller: 'internal:payments', onBehalfOf: SITE })
-    expect((call[0]?.args[0] as { to: string }).to).toBe(MULTICALL3)
-    expect(r.asked.filter((read) => read.fn === 'call')).toEqual([])
-    expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
-    expect(r.services.executorFor(UNISWAP_ID)?.id).toBe('uniswap')
-    expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
-  })
-
-  describe('the quote of Uniswap, which sets the cap of the swap', () => {
-    const ETH = { code: 'ETH_0_1', asset: 'ETH' }
-    const USDC = { code: 'ETH_0_1', asset: 'USDC' }
-    const weth = PINNED_TOKENS.find((entry) => entry.chainId === 1 && entry.symbol === 'WETH')?.contract ?? ''
-    const usdc = PINNED_TOKENS.find((entry) => entry.chainId === 1 && entry.symbol === 'USDC')?.contract ?? ''
-    const quoter = node((key) => key === single(weth, usdc, 500) ? 5n * 10n ** 17n : undefined)
-
-    /** A person whose first node answers every read with a good QuoterV2 answer, and whose light client answers as `proven` says. */
-    function world (proven: boolean | undefined) {
-      const nodeReads: string[] = []
-      const lightReads: string[] = []
-      const r = services({
-        entries: () => [direct, uniswap],
-        callInternal: () => (async (_principal: string, _code: string, fn: string, args: readonly unknown[]) => {
-          nodeReads.push(fn)
-          if (fn === 'chainId') return 1
-          if (fn === 'gasPrice') return '0x77359400'
-          if (fn === 'maxPriorityFeePerGas') return '0x3b9aca00'
-          if (fn === 'call') {
-            const { to, data } = args[0] as { to: string, data: Uint8Array }
-            return { data: await quoter(to, data), revert: null, offchainLookup: null }
-          }
-          throw fail('unavailable', 'no')
-        }) as never,
-        provenRead: () => proven === undefined ? undefined : async (fn, args) => {
-          lightReads.push(fn)
-          const { to, data } = args[0] as { to: string, data: Uint8Array }
-          return { value: { data: await quoter(to, data), revert: null, offchainLookup: null }, proven }
-        }
-      })
-      return { facilitator: r.services.facilitators(SITE)[1], nodeReads, lightReads }
-    }
-
-    it('is read through the light client\'s proven read, never from the node first in the person\'s order', async () => {
-      const w = world(true)
-      const quoted = await w.facilitator?.quote({ from: ETH, to: USDC, amount: 1_500_000_000n })
-      expect(quoted).toHaveLength(1)
-      expect(quoted?.[0]?.input).toBe(amountInMaxOf(5n * 10n ** 17n))
-      expect(w.lightReads).toEqual(['call'])
-      expect(w.nodeReads).not.toContain('call')
+      expect(services().services.executorFor('builtin:boltz-swap')).toBeUndefined()
+      expect(services({ privateSession: true }).services.executorFor(ID)).toBeUndefined()
     })
 
-    it('gives no quote for an answer the light client did not prove, and none while the light client is not wired', async () => {
-      const unproven = world(false)
-      await expect(unproven.facilitator?.quote({ from: ETH, to: USDC, amount: 1_500_000_000n })).resolves.toEqual([])
-      expect(unproven.nodeReads).not.toContain('call')
-      const unwired = world(undefined)
-      await expect(unwired.facilitator?.quote({ from: ETH, to: USDC, amount: 1_500_000_000n })).resolves.toEqual([])
-      expect(unwired.nodeReads).not.toContain('call')
+    it('names the integration it waits for while its row is off or gone, and none while it is on', () => {
+      expect(services({ entries: () => [direct, row] }).services.awayOf(ID)).toBeUndefined()
+      expect(services({ entries: () => [direct, { ...row, state: 'off' }] }).services.awayOf(ID)).toEqual({ site: 'boltz.orivon.eth', off: true })
+      expect(services().services.awayOf(ID)).toEqual({ site: 'boltz.orivon.eth', off: false })
+      expect(services().services.awayOf(DIRECT_TRANSFER_ID)).toBeUndefined()
     })
-  })
-
-  it('offers Uniswap alone, with the coin and the tokens it swaps and no wrapped coin or Bitcoin, when the direct transfer is off', () => {
-    const r = services({ entries: () => [{ ...direct, state: 'off' }, uniswap] })
-    expect(r.services.facilitators(SITE).map((facilitator) => facilitator.id)).toEqual([UNISWAP_ID])
-    expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI'])
-  })
-
-  it('has no Uniswap in a private session', () => {
-    const r = services({ privateSession: true, entries: () => [direct, uniswap] })
-    expect(r.services.facilitators(SITE)).toEqual([])
-    expect(r.services.executorFor(UNISWAP_ID)).toBeUndefined()
   })
 
   it('offers the direct transfer, whose quote reads the chain and the fees as the payments principal for the paying site', async () => {
@@ -201,7 +90,6 @@ describe('the payments services', () => {
     for (const call of r.asked) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
-    expect(r.services.executorFor(THORCHAIN_ID)?.id).toBe('thorchain')
     expect(r.services.executorFor('builtin:other')).toBeUndefined()
   })
 
@@ -225,13 +113,12 @@ describe('the payments services', () => {
     expect(r.services.supportedAssets()).toEqual([])
     expect(await r.services.holdings(SITE)).toEqual([])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)).toBeUndefined()
-    expect(r.services.executorFor(THORCHAIN_ID)).toBeUndefined()
     expect(r.asked).toEqual([])
   })
 
   it('names the executors a stored leg may hold, and hands the ports of a site its own', () => {
     const r = services()
-    expect([...r.services.executorIds()].sort()).toEqual(['boltz-swap', 'direct-transfer', 'facilitator-channel', 'thorchain', 'uniswap'])
+    expect([...r.services.executorIds()].sort()).toEqual(['direct-transfer', 'facilitator-channel'])
     expect(r.services.portsFor(SITE)).not.toBe(r.services.portsFor('https://other.eth'))
   })
 
@@ -262,36 +149,14 @@ describe('the rules the runner judges by when none are provided', () => {
 
 describe('the address a refund asks the wallet for', () => {
   it('is a fresh address of the person\'s own with its path, and the words of why when the wallet is not started or gave none', async () => {
-    expect(await refundAddressOf(() => undefined)(ACCEPT, NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
+    expect(await refundAddressOf(() => undefined)(NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
     const wallet = await walletFixture()
     const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
-    const first = await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)
+    const first = await refundAddressOf(() => readers)(NEVER_STOPPED)
     expect(first).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
-    for (let taken = 1; taken < MAX_OWN_INDEXES; taken++) expect(await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)).toMatchObject({ ok: true })
-    const atCap = await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)
+    for (let taken = 1; taken < MAX_OWN_INDEXES; taken++) expect(await refundAddressOf(() => readers)(NEVER_STOPPED)).toMatchObject({ ok: true })
+    const atCap = await refundAddressOf(() => readers)(NEVER_STOPPED)
     expect(atCap).toEqual({ ok: false, reason: `the wallet already keeps ${String(MAX_OWN_INDEXES)} addresses of its own for refunds, the most its balance reads` })
-  })
-})
-
-describe('the Boltz executor the services build', () => {
-  it('is given the wallet to ask for the address a refund pays, which keeps the index it answers with and judges the address first', async () => {
-    const wallet = await walletFixture()
-    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
-    made.boltz.length = 0
-    services({ readers: () => readers })
-    const deps = made.boltz.at(-1) as BoltzExecutorDeps
-    expect(deps.refundAddress).toBeTypeOf('function')
-    expect(await deps.refundAddress?.(() => 'not for the swap', NEVER_STOPPED)).toEqual({ ok: false, reason: 'not for the swap' })
-    expect(wallet.triage.state().ownIndexes).toBeUndefined()
-    expect(await deps.refundAddress?.(ACCEPT, NEVER_STOPPED)).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
-    expect(wallet.triage.state().ownIndexes).toEqual({ BTC_0_1: [1] })
-  })
-
-  it('asks no wallet while the wallet is not started, and says so', async () => {
-    made.boltz.length = 0
-    services()
-    const deps = made.boltz.at(-1) as BoltzExecutorDeps
-    expect(await deps.refundAddress?.(ACCEPT, NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
   })
 })
 

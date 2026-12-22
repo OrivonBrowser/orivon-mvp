@@ -3,7 +3,6 @@
 // does the route that holds it. See README.md's Design notes for what a leg's contract is and whose word it is.
 import { readDirectAsset } from '../../payments/assets.js'
 import { MAX_LEGS, MAX_ROUTES } from '../../payments/compose.js'
-import { readSwapPair } from '../../payments/facilitators/uniswap-swap.js'
 import { sameAsset } from '../../payments/types.js'
 import type { Leg, LegScore, Route } from '../../payments/types.js'
 import { rateRoute, weakestLeg } from '../../payments/weakest-leg.js'
@@ -12,7 +11,6 @@ import { NOT_RATED } from '../../trust/operation-mix.js'
 import { caip10For } from '../../trust/operation-subject.js'
 import type { OperationTarget } from '../../trust/operation-subject.js'
 import { isScoreLevel } from '../../trust/website-level.js'
-import { PERMIT2 } from '../../wallet/eth/eth-known.js'
 import type { OperationScoreLookup } from '../browsing/operation-score.js'
 
 /** The most contracts one call asks the providers about: what a composed ask can hold, so a quoter cannot widen the lookups. */
@@ -43,15 +41,17 @@ function subjectOf (target: OperationTarget): LegSubject | undefined {
 }
 
 /**
- * Every contract the signatures of a leg are for: the one its quote names and, for a token swapped through the Uniswap router, Permit2, whose
- * allowance to the router the leg also signs and which outlives the swap. The leg is rated by the weakest of them.
+ * Every contract the signatures of a leg are for: those its quote named, the token going in left out (the signature that names it only hands
+ * it to one of the others), or else the one the leg targets. The leg is rated by the weakest of them.
  */
-export function legSubjects (leg: Pick<Leg, 'from' | 'to' | 'target'>): readonly LegSubject[] {
-  const quoted = legSubject(leg)
-  if (quoted === undefined) return []
-  const pair = readSwapPair(leg.from, leg.to)
-  const permit2 = pair?.input.kind === 'token' && leg.target?.toLowerCase() === pair.deployment.router.toLowerCase() ? subjectOf({ chainId: quoted.target.chainId, address: PERMIT2 }) : undefined
-  return permit2 === undefined ? [quoted] : [quoted, permit2]
+export function legSubjects (leg: Pick<Leg, 'from' | 'to' | 'target' | 'contracts'>): readonly LegSubject[] {
+  const spent = readDirectAsset(leg.from)
+  if (leg.contracts === undefined || spent === undefined || spent.kind === 'bitcoin') {
+    const quoted = legSubject(leg)
+    return quoted === undefined ? [] : [quoted]
+  }
+  const input = spent.kind === 'token' ? spent.token.contract.toLowerCase() : undefined
+  return leg.contracts.filter((named) => named.toLowerCase() !== input).flatMap((address) => subjectOf({ chainId: spent.chainId, address }) ?? [])
 }
 
 export interface LegScoresDeps {
