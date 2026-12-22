@@ -101,7 +101,8 @@ export const ADAPTER_WAIT_MS = 3_000
 export class ReportState {
   info: ReportInfo | null = null
   failed = false
-  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number, readonly agentTask?: string | null } | null = null
+  /** `plain`: the sentences packages give of their sections of the report, empty without the technical details. */
+  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number, readonly agentTask?: string | null, readonly plain?: ReadonlyArray<{ readonly title: string, readonly lines: readonly string[] }> } | null = null
   outcome: Outcome | null = null
   sending = false
   readonly choices: Choices = { crashId: null, problemId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false, agentTask: false }
@@ -200,7 +201,7 @@ export class ReportState {
   async refreshPreview (): Promise<void> {
     const seq = ++this.previewSeq
     try {
-      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number, agentTask?: string | null } | undefined
+      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number, agentTask?: string | null, plain?: Array<{ title: string, lines: string[] }> } | undefined
       if (seq !== this.previewSeq) return
       this.preview = reply ?? null
     } catch {

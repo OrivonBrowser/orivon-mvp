@@ -70,7 +70,7 @@ it('starts a new profile with the bookmarks, the Extensions button and Orivon Fe
     // The start-up line says it was the first start of a profile and times the adding of the packages the build carries.
     const startupLine = (): string | undefined => /^\[orivon\]\[startup\] (\{.*\})$/m.exec(mainOutput(app))?.[1]
     expect(await waitFor(() => startupLine() !== undefined)).toBe(true)
-    const startup = JSON.parse(startupLine() as string) as { firstRun: boolean, marks: Record<string, number | null> }
+    const startup = JSON.parse(startupLine() as string) as { firstRun: boolean, marks: Record<string, number> }
     expect(startup.firstRun).toBe(true)
     expect(Number.isInteger(startup.marks['packetsStart']) && Number.isInteger(startup.marks['packetsAdded'])).toBe(true)
 

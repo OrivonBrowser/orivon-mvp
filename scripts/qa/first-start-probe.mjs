@@ -10,8 +10,9 @@
  *   next start   one profile; a first launch that is not counted, then N launches on it
  * A launch is timed from just before the spawn to the first poll (every 25 ms) that sees the shell page rendered, and
  * to the first that sees the bundled extension running. When the build prints its own one-line record,
- * `[orivon][startup] {json}`, the record is kept as printed and its numbers are summarized too; a build that prints none
- * is timed all the same. The record is read from the app's output and from the profile's `diagnostics/logs/current.log`,
+ * `[orivon][startup] {json}`, the record is kept as printed and its numbers but the hooks' are summarized too (schema 1
+ * and schema 2 give the same rows). A build that prints none is timed all the same: each launch waits RECORD_WAIT_MS for
+ * the line, then keeps `record: null`, and the table says how many launches gave one. The record is read from the app's output and from the profile's `diagnostics/logs/current.log`,
  * where the line also lands with a time and a level in front: a packaged Windows app has no console to print to.
  * A launch that does not quit when asked within QUIT_WAIT_MS is killed, and the report says so: the next launch on that
  * profile then starts as after a crash, which is not the start a click gets. `--offline` keeps the launch off the network
@@ -35,8 +36,8 @@ export const DEFAULT_RUNS = 5
 export const MAX_RUNS = 50
 /** How often the app is asked whether the shell has rendered and the extension runs. */
 export const POLL_MS = 25
-/** How long after both are seen the app is given to print its own record. */
-export const RECORD_WAIT_MS = 2000
+/** How long after both are seen the app is given to print its own record: past the app's own cap on the line, 60 s from its start. */
+export const RECORD_WAIT_MS = 65_000
 /** How long a launch is given to quit when asked before it is killed. */
 export const QUIT_WAIT_MS = 15_000
 /** The variable that makes the app write a CPU profile of its start to the file it names (src/main/startup/startup-profile.ts). */
@@ -123,16 +124,23 @@ export function seriesStats (runs) {
   for (const run of worked) {
     columns.shellMs.push(run.shellMs)
     columns.extensionMs.push(run.extensionMs)
-    for (const [path, number] of Object.entries(numericLeaves(run.record))) (columns[`startup.${path}`] ??= []).push(number)
+    // The hooks stay in the raw record: schema 1 holds them as a list, and a row for each would bury the marks.
+    const { hooks, leftOut, ...measured } = run.record ?? {}
+    for (const [path, number] of Object.entries(numericLeaves(measured))) (columns[`startup.${path}`] ??= []).push(number)
   }
   return Object.fromEntries(Object.entries(columns).filter(([, values]) => values.length > 0).map(([name, values]) => [name, stats(values)]))
 }
 
 const MEASURE_NAMES = { shellMs: 'shell page rendered', extensionMs: 'bundled extension running' }
 
+/** How many of the launches that worked gave no record, having been asked for one (`record: null`). */
+export function missingRecords (runs) {
+  return runs.filter((run) => run.error === undefined && run.record === null).length
+}
+
 /**
  * A text table of the series, one row per measure: launches that worked out of those asked for, median, minimum and maximum in ms.
- * @param {Array<{ title: string, stats: ReturnType<typeof seriesStats> }>} series
+ * @param {Array<{ title: string, stats: ReturnType<typeof seriesStats>, missing?: number }>} series `missing`: launches with no record
  * @param {number} runs launches asked for in each series
  */
 export function formatTable (series, runs) {
@@ -144,6 +152,7 @@ export function formatTable (series, runs) {
       const row = entry.stats[name]
       rows.push([at === 0 ? entry.title : '', MEASURE_NAMES[name] ?? name, `${row.n}/${runs}`, String(row.median), String(row.min), String(row.max)])
     })
+    if (entry.missing > 0) rows.push(['', 'no start-up record', `${entry.missing}/${runs}`, '-', '-', '-'])
   }
   const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)))
   const line = (row) => row.map((cell, column) => (column < 2 ? cell.padEnd(widths[column]) : cell.padStart(widths[column]))).join('  ').trimEnd()
@@ -165,7 +174,7 @@ export function formatReport (result) {
     const written = [...result.first.runs, ...result.next.runs].filter((run) => run.cpuProfile !== undefined).length
     notes.push(`NOTE CPU profiles: ${written} written to ${result.profileDir}; a profiled start is slower, so these times are not the series' timing`)
   }
-  return [heading, formatTable(series.map(({ title, entry }) => ({ title, stats: entry.stats })), result.runsPerSeries), ...notes, ...failures.map((failure) => `FAILED ${failure}`)].join('\n')
+  return [heading, formatTable(series.map(({ title, entry }) => ({ title, stats: entry.stats, missing: missingRecords(entry.runs) })), result.runsPerSeries), ...notes, ...failures.map((failure) => `FAILED ${failure}`)].join('\n')
 }
 
 /**
@@ -210,16 +219,16 @@ export function readProfileLog (profile) {
   try { return readFileSync(join(profile, 'diagnostics', 'logs', 'current.log'), 'utf8') } catch { return '' }
 }
 
-/** Resolves with the app's own record once it has printed or logged one, or undefined after `waitMs` or once the app has gone. */
+/** Resolves with the app's own record once it has printed or logged one, or null after `waitMs` or once the app has gone. */
 async function waitForRecord (child, output, profile, waitMs) {
   for (const deadline = Date.now() + waitMs; ; await sleep(50)) {
     const record = parseStartupRecord(`${output()}\n${readProfileLog(profile)}`)
     if (record !== undefined) return record
-    if (Date.now() >= deadline || child.exitCode !== null || child.signalCode !== null) return undefined
+    if (Date.now() >= deadline || child.exitCode !== null || child.signalCode !== null) return null
   }
 }
 
-/** One launch on `profile`: its times in ms from the spawn, the app's own record when it printed one, or the reason it failed. `cpuProfile` is the file the app is asked to write its CPU profile to. */
+/** One launch on `profile`: its times in ms from the spawn, the app's own record (null when none came), or the reason it failed. `cpuProfile` is the file the app is asked to write its CPU profile to. */
 async function launchOnce (executable, profile, { env, appArgs }, cpuProfile = undefined) {
   const t0 = performance.now()
   const { child, output } = launchPackaged(executable, { profile, env: cpuProfile === undefined ? env : { ...env, [STARTUP_PROFILE_ENV]: cpuProfile }, args: appArgs })
@@ -232,7 +241,7 @@ async function launchOnce (executable, profile, { env, appArgs }, cpuProfile = u
       waitForBundledExtension(child, output, deadline, POLL_MS).then(since)
     ])
     const record = await waitForRecord(child, output, profile, RECORD_WAIT_MS)
-    run = record === undefined ? { shellMs, extensionMs } : { shellMs, extensionMs, record }
+    run = { shellMs, extensionMs, record }
   } catch (error) {
     run = { error: error.message, appOutput: output().split('\n').slice(-20).join('\n') }
   }
@@ -294,7 +303,7 @@ function removeProfile (profile) {
 
 function progress (title, at, total, run, asked = false) {
   const profile = !asked ? '' : run.cpuProfile === undefined ? ', NO CPU PROFILE written' : ', CPU profile'
-  console.log(`[first-start-probe] ${title} ${at}/${total}: ${run.error === undefined ? `shell ${run.shellMs} ms, extension ${run.extensionMs} ms${run.record === undefined ? '' : ', startup record'}${profile}` : `FAILED ${run.error}`}`)
+  console.log(`[first-start-probe] ${title} ${at}/${total}: ${run.error === undefined ? `shell ${run.shellMs} ms, extension ${run.extensionMs} ms${run.record === null ? ', NO startup record' : ', startup record'}${profile}` : `FAILED ${run.error}`}`)
 }
 
 /** Where the app is asked to write the CPU profile of a counted launch, or undefined when none is asked for. */

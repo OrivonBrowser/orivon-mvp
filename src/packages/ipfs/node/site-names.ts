@@ -251,7 +251,7 @@ export function createSiteNames (deps: SiteNamesDeps): SiteNames {
       if (!SPACE.test(site)) return fail('refused', 'names are kept only for the site that asks')
       if (!(record instanceof Uint8Array)) return fail('refused', 'the record is not bytes')
       if (every !== undefined && !(Number.isSafeInteger(every) && every >= MIN_KEEP_EVERY_SECONDS && every <= MAX_KEEP_EVERY_SECONDS)) return fail('refused', `a name is put again every ${String(MIN_KEEP_EVERY_SECONDS)} to ${String(MAX_KEEP_EVERY_SECONDS)} seconds`)
-      const checked = await checkSignedRecord(name, record)
+      const checked = await checkSignedRecord(name, record, now)
       if (!checked.ok) return fail('refused', checked.reason)
       const { sequence, validUntil } = checked.record
       if (every !== undefined) {

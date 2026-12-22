@@ -1,5 +1,5 @@
 // The IPFS package's section of the bug report (`packages.ipfs`): how the node's page ended the calls of the publish and address groups and the opening of copies of kept folders (`previews`), why it let copies go (`copies`), how many reads of a block, of the providers of a content id and of the signed record of a name it started, answered and failed by closed word (`reads`), where the node stands in being reached, how many names sites keep
-// put again, what the node holds (`holds`: whether the page keeps it awake, how its keys are kept, the roots and names it keeps, the copies of folders it holds for sites to open), what the page still owes it (`owes`: the ended sites and the retired spaces not let go of yet) and the way to reach this
+// put again, what the node holds (`holds`: whether the page keeps it awake, how its keys are kept, the roots and names it keeps, the copies of folders it holds for sites to open), what the node is doing (`node`: `./node-state.ts`), what the page still owes it (`owes`: the ended sites and the retired spaces not let go of yet) and the way to reach this
 // computer (`way`: whether a relay is set, whether the router's port may be asked for, where the router stands, how the node was started and why it was sent back from punching). The page counts them and tells them as it makes them (`../../publish-report.ts`, `../../node-report.ts`); this side adds up the loads of the page, which each count from none, and states the sum. Counts and fixed
 // words only: no content id, label, name, site or relay address. Every key and word the section may hold is declared, so one that is not is left out whole by the report (`src/main/diagnostics/package-sections.ts`).
 // Not tied to Electron.
@@ -10,13 +10,15 @@ import type { ApiPortWord } from '../../../../main/verifier/page-node.js'
 import { PUNCH_FAILURES } from '../../node/reach.js'
 import { MAPPING_WORDS, VIA_WORDS } from '../../node-report.js'
 import type { NodeReachReport } from '../../node-report.js'
+import type { LocalNodeState } from '../../../../protocols/local-node/protocol.js'
+import { NODE_STATE_WORDS, nodeStateOf } from './node-state.js'
 import { KEY_WORDS, PUBLISH_GROUPS, PUBLISH_OUTCOMES, READ_ENDINGS, READ_GROUPS, REACH_WORDS, REASON_WORDS, isPublishReport, partOfPublishReport } from '../../publish-report.js'
 import type { PublishGroup, PublishOutcome, PublishState, ReadEnding, ReadGroup } from '../../publish-report.js'
 
 /** Every key and every word the section may hold. */
-export const SECTION_WORDS: readonly string[] = ['reach', 'reason', 'kept', 'holds', 'any', 'roots', 'owes', 'sites', 'spaces', 'way', 'relay', 'port', 'mapping', 'via', 'fellBack', 'set', 'on', 'reads', 'apiPort', ...API_PORT_WORDS, ...PUBLISH_GROUPS, ...PUBLISH_OUTCOMES, ...READ_GROUPS, ...READ_ENDINGS, ...REACH_WORDS, ...REASON_WORDS, ...KEY_WORDS, ...MAPPING_WORDS, ...VIA_WORDS, ...PUNCH_FAILURES]
+export const SECTION_WORDS: readonly string[] = ['reach', 'reason', 'kept', 'holds', 'any', 'roots', 'owes', 'sites', 'spaces', 'way', 'relay', 'port', 'mapping', 'via', 'fellBack', 'set', 'on', 'reads', 'apiPort', ...API_PORT_WORDS, ...PUBLISH_GROUPS, ...PUBLISH_OUTCOMES, ...READ_GROUPS, ...READ_ENDINGS, ...REACH_WORDS, ...REASON_WORDS, ...KEY_WORDS, ...MAPPING_WORDS, ...VIA_WORDS, ...PUNCH_FAILURES, ...NODE_STATE_WORDS]
 
-/** What the browser itself knows of the way to reach this computer: the page cannot say these two. */
+/** What the browser itself knows of the node and of the way to reach this computer, which the page cannot say. */
 export interface WaySources {
   /** Whether the person has named a relay the node publishes through. */
   readonly relaySet: () => boolean
@@ -24,6 +26,8 @@ export interface WaySources {
   readonly portOpens: () => boolean
   /** Where the node's API port stands at the broker (`apiPort`), or none while the broker is not up: stated beside the way, so a node that cannot start because another integration holds its port is told apart from one that was not asked. */
   readonly apiPort?: () => ApiPortWord | undefined
+  /** What the node is doing, as the browser keeps track of it (`../node-subsystem.ts`). */
+  readonly node?: () => LocalNodeState | undefined
 }
 
 /** Until a package says, no relay is set and no port may be asked for. */
@@ -128,7 +132,9 @@ export function createPublishSection (): PublishSection {
     const reads = [...readLoads.values()].reduce(readsTogether, noReads())
     const { pendingSites, pendingSpaces, copies } = state
     const apiPort = sources.apiPort === undefined ? undefined : safely(sources.apiPort, undefined)
+    const node = sources.node === undefined ? undefined : safely(sources.node, undefined)
     const fixed = {
+      ...(node === undefined ? {} : { node: nodeStateOf(node) }),
       reach: state.reach,
       reason: state.reason,
       kept: state.kept,

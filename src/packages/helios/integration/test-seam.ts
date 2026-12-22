@@ -1,6 +1,6 @@
 // Test builds only: what a run lends the page through `orivonIntegration.testValue` (the browser hands it only to a host of a test build, and only the value given for this package's name): the beacon
 // servers Ethereum's client asks for a fresh checkpoint in place of Orivon's, and how old the release's own checkpoint is taken to be, so a suite reaches the state of an old release at any date. The value
-// is a JSON object of `beaconApis` (loopback origins), `shippedCheckpointAgeDays` and `gnosisClockMs`; anything else, and any origin that is not on this computer, is left out.
+// is a JSON object of `beaconApis` and `checkpointRootApis` (loopback origins), `shippedCheckpointAgeDays`, `clockOffsetMs` and `gnosisClockMs`; anything else, and any origin that is not on this computer, is left out.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import type { CheckpointReading } from './checkpoints.js'
 
@@ -16,6 +16,10 @@ export const READ_GLOBAL = 'orivonHeliosRead'
 export interface HeliosTest {
   readonly beaconApis?: readonly string[]
   readonly shippedAgeDays?: number
+  /** Loopback origins standing in for the servers that give a block root only, asked beside `beaconApis`. */
+  readonly rootApis?: readonly string[]
+  /** How far off this computer's clock is made to be, for the light client's page. */
+  readonly clockOffsetMs?: number
   /** The instant, in ms, Gnosis Chain's client reads as the time, so answers recorded from the chain at that instant are replayed for as long as they are checked. */
   readonly gnosisClockMs?: number
 }
@@ -32,17 +36,28 @@ export function heliosTestOf (text: string | undefined): HeliosTest | undefined 
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
-  const { beaconApis, shippedCheckpointAgeDays, gnosisClockMs } = parsed as { beaconApis?: unknown, shippedCheckpointAgeDays?: unknown, gnosisClockMs?: unknown }
-  const servers = Array.isArray(beaconApis) ? beaconApis.filter((origin): origin is string => typeof origin === 'string' && LOOPBACK_ORIGIN.test(origin)) : []
+  const { beaconApis, checkpointRootApis, clockOffsetMs, shippedCheckpointAgeDays, gnosisClockMs } = parsed as { beaconApis?: unknown, checkpointRootApis?: unknown, clockOffsetMs?: unknown, shippedCheckpointAgeDays?: unknown, gnosisClockMs?: unknown }
+  const loopback = (list: unknown): string[] => Array.isArray(list) ? list.filter((origin): origin is string => typeof origin === 'string' && LOOPBACK_ORIGIN.test(origin)) : []
+  const servers = loopback(beaconApis)
+  const roots = loopback(checkpointRootApis)
+  const offset = typeof clockOffsetMs === 'number' && Number.isInteger(clockOffsetMs) && clockOffsetMs !== 0 ? clockOffsetMs : undefined
   const days = typeof shippedCheckpointAgeDays === 'number' && Number.isFinite(shippedCheckpointAgeDays) && shippedCheckpointAgeDays >= 0 ? shippedCheckpointAgeDays : undefined
   const clock = typeof gnosisClockMs === 'number' && Number.isInteger(gnosisClockMs) && gnosisClockMs > 0 ? gnosisClockMs : undefined
-  if (servers.length === 0 && days === undefined && clock === undefined) return undefined
-  return { ...(servers.length === 0 ? {} : { beaconApis: servers }), ...(days === undefined ? {} : { shippedAgeDays: days }), ...(clock === undefined ? {} : { gnosisClockMs: clock }) }
+  if (servers.length === 0 && roots.length === 0 && offset === undefined && days === undefined && clock === undefined) return undefined
+  return { ...(servers.length === 0 ? {} : { beaconApis: servers }), ...(roots.length === 0 ? {} : { rootApis: roots }), ...(offset === undefined ? {} : { clockOffsetMs: offset }), ...(days === undefined ? {} : { shippedAgeDays: days }), ...(clock === undefined ? {} : { gnosisClockMs: clock }) }
 }
 
 /** The test value this run gave the package, when the browser is a test build that gave one. */
 export function heliosTestFrom (surface: OrivonIntegrationHost & { readonly testValue?: (name: string) => string | undefined }): HeliosTest | undefined {
   return heliosTestOf(surface.testValue?.(TEST_VALUE_NAME))
+}
+
+/** Sets the page's clock off by `clockOffsetMs`, as a computer with a wrong system clock would have it. Call before anything wraps `Date.now`. */
+export function offsetClock (test: HeliosTest | undefined): void {
+  const offset = test?.clockOffsetMs
+  if (offset === undefined) return
+  const real = Date.now
+  Date.now = () => real.call(Date) + offset
 }
 
 /** Puts the reading where a test can call it, and nowhere else: a page that was given no test value has no such function. */

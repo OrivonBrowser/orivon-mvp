@@ -5,12 +5,19 @@
 // JSON object on the same line, printed once, when the first window is shown, its chrome page and its first tab have
 // loaded (in whatever order they come) and web pages may load, or after the cap with what exists (`complete` false).
 // Keys, in this order:
-//   schema (1), base (`process-creation` or `performance-origin`), complete, firstRun, electron, app, packaged,
-//   marks (every name of STARTUP_MARKS, in order, a whole number or null when not reached),
-//   hooks (`{name, phase, ms}` for each subsystem hook that ran, in order).
-// A mark reached after the line is in the record a report carries, not in the line. Names and numbers only.
+//   schema (2), base (`process-creation` or `performance-origin`), complete, firstRun, electron, node, app, packaged,
+//   launch (StartupLaunch),
+//   marks (the names of STARTUP_MARKS that were reached, in order, each a whole number),
+//   hooks (`{phase: {name: ms}}`, the slowest first),
+//   leftOut (`{phase: {count, ms}}`: the hooks that did not fit, how many and what they add up to).
+// The line never passes the length it is given: the quickest hooks are left out first, the marks never.
+// The record a report carries (StartupRecord) is whole: every mark, null when not reached, and every hook as
+// `{name, phase, ms}` in the order it ran. A mark reached after the line is in that record only. Names and numbers only.
 
 export const STARTUP_LINE_PREFIX = '[orivon][startup] '
+
+/** The line waits this long for the first tab, then prints what exists. */
+export const STARTUP_LINE_CAP_MS = 60_000
 
 /**
  * The moments recorded, in the order a first start reaches them. The tail runs beside the stores and the first window, so on a
@@ -47,17 +54,22 @@ export interface HookTiming {
   readonly ms: number
 }
 
+/** How the program was started: an AppImage, an installed package, one unpacked into a folder, or a run from source. */
+export type StartupLaunch = 'appimage' | 'installed' | 'unpacked' | 'source'
+
 /** What does not change during a start. */
 export interface StartupFacts {
   /** A new profile began from the default profile (`default-profile/`). */
   readonly firstRun: boolean
   readonly electron: string
+  readonly node: string
   readonly app: string
   readonly packaged: boolean
+  readonly launch: StartupLaunch
 }
 
 export interface StartupRecord extends StartupFacts {
-  readonly schema: 1
+  readonly schema: 2
   /** What the milliseconds count from: the operating system's creation time of the process, or when that is unavailable the first reading of the performance clock. */
   readonly base: 'process-creation' | 'performance-origin'
   /** The first window is shown, its chrome page and its first tab have loaded, and web pages may load. */
@@ -101,7 +113,7 @@ export function createStartupMarks (clock: StartupClock): StartupMarks {
 
   const reached = new Map<StartupMark, number>()
   const hooks: HookTiming[] = []
-  let facts: StartupFacts = { firstRun: false, electron: '', app: '', packaged: false }
+  let facts: StartupFacts = { firstRun: false, electron: '', node: '', app: '', packaged: false, launch: 'source' }
 
   const isComplete = (): boolean => reached.has('windowShown') && reached.has('chromeLoaded') && reached.has('firstTabLoaded') && reached.has('webContentReady')
   return {
@@ -110,20 +122,44 @@ export function createStartupMarks (clock: StartupClock): StartupMarks {
     setFacts: (next) => { facts = next },
     isComplete,
     record: () => ({
-      schema: 1,
+      schema: 2,
       base: age === null ? 'performance-origin' : 'process-creation',
       complete: isComplete(),
       firstRun: facts.firstRun,
       electron: facts.electron,
+      node: facts.node,
       app: facts.app,
       packaged: facts.packaged,
+      launch: facts.launch,
       marks: Object.fromEntries(STARTUP_MARKS.map((name) => [name, reached.get(name) ?? null])) as Record<StartupMark, number | null>,
       hooks: [...hooks]
     })
   }
 }
 
-/** The one line a start prints. */
-export function startupLine (record: StartupRecord): string {
-  return `${STARTUP_LINE_PREFIX}${JSON.stringify(record)}`
+type ByPhase<T> = Partial<Record<HookPhase, T>>
+
+/** The line's JSON with the first `kept` of `slowestFirst` named and the rest added up. */
+function lineKeeping (record: StartupRecord, slowestFirst: readonly HookTiming[], kept: number): string {
+  const hooks: ByPhase<Record<string, number>> = {}
+  const leftOut: ByPhase<{ count: number, ms: number }> = {}
+  slowestFirst.forEach(({ name, phase, ms }, at) => {
+    if (at < kept) (hooks[phase] ??= {})[name] = ms
+    else {
+      const sum = (leftOut[phase] ??= { count: 0, ms: 0 })
+      sum.count += 1
+      sum.ms += ms
+    }
+  })
+  const marks = Object.fromEntries(Object.entries(record.marks).filter(([, at]) => at !== null))
+  return `${STARTUP_LINE_PREFIX}${JSON.stringify({ ...record, marks, hooks, leftOut })}`
+}
+
+/** The one line a start prints, at most `limit` characters long as long as the marks and facts alone fit it. */
+export function startupLine (record: StartupRecord, limit: number): string {
+  const slowestFirst = [...record.hooks].sort((a, b) => b.ms - a.ms)
+  let kept = slowestFirst.length
+  let line = lineKeeping(record, slowestFirst, kept)
+  while (line.length > limit && kept > 0) line = lineKeeping(record, slowestFirst, --kept)
+  return line
 }

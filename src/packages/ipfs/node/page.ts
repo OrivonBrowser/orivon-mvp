@@ -26,6 +26,7 @@ import { siteLetGo, withdrawnUnder } from './let-go.js'
 import { createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
+import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
 import { answerSettings } from './settings-answer.js'
@@ -93,6 +94,11 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     log: (line) => { console.log(line) }
   })
 
+  // How far this computer's clock is off, as the browser's side lends it: records' ends are judged by it, and the component's wall clock carries the part enough servers agree on.
+  const clock = createPageClock(async (path) => await fetch(path))
+  void clock.refresh()
+  const stopClock = clock.watch()
+
   // A test build lends the waits that make a suite quick against a node it stands in for the real one: how long after the node starts its answer about being reached counts (`settleMs`), and the wait before the node is asked again (below).
   // A stand-in that is always up is started by the page as the real node is, with everything the start does but the component (`starts`).
   const test = ipfsTestFrom(host as Host & { readonly testValue?: (name: string) => string | undefined })
@@ -108,9 +114,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       const secret = await startSecretOf(options, host.secrets, cipher)
       // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
       await openChoice.take()
+      await clock.refresh()
       await publishing.settle()
       const start = { apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }
-      const running = standIn ? standInRun() : await startPageNode(start, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin } })
+      const running = standIn ? standInRun() : await startPageNode(start, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin }, clockLead: clock.nodeLead })
       // A node that starts has forgotten the records it kept for sites: each is put to it again.
       names.nodeReady()
       return running
@@ -197,19 +204,19 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     stopReporting = reporter.watch()
     stopReaching = reachWatch.watch()
   })
-  window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); stopReaching(); void publishing.stop(); void lifecycle.close() })
+  window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); stopReaching(); stopClock(); void publishing.stop(); void lifecycle.close() })
 
   // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.
   const sequences = storedSequences(window.localStorage)
   // The wait before the node is asked again for what it could not give does not wait out the node's own memory of a miss.
   const limits = test?.retryWaitMs === undefined ? undefined : { blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: test.retryWaitMs } }
-  const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, limits, sequences)
+  const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, limits, sequences, clock.now)
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
-  const keepDeps = { endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
+  const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
   const namedReads = createNamedReads({ node: keepDeps, reader, sequences })
   // The copies of kept folders that sites open: their spaces are listed in the page's own durable storage, and what an earlier run listed is let go of once the page has taken in what an earlier node left.
@@ -217,7 +224,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // An import refused `unavailable` is refused at its start, before anything is held, so it ends `unsent`.
   const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unsent(reason) })
   // The publish and address groups: a folder the sites keep announced from this computer and the names they make. A site's names and keys are under its id, which a Clear of its data leaves; the book of the names kept put again is in the page's own durable storage.
-  const names = createSiteNames({ node: keepDeps, store: lists(KEPT_NAMES), on: () => settings.view().keepAnnounced, log: (line) => { console.log(line) } })
+  const names = createSiteNames({ now: clock.now, node: keepDeps, store: lists(KEPT_NAMES), on: () => settings.view().keepAnnounced, log: (line) => { console.log(line) } })
   const publishOps = createPublishOps(keepDeps)
   /** Whether the node holds something it announces or names, read from the node while it runs (a connection would start it), kept so that a launch that finds it held starts the node with its port. */
   const refreshHeld = async (wake = false): Promise<void> => {

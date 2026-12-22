@@ -5,7 +5,7 @@ import { DIRECT_LIGHT_CLIENT_PACE, lightClientPaceOn } from '../pace.js'
 
 describe('the pace of the light client', () => {
   it('keeps the direct pace at a sync wait of 8 s, a client that starts at once, and execution servers hedged after 1 s and given up on after 10 s', () => {
-    expect(lightClientPaceOn(DIRECT_ROUTE)).toEqual({ syncWaitMs: 8_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
+    expect(lightClientPaceOn(DIRECT_ROUTE)).toEqual({ syncWaitMs: 8_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
     expect(DIRECT_LIGHT_CLIENT_PACE).toEqual(lightClientPaceOn(DIRECT_ROUTE))
   })
 

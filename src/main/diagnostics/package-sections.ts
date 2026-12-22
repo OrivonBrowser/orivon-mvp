@@ -4,7 +4,7 @@
 // The guard closes keys and words. A package registers, with its reader, every key and every string value its section may hold (letters, digits, `_` and `-`, so no host, address, path or sentence can be
 // declared); a key or a string that is not in that list leaves the section out. A number is a count or a measure: the guard checks only that it is finite, so a number that would identify something (a block,
 // a port, a chain id) is the reader's to keep out, and a section that states one breaks the privacy notice. Beyond the words, a section is held to a few levels deep, a few dozen keys and a couple of
-// kilobytes in all. A section that breaks a rule, holds a noted secret, or whose reader throws is left out whole, and the log says once why (never what the section held): a report that cannot read a
+// kilobytes in all. A package may also say its section in sentences (`PlainWords`), built from the stated section alone, which the form and the copied text show. A section that breaks a rule, holds a noted secret, or whose reader throws is left out whole, and the log says once why (never what the section held): a report that cannot read a
 // package is still a report.
 import { scrubDeep } from './secret-scrub.js'
 
@@ -42,10 +42,19 @@ const WORD = /^[A-Za-z0-9_-]{1,32}$/
 const NOT_WITHIN = 'it is not within the limits of a section'
 const NOT_DECLARED = 'it holds a key or a word its package did not declare'
 
-/** A registered section: how to read it, and every key and word it may hold. */
+/**
+ * A package's section said in sentences, for the report form and "Copy as text". `lines` is shipped code that reads the section as the report states it, so it says nothing the section does not hold.
+ */
+export interface PlainWords {
+  readonly title: string
+  readonly lines: (section: ReportSection) => readonly string[]
+}
+
+/** A registered section: how to read it, every key and word it may hold, and how it reads in sentences. */
 interface Registered {
   readonly read: SectionReader
   readonly words: readonly string[]
+  readonly plain: PlainWords | undefined
 }
 
 const registered = new Map<string, Registered>()
@@ -137,7 +146,7 @@ export function statedSections (sections: Readonly<Record<string, unknown>>): Re
  * the section may hold, each of letters, digits, `_` and `-` (at most 32): a section that holds any other is left out. Answers whether it was taken: a name that is not one, a word that is not
  * one, or a sixty-fifth package, is refused and the log says so.
  */
-export function registerReportSection (name: string, read: SectionReader, words: readonly string[]): boolean {
+export function registerReportSection (name: string, read: SectionReader, words: readonly string[], plain?: PlainWords): boolean {
   if (!PACKAGE_NAME.test(name)) {
     console.log('[report] a section was refused: its package name is not one')
     return false
@@ -150,7 +159,7 @@ export function registerReportSection (name: string, read: SectionReader, words:
     tell(name, 'too many packages have a section')
     return false
   }
-  registered.set(name, { read, words: [...words] })
+  registered.set(name, { read, words: [...words], plain })
   return true
 }
 
@@ -178,6 +187,22 @@ export function packageSections (): Readonly<Record<string, ReportSection>> {
     sections[name] = reading
   }
   return sections
+}
+
+/** The sentences of each section of `stated` whose package gave some, by package name in order. A section whose sentences cannot be made has none; nothing here throws. */
+export function plainSections (stated: Readonly<Record<string, ReportSection>>): ReadonlyArray<{ readonly title: string, readonly lines: readonly string[] }> {
+  const said: Array<{ title: string, lines: readonly string[] }> = []
+  for (const [name, section] of Object.entries(stated)) {
+    const plain = registered.get(name)?.plain
+    if (plain === undefined) continue
+    try {
+      const lines = plain.lines(section)
+      if (lines.length > 0) said.push({ title: plain.title, lines: [...lines] })
+    } catch {
+      tell(name, 'its sentences could not be made')
+    }
+  }
+  return said
 }
 
 /** Forgets every section and what the log said of them; for a test. */

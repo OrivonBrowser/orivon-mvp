@@ -67,8 +67,8 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
   it('gives its client lane names of its own, so it and the mainnet client of one route are told apart', async () => {
     const factory = plugIn()
     vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
-    const gnosisFetch = vi.fn(async () => new Response('gnosis'))
-    const mainnetFetch = vi.fn(async () => new Response('mainnet'))
+    const gnosisFetch = vi.fn(async () => new Response('"gnosis"'))
+    const mainnetFetch = vi.fn(async () => new Response('"mainnet"'))
     const gnosis = startHeliosLightClient(GNOSIS, gnosisFetch as never, () => {}, 'direct', undefined, async () => FRESH)
     const mainnet = startHeliosLightClient(MAINNET, mainnetFetch as never, () => {})
     await settled(gnosis, 'synced')
@@ -78,9 +78,9 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     const names = (vi.mocked(createHeliosProvider).mock.calls[0] as unknown as [ClientOptions])[0]
     expect(names.consensusRpc).toBe('https://direct-consensus.orivon.invalid')
     // Each lane's requests leave by its own client's fetch, to its own client's servers.
-    expect(await (await globalThis.fetch(new Request(`${given.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('gnosis')
+    expect(await (await globalThis.fetch(new Request(`${given.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('"gnosis"')
     expect(gnosisFetch).toHaveBeenCalledWith('https://gnosis-beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
-    expect(await (await globalThis.fetch(new Request(`${names.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('mainnet')
+    expect(await (await globalThis.fetch(new Request(`${names.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('"mainnet"')
     expect(mainnetFetch).toHaveBeenCalledWith('https://beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
   })
 

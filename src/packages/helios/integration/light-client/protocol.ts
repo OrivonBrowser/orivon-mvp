@@ -2,6 +2,8 @@
 // carries a newer checkpoint. Core's verifier host knows none of it: the client runs in the package's page.
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import type { LightClientNetwork } from '../chain-params.js'
+import type { LightClientFailure } from './helios-errors.js'
+import type { ServerCounts } from './server-tally.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -19,6 +21,8 @@ export interface LightClientConfig {
   /** Asked in order: a request that fails or errors goes to the next. */
   readonly executionRpcs: readonly string[]
   readonly consensusRpc: string
+  /** Beacon servers asked, in order, when `consensusRpc` gives no usable answer. Absent: none, as when the person named their own. */
+  readonly consensusFallbackRpcs?: readonly string[]
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
   /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
@@ -38,19 +42,22 @@ export type LightClientState =
   | { readonly state: 'starting' }
   | { readonly state: 'syncing', readonly since: number }
   /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. */
-  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number }
+  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number, readonly clockLeadBroad?: true }
   /**
    * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
    * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
    * beacon server did not give the bootstrap, or, for a chain that ships no checkpoint, a checkpoint. Absent when the clock, or one of Orivon's servers, may be the cause.
+   * `code`: the same reason as one fixed word, for a bug report. `clockLeadMs`: what the servers said this computer's clock is behind theirs by, when this attempt asked them.
    */
-  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
+  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true, readonly code?: LightClientFailure, readonly clockLeadMs?: number }
 
 /** What a light client says of itself to whoever runs it: its state, a newer finalized checkpoint it verified, for the runner to store, and how each attempt at an execution server ended (`problem` is the status or code in words, never an address; none when the server answered). */
 export type LightClientReport =
   | { readonly type: 'status', readonly status: LightClientState }
   | { readonly type: 'checkpoint', readonly root: string, readonly timestamp: number }
   | { readonly type: 'server', readonly problem: string | undefined }
+  /** How each server this client asks has answered since it started: counts by place in the list, for a bug report. */
+  | { readonly type: 'eth-servers', readonly servers: readonly ServerCounts[] }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */

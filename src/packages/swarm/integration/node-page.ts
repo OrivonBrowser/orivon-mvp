@@ -8,6 +8,8 @@ import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
 import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
 import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
+import { movedWallClock } from '../../../protocols/local-node/wall-clock.js'
+import type { WallClock } from '../../../protocols/local-node/wall-clock.js'
 import type { Fetcher } from '../../../protocols/local-node/kind.js'
 import type { FromNode, LocalNodeState, NodeSecret } from '../../../protocols/local-node/protocol.js'
 import { createChainImport } from '../node/chain-import.js'
@@ -43,6 +45,8 @@ export interface SwarmNodePageDeps {
   readonly onLog?: (line: string) => void
   readonly pollEveryMs?: number
   readonly apiPort?: number
+  /** How far the node's wall clock is moved from this computer's, in ms, read each time the node asks the time. */
+  readonly clockLead?: () => number
   /** How the loader takes the glue as a module: a page's `script-src` takes no `data:` script, which is the loader's default, so the page names its way (`instantiateFromOrigin`). */
   readonly loader: LoaderSeams & { readonly instantiate: NonNullable<LoaderSeams['instantiate']> }
 }
@@ -95,17 +99,19 @@ export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningS
     const config = await deps.files.fs.open(CONFIG_FILE, 'w')
     await config.write({ position: 0, data: new TextEncoder().encode(nodeYaml(port, deps.secret?.kept === true)) })
     await config.close()
+    const base: Record<string, unknown> = componentImports({
+      fs: deps.files.fs,
+      sockets: sockets.net,
+      preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
+      args: nodeArguments(deps.secret === undefined ? {} : { secret: deps.secret }),
+      env: {},
+      stdin: new InputStream(async () => new Uint8Array(0)),
+      stdout: lineSink(onLine),
+      stderr: lineSink(onLine)
+    })
+    if (deps.clockLead !== undefined) base['wasi:clocks/wall-clock'] = movedWallClock(base['wasi:clocks/wall-clock'] as WallClock, deps.clockLead)
     const imports = {
-      ...componentImports({
-        fs: deps.files.fs,
-        sockets: sockets.net,
-        preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
-        args: nodeArguments(deps.secret === undefined ? {} : { secret: deps.secret }),
-        env: {},
-        stdin: new InputStream(async () => new Uint8Array(0)),
-        stdout: lineSink(onLine),
-        stderr: lineSink(onLine)
-      }),
+      ...base,
       [NODE_CHAIN_IMPORT]: { request: createChainImport(chain.answer) }
     }
     loaded = await loadComponentFrom(deps.read, PROGRAM_NAME, imports, deps.loader)

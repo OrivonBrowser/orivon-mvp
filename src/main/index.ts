@@ -91,6 +91,7 @@ import { decideDefaultProfile, startsFromDefaultProfile } from './default-profil
 import { diagnostics as runningDiagnostics, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
+import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 import { createFatalExit } from './startup/fatal-exit.js'
 import { endStartAtCritical, recordFatal } from './startup/record-fatal.js'
@@ -198,7 +199,8 @@ export function boot (runtime: Runtime): void {
   startDiagnostics({ dir: runtime.dir, isPrivate: runtime.isPrivate })
   // Read before any store or subsystem opens a file of the profile.
   decideDefaultProfile(runtime.dir, process.env)
-  describeStartup({ firstRun: startsFromDefaultProfile(), electron: process.versions.electron, app: app.getVersion(), packaged: app.isPackaged })
+  const launch = startupLaunchOf(app.isPackaged, process.env['APPIMAGE'], process.execPath)
+  describeStartup({ firstRun: startsFromDefaultProfile(), electron: process.versions.electron, node: process.versions.node, app: app.getVersion(), packaged: app.isPackaged, launch })
   printStartupLineAtCap()
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)

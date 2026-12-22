@@ -414,3 +414,22 @@ it('counts the main process\'s stalls, and words a run the window system ended a
     await closeElectron(second)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('records a .eth page that did not open, as an outcome, with no name in the technical details', async () => {
+  const { app, chrome } = await launch({ env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'listed-fixture.eth': 'ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy' }) } })
+  try {
+    await clickAddressBarRetrying(chrome, 'https://unlisted-name.eth/')
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('https://unlisted-name.eth'))), 'the error page did not load').toBe(true)
+    const failed = app.windows().find((w) => w.url().startsWith('https://unlisted-name.eth')) as Page
+    await failed.waitForSelector('h1')
+    await runCommand(chrome, 'report.open')
+    const page = await pageAt(app, 'orivon://report')
+    const loads = (report: Record<string, unknown>): Array<{ namespace: string, outcome: string }> => (report['diagnostics'] as { loads?: Array<{ namespace: string, outcome: string }> } | null)?.loads ?? []
+    const failedEth = (load: { namespace: string, outcome: string }): boolean => load.namespace === '.eth' && load.outcome === 'failed'
+    const shown = await previewWhere(page, (report) => loads(report).some(failedEth))
+    expect(loads(shown).filter(failedEth).length).toBeGreaterThan(0)
+    expect(JSON.stringify(shown['diagnostics'])).not.toContain('unlisted-name')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

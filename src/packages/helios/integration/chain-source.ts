@@ -15,9 +15,12 @@ import { createCcipRequest } from './ccip.js'
 import { SERVERS, checkpointsOf } from './checkpoints.js'
 import type { CheckpointReading, CheckpointStore, HeliosNetwork, NetworkServers } from './checkpoints.js'
 import { gnosisCheckpoints } from './gnosis-checkpoints.js'
+import type { ChainFactsNotes } from './facts-report.js'
 import { ServersWaiting } from './servers.js'
 import type { ServersInUse } from './servers.js'
 import type { ServerNotes } from './server-report.js'
+import type { ClockLead } from './light-client/clock.js'
+import type { ServerCounts, ServerOutcome } from './light-client/server-tally.js'
 
 /** Without a request for this long a client is stopped and its memory given back. The next request starts it again from the newest checkpoint it kept. */
 export const IDLE_MS = 10 * 60_000
@@ -50,12 +53,14 @@ export interface ChainSourceDeps {
   readonly onState?: (state: LightClientState) => void
   /** Told which servers each client was started on and how each attempt at an execution server ended, for the bug report (`server-report.ts`). */
   readonly notes?: ServerNotes
+  /** Told the client's states, its servers' counts and what the checkpoint fetches heard, for the bug report (`facts-report.ts`). */
+  readonly facts?: ChainFactsNotes
   /** A test build's stand-ins for the checkpoint's servers and the release's age (`test-seam.ts`); Ethereum's own network only. */
-  readonly test?: { readonly beaconApis?: readonly string[], readonly shippedAgeDays?: number }
+  readonly test?: { readonly beaconApis?: readonly string[], readonly rootApis?: readonly string[], readonly shippedAgeDays?: number }
 }
 
 /** The source of one network, and the way to give its client back at once (the person changed the servers). */
-export type ChainSource = EthSource & { readonly release: () => void, readonly checkpointReading: () => CheckpointReading }
+export type ChainSource = EthSource & { readonly release: () => void, readonly hurry: () => void, readonly checkpointReading: () => CheckpointReading }
 
 export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const { network, fetch, store } = deps
@@ -66,9 +71,14 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
   /** The servers the running client was started with; the checkpoint's voices follow them. */
   let chosen: ServersInUse | undefined
   const serversNow = (): NetworkServers & { readonly sole?: boolean } => ({ ...(chosen ?? SERVERS[network]), sole: chosen?.own.consensus === true })
+  const ownRoles = (): { readonly execution: boolean, readonly consensus: boolean } => chosen?.own ?? { execution: false, consensus: false }
+  const told = {
+    heard: (place: number, outcome: ServerOutcome) => { deps.facts?.checkpointServer(place, outcome, ownRoles()) },
+    onLead: (lead: ClockLead) => { deps.facts?.lead(lead) }
+  }
   const checkpoints = network === 'gnosis'
-    ? gnosisCheckpoints({ fetch, now, servers: serversNow })
-    : checkpointsOf({ network, fetch, store, now, servers: serversNow, ...(deps.test === undefined ? {} : { test: deps.test }) })
+    ? gnosisCheckpoints({ fetch, now, servers: serversNow, ...told })
+    : checkpointsOf({ network, fetch, store, now, servers: serversNow, ...told, ...(deps.test === undefined ? {} : { test: deps.test }) })
   const pace = network === 'mainnet'
     ? DIRECT_LIGHT_CLIENT_PACE
     : gnosis
@@ -82,14 +92,16 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const setState = (next: LightClientState): void => {
     state = next
     deps.onState?.(next)
+    deps.facts?.state(next)
   }
 
-  const report = (message: LightClientReport): void => {
+  const report = (message: LightClientReport, servers?: (counts: readonly ServerCounts[]) => void): void => {
     if (message.type === 'status') {
       setState(message.status)
       if (message.status.state === 'failed' && message.status.bootstrapMissing === true) checkpoints.bootstrapMissing()
     } else if (message.type === 'checkpoint') checkpoints.note(message.root, message.timestamp)
     else if (message.type === 'server') deps.notes?.outcome(message.problem)
+    else servers?.(message.servers)
   }
 
   const ensure = async (): Promise<LightClient> => {
@@ -103,16 +115,24 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       const using = chosen ?? SERVERS[network]
       if (chosen !== undefined) deps.notes?.chosen({ kind: chosen.own.execution || chosen.own.consensus ? 'custom' : 'orivon', own: chosen.own.execution ? chosen.executionRpcs.length : 0, beacon: chosen.own.consensus })
       // Gnosis Chain's client is given no checkpoint of the release's: it asks for one at each start and each retry (`renew`), and fails closed when none can be had.
-      const checkpoint = gnosis ? NO_CHECKPOINT : await checkpoints.start()
+      let checkpoint: string
+      try {
+        checkpoint = gnosis ? NO_CHECKPOINT : await checkpoints.start()
+      } finally {
+        deps.facts?.changed()
+      }
       const own = chosen?.own
       const config: LightClientConfig = {
         executionRpcs: using.executionRpcs,
         consensusRpc: using.consensusRpc,
         checkpoint,
+        // A test build's stand-in beacon servers stand alone.
+        ...(using.consensusFallbackRpcs === undefined || using.consensusFallbackRpcs.length === 0 || deps.test?.beaconApis !== undefined ? {} : { consensusFallbackRpcs: using.consensusFallbackRpcs }),
         ...(own !== undefined && (own.execution || own.consensus) ? { ownServers: own } : {}),
         ...(network === 'mainnet' ? {} : { network })
       }
-      return start(config, fetch, report, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory)
+      const servers = deps.facts?.client(ownRoles())
+      return start(config, fetch, (message) => { report(message, servers) }, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory)
     })()
     try {
       return await running
@@ -156,6 +176,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     ccipRequest: gnosis ? async () => { throw new ResolutionError('unavailable', 'Gnosis Chain follows no offchain lookup') } : createCcipRequest(fetch),
     by: 'helios',
     release,
+    hurry: () => { checkpoints.hurry?.() },
     checkpointReading: checkpoints.reading
   }
 }

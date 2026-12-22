@@ -36,6 +36,8 @@ export interface IpfsGathererOptions {
   readonly ipnsNameServices?: readonly string[] | (() => readonly string[])
   readonly resolveTxt: ResolveTxt
   readonly ipnsSequences: SequenceStore
+  /** The time IPNS records are judged by (`IpnsSources.now`). */
+  readonly ipnsNow?: () => number
   readonly limits?: Partial<IpfsLimits>
   /**
    * `gateways` is the one node Orivon runs on this computer, not public gateways: a bad answer
@@ -162,7 +164,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
     ipns: async (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => {
       report?.('Looking up the IPNS record')
       const named = options.ipnsNameServices
-      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [] }, options.ipnsSequences, waits, signal, onRefusal)
+      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [], ...(options.ipnsNow !== undefined && { now: options.ipnsNow }) }, options.ipnsSequences, waits, signal, onRefusal)
       // A node that found no record answers the same for as long as it remembers the miss, as it does for a block.
       return waits.blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(waits.blockRetry, pool.route), () => pool.now(), signal)
     },

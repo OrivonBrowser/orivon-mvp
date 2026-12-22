@@ -238,6 +238,9 @@ forgotten.
       Release workflow refuses a checkpoint over 7 days old, because the app refuses one over 14;
       an install of a release past that fetches a fresh one from two beacon servers when they are
       reachable and agree, and verifies no `.eth` name when they are not.
+- [ ] **The eth canary is green on the release candidate** ([`scripts/ci/README.md`](../../scripts/ci/README.md) section
+      The eth canary): run the workflow on the branch or `main` about to be tagged and read its table. A red row is a
+      computer on which this release would open no `.eth` name; its release jobs speak of the previous release.
 - [ ] **The test networks' checkpoints are under 14 days old.** `node scripts/data/refresh-eth-checkpoint.mjs --network sepolia --write`
       and `--network hoodi`, then commit both files; they are the fallback and the age bound, since an install asks the
       networks' beacon servers for a fresh one each time the host starts, and a release past that ships a network off

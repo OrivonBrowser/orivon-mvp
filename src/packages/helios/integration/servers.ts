@@ -101,6 +101,9 @@ export function effectiveServers (settings: ServerSettings, defaults: NetworkSer
     executionRpcs: rpcs.length > 0 ? rpcs : defaults.executionRpcs,
     consensusRpc,
     checkpointBeaconApis: beacon !== '' ? [beacon] : defaults.checkpointBeaconApis,
+    // A beacon server of the person's stands alone: none of Orivon's is asked beside it.
+    ...(beacon === '' && defaults.consensusFallbackRpcs !== undefined ? { consensusFallbackRpcs: defaults.consensusFallbackRpcs } : {}),
+    ...(beacon === '' && defaults.checkpointRootApis !== undefined ? { checkpointRootApis: defaults.checkpointRootApis } : {}),
     own: { execution: rpcs.length > 0, consensus: beacon !== '' }
   }
 }

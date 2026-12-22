@@ -193,7 +193,7 @@ async function send (deps: KeepDeps, op: NodeOp, headers: Readonly<Record<string
       const put = answer['put'] === 'done' || answer['put'] === 'pending' ? answer['put'] : undefined
       if (early && put === undefined) return unexpected('a name')
       // A node that was asked for a lifetime says when the record ends, and the page does not tell the site its name lasts longer than the node said.
-      if (op.lifetimeSeconds !== undefined && (!isCount(answer['validUntil']) || answer['validUntil'] < Date.now() / 1000 + op.lifetimeSeconds - LIFETIME_SLACK_SECONDS)) return unexpected('a name whose record ends sooner than asked')
+      if (op.lifetimeSeconds !== undefined && (!isCount(answer['validUntil']) || answer['validUntil'] < (deps.now ?? Date.now)() / 1000 + op.lifetimeSeconds - LIFETIME_SLACK_SECONDS)) return unexpected('a name whose record ends sooner than asked')
       return { ok: true, published: { op: 'name-publish', name, cid, sequence: answer['sequence'], peers: answer['peers'], ...(early && put !== undefined && { put }) } }
     }
     case 'publishing': {

@@ -17,6 +17,7 @@ import type { LogSource } from './diagnostics-service.js'
 import type { ProblemNote } from './problem-notes.js'
 import { eraseReport, FAILURE_TEXT, sendReport } from './report-channel.js'
 import type { Post } from './report-channel.js'
+import { plainSections } from './package-sections.js'
 import { buildPayload, cut, isSendable, LIMITS, previewText, redacted, taskBlock, wireBody } from './report-payload.js'
 import type { ReportChoices, ReportPayload } from './report-payload.js'
 import { reportMarkdown } from './report-text.js'
@@ -231,7 +232,8 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
         case 'preview': {
           const choices = await choicesOf(entry, request['choices'])
           const { payload, bytes, agentTask } = await build(entry, choices, false)
-          return { text: previewText(payload), sendable: isSendable(payload, choices), bytes, agentTask }
+          const plain = payload.diagnostics === null ? [] : plainSections(payload.diagnostics.packages)
+          return { text: previewText(payload), sendable: isSendable(payload, choices), bytes, agentTask, plain }
         }
         case 'send': {
           const choices = await choicesOf(entry, request['choices'])
