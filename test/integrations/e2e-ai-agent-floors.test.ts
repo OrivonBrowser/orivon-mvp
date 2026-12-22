@@ -79,7 +79,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       const started = await hosting<{ ok: boolean }>(app, 'start', PRINCIPAL)
       check(`its host starts (${JSON.stringify(started)})`, started.ok)
       const surface = await hosting<{ keys: string[] }>(app, 'surface', PRINCIPAL)
-      check(`its page is handed agent beside provide, use and version (${JSON.stringify(surface)})`, surface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,secrets,unavailable,unsent,use,version')
+      check(`its page is handed agent beside provide, use and version (${JSON.stringify(surface)})`, surface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,report,secrets,unavailable,unsent,use,version')
 
       // ---- 2. a plan the person declines: Not now reaches the agent as denied, and nothing was written ----
       const declinedPlan = act(app, { plan: [addPlan] })
