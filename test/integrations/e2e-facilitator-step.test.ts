@@ -119,7 +119,7 @@ const remove = async (app: ElectronApplication, chrome: Page): Promise<() => Pro
   // Removing takes a second press of the same button, which now says what it will do.
   await pressArmed(page.locator('button', { hasText: /^Press again/ }).first())
   return async () => {
-    for (const id of (await tabIds(chrome)).filter((tab) => !before.includes(tab))) await chrome.evaluate((tab) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(tab) }, id as string)
+    for (const id of (await tabIds(chrome)).filter((tab: unknown) => !before.includes(tab))) await chrome.evaluate((tab: string) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(tab) }, id as string)
   }
 }
 
