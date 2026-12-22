@@ -33,7 +33,7 @@ async function setup (url = 'https://a.example/', zoomPercent = 100, onTop = fal
       window: { isAlwaysOnTop: () => onTop },
       tabs: { getState: () => ({ tabs: [{ id: 'a', url, displayUrl: url, isNewTab: url === 'orivon://newtab/', isInternal: false }], activeTabId: 'a' }) }
     },
-    services: { shortcuts, closedTabs, settings: { get: () => bar.mode }, bookmarks: { children: () => new Array(bar.items).fill({}) }, zoom: { percentFor: (origin: string | null) => origin === null ? 100 : zoomPercent } }
+    services: { shortcuts, closedTabs, settings: { get: () => bar.mode }, bookmarks: { children: () => new Array(bar.items).fill({}) }, zoom: { percentFor: (origin: string | null) => origin === null ? 100 : zoomPercent }, profiles: { tunnelChoiceName: () => 'Nym mixnet' } }
   } as unknown as WindowContext
   return { shortcuts, ctx, closedTabs, bar }
 }
@@ -54,11 +54,11 @@ describe('the main menu layout', () => {
     for (const id of commandsIn(MENU_LAYOUT)) expect(commandById(id), id).toBeDefined()
   })
 
-  it('lists the private window with Nym right after the private window, with its label and its key', async () => {
+  it('lists the private window with a tunnel right after the private window, with its label and its key', async () => {
     const order = commandsIn(MENU_LAYOUT)
-    expect(order.indexOf('window.newPrivateNym')).toBe(order.indexOf('window.newPrivate') + 1)
+    expect(order.indexOf('window.newPrivateTunnel')).toBe(order.indexOf('window.newPrivate') + 1)
     const { ctx } = await setup()
-    expect(find(menuItems(ctx), 'window.newPrivateNym')).toMatchObject({ label: 'Open a private window with Nym', keys: ['Alt', 'Shift', 'N'] })
+    expect(find(menuItems(ctx), 'window.newPrivateTunnel')).toMatchObject({ label: 'Private window with Nym mixnet', keys: ['Alt', 'Shift', 'N'] })
   })
 
   it('never starts, ends or doubles a separator, at any depth', async () => {

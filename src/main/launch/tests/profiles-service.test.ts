@@ -54,9 +54,9 @@ describe('the profiles service', () => {
     expect(service({ isPrivate: true }).service.look()).toEqual({ name: 'Private', color: 'purple', isPrivate: true, shown: true })
   })
 
-  it('says in the chrome that a private session is held to Nym', () => {
+  it('says in the chrome which tunnel a private session is held to', () => {
     const held = service({ isPrivate: true, tunnel: 'nym' })
-    expect(held.service.look()).toEqual({ name: 'Private with Nym', color: 'purple', isPrivate: true, tunnel: 'nym', shown: true })
+    expect(held.service.look()).toEqual({ name: 'Private with Nym mixnet', color: 'purple', isPrivate: true, tunnel: 'nym', shown: true })
     expect(held.service.tunnel).toBe('nym')
     expect(service({ isPrivate: true }).service.tunnel).toBeNull()
     expect(service().service.tunnel).toBeNull()
@@ -262,6 +262,18 @@ describe('the profiles service', () => {
       const { service: s, spawn } = service()
       const before = readdirSync(tmpdir()).filter(isPrivateDirName)
       expect(s.openPrivateTunnel()).toBe(false)
+      expect(spawn).not.toHaveBeenCalled()
+      expect(readdirSync(tmpdir()).filter(isPrivateDirName)).toEqual(before)
+    })
+
+    it('opens nothing, and says which, when the tunnel asked for is not held', () => {
+      const said: string[] = []
+      const made = new ProfileStore(home, () => 5, () => false)
+      const spawn = vi.fn()
+      const before = readdirSync(tmpdir()).filter(isPrivateDirName)
+      const s = new ProfilesService({ launch: { kind: 'default', home, dir: home }, dir: home, profiles: made, source: { execPath: '/x', appPath: '/x', packaged: true, appImage: undefined, env: {} }, isPrivate: false, profileId: 'default', inherit: [] }, spawn as never, false, () => [], { defaultKind: () => 't-0123456789abcdef', say: (message) => { said.push(message) } })
+      expect(s.openPrivateTunnel()).toBe(false)
+      expect(said).toEqual([expect.stringContaining('t-0123456789abcdef')])
       expect(spawn).not.toHaveBeenCalled()
       expect(readdirSync(tmpdir()).filter(isPrivateDirName)).toEqual(before)
     })

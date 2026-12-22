@@ -73,8 +73,12 @@ describe('whether a link from a tab with a choice may open in a private window',
     for (const choice of [undefined, 'direct', 'nym'] as const) expect(offersPrivateWindow(choice), String(choice)).toBe(true)
   })
 
-  it('may not, from a tab set to the proxy or to an installed tunnel: the window would open the link outside that tunnel', () => {
-    for (const choice of ['socks5', 'integration'] as const) expect(offersPrivateWindow(choice), choice).toBe(false)
+  it('may not, from a tab set to the person\'s own address: the window would open the link outside it', () => {
+    expect(offersPrivateWindow('socks5')).toBe(false)
+  })
+
+  it('may, from a tab set to an installed tunnel: the window is held to that tunnel', () => {
+    for (const choice of ['integration', 't-0123456789abcdef'] as const) expect(offersPrivateWindow(choice), choice).toBe(true)
   })
 })
 

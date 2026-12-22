@@ -15,7 +15,8 @@ function setup (isPrivate = false, tunnel: 'nym' | null = null): { call: (comman
     setColor: vi.fn(() => ({ ok: true })),
     remove: vi.fn(() => ({ ok: true })),
     open: vi.fn(() => true),
-    openPrivate: vi.fn()
+    openPrivate: vi.fn(),
+    tunnelChoiceName: vi.fn(() => 'Nym mixnet')
   }
   const domain = profilesDomain(service as unknown as ProfilesService)
   return { call: (command) => domain.handle(command, CALLER), service: service as never }
@@ -47,7 +48,7 @@ describe('the profiles domain', () => {
   })
 
   it('says which tunnel a private window is held to, and nothing about one that is not', () => {
-    expect(setup(true, 'nym').call({ type: 'list' })).toMatchObject({ isPrivate: true, tunnel: 'nym' })
+    expect(setup(true, 'nym').call({ type: 'list' })).toMatchObject({ isPrivate: true, tunnel: 'nym', tunnelName: 'Nym mixnet' })
     expect(setup(true).call({ type: 'list' })).not.toHaveProperty('tunnel')
     expect(setup(false).call({ type: 'list' })).not.toHaveProperty('tunnel')
   })

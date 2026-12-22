@@ -71,4 +71,13 @@ describe('ShortcutStore', () => {
     await expect(store.load()).resolves.toBeUndefined()
     expect(store.get('tab.new')).toBeUndefined()
   })
+
+  it('reads a binding saved for an earlier private-window-with-a-tunnel command as the command of today', async () => {
+    await mkdir(join(dir, 'nested'), { recursive: true })
+    await writeFile(file, JSON.stringify({ version: 1, bindings: { 'window.newPrivateNym': 'Alt+Shift+P' } }))
+    const store = new ShortcutStore(file, 'linux')
+    await store.load()
+    expect(store.get('window.newPrivateTunnel')).toBe('Alt+Shift+P')
+    expect(store.get('window.newPrivate')).toBeUndefined()
+  })
 })
