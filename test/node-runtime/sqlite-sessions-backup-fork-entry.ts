@@ -4,8 +4,8 @@
 // file with its `progress` callback; a second connection to a file that is open; and `StatementSync`'s `iterate`, `columns` and
 // `setReadBigInts`. Each step returns its own error rather than throwing, so a red test names the call that failed. A fork's
 // bundle is an ES module that imports the engine's ready module first. Run under Node 24 itself, with `DIR` swapped for a folder
-// of the host, this file gives the same answers to every case but the ones the spec marks Orivon's (a second connection to an open
-// file, a destination outside the app's files, and the number of times `progress` runs).
+// of the host, this file gives the same answers to every case but the ones the spec marks Orivon's (a destination outside
+// the app's files, and the number of times `progress` runs).
 
 import '@orivon/shim/sqlite/ready.js'
 import { mkdirSync, readFileSync, readdirSync } from 'fs'
@@ -296,9 +296,9 @@ async function backups (): Promise<BackupResults> {
 }
 
 export interface LockResults {
-  /** A second connection to a file that is open: Orivon refuses it with `database is locked`, where Node opens it and reads. */
+  /** A second connection to a file that is open: it reads the same rows. */
   readonly second: Outcome<{ rows: number }>
-  /** The first connection goes on working after the second was refused. */
+  /** The first connection goes on working beside the second. */
   readonly first: Outcome<{ rows: number }>
   /** Once the first is closed, another connection opens the file and reads it. */
   readonly afterClose: Outcome<{ rows: number }>
