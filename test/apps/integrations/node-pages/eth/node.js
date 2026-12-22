@@ -33,7 +33,9 @@ const LEFT = '0x00000000000000000000000000000000000000e5'
 const EXPECTED = new Set(`globalThis parseInt parseFloat isNaN isFinite escape unescape eval encodeURI encodeURIComponent decodeURI decodeURIComponent undefined console constructor
 self window location navigator name origin isSecureContext crossOriginIsolated performance crypto scheduler trustedTypes fonts atob btoa setTimeout setInterval clearTimeout clearInterval queueMicrotask
 structuredClone createImageBitmap reportError requestAnimationFrame cancelAnimationFrame addEventListener removeEventListener dispatchEvent when orivonIntegration
-hardwareConcurrency deviceMemory userAgent userAgentData platform language languages onLine appVersion appName appCodeName product connection permissions mediaCapabilities`.split(/\s+/))
+hardwareConcurrency deviceMemory userAgent userAgentData platform language languages onLine appVersion appName appCodeName product connection permissions mediaCapabilities globalPrivacyControl`.split(/\s+/))
+/** The whole body of a function of the platform: a script that only mentions the words, as this one does, is not one. */
+const NATIVE = /\{\s*\[native code\]\s*\}\s*$/
 /** The platform's own names a Worker still has, beyond the expected ones, `nothing` when none. */
 function left () {
   const found = new Set()
@@ -43,7 +45,7 @@ function left () {
         if (!/^[a-z]/.test(name) || name.startsWith('on') || EXPECTED.has(name)) continue
         const { value, get } = Object.getOwnPropertyDescriptor(holder, name)
         const code = get ?? value
-        if (code === undefined || (typeof code === 'function' && !Function.prototype.toString.call(code).includes('[native code]')) || (holder === self && typeof code !== 'function')) continue
+        if (code === undefined || (typeof code === 'function' && !NATIVE.test(Function.prototype.toString.call(code))) || (holder === self && typeof code !== 'function')) continue
         found.add(`${prefix}${name}`)
       }
     }
