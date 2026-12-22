@@ -10,10 +10,14 @@
  * only on a GitHub runner (GITHUB_ACTIONS=true) and are reported as not run anywhere else. `--restore` puts the
  * clock, the time zone and the language back to a runner's own (network time, UTC, en-US), for the workflow's
  * `always()` step: a runner left with a wrong clock loses its connection to GitHub.
+ *
+ * A clock that jumps days ahead makes Windows start every task that is now overdue (Defender's update among them),
+ * which keeps a runner's processors and disk full for minutes. A person whose clock has always been wrong has none of
+ * that, so on Windows a clock row starts only once the machine is quiet again, and says how long it waited.
  */
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpus, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { SITES } from './eth-canary-sites.mjs'
@@ -25,6 +29,8 @@ const CLOCK_TOLERANCE_MS = 15_000
 const LONG_PATH_LENGTH = 120
 /** A page whose last file came this long after its own title is told apart in the table. */
 const LATE_MS = 5_000
+/** Quiet is the processors this idle, in every sample of this long, after waiting at least this long for work to begin. */
+export const QUIET = { busy: 0.15, sampleMs: 10_000, samples: 3, leastMs: 60_000, mostMs: 8 * 60_000 }
 
 export const SETTINGS = [
   { id: 'default' },
@@ -132,6 +138,42 @@ export function settingSeen (setting, seen) {
 /** Whether the setting changes the computer itself, which only a throwaway runner may. */
 export const changesSystem = (setting) => setting.clockSeconds !== undefined || setting.zone !== undefined || setting.language !== undefined
 
+/** The share of time the processors were busy between two readings of os.cpus(). */
+export function busyShare (before, after) {
+  const total = (list) => list.reduce((sum, { times }) => sum + times.user + times.nice + times.sys + times.idle + times.irq, 0)
+  const idle = (list) => list.reduce((sum, { times }) => sum + times.idle, 0)
+  const passed = total(after) - total(before)
+  return passed <= 0 ? 0 : 1 - (idle(after) - idle(before)) / passed
+}
+
+/**
+ * Waits until the machine is quiet, at most `QUIET.mostMs`.
+ * @param {(ms: number) => number} sample the busy share over the next `ms`
+ * @returns {{ waitedMs: number, quiet: boolean, busy: number[] }}
+ */
+export function waitForQuiet (sample, limits = QUIET) {
+  const busy = []
+  let waitedMs = 0
+  let calm = 0
+  while (waitedMs < limits.mostMs) {
+    const share = sample(limits.sampleMs)
+    waitedMs += limits.sampleMs
+    busy.push(share)
+    calm = share <= limits.busy ? calm + 1 : 0
+    if (calm >= limits.samples && waitedMs >= limits.leastMs) return { waitedMs, quiet: true, busy }
+  }
+  return { waitedMs, quiet: false, busy }
+}
+
+function sampleProcessors (ms) {
+  const before = cpus()
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  return busyShare(before, cpus())
+}
+
+/** What a clock row's note says of the wait. */
+export const quietNote = ({ waitedMs, quiet }) => `waited ${String(waitedMs / 1000)} s for a quiet machine${quiet ? '' : ', which was still busy'}`
+
 function run (commands) {
   for (const [file, args] of commands) {
     const { status, error, stdout, stderr } = spawnSync(file, args, { encoding: 'utf8', timeout: 120_000 })
@@ -190,6 +232,11 @@ function runSetting (setting, out, platform, onRunner, trueNow) {
       run(clockCommands(platform, 0).slice(0, -1))
       run(clockCommands(platform, trueNow() + setting.clockSeconds * 1000).slice(-1))
       row.clockOffByMs = [offBy()]
+      if (platform === 'win32') {
+        const waited = waitForQuiet(sampleProcessors)
+        row.quiet = quietNote(waited)
+        console.log(`[eth-canary] ${setting.id}: ${row.quiet}; processors busy ${waited.busy.map((share) => `${String(Math.round(share * 100))}%`).join(' ')}`)
+      }
     }
     row.status = runSpec(env)
     if (setting.clockSeconds !== undefined) row.clockOffByMs.push(offBy())
@@ -199,6 +246,10 @@ function runSetting (setting, out, platform, onRunner, trueNow) {
     // The right time first, so it holds with no network; then network time takes over.
     if (setting.clockSeconds !== undefined) restore(clockCommands(platform, trueNow()).slice(-1))
     restore(undo)
+    // The work the jump started goes on after the clock is right again, into the next row.
+    if (setting.clockSeconds !== undefined && platform === 'win32') {
+      console.log(`[eth-canary] ${setting.id}: after putting the clock right, ${quietNote(waitForQuiet(sampleProcessors, { ...QUIET, leastMs: 0 }))}`)
+    }
   }
   try {
     row.result = JSON.parse(readFileSync(join(out, setting.id, 'result.json'), 'utf8'))
@@ -238,7 +289,7 @@ export function table (system, rows) {
     const seen = row.result?.seen
     const saw = seen === undefined ? '' : `${seen.timeZone}, language ${seen.appLocale}, region ${seen.systemLocale}, ${seen.calendar}`
     const clock = row.clockOffByMs === undefined || clockHeld(row.clockOffByMs) ? '' : `the clock was ${row.clockOffByMs.map((ms) => `${(ms / 1000).toFixed(0)} s`).join(', then ')} from what was asked; `
-    const note = `${clock}${row.error === undefined ? '' : `${row.error}; `}`
+    const note = `${clock}${row.quiet === undefined ? '' : `${row.quiet}; `}${row.error === undefined ? '' : `${row.error}; `}`
     return `| ${system} | ${row.id} | ${sites.join(' | ')} | ${cell(`${note}${saw}`)} |`
   })
   return `${head}\n${lines.join('\n')}\n\n${firstTries(rows)}\n`

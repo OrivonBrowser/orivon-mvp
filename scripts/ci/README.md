@@ -174,6 +174,12 @@ the workflow, the live spec, these scripts or the default servers' test. It is n
   today and does not turn a job red; when one opens, the table says to remove the mark.
 - **newest release**, nightly and on demand: the published package installed and started, opening one site.
 
+A clock that jumps days ahead makes Windows start every overdue task (Defender's update among them), which fills a
+runner's processors and disk for minutes and is nothing a person with a wrong clock meets. So on Windows a clock row
+starts only once the processors have been under 15% busy for 30 s, at the earliest after 60 s and at the latest after
+8 minutes, and its note says how long it waited. After the clock is put right it waits for quiet again (printed in the
+log), so the next row does not start into that work.
+
 The clock, time zone and language rows change the computer, so they run only on a GitHub runner. Anywhere else the
 script runs the rest and says which it left out:
 
