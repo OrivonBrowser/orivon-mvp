@@ -8,6 +8,7 @@
 // from the files the build leaves, and nothing was announced or uploaded before the person pressed, and nothing was signed.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
+import { reportedCounts } from '../../src/packages/agent/e2e/builtin-agent-support.js'
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, it } from 'vitest'
 import { AGENT_NAME } from '../../src/packages/agent/integration/declaration.js'
@@ -170,8 +171,8 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check('the chain mined nothing and the name still points where it did', chain.mined.length === 0 && chain.contenthashOf(NAME) === BEFORE_HEX)
 
       // ---- 5. the report counts the calls and says nothing of the site ----
-      let counted = (await reportedAgent(app, run.chrome)).builtIn
-      await waitFor(async () => { counted = (await reportedAgent(app, run!.chrome)).builtIn; return counted?.codes?.calls['NAMES_0_2']?.failed === 1 }, 30_000)
+      let counted = (await reportedCounts(app, run.chrome))
+      await waitFor(async () => { counted = (await reportedCounts(app, run!.chrome)); return counted?.codes?.calls['NAMES_0_2']?.failed === 1 }, 30_000)
       const callsOf = (code: string): string => JSON.stringify(counted?.codes?.calls[code])
       check(`the report counts the calls by code and by how they ended, the plans, the build and the template (${JSON.stringify([counted?.codes, counted?.builds])})`,
         callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0, declined: 0 }) && callsOf('SWARM_0_4') === JSON.stringify({ ok: 3, invalid: 0, denied: 0, failed: 0, declined: 0 }) &&

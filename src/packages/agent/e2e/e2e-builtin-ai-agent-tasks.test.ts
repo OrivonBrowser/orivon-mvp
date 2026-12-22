@@ -5,7 +5,7 @@
 // browser's Stop ends a task at once, a restart shows an interrupted task as stopped and starts nothing (a quit while the model is answering too), and the bug report counts the tasks by
 // how they ended and never says what they were.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-tasks.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-tasks.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
@@ -14,7 +14,7 @@ import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/que
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { profileOf } from '../../../../test/web3/app-update-support.js'
 import { framedOverlay, hostPages, live, panelPage, panelPages, reportedAgent, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
-import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, connected, lastAnswer, messagesOf, say } from './builtin-agent-support.js'
+import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, connected, lastAnswer, messagesOf, say, reportedCounts } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, cardsOf, finalStep, hangStep, lastCard, queueScripts, startAgent, toolStep } from './builtin-agent-task-support.js'
 import { launchModelsWithNode } from './builtin-agent-codes-support.js'
 import { modelWhen } from '../../../../test/integrations/model-support.js'
@@ -115,8 +115,8 @@ it('[app:builtin-ai-agent-works-a-task-in-steps] a message is worked as a task: 
       check(`and the model's second request ends with them, after the tool result (${JSON.stringify(reads.map((ask) => [ask.messages, ask.last.slice(0, 24)]))})`, reads[1]?.last === 'use the second page' && (reads[1].messages - (reads[0]?.messages ?? 0)) === 3)
 
       // ---- 6. the report counts the tasks by how they ended, and never says what they were ----
-      let counts = (await reportedAgent(run.app, run.chrome)).builtIn?.tasks ?? null
-      await waitFor(async () => { counts = (await reportedAgent(run!.app, run!.chrome)).builtIn?.tasks ?? null; return counts?.done === 3 }, 30_000)
+      let counts = (await reportedCounts(run.app, run.chrome)).tasks ?? null
+      await waitFor(async () => { counts = (await reportedCounts(run!.app, run!.chrome)).tasks ?? null; return counts?.done === 3 }, 30_000)
       check(`the report counts them (${JSON.stringify(counts)})`, counts?.done === 3 && counts.stopped === 1 && counts.stepLimit === 0 && counts.tokenLimit === 0 && counts.failed === 0 && counts.paused === 0 && counts.running === 0 && counts.steps === 3 + 2 + 2 + 2 && (counts.tokens ?? 0) > 0)
       const preview = await previewOf(run)
       check('and says nothing of what was asked, written or called', preview !== '' && ['Find the time twice', 'Do two things', 'use the second page', 'Step one.', 'Resumed and finished', 'get_time', 'Looking.'].every((words) => !preview.includes(words)))
@@ -176,7 +176,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       check('and the agent is idle', await back.locator('#send').isVisible() && !(await back.locator('#stop').isVisible()))
       await delay(ABSENCE_SETTLE_MS * 2)
       check('nothing asked the model after the crash', (await run.state('a')).requests.length === 0)
-      check('the report counts both as stopped and none as running', await waitFor(async () => { const tasks = (await reportedAgent(run!.app, run!.chrome)).builtIn?.tasks; return tasks?.stopped === 2 && tasks.running === 0 }, 30_000))
+      check('the report counts both as stopped and none as running', await waitFor(async () => { const tasks = (await reportedCounts(run!.app, run!.chrome)).tasks; return tasks?.stopped === 2 && tasks.running === 0 }, 30_000))
 
       // ---- 3. a quit while a task is paused shows it stopped too ----
       await queueScripts(run, [toolStep('call-4', 'Third.', 2500), finalStep('Never written.')])
@@ -194,7 +194,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       check(`the third says how far it got (${paused?.heading ?? ''})`, paused?.heading.startsWith('Stopped') === true && paused.steps.length === 1)
       await delay(ABSENCE_SETTLE_MS * 2)
       check('and still nothing asked the model: a task is never taken up again by itself', (await run.state('a')).requests.length === 0 && (await lastCard(quit))?.state === 'stopped')
-      check('the report counts all three as stopped', await waitFor(async () => { const tasks = (await reportedAgent(run!.app, run!.chrome)).builtIn?.tasks; return tasks?.stopped === 3 && tasks.running === 0 && tasks.paused === 0 }, 30_000))
+      check('the report counts all three as stopped', await waitFor(async () => { const tasks = (await reportedCounts(run!.app, run!.chrome)).tasks; return tasks?.stopped === 3 && tasks.running === 0 && tasks.paused === 0 }, 30_000))
 
       // ---- 4. a quit while the model is still answering ends the request as the browser's, so the task reads stopped and not failed ----
       await queueScripts(run, [toolStep('call-5', 'Fourth.'), hangStep])
@@ -210,7 +210,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       check(`the fourth says how far it got (${answering?.heading ?? ''})`, answering?.heading.startsWith('Stopped') === true && (answering.steps.length >= 1))
       await delay(ABSENCE_SETTLE_MS * 2)
       check('nothing asked the model again by itself', (await run.state('a')).requests.length === 0 && (await lastCard(cut))?.state === 'stopped')
-      check('and the report counts all four as stopped, none as failed or running', await waitFor(async () => { const tasks = (await reportedAgent(run!.app, run!.chrome)).builtIn?.tasks; return tasks?.stopped === 4 && tasks.failed === 0 && tasks.running === 0 }, 30_000))
+      check('and the report counts all four as stopped, none as failed or running', await waitFor(async () => { const tasks = (await reportedCounts(run!.app, run!.chrome)).tasks; return tasks?.stopped === 4 && tasks.failed === 0 && tasks.running === 0 }, 30_000))
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)
     } finally {
       await run?.close().catch(() => {})

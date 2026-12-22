@@ -3,7 +3,7 @@
 // calls to the AI model the browser held back, because its page asked faster than the browser lets a page, says so and that trying again can work, never the budget.
 // The bug report counts the failed tasks by how each ended, the budget apart from every other limit, and says nothing of what was asked.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-failure-words.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-failure-words.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { describeFailure } from '../integration/answer.js'
@@ -13,7 +13,7 @@ import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/que
 import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { panelPage, panelPages, reportedAgent, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
-import { AGENT_PANEL_URL, connected, lastAnswer, say } from './builtin-agent-support.js'
+import { AGENT_PANEL_URL, connected, lastAnswer, say, reportedCounts } from './builtin-agent-support.js'
 import { previewText, reportPageOf } from './builtin-agent-report-support.js'
 import { LIMIT_ROW, cardIn, cardsOf, holdModelCallsBack, lastCard, letModelCallsThrough, openLimitPage, queueScripts, setDailyLimit, startAgent, toolStep } from './builtin-agent-task-support.js'
 import { launchModels } from '../../../../test/integrations/model-support.js'
@@ -101,7 +101,7 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       // ---- 4. the report counts them apart ----
       let seen: unknown
       check('the report counts the two failed tasks by how each ended, the budget apart', await waitFor(async () => {
-        const tasks = (await reportedAgent(launched.app, launched.chrome)).builtIn?.tasks
+        const tasks = (await reportedCounts(launched.app, launched.chrome)).tasks
         seen = tasks
         const failures = tasks?.failures
         return tasks?.failed === 2 && failures?.['budget'] === 1 && failures['limit'] === 1 && Object.keys(failures).length === 2

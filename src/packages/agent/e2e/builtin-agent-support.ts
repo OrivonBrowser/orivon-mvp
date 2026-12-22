@@ -1,17 +1,28 @@
-// What the specs of the agent that comes with the browser share: where its pages are served from, the panel's controls read through the
+// What the specs of the agent that comes with the browser share: it is added as any package is, so where its pages are served from, the panel's controls read through the
 // page, the Settings switch, and a loopback server that counts what reaches it, so a request from the agent's pages is seen to arrive or not.
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { AGENT_DECLARATION_ID, AGENT_ORIGIN } from '../integration/declaration.js'
+import { FAILURE_ENDS } from '../integration/bounds.js'
+import { BUILD_ENDINGS } from '../integration/build/counts.js'
+import { TEMPLATE_IDS } from '../integration/build/templates.js'
+import { CALL_OUTCOMES, PLAN_OUTCOMES } from '../integration/codes/counts.js'
+import { TOOL_CODES } from '../integration/codes/uses.js'
+import { TOOL_NAMES } from '../integration/workspace/store.js'
+import { AGENT_DECLARATION_ID, AGENT_NAME, AGENT_ORIGIN } from '../integration/declaration.js'
+import { statedFacts } from '../../../../test/integrations/ai-agent-panel-support.js'
 import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+
+/** The marks the report draws around the words of the agent's last task that a person chose to include. */
+export const TASK_BEGIN = '--- details from Orivon AI agent, included by you ---'
+export const TASK_END = '--- end of the details from Orivon AI agent ---'
 
 export const AGENT_PANEL_URL = `${AGENT_ORIGIN}/panel.html`
 export const AGENT_HOST_URL = `${AGENT_ORIGIN}/index.html`
 export const AGENT_PRINCIPAL = integrationPrincipal(AGENT_ORIGIN, AGENT_DECLARATION_ID) ?? ''
-export const AGENT_ROW = 'builtin:orivon-agent'
+export const AGENT_ROW = `${AGENT_ORIGIN}#${AGENT_DECLARATION_ID}`
 
 /** Opens Settings at the AI agent place of Integrations and presses the switch above its list. */
 export async function pressAgentSwitch (app: ElectronApplication, chrome: Page): Promise<void> {
@@ -80,4 +91,20 @@ export async function tryToReach (page: Page, port: number): Promise<void> {
     try { const socket = new WebSocket(`ws://127.0.0.1:${String(target)}/socket`); socket.onerror = () => {} } catch { /* refused */ }
     try { const source = new EventSource(`${base}/events`); source.onerror = () => { source.close() } } catch { /* refused */ }
   }, port)
+}
+
+/** What the agent states of itself in a report, laid out by what each count is about; a count it left out is nothing. */
+export async function reportedCounts (app: ElectronApplication, chrome: Page) {
+  const facts = await statedFacts(app, chrome, AGENT_NAME)
+  const at = (key: string): number => facts[key] ?? 0
+  const dashed = (name: string): string => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/_/g, '-').toLowerCase()
+  const group = <K extends string>(prefix: string, keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key) => [key, at(`${prefix}.${dashed(key)}`)])) as Record<K, number>
+  return {
+    conversations: facts['conversations'] ?? null,
+    storageBytes: facts['storage-bytes'] ?? null,
+    tasks: { ...group('tasks', ['done', 'stopped', 'paused', 'stepLimit', 'tokenLimit', 'failed', 'running', 'steps', 'tokens']), failures: Object.fromEntries(FAILURE_ENDS.flatMap((end) => at(`tasks.failed.${dashed(end)}`) > 0 ? [[end, at(`tasks.failed.${dashed(end)}`)]] : [])) as Record<string, number> },
+    workspace: { ...group('workspace', ['files', 'bytes', 'checkpoints', 'restores']), calls: Object.fromEntries(TOOL_NAMES.map((tool) => [tool, group(`workspace.${dashed(tool)}`, ['ok', 'error'])])) as Record<typeof TOOL_NAMES[number], { ok: number, error: number }> },
+    builds: { endings: group('builds', BUILD_ENDINGS), templates: group('sites', TEMPLATE_IDS) },
+    codes: { plans: group('plans', PLAN_OUTCOMES), calls: Object.fromEntries(TOOL_CODES.map((code) => [code, group(`calls.${dashed(code)}`, CALL_OUTCOMES)])) }
+  }
 }

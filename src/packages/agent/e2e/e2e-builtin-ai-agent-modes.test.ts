@@ -7,11 +7,11 @@
 // still Plan. The bug report's last task states how many requests ran in each mode and nothing of what was asked. The panel's empty conversation says what
 // the agent does in its mode: Manual's sentence as it always was, and in each other mode the mode's name and the browser's own line, never that it asks first.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-modes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-modes.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { MODE_INSTRUCTIONS } from '../integration/modes.js'
-import { TASK_BEGIN } from '../../../main/diagnostics/agent-task-text.js'
+import { TASK_BEGIN } from './builtin-agent-support.js'
 import { AGENT_MODES, MODE_WORDS } from '../../../main/agent-floor/modes.js'
 import type { AgentMode } from '../../../main/agent-floor/modes.js'
 import { confirmGone } from '../../../../test/support/confirm-support.js'
@@ -141,12 +141,12 @@ it('[app:builtin-ai-agent-is-told-its-mode-and-the-tools-follow-it] [app:builtin
       await reportedAgent(app, run.chrome)
       const page = reportPageOf(app) as Page
       await page.locator('#report-what').fill('The agent did something I did not expect.')
-      await page.locator('#report-agent-task').check()
-      check('the text of the last task is shown', await waitFor(async () => await page.locator('#report-agent-task-text').isVisible(), 30_000))
-      const shown = (await page.locator('#report-agent-task-text').textContent()) ?? ''
+      await page.locator('input[id^="report-detail-"]').check()
+      check('the text of the last task is shown', await waitFor(async () => await page.locator('pre[id^="report-detail-text-"]').isVisible(), 30_000))
+      const shown = (await page.locator('pre[id^="report-detail-text-"]').textContent()) ?? ''
       check(`it states the requests by mode: one in Plan and two in Edit automatically (${shown.slice(0, 260)})`, shown.startsWith(TASK_BEGIN) && shown.includes('Requests by mode: Edit automatically 2, Plan 1.'))
       const previewWith = await previewText(page)
-      await page.locator('#report-agent-task').uncheck()
+      await page.locator('input[id^="report-detail-"]').uncheck()
       await waitFor(async () => await previewText(page) !== previewWith, 20_000)
       const without = await previewText(page)
       check('and the report without the task says no word of the note, the message or the plan\'s reason', without !== previewWith && ![NOTE, ASKED, 'heliotrope', WHY].some((words) => without.includes(words)))

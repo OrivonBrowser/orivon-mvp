@@ -1,5 +1,5 @@
 // What the specs of the built-in agent's tools made from codes share: a launch with a fixture that stands in for the IPFS node (the site of the scripted
-// models is read through it, so it holds that too), the first question answered with some of its rows switched off, the scripts that call a tool by name,
+// models is read through it, so it holds that too), the agent started with some of its uses switched off, the scripts that call a tool by name,
 // and the plan card read back through the page.
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'
@@ -17,7 +17,7 @@ import { storedSetting } from '../../../../test/integrations/ai-agent-support.js
 import { AGENT_PANEL_URL, connected, pressAgentSwitch } from './builtin-agent-support.js'
 import { launchModels } from '../../../../test/integrations/model-support.js'
 import type { LaunchOptions, ModelRun } from '../../../../test/integrations/model-support.js'
-import { cardsOf, switchEverythingOn } from './builtin-agent-task-support.js'
+import { cardsOf, setAgentUses } from './builtin-agent-task-support.js'
 import type { Card, Script } from './builtin-agent-task-support.js'
 
 export const NOTE = 'a note the agent keeps for the person'
@@ -95,7 +95,7 @@ export const CHANGES = [
   'Publish files to Swarm'
 ]
 
-/** One row of the question the first panel open draws, as the person reads it and as its switch is named. */
+/** One row of an install question, as the person reads it and as its switch is named. */
 export interface QuestionRow { readonly id: string, readonly text: string, readonly on: boolean }
 
 export async function rowsOf (question: Page): Promise<QuestionRow[]> {
@@ -106,21 +106,12 @@ export async function rowsOf (question: Page): Promise<QuestionRow[]> {
   })))
 }
 
-/** With AI agents on, opens the agent's panel, switches on every row of the first question, switches off each whose text holds one of `off`, allows the rest, and gives the panel once it is connected. `rows` is how the question started. */
-export async function startAgentWithout (run: ModelRun, off: readonly string[]): Promise<{ panel: Page, rows: QuestionRow[] }> {
+/** With AI agents on, switches every group the agent uses on but those whose words hold one of `off`, opens its panel, and gives the panel once it is connected. */
+export async function startAgentWithout (run: ModelRun, off: readonly string[]): Promise<{ panel: Page, rows: Array<{ text: string, on: boolean }> }> {
   await pressAgentSwitch(run.app, run.chrome)
   if (!(await waitFor(() => storedSetting(profileOf(run.app), 'ai.agent') === true, 20_000))) throw new Error('AI agents did not turn on')
+  const rows = await setAgentUses(run, off)
   await toggleAgent(run.app)
-  const question = await waitQuestion(run.app)
-  await question.waitForSelector('.q:not(.arming)')
-  const rows = await rowsOf(question)
-  await switchEverythingOn(question)
-  for (const row of rows) {
-    if (row.id === '' || !off.some((words) => row.text.includes(words))) continue
-    await question.locator(`.q .q-switch[data-choice="${row.id}"]`).click()
-    await question.waitForSelector(`.q .q-switch[data-choice="${row.id}"][aria-checked="false"]`)
-  }
-  await answerQuestion(run.app, 'Allow')
   const panel = await panelPage(run.app, AGENT_PANEL_URL)
   if (!(await connected(panel))) throw new Error('the panel did not connect')
   return { panel, rows }

@@ -3,13 +3,13 @@
 // day's use; the entry in Integrations shows the day's use with "(no limit)" and an empty box; a number set there caps the agent at once, a cleared box
 // takes the cap off again, and the report states no limit beside the use.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-limit.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-limit.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
 import { entryPath, openIntegrations } from '../../../../test/support/integrations-page-support.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, readAmounts, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { panelPage, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
@@ -67,12 +67,6 @@ it('[app:builtin-ai-agent-has-no-daily-limit-unless-set] the built-in agent star
     await runPhase('the built-in agent has no daily limit unless the person sets one', async (check) => {
       await pressAgentSwitch(launched.app, launched.chrome)
       await toggleAgent(launched.app)
-      const asked = await waitQuestion(launched.app)
-      await asked.waitForSelector('.q:not(.arming)')
-      const boxes = await readAmounts(asked)
-      check('the first question shows one limit box, empty, with the words that say an empty box is no limit', boxes.length === 1 && boxes[0]?.before === 'Up to' && boxes[0].value === '' && boxes[0].after === 'tokens a day (empty means no limit)', JSON.stringify(boxes))
-      check('and the box shows "No limit" where the number would be', await asked.locator('.q-amount-input').getAttribute('placeholder') === 'No limit')
-      await answerQuestion(launched.app, 'Allow')
       const panel = await panelPage(launched.app, AGENT_PANEL_URL)
       check('the panel connects to its hidden page', await connected(panel))
 

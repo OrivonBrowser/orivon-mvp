@@ -3,7 +3,7 @@
 // group of IPFS that reads switched on and the group that keeps files switched off. Added as it starts, it holds the read and not the keeping;
 // a second, added with the group that keeps files switched on first, holds both. The question says nothing is added before Add to browser.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-install-start.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-ai-agent-install-start.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { readStoredGrants } from '../../../main/integrations/grant-store.js'

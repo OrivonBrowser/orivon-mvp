@@ -7,6 +7,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import type { SubsystemContext } from '../registry.js'
 import type { IntegrationsService } from './integrations-service.js'
 
 /** One row that took over: the principal the earlier row ran as, and the one the new row runs as. */
@@ -65,5 +66,14 @@ export function carryBuiltInRecords (deps: BuiltInCarryDeps, carries: readonly B
     } catch (error) {
       deps.log(`[integrations] what was allowed to ${carry.was} was not carried to ${carry.now}: ${String(error)}`)
     }
+  }
+}
+
+/** The moves still owed, as one step a start runs: nothing while the registry or the broker is not there yet. */
+export function builtInCarryStep (ctx: Pick<SubsystemContext, 'integrations' | 'broker' | 'integrationInstall'>, moveMode: BuiltInCarryDeps['moveMode']): () => void {
+  return () => {
+    const { integrations, broker } = ctx
+    if (integrations === undefined || broker === undefined) return
+    carryBuiltInRecords({ integrations, use: broker.use, moveMode, log: (message) => { console.warn(message) } }, ctx.integrationInstall?.builtInCarries ?? [])
   }
 }

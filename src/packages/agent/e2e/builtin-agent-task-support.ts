@@ -1,5 +1,5 @@
 // What the specs of the built-in agent's tasks share: the scripts the scripted model is queued with, the task cards the panel draws read back
-// through the page, and the first run that gets the agent allowed and its panel open.
+// through the page, and the start that gets the agent's uses on and its panel open.
 import type { Page } from 'playwright'
 import { AGENT_PANEL_URL, AGENT_PRINCIPAL, AGENT_ROW, connected, pressAgentSwitch } from './builtin-agent-support.js'
 import { panelPage, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
@@ -7,7 +7,6 @@ import { storedSetting } from '../../../../test/integrations/ai-agent-support.js
 import { principalOf, seam } from '../../../../test/integrations/model-support.js'
 import type { ModelRun } from '../../../../test/integrations/model-support.js'
 import { entryPath, openIntegrations } from '../../../../test/support/integrations-page-support.js'
-import { answerQuestion, readSwitches, switchRow, waitQuestion } from '../../../../test/support/question-support.js'
 import { profileOf } from '../../../../test/web3/app-update-support.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 
@@ -154,19 +153,33 @@ export async function cardIn (panel: Page, state: string, timeoutMs = 30_000): P
   return await lastCard(panel)
 }
 
-/** Switches on every row of the question on screen that starts off, as a person who wants the agent to do all of it would. */
-export async function switchEverythingOn (question: Page): Promise<void> {
-  await question.waitForSelector('.q:not(.arming)')
-  for (const { capability, on } of await readSwitches(question)) if (!on) await switchRow(question, capability)
+/** The agent is added with the groups that read switched on. This switches, on its entry in Integrations, every group on but those whose words hold one of `off`, which end off. */
+export async function setAgentUses (run: ModelRun, off: readonly string[] = []): Promise<Array<{ text: string, on: boolean }>> {
+  const started: Array<{ text: string, on: boolean }> = []
+  const page = await openIntegrations(run.app, run.chrome, entryPath(AGENT_ROW))
+  const rows = page.locator('#section-uses li').filter({ has: page.locator('.switch') })
+  await rows.first().waitFor()
+  const count = await rows.count()
+  for (let at = 0; at < count; at += 1) {
+    const row = rows.nth(at)
+    const words = (await row.textContent()) ?? ''
+    const wanted = !off.some((each) => words.includes(each))
+    const toggle = row.locator('.switch')
+    const on = (await toggle.getAttribute('aria-checked')) === 'true'
+    started.push({ text: words.replace(/\s+/g, ' ').trim(), on })
+    if (on === wanted) continue
+    await toggle.click()
+    if (!(await waitFor(async () => (await rows.nth(at).locator('.switch').getAttribute('aria-checked')) === String(wanted), 20_000))) throw new Error(`a use of the agent did not switch ${wanted ? 'on' : 'off'}: ${words}`)
+  }
+  return started
 }
 
-/** With AI agents on, opens the agent's panel, switches on every group of the first question, allows them, and gives the panel once it is connected. */
+/** With AI agents on, switches every group the agent uses on, opens its panel, and gives the panel once it is connected. */
 export async function startAgent (run: ModelRun): Promise<Page> {
   await pressAgentSwitch(run.app, run.chrome)
   if (!(await waitFor(() => storedSetting(profileOf(run.app), 'ai.agent') === true, 20_000))) throw new Error('AI agents did not turn on')
+  await setAgentUses(run)
   await toggleAgent(run.app)
-  await switchEverythingOn(await waitQuestion(run.app))
-  await answerQuestion(run.app, 'Allow')
   const panel = await panelPage(run.app, AGENT_PANEL_URL)
   if (!(await connected(panel))) throw new Error('the panel did not connect')
   return panel

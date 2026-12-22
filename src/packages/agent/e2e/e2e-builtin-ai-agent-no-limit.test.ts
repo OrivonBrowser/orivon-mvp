@@ -2,7 +2,7 @@
 // in a day and 3,000,000 in the task is not stopped and ends done, the entry in Integrations states that use with no limit, a number the person sets there
 // stops the next task at that number with the words that say where to change it, and taking the number off lets the agent work again. The report states the agent's budget as no limit and whether the person set it.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-no-limit.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-no-limit.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { describeFailure } from '../integration/answer.js'

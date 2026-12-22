@@ -7,7 +7,7 @@
 // None of those answers is kept: switched to Manual, the same website and the same folder ask again, and a website the
 // person refused stays refused in Auto. The bug report counts what Auto answered by fixed words, exactly one website read and the four marked calls, and says nothing of the site, the address or the folder.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-auto-answers.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-auto-answers.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { TITLE, shortAddress } from '../../../main/standards/confirm-each-call/confirm-sheet.js'
 import { AUTO_ANSWERS } from '../../../standards/agent-modes.js'

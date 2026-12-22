@@ -5,7 +5,7 @@
 // words saying the person did not allow it, and the task goes on; a call whose arguments do not fit is never sent; and the bug report counts the calls
 // by code and by how they ended and never says what they were.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-codes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-codes.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { AGENT_NAME } from '../integration/declaration.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../.
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { reportedAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
-import { lastAnswer, say } from './builtin-agent-support.js'
+import { lastAnswer, say, reportedCounts } from './builtin-agent-support.js'
 import { CHANGES, NOTE, PLAN_MESSAGE, READS, WHY, agentBox, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo, startAgentWithout } from './builtin-agent-codes-support.js'
 import type { CodesRun } from './builtin-agent-codes-support.js'
 import { WORKSPACE_TOOLS, cardsOf, finalStep, queueScripts, startAgent } from './builtin-agent-task-support.js'
@@ -176,8 +176,8 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       check('and the node was asked nothing', node.requests.length === asksBefore)
 
       // ---- 6. the report counts the calls by code and by how they ended, and the plans, and says nothing of what they were ----
-      let counts = (await reportedAgent(app, run.chrome)).builtIn?.codes ?? null
-      await waitFor(async () => { counts = (await reportedAgent(app, run!.chrome)).builtIn?.codes ?? null; return counts?.calls['IPFS_0_2']?.invalid === 1 && counts.plans.allowed === 2 }, 30_000)
+      let counts = (await reportedCounts(app, run.chrome)).codes ?? null
+      await waitFor(async () => { counts = (await reportedCounts(app, run!.chrome)).codes ?? null; return counts?.calls['IPFS_0_2']?.invalid === 1 && counts.plans.allowed === 2 }, 30_000)
       check(`the report counts the calls of IPFS_0_2 (${JSON.stringify(counts)})`, JSON.stringify(counts?.calls['IPFS_0_2']) === JSON.stringify({ ok: 2, invalid: 1, denied: 1, failed: 0, declined: 0 }))
       check('and the plans: two allowed, one not', JSON.stringify(counts?.plans) === JSON.stringify({ allowed: 2, declined: 1, failed: 0 }))
       check('with none of the other codes called', ['WEB_FETCH_0_1', 'NAMES_0_2', 'SWARM_0_4'].every((code) => Object.values(counts?.calls[code] ?? {}).every((count) => count === 0)))

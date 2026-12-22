@@ -12,14 +12,13 @@ import { waitOverlay } from '../../../../test/support/auth-support.js'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
 import { entryPath, openIntegrations } from '../../../../test/support/integrations-page-support.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, panelFits, readAmounts, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { windowGeometry } from '../../../../test/support/qa-evidence.mjs'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../../../../test/support/qa-visual.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { framedOverlay, panelPage, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
 import { AGENT_PANEL_URL, AGENT_ROW, connected, lastAnswer, pressAgentSwitch, say } from './builtin-agent-support.js'
-import { rowsOf } from './builtin-agent-codes-support.js'
 import { launchModels } from '../../../../test/integrations/model-support.js'
 import type { ModelRun } from '../../../../test/integrations/model-support.js'
 
@@ -67,7 +66,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 for (const scheme of SCHEMES) {
-  it(`the panel of the agent that comes with the browser asks before it starts, shows an empty chat, a streamed answer, the kept conversations and the notice after its data was deleted (${scheme})`, async () => {
+  it(`the panel of the agent that comes with the browser opens with no question, shows an empty chat, a streamed answer, the kept conversations and the notice after its data was deleted (${scheme})`, async () => {
     let run: ModelRun | undefined
     try {
       run = await launchModels({ scheme })
@@ -76,40 +75,13 @@ for (const scheme of SCHEMES) {
       await runPhase('visual states of the built-in AI agent panel', async (check) => {
         await pressAgentSwitch(app, chrome)
         await toggleAgent(app)
-        const asked = await waitQuestion(app)
-        await asked.waitForSelector('.q:not(.arming)')
-        const question = await readQuestion(asked)
-        check(`the question names ${AGENT_NAME} and has a row for the AI model it asks to use`, question.title.includes(AGENT_NAME) && question.choices.some((row) => row.includes('your AI model')), JSON.stringify(question))
-        check('the limit box of the AI model row starts empty, with the words that say an empty box is no limit', JSON.stringify((await readAmounts(asked)).map((amount) => [amount.before, amount.value, amount.after])) === JSON.stringify([['Up to', '', 'tokens a day (empty means no limit)']]), JSON.stringify(await readAmounts(asked)))
-        const fit = await panelFits(asked)
-        check('the card sits inside its view, uncut and unscrolled; its list of rows scrolls inside it', fit.fits, fit.detail)
-        const rows = (await rowsOf(asked)).map((row) => row.text)
-        check(`the list has a row for each group of the standards the agent may use, from reading web pages to publishing to Swarm (${rows.length} rows)`, rows.some((text) => text.includes('Read web pages as text')) && rows.some((text) => text.includes('Publish files to Swarm')))
-        check('and it scrolls inside the card', await asked.evaluate(() => { const el = document.querySelector('.q-choice-list'); return el !== null && el.scrollHeight > el.clientHeight }))
-        await state(check, app, `builtin-agent-question-codes-${scheme}`, {
-          expected: `Settings is open on Integrations, with the side panel open at the right under the header "AI agent" and the single line "Starting ${AGENT_NAME}..." in its body. Hanging under the address pill at the left is a question card titled "Let ${AGENT_NAME} use what you allow?". Its bold message says the agent comes with Orivon, has no network of its own, that a row that only reads starts on and each that writes, changes a name or publishes starts off until it is turned on, here or later in the agent's entry under Integrations in Settings, and that it can use nothing until something is allowed; a grey line reads "Web3 Score: Not rated"; then a list of rows that scrolls inside the card, with a thin scroll bar at its right edge, showing its first rows: "AI agent: acts for you through the standards you let it use" with a red "High" chip and a grey "Required", and "Can send what it sees out through your AI model" with a yellow "Medium" chip, a grey "Required", the code LLM_0_1, the words "Use your AI model", the models that answer it and a line "Up to", an empty box that shows the grey words "No limit", and "tokens a day (empty means no limit)" that the list cuts at its bottom edge; a red line says to press Allow twice; the buttons "Not now" and "Allow" close the card, "Allow" filled. The card itself is not cut or scrolled and the dim text is readable in this colour scheme.`,
-          action: 'Turned AI agents on and opened the agent of the side panel for the first time.',
-          pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
-        })
-
-        await asked.evaluate(() => { const el = document.querySelector('.q-choice-list'); if (el !== null) el.scrollTop = el.scrollHeight })
-        check('the list scrolls to its last row', await asked.evaluate(() => { const el = document.querySelector('.q-choice-list'); return el !== null && el.scrollTop + el.clientHeight >= el.scrollHeight - 1 }))
-        await state(check, app, `builtin-agent-question-codes-end-${scheme}`, {
-          expected: `The same question card, its list of rows scrolled to the end: the scroll bar at the right of the list is at its bottom and its last two rows are shown, each with a risk chip, a switch and the code SWARM_0_4 with the words that say which node answers it: "Read files from Swarm" with a grey "Low" chip and a blue switch that is on, and "Can send data out through Swarm (upload a folder, update a feed)" over "Publish files to Swarm" with a red "High" chip and a grey switch that is off. The row above them is cut by the top edge of the list. The red line, "Not now" and "Allow" are in place under the list, the card itself is not cut and the dim text is readable in this colour scheme.`,
-          action: 'Scrolled the list of the first question to its last row.',
-          pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
-        })
-
-        await answerQuestion(app, 'Allow')
         const panel = await panelPage(app, AGENT_PANEL_URL)
         check('the panel connects to its hidden page', await connected(panel))
         const frame = await framedOverlay(app)
-        check(`the browser's frame names the agent and says it is built in (${(await frame.locator('.sp-frame-site').textContent()) ?? ''})`, (await frame.locator('.sp-frame-name').textContent()) === AGENT_NAME && (await frame.locator('.sp-frame-site').textContent()) === 'Built in')
+        check(`the browser's frame names the agent and names its site (${(await frame.locator('.sp-frame-site').textContent()) ?? ''})`, (await frame.locator('.sp-frame-name').textContent()) === AGENT_NAME && (await frame.locator('.sp-frame-site').textContent()) === 'agent.orivon.eth')
         await state(check, app, `builtin-agent-panel-empty-codes-${scheme}`, {
-          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "Built in" dimmer beside it and, at its right, a small outlined mode button reading "Manual" with a chevron, an icon button for Full view (a square with corner brackets) and a red-outlined "Stop". Under the strip the agent's page fills the panel: the heading "Ask the agent" with four buttons, "Record", "Files", "Conversations" and "New", under it; a dim line that says to write a message, that the agent asks the AI model you connected and answers here, that it uses only what you allowed it and that it asks you before it writes, spends or acts as you; and at the bottom a text box with the hint "Write a message" above a filled "Send" button. No "Stop" button of the page is shown and no error line. The strip and the page do not overlap and nothing is cut.`,
-          action: 'Answered Allow on the first question; the panel opened with no conversation.',
+          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "agent.orivon.eth" dimmer beside it and, at its right, a small outlined mode button reading "Manual" with a chevron, an icon button for Full view (a square with corner brackets) and a red-outlined "Stop". Under the strip the agent's page fills the panel: the heading "Ask the agent" with four buttons, "Record", "Files", "Conversations" and "New", under it; a dim line that says to write a message, that the agent asks the AI model you connected and answers here, that it uses only what you allowed it and that it asks you before it writes, spends or acts as you; and at the bottom a text box with the hint "Write a message" above a filled "Send" button. No "Stop" button of the page is shown and no error line. The strip and the page do not overlap and nothing is cut.`,
+          action: 'Turned AI agents on and opened the agent of the side panel; it opened with no conversation and no question.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })

@@ -4,7 +4,7 @@
 // fail in words and write nothing; no worker of the agent's session reaches a server on this computer; and the bug report counts the builds
 // and the templates and never says what was built.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-build.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-build.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../.
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { reportedAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
-import { AGENT_HOST_URL, say, startCounter } from './builtin-agent-support.js'
+import { AGENT_HOST_URL, say, startCounter, reportedCounts } from './builtin-agent-support.js'
 import { BUILD_PROMPT, buildScripts, failScripts, pathsOfFiles, refusedScripts, sizeOf } from './builtin-agent-build-support.js'
 import { ALL_TOOLS, cardsOf, lastCard, queueScripts, startAgent } from './builtin-agent-task-support.js'
 import type { Card } from './builtin-agent-task-support.js'
@@ -146,8 +146,8 @@ it('[app:builtin-ai-agent-starts-a-site-from-a-template-and-builds-it-into-dist]
       await closeFiles(panel)
 
       // ---- 7. the report counts the builds and the templates and never says what was built ----
-      let counted = (await reportedAgent(run.app, run.chrome)).builtIn?.builds ?? null
-      await waitFor(async () => { counted = (await reportedAgent(run!.app, run!.chrome)).builtIn?.builds ?? null; return counted?.endings['refused'] === 1 }, 30_000)
+      let counted = (await reportedCounts(run.app, run.chrome)).builds ?? null
+      await waitFor(async () => { counted = (await reportedCounts(run!.app, run!.chrome)).builds ?? null; return counted?.endings['refused'] === 1 }, 30_000)
       check(`the report counts the builds by how each ended, and the sites by template (${JSON.stringify(counted)})`,
         counted?.endings['ok'] === 1 && counted.endings['import'] === 3 && counted.endings['refused'] === 1 && counted.endings['time'] === 0 && counted.templates['app'] === 1 && counted.templates['static'] === 0)
       const preview = await previewOf(run)

@@ -4,11 +4,11 @@
 // person ticks the box for the agent's last task, and then they are shown in full, marked as the person's, within a fixed number of bytes, before
 // anything is sent.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-report.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-report.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { MAX_INCLUDED_TASK_BYTES } from '../integration/last-task.js'
-import { TASK_BEGIN, TASK_END } from '../../../main/diagnostics/agent-task-text.js'
+import { TASK_BEGIN, TASK_END, reportedCounts } from './builtin-agent-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
@@ -92,22 +92,24 @@ it('[app:builtin-ai-agent-record-lists-what-each-task-did] [app:builtin-ai-agent
 
       // ---- 3. the report: the agent in counts and kinds, and none of the words ----
       let report = await reportedAgent(app, run.chrome)
-      await waitFor(async () => { report = await reportedAgent(app, run!.chrome); return report.builtIn?.tasks?.done === 1 }, 30_000)
+      let counted = await reportedCounts(app, run.chrome)
+      await waitFor(async () => { counted = await reportedCounts(app, run!.chrome); return counted.tasks.done === 1 }, 30_000)
+      report = await reportedAgent(app, run.chrome)
       const page = reportPageOf(app) as Page
-      check(`the report names the kind of agent (${String(report.type)})`, report.type === 'built-in')
-      check(`the tasks by outcome, the call by code and the plan by outcome are counted (${JSON.stringify([report.builtIn?.tasks, report.builtIn?.codes?.calls['IPFS_0_2'], report.builtIn?.codes?.plans])})`, report.builtIn?.tasks?.done === 1 && report.builtIn.codes?.calls['IPFS_0_2']?.ok === 1 && report.builtIn.codes.plans.declined === 1)
+      check(`the report names the agent in use by its declaration (${String(report.inUse)})`, report.inUse === 'agent')
+      check(`the tasks by outcome, the call by code and the plan by outcome are counted (${JSON.stringify([counted.tasks, counted.codes.calls['IPFS_0_2'], counted.codes.plans])})`, counted.tasks.done === 1 && counted.codes.calls['IPFS_0_2']?.ok === 1 && counted.codes.plans.declined === 1)
       const declined = Object.values(report.asks?.plan.declined ?? {}).reduce((total, each) => total + each, 0)
       check(`and the plan card the person refused is counted by its outcome and the section of the call (${JSON.stringify(report.asks?.plan)})`, declined === 1 && Object.values(report.asks?.plan.accepted ?? {}).length === 0)
       const plain = await previewText(page)
       check('and the report holds none of the words', plain !== '' && hasNone(plain, [...TASK_WORDS, docs]))
-      check('the box for the agent\'s last task is offered, and off', await page.locator('#report-agent-task').isVisible() && !(await page.locator('#report-agent-task').isChecked()))
-      check('and no text of the task is shown', !(await page.locator('#report-agent-task-text').isVisible()))
+      check('the box for the agent\'s last task is offered, and off', await page.locator('input[id^="report-detail-"]').isVisible() && !(await page.locator('input[id^="report-detail-"]').isChecked()))
+      check('and no text of the task is shown', !(await page.locator('pre[id^="report-detail-text-"]').isVisible()))
 
       // ---- 4. ticked: the task is shown in full, marked as the person's, before anything is sent ----
       await page.locator('#report-what').fill('The agent did something I did not expect.')
-      await page.locator('#report-agent-task').check()
-      check('the text of the task is shown', await waitFor(async () => await page.locator('#report-agent-task-text').isVisible(), 30_000))
-      const shown = (await page.locator('#report-agent-task-text').textContent()) ?? ''
+      await page.locator('input[id^="report-detail-"]').check()
+      check('the text of the task is shown', await waitFor(async () => await page.locator('pre[id^="report-detail-text-"]').isVisible(), 30_000))
+      const shown = (await page.locator('pre[id^="report-detail-text-"]').textContent()) ?? ''
       check(`it begins and ends with the marks that say the person included it (${shown.split('\n').at(0) ?? ''})`, shown.startsWith(TASK_BEGIN) && shown.endsWith(TASK_END))
       check(`it holds the message and the answer, quoted line by line (${shown.slice(0, 300)})`, shown.includes(`> ${ASKED}`) && shown.includes(`> ${ANSWER}`))
       check('and each step as tokens, a code, a function and an outcome', shown.includes('1. 110 tokens; IPFS_0_2 get: ok') && shown.includes('2. 110 tokens; plan: declined') && shown.includes('3. 110 tokens; no calls'))
@@ -119,8 +121,8 @@ it('[app:builtin-ai-agent-record-lists-what-each-task-did] [app:builtin-ai-agent
 
       // ---- 5. unticked: the words are gone from the preview again ----
       const previewWith = await previewText(page)
-      await page.locator('#report-agent-task').uncheck()
-      check('the text is no longer shown', await waitFor(async () => !(await page.locator('#report-agent-task-text').isVisible()), 20_000))
+      await page.locator('input[id^="report-detail-"]').uncheck()
+      check('the text is no longer shown', await waitFor(async () => !(await page.locator('pre[id^="report-detail-text-"]').isVisible()), 20_000))
       check('and the preview is built again without it', await waitFor(async () => await previewText(page) !== previewWith, 20_000))
       check('with none of the words in it', hasNone(await previewText(page), [ASKED, ANSWER, 'heliotrope']))
 
@@ -139,12 +141,12 @@ it('[app:builtin-ai-agent-record-lists-what-each-task-did] [app:builtin-ai-agent
       // ---- 7. a message far longer than the bound: the text is cut to fit, with the marks and the steps kept ----
       await sayAndWait(panel, LONG)
       await page.reload()
-      await page.waitForSelector('#report-agent-task')
-      check('after a reload the box is off again', await waitFor(async () => await page.locator('#report-agent-task').isVisible() && !(await page.locator('#report-agent-task').isChecked()), 30_000))
+      await page.waitForSelector('input[id^="report-detail-"]')
+      check('after a reload the box is off again', await waitFor(async () => await page.locator('input[id^="report-detail-"]').isVisible() && !(await page.locator('input[id^="report-detail-"]').isChecked()), 30_000))
       check('and the preview holds none of the words of any task', hasNone(await previewText(page), [...TASK_WORDS, 'a long heliotrope message', docs]))
-      await page.locator('#report-agent-task').check()
-      check('the long task is shown', await waitFor(async () => (await page.locator('#report-agent-task-text').textContent())?.includes('a long heliotrope message') === true, 30_000))
-      const cut = (await page.locator('#report-agent-task-text').textContent()) ?? ''
+      await page.locator('input[id^="report-detail-"]').check()
+      check('the long task is shown', await waitFor(async () => (await page.locator('pre[id^="report-detail-text-"]').textContent())?.includes('a long heliotrope message') === true, 30_000))
+      const cut = (await page.locator('pre[id^="report-detail-text-"]').textContent()) ?? ''
       check(`within its bound, with both marks (${String(Buffer.byteLength(cut))} bytes)`, Buffer.byteLength(cut) <= MAX_INCLUDED_TASK_BYTES && cut.startsWith(TASK_BEGIN) && cut.endsWith(TASK_END))
       check('and it is the latest task, not an earlier one', !cut.includes(ASKED) && !cut.includes('lighthouse'))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

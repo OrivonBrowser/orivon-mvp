@@ -4,7 +4,7 @@
 // workspace; and the bug report counts it and never says what is in it. A second spec saves the files as a folder: only on the person's press,
 // only into the folder they pick, and never over what is there.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-workspace.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-workspace.test.ts
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
@@ -16,7 +16,7 @@ import { nativeDialogsAsked, noNativeDialogs, stubNativeDialogs } from '../../..
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { profileOf } from '../../../../test/web3/app-update-support.js'
 import { reportedAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
-import { lastAnswer, say } from './builtin-agent-support.js'
+import { lastAnswer, say, reportedCounts } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, finalStep, lastCard, queueScripts } from './builtin-agent-task-support.js'
 import { INDEX_FIRST, INDEX_SECOND, NOTES, PROMPT, STYLE, closeFiles, filesOf, openFiles, pointsOf, slowWrite, startWithFiles, treeOf } from './builtin-agent-workspace-support.js'
 import { launchModelsWithNode } from './builtin-agent-codes-support.js'
@@ -142,8 +142,8 @@ it('[app:builtin-ai-agent-keeps-its-files-in-a-workspace-no-site-can-read] [app:
       check('the files are those of that checkpoint, with the one the step under way wrote', JSON.stringify(await filesOf(panel)) === JSON.stringify([{ path: 'extra.txt', size: bytes('extra\n') }]))
 
       // ---- 6. the report counts the workspace and never says what is in it ----
-      let counted = (await reportedAgent(run.app, run.chrome)).builtIn?.workspace ?? null
-      await waitFor(async () => { counted = (await reportedAgent(run!.app, run!.chrome)).builtIn?.workspace ?? null; return counted?.restores === 3 && counted.calls.write_file?.ok === 4 }, 30_000)
+      let counted = (await reportedCounts(run.app, run.chrome)).workspace ?? null
+      await waitFor(async () => { counted = (await reportedCounts(run!.app, run!.chrome)).workspace ?? null; return counted?.restores === 3 && counted.calls.write_file?.ok === 4 }, 30_000)
       check(`the report counts the files, the checkpoints and the restores (${JSON.stringify(counted)})`, counted?.files === 1 && counted.bytes === Buffer.byteLength('extra\n') && counted.checkpoints === 6 && counted.restores === 3)
       check('and the calls of each tool by how they ended', counted?.calls.list_files?.ok === 1 && counted.calls.read_file?.error === 1 && counted.calls.read_file.ok === 0 && counted.calls.write_file?.ok === 4 && counted.calls.edit_file?.ok === 1 && counted.calls.search_files?.ok === 1 && counted.calls.write_file.error === 0)
       const preview = await previewOf(run)
@@ -214,8 +214,8 @@ it('[app:builtin-ai-agent-saves-its-workspace-as-a-folder-only-where-the-person-
       check('cancelling the picker saves nothing and says so', await waitFor(async () => ((await panel.locator('#export-result').textContent()) ?? '') === 'No folder was chosen, so nothing was saved.', 30_000))
 
       // ---- 7. the report counts the saves by how they ended, and never says where or what ----
-      let exports = (await reportedAgent(run.app, run.chrome)).builtIn?.exports ?? null
-      await waitFor(async () => { exports = (await reportedAgent(run!.app, run!.chrome)).builtIn?.exports ?? null; return exports?.cancelled === 1 }, 30_000)
+      let exports = (await reportedAgent(run.app, run.chrome)).exports ?? null
+      await waitFor(async () => { exports = (await reportedAgent(run!.app, run!.chrome)).exports ?? null; return exports?.cancelled === 1 }, 30_000)
       check(`the report counts them (${JSON.stringify(exports)})`, exports?.saved === 1 && exports.cancelled === 1 && exports.refused === 4 && exports.failed === 0)
       const preview = await previewOf(run)
       check('and says nothing of a folder or a file', preview !== '' && !preview.includes('orivon-agent-export-') && ['index.html', 'notes.txt', 'style.css', 'Second draft'].every((words) => !preview.includes(words)))

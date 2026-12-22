@@ -65,7 +65,7 @@ async function rest (report: Page, marker: string): Promise<void> {
       range.setEnd(text, offset + begin.length)
       preview.scrollTop += range.getBoundingClientRect().top - preview.getBoundingClientRect().top - 24
     }
-    const box = document.getElementById('report-agent-task')
+    const box = document.querySelector('input[id^="report-detail-"]')
     box?.scrollIntoView({ block: 'start' })
     const active = document.activeElement
     if (active instanceof HTMLElement) active.blur()
@@ -105,7 +105,7 @@ for (const scheme of SCHEMES) {
         const report = reportPageOf(app) as Page
         await waitFor(async () => (await previewText(report)).includes('"modelCalls"'), 30_000)
         await report.locator('#report-what').fill(DESCRIPTION)
-        check('the box for the agent\'s last task is offered and off', await report.locator('#report-agent-task').isVisible() && !(await report.locator('#report-agent-task').isChecked()))
+        check('the box for the agent\'s last task is offered and off', await report.locator('input[id^="report-detail-"]').isVisible() && !(await report.locator('input[id^="report-detail-"]').isChecked()))
         await rest(report, '"aiAgent"')
         await state(check, app, `builtin-agent-report-section-${scheme}`, {
           expected: 'The bug report scrolled so the unticked box "The AI agent\'s last task" and its hint are at the top, with "Show the whole report" open under it at the "aiAgent" block: switchOn true, inUse "agent", type "built-in", panelOpen false, lastEnd null and one model call (provider "ollama", model "llama3.2:latest", 1 call ended "end", 10 input and 4 output tokens). Nothing of either task\'s words is in the block.',
@@ -114,8 +114,8 @@ for (const scheme of SCHEMES) {
           ignore: [SETTINGS_TAB, await rectIn(app, report, '#report-size', 'orivon://report'), await rectIn(app, report, '#report-preview', 'orivon://report')]
         })
 
-        await report.locator('#report-agent-task').check()
-        check('the task is shown in full under the box', await waitFor(async () => await report.locator('#report-agent-task-text').isVisible(), 30_000))
+        await report.locator('input[id^="report-detail-"]').check()
+        check('the task is shown in full under the box', await waitFor(async () => await report.locator('pre[id^="report-detail-text-"]').isVisible(), 30_000))
         await rest(report, 'included by you')
         await state(check, app, `builtin-agent-report-task-included-${scheme}`, {
           expected: 'The same report with the box ticked: under it the task in full in a bordered block, from "--- AI agent task, included by you ---" through the state and tokens, the line "Requests by mode: Manual 3.", what the person asked and the agent answered quoted with ">", each step as its tokens and its calls, to "--- end of the AI agent task ---". The open preview below holds the same text in "description", after the person\'s own words.',
