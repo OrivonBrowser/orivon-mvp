@@ -35,14 +35,14 @@ export interface DefaultBookmark {
   icon: string
 }
 
-/** The bar of a new profile, in order. The store keeps each address as it keeps a starred page's: an `ipfs://` name
- * at the origin it is served at (`ipfs://vitalik.eth` is `https://vitalik.eth/`), which is the URL its tab shows. */
+/** The bar of a new profile, in order. Each address is written as the store keeps it, as it keeps a starred page's: a bare origin with its closing `/`, and a `.eth` name's site at the origin it is served at
+ * (`https://vitalik.eth/`), which is the URL its tab shows. The store accepts that form of every address at once, so seeding waits for no package. */
 export const DEFAULT_BOOKMARKS: readonly DefaultBookmark[] = [
-  { title: 'Uniswap', url: 'https://app.uniswap.org', icon: 'uniswap.png' },
-  { title: 'James Carnley', url: 'ipfs://jamescarnley.eth/', icon: 'jamescarnley.png' },
-  { title: 'ENS Interviews', url: 'ipfs://ensinterviews.eth/', icon: 'ensinterviews.png' },
-  { title: 'Web3 Compass', url: 'https://web3compass.net', icon: 'web3compass.png' },
-  { title: 'Vitalik Buterin', url: 'ipfs://vitalik.eth', icon: 'vitalik.png' }
+  { title: 'Uniswap', url: 'https://app.uniswap.org/', icon: 'uniswap.png' },
+  { title: 'James Carnley', url: 'https://jamescarnley.eth/', icon: 'jamescarnley.png' },
+  { title: 'ENS Interviews', url: 'https://ensinterviews.eth/', icon: 'ensinterviews.png' },
+  { title: 'Web3 Compass', url: 'https://web3compass.net/', icon: 'web3compass.png' },
+  { title: 'Vitalik Buterin', url: 'https://vitalik.eth/', icon: 'vitalik.png' }
 ]
 
 /** An icon is stored as a `data:` URL, as every bookmark's is. A file that cannot be read gives no icon: the
@@ -59,19 +59,4 @@ export async function defaultBookmarks (dir: string): Promise<BookmarkTreeInput[
   return Promise.all(DEFAULT_BOOKMARKS.map(async (entry): Promise<BookmarkTreeInput> => ({
     kind: 'url', title: entry.title, url: entry.url, favicon: await iconOf(dir, entry.icon)
   })))
-}
-
-/** How long a new profile's bookmarks wait for the addresses they name to be served: the packets that serve some of them are added by the start's own pass, which a slow start may not have ended. *Provisional*. */
-export const DEFAULT_BOOKMARKS_SERVED_WAIT_MS = 15_000
-const SERVED_POLL_MS = 100
-
-/**
- * `defaultBookmarks`, handed over once `served` holds for every address (the store drops one it cannot open, and a file written without it never gets it back), or when `waitMs` has passed: a start whose
- * packets are not added in time keeps the bookmarks that open and goes on, as a browser that will not start over its bookmarks is the worse failure.
- */
-export async function defaultBookmarksWhenServed (dir: string, served: (url: string) => boolean, waitMs: number = DEFAULT_BOOKMARKS_SERVED_WAIT_MS, pollMs: number = SERVED_POLL_MS): Promise<BookmarkTreeInput[]> {
-  const items = await defaultBookmarks(dir)
-  const until = Date.now() + waitMs
-  while (!items.every((item) => item.kind !== 'url' || item.url === undefined || served(item.url)) && Date.now() < until) await new Promise<void>((resolve) => { setTimeout(resolve, pollMs) })
-  return items
 }

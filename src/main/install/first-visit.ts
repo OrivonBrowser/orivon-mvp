@@ -288,7 +288,7 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
  * was allowed: the consented manifest and tree, every file checked, grants as they were saved. Its pin resumes, for that
  * root, when the app is first used. Never the old install path.
  */
-async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, settling: Set<string>, keepers: Map<string, Keeper>): Promise<void> {
+async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, settling: Set<string>, keepers: Map<string, Keeper>): Promise<boolean> {
   const { read, declaration } = consent
   const origin = read.canonicalOrigin
   const keeper = createKeeper(deps, origin, `${origin}/`, heldOf(read, declaration))
@@ -301,12 +301,13 @@ async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, set
     console.error('[first-visit] a consented app could not be served again', origin, error)
     return false
   })
-  if (!served) return
+  if (!served) return false
   keeper.markServed()
   await deps.broker.registerApp(origin, read.manifest).catch((error: unknown) => { console.error('[first-visit] a consented app could not be registered again', origin, error) })
   // Until the app is used and its download has ended, the origin reads as settling: the old install path never sees it.
   settling.add(origin)
   keepers.set(origin, keeper)
+  return true
 }
 
 /** What the tab's two ways in need of a first visit: whether an origin is one, and running it. */
@@ -315,8 +316,8 @@ export interface FirstVisit {
   kindOf: (origin: string) => Promise<'first' | 'declined' | 'known' | 'settling' | 'later'>
   /** Serialised per origin, and judged again when its turn comes: two tabs on one origin ask once. `signal` ends the visit's own reads. */
   run: (origin: string, hintedUrl: string, caller: DialogCaller | undefined, host: SetupHost, signal?: AbortSignal) => Promise<FirstVisitResult>
-  /** At start: serves again every app that was allowed and not yet pinned, before any tab can ask for it. */
-  resume: () => Promise<void>
+  /** In the start's tail (`../install/app-install-subsystem.ts`'s `afterWindow`, after the loader has served the pinned apps again and before the gate on web pages opens): serves again every app that was allowed and not yet pinned. Answers how many it served. */
+  resume: () => Promise<number>
   /** Why an origin is an app Orivon was never let into: its question was dismissed this run (`later`) or answered with nothing switched on (`declined`). Undefined for every other origin. */
   notLetIn: (origin: string) => 'later' | 'declined' | undefined
   /** The standard codes the manifest of an origin that was not let in declares, as read at the visit that was dismissed or refused this run; undefined when none, or after a restart. */
@@ -390,12 +391,14 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
     }).finally(() => { running.splice(running.indexOf(mine), 1) })
   }
 
-  async function resume (): Promise<void> {
+  async function resume (): Promise<number> {
+    let resumed = 0
     for (const consent of await deps.loader.pendingConsents()) {
       const origin = consent.read.canonicalOrigin
       if (options.untouched(origin) || deps.broker.app.isRegisteredSync(origin) || settling.has(origin)) continue
-      await resumeConsent(deps, consent, settling, keepers)
+      if (await resumeConsent(deps, consent, settling, keepers)) resumed++
     }
+    return resumed
   }
 
   function notLetIn (origin: string): 'later' | 'declined' | undefined {

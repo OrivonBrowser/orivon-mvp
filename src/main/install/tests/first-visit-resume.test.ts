@@ -213,7 +213,7 @@ describe('an app that was allowed and is not yet pinned', () => {
     const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: DECLARED.declaration }
     const h = harness({ pending: [pending], bundles: [bundle(VERIFIED)] })
     const visit = createFirstVisit({ deps: depsOf(h), untouched: () => false, servedFromCache: () => false })
-    await visit.resume()
+    expect(await visit.resume()).toBe(1)
     expect(vi.mocked(h.loader.serveLive).mock.calls[0]?.[0]).toBe(pending.read)
     expect(vi.mocked(h.loader.serveLive).mock.calls[0]?.[1]).toBe(DECLARED.declaration)
     expect(h.broker.app.isRegisteredSync(h.origin)).toBe(true)
@@ -243,10 +243,10 @@ describe('an app that was allowed and is not yet pinned', () => {
     const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: undefined }
     const registered = harness({ pending: [pending] })
     await registered.broker.registerApp(VERIFIED, MANIFEST)
-    await createFirstVisit({ deps: depsOf(registered), untouched: () => false, servedFromCache: () => false }).resume()
+    expect(await createFirstVisit({ deps: depsOf(registered), untouched: () => false, servedFromCache: () => false }).resume()).toBe(0)
     expect(registered.loader.serveLive).not.toHaveBeenCalled()
     const unable = harness({ pending: [pending], live: false })
-    await createFirstVisit({ deps: depsOf(unable), untouched: () => false, servedFromCache: () => false }).resume()
+    expect(await createFirstVisit({ deps: depsOf(unable), untouched: () => false, servedFromCache: () => false }).resume()).toBe(0)
     expect(unable.broker.app.isRegisteredSync(VERIFIED)).toBe(false)
   })
 })

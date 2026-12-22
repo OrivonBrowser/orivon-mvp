@@ -52,9 +52,13 @@ gate or the end of the start (`openWebContent` opens it only when the tail ends,
 `endStart`); or it is one of the Settings domains that read or change the apps (`apps`, `route`, `privacy`, `sites`), which
 answer only once the gate has opened ([`../pages/after-start-tail.ts`](../pages/after-start-tail.ts)); or it reads the grants on
 disk beside the live ones (the Settings lists, the watches of a grant change), as it does for an app not opened in this run. The
-one install that can run during the restore is the resume of an allowed app whose pin never landed
-(`../install/first-visit.ts`'s `resume`): it serves an origin that has no pin, which the restore does not list, and a pin landing
-for it meanwhile serves it again as the pin it is.
+serving of an allowed app whose pin never landed is the resume (`../install/first-visit.ts`'s `resume`), the app-install
+subsystem's `afterWindow`, listed after the loader's: it runs after the restore and after the route's and the extensions' tails,
+so no app session is made before the sessions are routed, and never in front of the window (it lists every app folder's consent
+record, which scales with the profile). It serves an origin that has no pin, which the restore does not list (a consent record
+beside a pin is dropped, never served), so the two never serve one origin; a pin that lands for a resumed app when its download
+ends serves it again as the pin it is. One line says what it cost: `[app-install] <N> allowed apps resumed in <X> ms`, absent
+when none was resumed.
 
 **What waits for the end of the start, and why those.** A step that runs before `createShellWindow` delays the window directly, and
 on Windows a few calls of the system cost tens of milliseconds each on the main thread. Measured on a hosted runner: the jump list's

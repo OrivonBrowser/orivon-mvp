@@ -2,7 +2,7 @@
 // is read as the site published it, and a package's folder under src/packages/ is put together from the `packet` its `packet.ts` exports (its pages, the page
 // scripts bundled from their sources, the files read as they are, and the manifest). Each is checked against the ids and hash its list records or computes (src/main/preinstalled/snapshot.ts)
 // and written to its own folder of the packet store beside the main build (out/main/packets/<store>/); electron.vite.config.ts embeds only each folder's name,
-// bundle hash, declared namespaces and look (its names and the digests of its marks) in the main build. A build whose files differ from the list, a package whose manifest is not `orivon.<name>`, or an output folder that does not
+// bundle hash, declared namespaces, look (its names and the digests of its marks), declarations and `package` block in the main build. A build whose files differ from the list, a package whose manifest is not `orivon.<name>`, or an output folder that does not
 // hold what was hashed fails.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
@@ -15,6 +15,8 @@ import { PREINSTALLED_SITES } from '../../../src/main/preinstalled/sites.js'
 import type { PreinstalledSite } from '../../../src/main/preinstalled/sites.js'
 import { checkSnapshot } from '../../../src/main/preinstalled/snapshot.js'
 import { originOf } from '../../../src/main/integrations/install-entry-points.js'
+import { factsOf } from '../../../src/main/preinstalled/facts.js'
+import type { PacketFacts } from '../../../src/main/preinstalled/facts.js'
 import { lookOf } from '../../../src/main/preinstalled/look.js'
 import type { PacketLook } from '../../../src/main/preinstalled/look.js'
 import { declaredNamespaces } from '../../../src/main/preinstalled/namespaces.js'
@@ -47,6 +49,8 @@ export interface BuiltPacket {
   readonly namespaces: readonly string[]
   /** Its names and the digests of its marks, read from the checked manifest and files: the main build carries them, so the look holds the packet whatever its files are at run time. */
   readonly look: PacketLook
+  /** The declarations of the integrations its listing names and its `package` block, read from the checked manifest: the main build carries them, so a start reads no file of the packet for them. */
+  readonly facts: PacketFacts
 }
 
 function filesUnder (folder: string): string[] {
@@ -72,7 +76,7 @@ async function builtSite (root: string, site: PreinstalledSite): Promise<BuiltPa
   const read = await listedFiles(origin, files)
   // Never embed no namespaces or no look for a manifest that cannot be read: the build would then close none of them to the router, so a name resolver the site adds would be asked of DNS meanwhile.
   if (!read.ok) throw new Error(`${site.folder}: ${read.reason}`)
-  return { store: siteStore(site.folder), site, files, namespaces: declaredNamespaces(read.manifest.integrations ?? [], site.ids), look: lookOf(origin, read.manifest, read.listed) }
+  return { store: siteStore(site.folder), site, files, namespaces: declaredNamespaces(read.manifest.integrations ?? [], site.ids), look: lookOf(origin, read.manifest, read.listed), facts: factsOf(read.manifest, site.ids) }
 }
 
 /**
@@ -97,7 +101,7 @@ export async function assemblePacket (listing: PacketListing, content: PacketCon
   const carried = await checkSnapshot(site, held)
   const left = [...held.keys()].filter((path) => !carried.has(path))
   if (left.length > 0) throw new Error(`${listing.name}: the manifest lists none of ${left.join(', ')}`)
-  return { store: listing.name, site, files: carried, namespaces: declaredNamespaces(read.manifest.integrations ?? [], listing.ids), look: lookOf(origin, read.manifest, read.listed) }
+  return { store: listing.name, site, files: carried, namespaces: declaredNamespaces(read.manifest.integrations ?? [], listing.ids), look: lookOf(origin, read.manifest, read.listed), facts: factsOf(read.manifest, listing.ids) }
 }
 
 /** What `<packagesDir>/<name>/packet.ts` exports as `packet`, bundled and run by the build: the package's own code, read without its Electron-tied parts. */
@@ -154,8 +158,8 @@ export async function builtPackets (root: string, { packets = PREINSTALLED_PACKE
   return built
 }
 
-/** What the main build carries of `built`: each folder's name, bundle hash, declared namespaces and look, never a file. */
-export const carriedPackets = (built: readonly BuiltPacket[]): readonly EmbeddedPacket[] => built.map(({ store, site, namespaces, look }) => ({ store, bundleHash: site.bundleHash, namespaces, look }))
+/** What the main build carries of `built`: each folder's name, bundle hash, declared namespaces, look, declarations and `package` block, never a file. */
+export const carriedPackets = (built: readonly BuiltPacket[]): readonly EmbeddedPacket[] => built.map(({ store, site, namespaces, look, facts }) => ({ store, bundleHash: site.bundleHash, namespaces, look, ...facts }))
 
 /** For each integration a site adds, the id a provider is asked about it under, written beside the build as a shipped integration's is. */
 export function preinstalledRecords (built: readonly BuiltPacket[]): readonly { readonly fileName: string, readonly source: string }[] {

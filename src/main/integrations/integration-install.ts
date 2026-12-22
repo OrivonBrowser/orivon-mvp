@@ -65,7 +65,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly carriedOffers?: CarriedOffers['of']
   /** Which site holds which package name on this profile: what an install keeps and the shelf of packages reads. */
   readonly packageNames: PackageNames
-  /** The declarations of the integrations the build's list of packets adds, read from the packets' own files: what the build carries, which a registry may hold no row of (a private window keeps out what the person did not allow there). */
+  /** The declarations of the integrations the build's list of packets adds, as the build embedded them: what the build carries, which a registry may hold no row of (a private window keeps out what the person did not allow there). */
   readonly listedDeclarations?: readonly Integration[]
   /** The rows of the packets in that list that took over from rows an earlier build kept in the load order, for what the person kept of those to be carried to them once. */
   readonly rowCarries?: readonly CarriedRow[]

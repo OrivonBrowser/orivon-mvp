@@ -196,7 +196,8 @@ export const integrationInstallSubsystem: Subsystem = {
         return tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never))
       }
     }
-    // What the packets the build lists declare and look like, read once from their files: the icons an installed integration may be drawn with are vetted against it.
+    // What the packets the build lists declare and look like, as the build embedded it, so an ordinary start reads no packet file: the icons an installed integration may be drawn with are vetted against it,
+    // and `completeCarried` and the Web3 Score migration read the packets' blocks and declarations from it. Only a packet handed in by folder (a test's) is read from its files.
     const reading = readListed(listed.packets)
     const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras, shipped: async () => (await reading).look })
     // A folder is loaded through the install's own parts, and a private session holds none: it adds and removes nothing.
@@ -247,6 +248,14 @@ export const integrationInstallSubsystem: Subsystem = {
       tryAgain: createTryAgain({ packets: resolverPackets, sites: listed.packets, run: async (sites) => await startPreinstalls(preinstallOf(sites)), ended: markPending, holds })
     }
     await resolverPackets.reopen().catch((error: unknown) => { console.error('[preinstalled] a name resolver this browser carries that was given up was not set to be tried again:', error) })
+    // A package the build carries that an earlier build added keeps the summary and the page its record then had: one that lacks either takes it from the build's own manifest of the packet, before the pass and before anything draws
+    // the shelf or opens the package's page, which read the record at each ask. A packet the pass has yet to add has no record, so there is nothing to complete for it, and the record the pass writes is whole.
+    const factsAsked = Date.now()
+    const { blocks } = await reading
+    // Only a packet handed in by folder is read from its files, so a start that waited for a read says so; an ordinary start reads none.
+    const readFromFiles = listed.packets.filter((one) => one.look === undefined || one.declarations === undefined).length
+    if (readFromFiles > 0) console.log(`[preinstalled] ${readFromFiles} of the ${listed.packets.length} packages listed carry no facts from the build: their files were read, and the start waited ${Date.now() - factsAsked} ms for them`)
+    completeCarried(blocks, installDeps.packageNames, (line) => { console.log(line) })
     const marked = markPending()
     markStartup('packetsStart')
     // A test build can have a package's rows added off: they are switched as soon as the pass that added the packet ends, before the first window when it ends in time.
@@ -266,9 +275,6 @@ export const integrationInstallSubsystem: Subsystem = {
     await marked
     void packets.then(markPending).catch((error: unknown) => { console.error('[preinstalled] the name resolvers not added were not listed after the pass:', error) })
     markStartup('packetsAdded')
-    // A package the build carries that an earlier build added keeps the summary and the page its record then had: one that lacks either takes it from the build's own manifest of the packet, here, after the pass so a packet it added
-    // has its record whole and before anything draws the shelf or opens the package's page, which read the record at each ask. The files are the ones `reading` checked against the build's hashes.
-    completeCarried((await reading).blocks, installDeps.packageNames, (line) => { console.log(line) })
     // What a package this build carries offers to add, and an Add of it, are read from the files the build holds for its site: they need no lookup of the site's name, so they hold when the package holds nothing here.
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
     publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: (await reading).declarations, resolverRows, rowCarries: rowCarriesOf() })

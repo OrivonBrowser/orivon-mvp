@@ -85,7 +85,8 @@ describe('the way a build leaves a payload in the browser\'s code', () => {
     expect(embeddedPackets()).toEqual([])
     vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', '{"store":"site-a"}')
     expect(embeddedPackets()).toEqual([])
-    const list = [{ store: 'site-a', bundleHash: `sha256:${'a'.repeat(64)}`, namespaces: ['.eth'], look: { names: ['Site A', 'A feed'], marks: ['sha256:ff'], words: ['acme'] } }, { store: 'b', bundleHash: `sha256:${'b'.repeat(64)}`, namespaces: [], look: { names: [], marks: [], words: [] } }]
+    const feed = { type: 'search', id: 'feed', name: 'A feed', url: 'https://feed.example/?q=%s' }
+    const list = [{ store: 'site-a', bundleHash: `sha256:${'a'.repeat(64)}`, namespaces: ['.eth'], look: { names: ['Site A', 'A feed'], marks: ['sha256:ff'], words: ['acme'] }, declarations: [feed], info: { summary: 'Site A.', gui: 'a.html' } }, { store: 'b', bundleHash: `sha256:${'b'.repeat(64)}`, namespaces: [], look: { names: [], marks: [], words: [] }, declarations: [] }]
     vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', JSON.stringify(list))
     expect(embeddedPackets()).toEqual(list)
     // An entry that lists no namespaces, or something that is no list, declares none; a name that is no text is left out.
@@ -94,6 +95,9 @@ describe('the way a build leaves a payload in the browser\'s code', () => {
     // The same for the look: an entry that holds none, or lists that are no lists, holds nothing; a name or a digest that is no text is left out.
     vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', JSON.stringify([{ store: 'c', bundleHash: 'x' }, { store: 'd', bundleHash: 'y', look: 'Acme' }, { store: 'e', bundleHash: 'z', look: { names: ['Acme', 7], marks: 'sha256:aa', words: ['acme', null] } }]))
     expect(embeddedPackets().map((each) => each.look)).toEqual([{ names: [], marks: [], words: [] }, { names: [], marks: [], words: [] }, { names: ['Acme'], marks: [], words: ['acme'] }])
+    // The same for the declarations and the `package` block: an entry that holds none, or what is no list or no block, declares nothing and has no block; an item with no type or id, and a member that is no text, are left out.
+    vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', JSON.stringify([{ store: 'c', bundleHash: 'x' }, { store: 'd', bundleHash: 'y', declarations: 'feed', info: 'Acme' }, { store: 'e', bundleHash: 'z', declarations: [feed, 7, { id: 'no-type' }, { type: 'search' }], info: { summary: 'Acme.', gui: 7, picture: ['x'] } }, { store: 'f', bundleHash: 'w', info: [1] }]))
+    expect(embeddedPackets().map((each) => [each.declarations, each.info])).toEqual([[[], undefined], [[], undefined], [[feed], { summary: 'Acme.' }], [[], undefined]])
   })
 
   it('serves the files of the shipped integration from its embedded bundle, read once, and throws while the build carries none', async () => {

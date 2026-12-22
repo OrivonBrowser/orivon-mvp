@@ -96,7 +96,7 @@ describe('the EthFS packet the build makes', () => {
     const names = PREINSTALLED_PACKETS.map((each) => each.name)
     expect(names.indexOf('ethfs')).toBeGreaterThan(-1)
     expect(names.indexOf('ethfs')).toBeLessThan(names.indexOf('web3'))
-    const listed = listSites([ETHFS_PACKET], [], [{ store: 'ethfs', bundleHash: built.site.bundleHash, namespaces: [], look: built.look }], '/nowhere')
+    const listed = listSites([ETHFS_PACKET], [], [{ store: 'ethfs', bundleHash: built.site.bundleHash, namespaces: [], look: built.look, ...built.facts }], '/nowhere')
     const paired = pairedNamesOf(listed.packets)
     expect(paired('orivon.ethfs', ETHFS_ORIGIN)).toBe(true)
     expect(paired('orivon.ethfs', 'https://ethfs.example')).toBe(false)

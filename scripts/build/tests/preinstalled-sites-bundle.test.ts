@@ -82,7 +82,7 @@ describe('the vendored sites this build lists', () => {
   it('carry nothing but their names and bundle hashes in the main build, and write their files to the packet store beside it', async () => {
     const made = await built()
     const carried = carriedPackets(made)
-    expect(carried).toEqual(made.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash, namespaces: each.namespaces, look: each.look })))
+    expect(carried).toEqual(made.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash, namespaces: each.namespaces, look: each.look, ...each.facts })))
     const files = preinstalledFiles(made).filter((file) => file.fileName.startsWith('packets/'))
     expect(files.length).toBeGreaterThan(0)
     for (const site of PREINSTALLED_SITES) expect(files.map((file) => file.fileName)).toContain(`packets/${siteStore(site.folder)}/.well-known/orivon.json`)
@@ -101,10 +101,10 @@ describe('a package folder the build turns into a packet', () => {
     expect(JSON.parse(new TextDecoder().decode(built!.files.get('/.well-known/orivon.json'))).id).toBe('orivon.fixture')
   })
 
-  it('is embedded by its name and bundle hash alone, with its files and a record written beside the build', async () => {
+  it('is embedded by its name, bundle hash, namespaces, look, declarations and `package` block alone, with its files and a record written beside the build', async () => {
     const built = await builtPackets(root, { packets: [listing], sites: [], packagesDir: PACKAGES })
     const carried = JSON.stringify(carriedPackets(built))
-    expect(JSON.parse(carried)).toEqual([{ store: 'fixture', bundleHash: built[0]?.site.bundleHash, namespaces: [], look: { names: ['Fixture package', 'Fixture node'], marks: [], words: [] } }])
+    expect(JSON.parse(carried)).toEqual([{ store: 'fixture', bundleHash: built[0]?.site.bundleHash, namespaces: [], look: { names: ['Fixture package', 'Fixture node'], marks: [], words: [] }, declarations: [{ type: 'network-node', id: 'node', name: 'Fixture node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'] }], info: { summary: 'Reads the fixture node.' } }])
     expect(carried).not.toContain('fixture-packet-host')
     const written = preinstalledFiles(built).map((file) => file.fileName).sort()
     expect(written).toEqual([...FIXTURE_FILES.map((path) => `packets/fixture${path}`), 'shipped-integrations/preinstalled-fixture-node.json'].sort())
@@ -123,6 +123,32 @@ describe('a package folder the build turns into a packet', () => {
     expect(icon).toBeDefined()
     expect(made.look).toEqual({ names: ['Icon', 'Fixture node'], marks: [digestOf(icon!)], words: ['icon'] })
     expect(carriedPackets([made])[0]?.look).toEqual(made.look)
+  })
+
+  it('carries the declarations of the ids its listing names and no other, and the `package` block of its checked manifest, so a start reads no file of the packet for them', async () => {
+    const withTwo: PacketContent = {
+      ...packet,
+      manifest: (paths) => {
+        const read = JSON.parse(packet.manifest(paths)) as { integrations: Array<Record<string, unknown>> }
+        return JSON.stringify({ ...read, integrations: [...read.integrations, { type: 'network-node', id: 'other', name: 'Other node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'] }] })
+      }
+    }
+    const made = await assemblePacket(listing, withTwo, { '/host.js': 'console.log(1)' })
+    expect(made.facts.declarations.map((declaration) => declaration.id)).toEqual(['node'])
+    expect(made.look.names).toEqual(['Fixture package', 'Fixture node', 'Other node'])
+    expect(made.facts.info).toEqual({ summary: 'Reads the fixture node.' })
+    expect(carriedPackets([made])[0]).toMatchObject({ declarations: made.facts.declarations, info: made.facts.info })
+    const bare: PacketContent = {
+      ...packet,
+      manifest: (paths) => {
+        const read = JSON.parse(packet.manifest(paths)) as Record<string, unknown>
+        delete read['package']
+        return JSON.stringify(read)
+      }
+    }
+    const without = await assemblePacket(listing, bare, { '/host.js': 'console.log(1)' })
+    expect(without.facts.info).toBeUndefined()
+    expect('info' in carriedPackets([without])[0]!).toBe(false)
   })
 
   it('hashes the same files to the same bundle hash, and other files to another', async () => {
