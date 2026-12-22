@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
+import { refusedProviderNames } from '../support/packet-answers.mjs'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -126,7 +127,10 @@ export async function withShell (
 ): Promise<void> {
   const rig = await startRig(sites, {}, {}, undefined, options)
   try {
-    const shell = await launchShell(rigLaunchEnv(rig, names))
+    // The name each built packet's Web3 Score provider is read at is held with no records, as `launchPhase` holds it: unanswered, the question of a first visit waits for the provider and is never on screen.
+    const served = rigLaunchEnv(rig, names)
+    const fixtures = JSON.stringify({ ...await refusedProviderNames(process.env, '.'), ...JSON.parse(served['ORIVON_TEST_ETH_FIXTURES'] ?? '{}') as Record<string, unknown> })
+    const shell = await launchShell({ ...served, ORIVON_TEST_ETH_FIXTURES: fixtures })
     try {
       await body(shell.main, rig)
     } finally {
