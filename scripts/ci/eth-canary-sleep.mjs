@@ -14,11 +14,13 @@ export const INTERRUPTED_LIMIT_MS = 40_000
 
 /**
  * `forS` asleep; `duringLoad` falls asleep as the first page asks for its files; `lateS` has the network back that long
- * after waking. `awake` sleeps not at all: what the same pages take in a browser that never slept. A row that is
+ * after waking. `awake` never sleeps and keeps its network: what
+ * the same pages take in a browser that was only left alone that long. A row that is
  * `onDemand` is run only when named.
  */
 export const SLEEP_ROWS = [
   { id: 'awake-second', sleep: { forS: 0, awake: true }, onDemand: true },
+  { id: 'idle-second', sleep: { forS: 180, awake: true }, onDemand: true },
   { id: 'sleep-3m', sleep: { forS: 180 } },
   { id: 'sleep-3m-loading', sleep: { forS: 180, duringLoad: true } },
   { id: 'sleep-40m', sleep: { forS: 2400 }, onDemand: true },
@@ -109,7 +111,7 @@ export function sleeper ({ sleep, wakeFile, net }) {
       if (said.asleep !== undefined || !fallsAsleep(sleep, line)) return
       if (sleep.awake === true) {
         said.asleep = 0
-        writeFileSync(wakeFile, JSON.stringify({ networkBack: Date.now() }))
+        later(sleep.forS * 1000, () => writeFileSync(wakeFile, JSON.stringify({ networkBack: Date.now() })))
         return
       }
       pause()
