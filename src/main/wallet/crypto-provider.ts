@@ -1,0 +1,297 @@
+// The one provider of every crypto code. It knows no function of any coin: the active Crypto's `prepare` says what a call is (an answer, a signature, a cipher, several signatures, a
+// kept record, more keys), its `read` says what the person is shown, and its `finish` says whether the Account's answer is the signature. The browser keeps which site asks, the
+// grant, the address, the sheet and its press, the asking of the Account, the scores, the log and the strikes. A kind of answer the function's section in the code's module does not
+// allow is refused and counted against the Crypto, so a call a site was granted for an address never becomes a signature.
+import { fail } from '../../broker/errors.js'
+import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import type { StandardCode } from '../../contracts/index.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
+import { providerNameShown } from '../../trust/provider-name.js'
+import type { AnsweredKey, CryptoOperation, PlainValue, SigningSource } from '../../wallet/crypto.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
+import { failedSaying } from '../standards/failure-words.js'
+import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { finishingBy } from './answer-finish.js'
+import { isOwnSend, originOf } from './asking-place.js'
+import { btcContextOf } from './btc-context.js'
+import { CRYPTO_REQUIRES, ETH_SERIES_WALLET_PROVIDER_ID, walletProviderIdOf } from './builtins.js'
+import type { WalletProvidersDeps } from './code-providers.js'
+import { MAX_KEY_ASKS } from './crypto-client.js'
+import type { About, Asked, CryptoClient, KeyAsk } from './crypto-client.js'
+import { readCryptoRequest } from './crypto-reading.js'
+import type { ReadingSources } from './crypto-reading.js'
+import { tellNamesChanged } from './name-change-forget.js'
+import { ownSendOf, sendChecks } from './own-send-check.js'
+import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
+import { placeTransaction, placingOf } from './site-transaction.js'
+import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
+import type { Session } from './wallet-session.js'
+
+/** Whether the crypto codes are answered by this provider. Off: the providers of `code-providers.ts` answer them. */
+export const ONE_CRYPTO_PATH: boolean = false
+
+/** How many times `prepare` may be asked again for keys. */
+const MAX_KEY_ROUNDS = 2
+const UNNAMED_VERB = 'sign something with your account'
+const REFUSED_LINE = 'wallet: a Crypto refused a request before any sheet, in words of its own'
+
+/** Several signatures one confirmation covers, as `prepare` answered them. What it resolves to is what the page's call resolves to. */
+export interface ManyJob {
+  readonly session: Session
+  readonly context: ProviderContext
+  readonly parties: ServedParties
+  readonly crypto: CryptoClient
+  /** The group of the code the site's function is in, whose grant the sending is held under. */
+  readonly group: string
+  /** The operations, as the Crypto wrote each. */
+  readonly many: readonly string[]
+  readonly checks: readonly string[]
+  readonly about: About
+  /** What the person is asked to do, and the button, in the Crypto's words. */
+  readonly asks: string
+  readonly confirm: string | undefined
+}
+
+export interface RecordJob {
+  readonly context: ProviderContext
+  readonly parties: ServedParties
+  readonly do: 'status' | 'cancel'
+  readonly id: string
+}
+
+export interface OnePathDeps extends ReadingSources {
+  /** Chooses this provider over `ONE_CRYPTO_PATH`. */
+  readonly onePath?: boolean
+  /** Signs and sends several requests after one confirmation; left out, such a call is unavailable. */
+  readonly many?: (job: ManyJob) => Promise<unknown>
+  /** Answers for a series the browser keeps; left out, such a call is unavailable. */
+  readonly record?: (job: RecordJob) => Promise<unknown>
+}
+
+interface Call {
+  readonly code: string
+  readonly group: string
+  /** The section of the function's group in the code's module. */
+  readonly section: string | undefined
+  readonly context: ProviderContext
+  readonly parties: ServedParties
+  readonly crypto: CryptoClient
+}
+
+type Sign = Extract<Asked, { readonly kind: 'sign' }>
+type Cipher = Extract<Asked, { readonly kind: 'cipher' }>
+type Placed = Awaited<ReturnType<typeof placeTransaction>>
+
+const unavailable = (): never => { throw fail('unavailable', 'no provider can answer this call now') }
+
+/** The group and section the code's module puts a function in. */
+function placeInCode (code: string, fn: string): { readonly group: string, readonly section: string | undefined } {
+  const module = OFFICIAL_MODULES.find((each) => each.code === code)
+  const spec = module !== undefined && Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
+  if (module === undefined || spec === undefined) throw fail('invalid', 'not a function of this code')
+  return { group: spec.group, section: module.groups[spec.group]?.section }
+}
+
+async function aboutOf (deps: WalletProvidersDeps, call: Call, principal: string): Promise<About> {
+  const { code, parties, section } = call
+  const origin = originOf(principal)
+  const internal = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
+  // The default list first: a Crypto marks the first one.
+  const lists = section === 'addresses' ? [...await deps.service.usableLists(code)].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).slice(0, 64) : []
+  const own = internal ? deps.service.ownIndexes(code).slice(0, 256) : []
+  return {
+    ...(origin === undefined ? {} : { origin }),
+    ...(internal ? { internal: true as const } : {}),
+    ...(own.length === 0 ? {} : { own: [...own] }),
+    ...(lists.length === 0 ? {} : { lists: lists.map(({ id, label, format }) => ({ id: id.slice(0, 128), label: label.slice(0, 128), ...(format === undefined ? {} : { format }) })) }),
+    ...(parties.names === undefined ? {} : { names: parties.names.slice(0, 64).map((name) => name.slice(0, 256)) })
+  }
+}
+
+const nameOf = (ask: KeyAsk): string => `${ask.scheme}\n${ask.path}`
+
+/** The public keys of `asks`, each asked of the Account once in the call; a key it gives none for is left out. */
+async function keysOf (session: Session, context: ProviderContext, asks: Iterable<KeyAsk>): Promise<AnsweredKey[]> {
+  const keys: AnsweredKey[] = []
+  for (const { scheme, path } of asks) {
+    const publicKey = await session.readKey(scheme, path)
+    mustBeWanted(context)
+    if (publicKey !== null) keys.push({ scheme, path, publicKey })
+  }
+  return keys
+}
+
+/** `prepare`, asked again with every key it has named so far, at most `MAX_KEY_ROUNDS` times more. `asks` are those keys. */
+async function prepare (call: Call, session: Session, operation: CryptoOperation, about: About): Promise<{ readonly asked: Exclude<Asked, { readonly kind: 'keys' }>, readonly asks: Map<string, KeyAsk> }> {
+  const { crypto, context } = call
+  const from = { ...session.source, ...(session.address.format === undefined ? {} : { format: session.address.format }) }
+  const asks = new Map<string, KeyAsk>()
+  let keys: AnsweredKey[] | null = null
+  for (let round = 0; ; round += 1) {
+    const asked: Asked = await crypto.prepare(operation, from, keys, about)
+    mustBeWanted(context)
+    if (!asked.ok || asked.kind !== 'keys') return { asked, asks }
+    for (const ask of asked.keys) asks.set(nameOf(ask), ask)
+    if (round === MAX_KEY_ROUNDS || asks.size > MAX_KEY_ASKS) {
+      crypto.strike('asked for keys more often, or for more of them, than the browser gives')
+      return unavailable()
+    }
+    keys = await keysOf(session, context, asks.values())
+  }
+}
+
+/** A refusal of the Crypto as the page is told it: its own words under its name when it gave some. */
+function refused (deps: WalletProvidersDeps, call: Call, asked: Extract<Asked, { readonly ok: false }>): never {
+  const invalid = asked.reason === 'bad-arguments' || asked.reason === 'unsupported-operation'
+  if (asked.words !== undefined) {
+    const say = deps.log ?? ((message: string) => { console.warn(message) })
+    say(REFUSED_LINE)
+    noteProblem({ area: 'wallet', summary: 'A request a site made of your coin support was refused before anything was shown to you.', code: 'crypto-refused-request', detail: `${call.code}: ${asked.reason}` })
+    throw failedSaying(`${providerNameShown(call.crypto.by.name, [])}: ${asked.words}`, invalid ? 'invalid' : 'unavailable')
+  }
+  if (invalid) throw fail('invalid', 'the request was refused')
+  return unavailable()
+}
+
+/** Refuses a kind of answer the function's section does not allow, and counts it against the Crypto. */
+function allowed (call: Call, section: 'account' | 'write'): void {
+  if (call.section === section) return
+  call.crypto.strike('answered a call with a signature or a record its function never asks for')
+  unavailable()
+}
+
+async function sign (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation, about: About, ready: Sign, asks: Map<string, KeyAsk>, placed: Placed): Promise<PlainValue> {
+  const { code, context, parties, crypto } = call
+  const { request } = ready
+  for (const ask of ready.keys) asks.set(nameOf(ask), ask)
+  const keys = await keysOf(session, context, asks.values())
+  // The wallet page's own send is found by what its bytes pay, and its own change is told from the keys the Account gave.
+  const owns = code === 'BTC_0_1' && isOwnSend(parties) ? (await btcContextOf(session, undefined, request.ownIndexes)).owns : undefined
+  const send = ownSendOf(deps, parties, code, request, owns)
+  const checks = sendChecks(deps, send)
+  const rows = [...placed?.rows ?? [], ...send?.rows ?? []]
+  const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })
+  const common = { session, context, code, verb: ready.asks ?? UNNAMED_VERB, ...(ready.confirm === undefined ? {} : { confirmLabel: ready.confirm }) }
+  const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
+  const finish = finishingBy(crypto, operation, ready.carry, keys)
+  const signed = await confirmed<PlainValue>(deps.flow, {
+    session,
+    context,
+    spec,
+    place,
+    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline },
+    ...(checks.recheck === undefined ? {} : { recheck: checks.recheck }),
+    ...(checks.rechecking === undefined ? {} : { rechecking: checks.rechecking }),
+    ...(checks.stillHeld === undefined ? {} : { stillHeld: checks.stillHeld }),
+    ...(placed === undefined ? {} : { onConfirm: placed.confirmed }),
+    act: async (signal) => {
+      const result = await session.account.accountOperate(session.address.accountId, request, { serving: context, signal })
+      if (!result.ok) return result
+      if (signal.aborted) return CUT_SHORT
+      const judged = await finish(result.signature)
+      return signal.aborted ? CUT_SHORT : answered(deps.flow, session, judged)
+    }
+  })
+  tellNamesChanged(deps.flow.nameChanged, reading.names, async () => await crypto.landed(request))
+  return signed
+}
+
+/** A private message: the Crypto's request is what is read, its cipher call is what the Account does, and its `finish` turns the Account's bytes into the answer. */
+async function cipher (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation, about: About, ready: Cipher): Promise<PlainValue> {
+  const { code, context, crypto } = call
+  const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request: ready.request, keys: [], about })
+  const common = { session, context, code, verb: ready.asks ?? UNNAMED_VERB, ...(ready.confirm === undefined ? {} : { confirmLabel: ready.confirm }) }
+  const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, undefined, reading.readBy)
+  const finish = finishingBy(crypto, operation, undefined, [])
+  return await confirmed<PlainValue>(deps.flow, {
+    session,
+    context,
+    spec,
+    place,
+    entry: { kind: 'cipher', operation: ready.cipher.direction, scheme: ready.cipher.scheme, path: ready.cipher.path },
+    act: async (signal) => {
+      const result = await session.account.accountCipher(session.address.accountId, ready.cipher, { serving: context, signal })
+      if (!result.ok) return result
+      if (signal.aborted) return CUT_SHORT
+      const judged = await finish(result.direction === 'encrypt' ? result.ciphertext : result.plaintext)
+      return signal.aborted ? CUT_SHORT : answered(deps.flow, session, judged)
+    }
+  })
+}
+
+/** A caller with no address: a record the browser keeps is still answered and stopped, since neither needs a key. */
+async function withoutAddress (deps: WalletProvidersDeps, call: Call, operation: CryptoOperation, cause: unknown): Promise<unknown> {
+  if (call.section !== 'write' || deps.record === undefined) throw cause
+  const nobody: SigningSource = { accountId: '', path: '', scheme: '', address: '' }
+  const asked = await call.crypto.prepare(operation, nobody, null, {})
+  if (!asked.ok || asked.kind !== 'record') throw cause
+  return await deps.record({ context: call.context, parties: call.parties, do: asked.do, id: asked.id })
+}
+
+async function answer (deps: WalletProvidersDeps, code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown> {
+  mustBeWanted(context)
+  const parties = partiesOfCall(deps, context, code)
+  const inCode = placeInCode(code, fn)
+  const crypto = deps.cryptos?.clientFor?.(code as StandardCode, context)
+  if (crypto === undefined) return unavailable()
+  const call: Call = { code, ...inCode, context, parties, crypto }
+  const operation: CryptoOperation = { name: fn, args: args as readonly PlainValue[] }
+  let session: Session
+  try {
+    // A plan of storage pays from the site's address, not from that of the integration asking for it.
+    session = await openSession(deps, crypto, code, context, call.section === 'addresses' ? 'address' : 'key', call.group === 'plan' ? { forSite: true } : {})
+  } catch (error) {
+    return await withoutAddress(deps, call, operation, error)
+  }
+  const about = await aboutOf(deps, call, session.principal)
+  mustBeWanted(context)
+  // A site's own transaction takes its nonce among the payments of its address before the Crypto prepares it.
+  const placed = code === 'ETH_0_1' && fn === 'signTransaction'
+    ? await placeTransaction(placingOf(deps), { session, context, net: deps.reads.eth(context, parties), args })
+    : undefined
+  const sent: CryptoOperation = placed === undefined ? operation : { name: fn, args: placed.args as readonly PlainValue[] }
+  try {
+    const { asked, asks } = await prepare(call, session, sent, about)
+    if (!asked.ok) return refused(deps, call, asked)
+    if (asked.kind === 'sign') {
+      allowed(call, 'account')
+      const result = await sign(deps, call, session, sent, about, asked, asks, placed)
+      // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
+      if (context.signal.aborted) placed?.unsigned()
+      else placed?.signed(result instanceof Uint8Array ? result : undefined)
+      return result
+    }
+    placed?.unsigned()
+    if (asked.kind === 'answer') return asked.value
+    if (asked.kind === 'record') {
+      allowed(call, 'write')
+      return deps.record === undefined ? unavailable() : await deps.record({ context, parties, do: asked.do, id: asked.id })
+    }
+    // Neither is a signature the wallet page's own send could be matched to.
+    if (isOwnSend(parties)) throw fail('denied', 'this call is not allowed')
+    if (asked.kind === 'cipher') {
+      allowed(call, 'account')
+      return await cipher(deps, call, session, sent, about, asked)
+    }
+    allowed(call, 'write')
+    if (deps.many === undefined) return unavailable()
+    return await deps.many({ session, context, parties, crypto, group: call.group, many: asked.many, checks: asked.checks ?? [], about, asks: asked.asks ?? UNNAMED_VERB, confirm: asked.confirm })
+  } catch (error) {
+    placed?.unsigned()
+    throw error
+  }
+}
+
+const providerOf = (deps: WalletProvidersDeps, code: string): CodeProvider => ({
+  id: walletProviderIdOf(code),
+  name: 'Orivon wallet',
+  where: 'this computer',
+  codes: [code as StandardCode],
+  call: async (_code, fn, args, context) => await answer(deps, code, fn, args, context)
+})
+
+/** A provider for each code with a coin file, every one of them the same function. */
+export const createCryptoProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => Object.keys(CRYPTO_REQUIRES).map((code) => providerOf(deps, code))
+
+/** The `series` and `plan` groups of ETH_0_1, which the router asks of the core's providers alone. */
+export const createCryptoCoreProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => [{ ...providerOf(deps, 'ETH_0_1'), id: ETH_SERIES_WALLET_PROVIDER_ID, groups: { ETH_0_1: ['series', 'plan'] } }]

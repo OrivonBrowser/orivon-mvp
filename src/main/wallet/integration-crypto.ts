@@ -72,7 +72,7 @@ function requestOf (value: unknown, code: string, from: { readonly path: string,
 }
 
 /** The facts of an answer, or undefined when they are anything but a headline that says something, at most `MAX_ROWS` rows of a label and a value, and at most `MAX_CHIPS` cautions, all plain text within the bounds of the standard. */
-function factsOf (value: unknown): CryptoFacts | undefined {
+export function factsOf (value: unknown): CryptoFacts | undefined {
   const facts = record(value)
   if (facts === undefined || !onlyKeys(facts, ['headline', 'rows', 'chips'])) return undefined
   const { headline, rows, chips } = facts

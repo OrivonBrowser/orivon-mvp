@@ -44,6 +44,22 @@ export async function rateOperationFully (screening: Pick<Screening, 'contract' 
   return { score: shownOf(token.shown !== null && token.shown.level < spender.shown.level ? token : spender), functions: [], providers: [], spender: named }
 }
 
+/**
+ * The rating of the subjects a Crypto named, under the rule above for any number of them: the lowest level is shown, and one with no level leaves the request "not rated". A
+ * provider's words and voices are taken only for a request whose one subject is the contract it calls, and the spender's name from the first subject that gains power.
+ */
+export async function rateSubjects (subjects: readonly { readonly role: 'contract' | 'power', readonly id: string }[], scoreSubject: (id: string) => Promise<OperationMix>): Promise<Rating> {
+  const none: Rating = { score: 'not rated', functions: [], providers: [], spender: null }
+  if (subjects.length === 0) return none
+  const mixes = await Promise.all(subjects.map(async (subject) => await scoreSubject(subject.id)))
+  const [only] = mixes
+  if (only !== undefined && subjects.length === 1 && subjects[0]?.role === 'contract') return { score: shownOf(only), functions: only.functions, providers: only.providers, spender: null, ...(only.code === undefined ? {} : { code: only.code }) }
+  const spender = mixes[subjects.findIndex((subject) => subject.role === 'power')]?.named ?? null
+  if (mixes.some((mix) => mix.shown === null)) return { ...none, spender }
+  const lowest = mixes.reduce((low, mix) => (mix.shown?.level ?? 0) < (low.shown?.level ?? 0) ? mix : low)
+  return { ...none, score: shownOf(lowest), spender }
+}
+
 export async function rateOperation (screening: Pick<Screening, 'contract' | 'power'>, scoreOf: ScoreOf, origin?: string): Promise<OperationScore> {
   return (await rateOperationFully(screening, scoreOf, origin)).score
 }

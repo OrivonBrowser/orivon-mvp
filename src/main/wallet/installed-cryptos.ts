@@ -21,6 +21,8 @@ import type { ProviderContext, ServedParties } from '../standards/standard-route
 import { chainContextOf } from '../standards/builtin-providers/environment.js'
 import { rootOf } from './asking-place.js'
 import { CRYPTO_REQUIRES } from './builtins.js'
+import { createCryptoClient } from './crypto-client.js'
+import type { CryptoClient } from './crypto-client.js'
 import { ADDRESS_LIST_CODE, createIntegrationAddressList, declaredListCall } from './integration-address-list.js'
 import { CRYPTO_RULES_CODE, createIntegrationCrypto } from './integration-crypto.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
@@ -68,6 +70,10 @@ export interface InstalledCryptos {
   readonly cryptoFor: (code: StandardCode, builtin: Pick<CoreCrypto, 'addressFromKey'>, serving: ProviderContext) => CryptoProvider | undefined
   /** The Crypto of an installed row that is not the active one yet, answering on the wallet's own behalf: what Replace holds it to before it asks. */
   readonly candidate: (row: IntegrationEntry, builtin: Pick<CoreCrypto, 'addressFromKey'>) => CryptoProvider | undefined
+  /** The installed Crypto that answers `code` for the call `serving`, as the one provider of the crypto codes asks it (`crypto-client.ts`), or undefined when none is active. */
+  readonly clientFor: (code: StandardCode, serving: ProviderContext) => CryptoClient | undefined
+  /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
+  readonly clientCandidate: (row: IntegrationEntry) => CryptoClient | undefined
   /** Calls `listener` when a list's description changes after the wallet read it. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
 }
@@ -87,6 +93,30 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
   const now = deps.now ?? Date.now
   const described = new Map<string, Described>()
   const checked = new Map<string, Set<string>>()
+  const spelled = new Map<string, Map<string, string>>()
+  /** The addresses one version of a Crypto already spelled, so each key is asked once. */
+  const spelledBy = (kept: string): Map<string, string> => {
+    let held = spelled.get(kept)
+    if (held === undefined) {
+      if (spelled.size >= MAX_CHECKED) spelled.delete(spelled.keys().next().value as string)
+      spelled.set(kept, held = new Map())
+    }
+    return held
+  }
+  const clientOf = (row: IntegrationEntry, serving: ProviderContext | undefined): CryptoClient | undefined => {
+    const { principal } = row
+    if (principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, row.key)) return undefined
+    const call = deps.call(principal, CRYPTO_RULES_CODE)
+    return createCryptoClient({
+      code: row.key,
+      by: { id: row.id, name: row.name },
+      requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'],
+      spelled: spelledBy(`${principal}\n${row.declarationHash ?? ''}`),
+      call: async (fn, args) => await call(fn, args, serving),
+      callAfter: async (fn, args) => await call(fn, args, undefined),
+      strike: (reason) => { deps.strike(principal, reason) }
+    })
+  }
   const listeners = new Set<() => void>()
   const changed = (): void => { for (const listener of [...listeners]) listener() }
 
@@ -208,6 +238,13 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       const code = row.key
       const call = deps.call(principal, CRYPTO_RULES_CODE)
       return createIntegrationCrypto({ code, by: { id: row.id, name: row.name }, requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'], builtin, call: async (fn, args) => await call(fn, args, undefined), strike: (reason) => { deps.strike(principal, reason) } })
+    },
+    clientFor (code, serving) {
+      const row = activeFor(effective(deps.entries()), 'crypto', code)
+      return row === undefined || row.builtIn ? undefined : clientOf(row, serving)
+    },
+    clientCandidate (row) {
+      return isInstalled(row, 'crypto') ? clientOf(row, undefined) : undefined
     },
     onChange (listener) {
       listeners.add(listener)

@@ -243,6 +243,21 @@
               ]
             }
           }
+        },
+        {
+          "name": "parts",
+          "optional": true,
+          "type": {
+            "kind": "nullable",
+            "of": {
+              "kind": "array",
+              "items": {
+                "kind": "bytes",
+                "maxBytes": 65536
+              },
+              "maxItems": 256
+            }
+          }
         }
       ],
       "result": {
