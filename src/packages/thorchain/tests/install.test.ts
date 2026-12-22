@@ -60,7 +60,7 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
   })
 
-  it('records the answer an Add records: the grant of its type alone, on, the capability kind its operators are patterns of in the broker\'s ledger over the two servers and no more, and no code used', async () => {
+  it('records the answer an Add records: the grant of its type, on, the capability kind its operators are patterns of in the broker\'s ledger over the two servers and no more, and no code used', async () => {
     const network = rig(served())
     expect(await add(network)).toMatchObject({ outcome: 'installed' })
     const listed = await listedFrom(network, [THORNODE_DECLARATION_ID])
@@ -77,6 +77,7 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(made.ledger.granted(principal())).toEqual(network.ledger.granted(principal()))
     expect(pre).toMatchObject({ principal: principal(), origin: ORIGIN, declarationId: THORNODE_DECLARATION_ID, type: 'network-node', scope: 'browser', uses: [] })
     // The record keeps the rows of the integration's own grants: a capability kind is held by the broker's ledger under the principal, as a site's is.
+    // The code is any site's to ask for, so answering the browser's payments is no grant of its own.
     expect(pre?.grants.map((grant) => grant.id)).toEqual(['network-node'])
     expect(await heldKinds(made)).toEqual([{ capability: 'https.connect', patterns: [...THORNODE_SERVERS] }])
     expect(await heldKinds(made)).toEqual(await heldKinds(network))
