@@ -27,6 +27,9 @@ const SLOT_SECONDS = 12
 /** How old a finality update may be before another server is asked: a few slots, inside the 60 s past which Helios refuses its own head. */
 export const FINALITY_FRESH_SECONDS = 48
 
+/** What is said of a finality update older than that. */
+export const OLD_FINALITY = 'answered an old finality update'
+
 /** The slot a finality update was signed in; `undefined` for any other answer. */
 function finalitySlot (text: string): number | undefined {
   try {
@@ -47,7 +50,7 @@ function beaconProblem (response: Response, text: string, recent: boolean): stri
     return 'answered something that is not JSON'
   }
   const slot = recent ? finalitySlot(text) : undefined
-  return slot !== undefined && Date.now() / 1000 - (GENESIS_SECONDS + slot * SLOT_SECONDS) > FINALITY_FRESH_SECONDS ? 'answered an old finality update' : undefined
+  return slot !== undefined && Date.now() / 1000 - (GENESIS_SECONDS + slot * SLOT_SECONDS) > FINALITY_FRESH_SECONDS ? OLD_FINALITY : undefined
 }
 
 /** A success over an error, any error over a 404, and of two old finality updates the newer; otherwise the later. */
@@ -61,9 +64,10 @@ function replaces (previous: Answered, next: Answered): boolean {
  * A fetch for Helios's one configured beacon server, which it knows as `name`: each request's path is asked of `servers` in turn.
  * When all of them fail the best answer is returned, so Helios reports that error, or takes the newest of the old finality
  * updates. A 404 is returned only when no server answered anything else, since it says of a bootstrap that no server asked
- * holds it. `silenceMs` is how long a server may send nothing before it is given up on.
+ * holds it. `silenceMs` is how long a server may send nothing before it is given up on. `note` hears how each server's
+ * request ended, `undefined` for a good answer.
  */
-export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote): WebFetch {
+export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}): WebFetch {
   return failover(servers, fetch, {
     addressOf: (server, url) => `${server.replace(/\/$/, '')}${url.slice(name.length)}`,
     // A server with no other beside it is taken at its word, however old.
@@ -71,5 +75,5 @@ export function failoverBeacon (servers: readonly string[], name: string, fetch:
     silence: { asideMs: SILENT_ASIDE_MS },
     replaces,
     nobody: 'no beacon server answered'
-  }, () => {}, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)
+  }, note, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)
 }

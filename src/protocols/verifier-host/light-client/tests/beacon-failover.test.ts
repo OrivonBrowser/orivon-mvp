@@ -107,6 +107,13 @@ describe('failoverBeacon', () => {
     }
   })
 
+  it('says which server gave no answer and which did', async () => {
+    const heard: Array<[string, string | undefined]> = []
+    const s = servers({ [atA]: silent, [atB]: json() })
+    await failoverBeacon([A, B], NAME, s.fetch, SILENCE_MS, undefined, (server, problem) => { heard.push([server, problem]) })(`${NAME}${PATH}`)
+    expect(heard).toEqual([[A, 'did not answer in time'], [B, undefined]])
+  })
+
   it('asks one server given alone, and no other', async () => {
     const s = servers({ [atA]: json(503) })
     expect((await ask(s.fetch, [A])).status).toBe(503)

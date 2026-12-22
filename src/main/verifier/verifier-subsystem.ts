@@ -15,13 +15,13 @@ import type { ContentAddress, PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
-import { noteCertificate } from '../auth/note-certificate.js'
-import { ACCEPT, CHROMIUM_VERDICT, REJECT, refusalNote, verifierCertificateVerdict } from './certificate-check.js'
-import { installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard, targetsVerifiedHost, verifiedHostFilter } from './partition-stamp.js'
-import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
+import { installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { contentAddressOf } from './content-address.js'
+import { checkCertificates, installListeningGate } from './session-checks.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
+import { EthReport } from './eth-report.js'
+import type { EthNamesReading } from '../diagnostics/eth-names-facts.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { HostSupervisor } from './host-supervisor.js'
 import { hostForker } from '../diagnostics/host-fork.js'
@@ -30,7 +30,7 @@ import type { ProcessInfo } from './process-supervisor.js'
 import { loopbackPort } from './loopback-port.js'
 import { answerNamesHere } from './resolver-rules.js'
 import { ListeningGate } from './listening-gate.js'
-import { installFirstContact, noteAcceptedConnection, resetFirstContacts } from './first-contact-sessions.js'
+import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs, type EthTestSeam } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
@@ -73,6 +73,8 @@ let supervisor: HostSupervisor | undefined
 let store: VerifierStore | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
+/** What this run has seen of `.eth` names, for a bug report. */
+const ethReport = new EthReport(() => performance.now())
 let hostDown: string | undefined
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
@@ -186,31 +188,7 @@ function changed (): void {
 }
 
 export function installCertificateCheck (target: Session): void {
-  target.setCertificateVerifyProc((request, callback) => {
-    const verdict = verifierCertificateVerdict(request.hostname, request.certificate.fingerprint, fingerprint, (host) => BUILTIN_ADDRESSES.routesToVerifier(host))
-    if (verdict === REJECT) console.error(refusalNote(request.hostname, request.certificate.fingerprint, fingerprint, hostDown !== undefined ? `down: ${hostDown}` : hostAsleep ? 'asleep' : 'running'))
-    // Only a connection that was accepted can describe the page that loaded: Chromium's own checks passed, or the verifier's certificate matched.
-    noteCertificate(request.hostname, verdict === ACCEPT || (verdict === CHROMIUM_VERDICT && request.errorCode === 0), request.validatedCertificate, request.certificate)
-    callback(verdict)
-    if (verdict === ACCEPT) noteAcceptedConnection(target, request.hostname)
-  })
-}
-
-/**
- * Holds a request to a verifier-served host until the host listens, so a
- * page opened in the first moments after launch loads instead of landing on
- * the connection-refused page, and then lets the first request to each host
- * connect before the others (first-contact.ts). Default session only, like the
- * stamp above: the other sessions that reach the verifier register their own handlers.
- */
-function installListeningGate (target: Session): void {
-  const firstContact = installFirstContact(target)
-  webRequestOwnerFor(target).onBeforeRequest(0, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
-    startHost()
-    await listeningGate.whenSettled()
-    await firstContact(details.url, details.id)
-    return current
-  })
+  checkCertificates(target, () => ({ fingerprint, hostDown, hostAsleep }))
 }
 
 function verifierStore (): VerifierStore {
@@ -224,7 +202,7 @@ function consensusOf (): { readonly url: string, readonly local: boolean } {
   return { url: consensusRpc, local: localEndpoints.includes(consensusRpc) }
 }
 
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf })
+const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
 
 const ipfsFromNode = (seam: EthTestSeam | undefined): boolean => ipfsReadFromNode(seam, ipfsSourceChoice())
 
@@ -335,12 +313,14 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 /** The light client's state in words, for the Settings section and the site-info popover. */
 export function verifierView (): LightClientView {
   const fetchProblem = renewal.problem()
+  const clockLeadMs = renewal.clockLeadMs()
   const servers = ethServers.current()
   return lightClientView({
     lightClient,
     // A sleeping host reports no newer checkpoint, so the one it would start from is chosen again at the age it has now.
     checkpoint: hostAsleep ? renewal.choose() : renewal.chosen ?? renewal.choose(),
     ...(fetchProblem !== undefined && { checkpointFetchProblem: fetchProblem }),
+    ...(clockLeadMs !== undefined && { checkpointClockLeadMs: clockLeadMs }),
     hostDown,
     hostAsleep: hostAsleep && hostDown === undefined,
     switchedOff: lightClientSwitchedOff(),
@@ -349,6 +329,23 @@ export function verifierView (): LightClientView {
     ...(ipfsFromNode(ethTestSeam()) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
     endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, consensusFallbackRpcs: servers.consensusFallbackRpcs, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
   }, Date.now())
+}
+
+/** The facts about `.eth` names this run has, for a bug report: states, codes and counts. Asks nothing of the network or the host. */
+export function ethNamesReading (): EthNamesReading {
+  const choice = hostAsleep ? renewal.choose() : renewal.chosen ?? renewal.choose()
+  const node = ipfsNodeState()
+  return ethReport.reading({
+    lightClient: lightClient.state,
+    switchedOff: lightClientSwitchedOff(),
+    hostAsleep,
+    hostDown: hostDown !== undefined,
+    checkpoint: choice,
+    fetchProblem: renewal.problem(),
+    ownServers: ethServers.current().own,
+    checkpointLeadMs: renewal.clockLeadMs(),
+    ipfsNode: { source: ipfsFromNode(ethTestSeam()) ? 'node' : 'gateways', ...node }
+  })
 }
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
@@ -376,12 +373,13 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: hostConfig,
       events: {
         starting: () => {
+          ethReport.hostStarting()
           resetFirstContacts()
           ledger.open()
           hostAsleep = false
@@ -423,14 +421,17 @@ export const verifierSubsystem: Subsystem = {
         },
         status: (value) => {
           lightClient = value
+          ethReport.status(value)
           const line = logLightClient(value)
           if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
           if (value.state === 'failed' && value.bootstrapMissing === true) renewal.recoverUnserved()
           changed()
         },
+        ethServers: (counts) => { ethReport.servers(counts) },
+        ethPage: (load) => { ethReport.page(load) },
         checkpoint: (root, timestamp) => {
           try {
-            verifierStore().saveCheckpoint({ root, timestamp }, Math.floor(Date.now() / 1000))
+            verifierStore().saveCheckpoint({ root, timestamp }, renewal.nowSeconds())
           } catch (error) {
             // A full or read-only profile: the checkpoint is fetched again by a later run.
             console.error('[verifier] could not keep the new checkpoint:', error)
