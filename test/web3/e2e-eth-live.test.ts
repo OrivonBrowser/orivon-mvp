@@ -33,6 +33,9 @@ const ERROR_SETTLED_MS = Number(process.env['ORIVON_ETH_LIVE_ERROR_SETTLED_MS'] 
 /** Read Settings' light client rows after every try, not only a failed or slow one. */
 const ALWAYS_SETTINGS = process.env['ORIVON_ETH_LIVE_SETTINGS'] === '1'
 const ATTEMPTS = Number(process.env['ORIVON_ETH_LIVE_ATTEMPTS'] ?? 2)
+/** A row that puts the computer to sleep after, or during, the first load (scripts/ci/eth-canary-sleep.mjs). */
+const SLEEP = process.env['ORIVON_ETH_LIVE_SLEEP'] === undefined ? undefined : JSON.parse(process.env['ORIVON_ETH_LIVE_SLEEP']) as { forS: number, duringLoad?: boolean }
+const WAKE_FILE = process.env['ORIVON_ETH_LIVE_WAKE_FILE'] ?? ''
 /** A site that took longer than this keeps its log lines and its slowest files, although it opened. */
 const SLOW_MS = 30_000
 const POLL_MS = 250
@@ -96,7 +99,11 @@ interface Result {
   readonly sites: Array<{ name: string, attempts: Attempt[] }>
   readonly settings: Array<{ state: string, checkpoint: string }>
   readonly log: string[]
+  /** Times are milliseconds from the network coming back after waking (negative: before it); `first` is from Enter unless the sleep interrupted it. */
+  sleep?: { first: Attempt, second: Attempt, reload?: Reload, afterWake: string[] }
 }
+
+interface Reload { readonly ok: boolean, readonly ms: number, readonly title: string, readonly words: string }
 
 const result: Result = { setting: SETTING, sites: CHOSEN.map(({ name }) => ({ name, attempts: [] })), settings: [], log: [] }
 
@@ -335,13 +342,99 @@ async function settingsRows (app: ElectronApplication): Promise<{ state: string,
   return { state: await row('web3-state'), checkpoint: await row('web3-checkpoint') }
 }
 
+/** When the network was back after waking, once the row's runner has said so. */
+async function woken (): Promise<{ networkBack: number }> {
+  for (;;) {
+    const said = await readFile(WAKE_FILE, 'utf8').then((text) => JSON.parse(text) as { networkBack: number }, () => undefined)
+    if (said !== undefined) return said
+    await new Promise((done) => setTimeout(done, POLL_MS))
+  }
+}
+
+/** The main process's lines from here on, each with the seconds since `from`: where the time after waking went. */
+function followLog (app: ElectronApplication, from: number): { lines: string[], stop: () => void } {
+  let read = mainOutput(app).length
+  const lines: string[] = []
+  const take = (): void => {
+    const all = mainOutput(app)
+    const end = all.lastIndexOf('\n') + 1
+    if (end <= read) return
+    const at = ((Date.now() - from) / 1000).toFixed(1)
+    for (const line of all.slice(read, end).split('\n')) {
+      if (/\[(verifier|ipfs-node|swarm-node|route|main)\]|light client|checkpoint|clock|resume/i.test(line) && lines.length < 300) lines.push(`${at}s ${line.slice(0, 300)}`)
+    }
+    read = end
+  }
+  const timer = setInterval(take, 500)
+  return { lines, stop: () => { take(); clearInterval(timer) } }
+}
+
+/** Reloads the tab at the site and waits for its own page again. */
+async function reload (app: ElectronApplication, site: Site, from: number): Promise<Reload> {
+  await app.evaluate(({ webContents }, wanted) => {
+    const found = webContents.getAllWebContents().find((contents) => contents.getURL().includes(`//${wanted}`))
+    const state = globalThis as unknown as { ethReload: { done: boolean, id: number } }
+    state.ethReload = { done: false, id: found?.id ?? -1 }
+    found?.once('did-finish-load', () => { state.ethReload.done = true })
+    found?.reload()
+  }, site.name)
+  let title = ''
+  let errorSince: number | undefined
+  while (Date.now() - from < WATCH_MS) {
+    const view = await app.evaluate(({ webContents }) => {
+      const state = (globalThis as unknown as { ethReload: { done: boolean, id: number } }).ethReload
+      const contents = webContents.fromId(state.id)
+      return contents === undefined ? undefined : { done: state.done && !contents.isLoading(), title: contents.getTitle() }
+    })
+    title = view?.title ?? title
+    if (view?.done === true && site.title.test(view.title)) return { ok: true, ms: Date.now() - from, title, words: '' }
+    errorSince = FAILURE_TITLES.has(title) ? errorSince ?? Date.now() : undefined
+    if (errorSince !== undefined && Date.now() - errorSince >= ERROR_SETTLED_MS) break
+    await new Promise((done) => setTimeout(done, POLL_MS))
+  }
+  return { ok: false, ms: Date.now() - from, title, words: await pageWords(app, site.name) }
+}
+
+/** `tried`, started at `at`, with its times counted from `from` instead. */
+function since (tried: Attempt, at: number, from: number): Attempt {
+  const { readableMs } = tried.steps
+  return { ...tried, ms: at + tried.ms - from, steps: { ...tried.steps, ...(readableMs === undefined ? {} : { readableMs: at + readableMs - from }) } }
+}
+
+/** The first site, then a sleep, then at once a second name in a new tab and a reload of the first. */
+async function sleepOver (app: ElectronApplication, during: boolean): Promise<boolean> {
+  const [site, other] = SITES
+  if (site === undefined || other === undefined) throw new Error('the sleep rows need two sites')
+  const started = Date.now()
+  let first = await visit(app, site, 1)
+  result.sites[0]?.attempts.push(first)
+  console.log(`[eth live] ${SETTING} ${site.name} before the rest: ${JSON.stringify({ ...first, evidence: undefined })}`)
+  if (!first.ok && !during) return false
+  if (!during) process.stderr.write('[eth live] ready to sleep\n')
+  const { networkBack } = await woken()
+  const log = followLog(app, networkBack)
+  if (during) first = since(first, started, networkBack)
+  const again = during ? undefined : reload(app, site, networkBack)
+  await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { newTab: () => void } }).orivonShell.newTab() })
+  const asked = Date.now()
+  const tried = await visit(app, other, 1)
+  const second = since(tried, asked, networkBack)
+  const reloaded = await again
+  log.stop()
+  result.sleep = { first, second, ...(reloaded === undefined ? {} : { reload: reloaded }), afterWake: log.lines }
+  await save()
+  console.log(`[eth live] after waking: ${JSON.stringify({ first: first.ms, second: { ok: second.ok, ms: second.ms, words: second.words }, reload: reloaded })}\n${log.lines.join('\n')}`)
+  return second.ok && (reloaded?.ok ?? first.ok)
+}
+
 it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, async () => {
   let waiting: readonly Site[] = CHOSEN
   for (let attempt = 1; attempt <= ATTEMPTS && waiting.length > 0; attempt++) {
     const app = await launch()
     try {
       const failed: Site[] = []
-      for (const site of waiting) {
+      if (SLEEP !== undefined && !await sleepOver(app, SLEEP.duringLoad === true)) failed.push(...waiting)
+      for (const site of SLEEP === undefined ? waiting : []) {
         const tried = await visit(app, site, attempt)
         result.sites.find((entry) => entry.name === site.name)?.attempts.push(tried)
         // The evidence's log lines were printed as they came.
@@ -364,4 +457,4 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
   }
   console.log(`[eth live] seen: ${JSON.stringify(result.seen)}`)
   expect(waiting.map((site) => site.name), `${SETTING}: sites that did not show; ${join(OUT, 'result.json')} says what did`).toEqual([])
-}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 120_000))
+}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 120_000) + (SLEEP === undefined ? 0 : SLEEP.forS * 1000 + 3 * WATCH_MS))

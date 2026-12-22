@@ -18,7 +18,11 @@ import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
-import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
+import { blockAges, nameOf, table, verdict } from './eth-canary-network-table.mjs'
+import { SLEEP_ROWS, sleeper, sleptAttempt } from './eth-canary-sleep.mjs'
+import { clockCommands, clockRestoreCommands } from './eth-canary.mjs'
+
+export { blockAges, nameOf, table, verdict }
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
 /** How long a row waits for its page to be whole on a slowed line; the spec's own wait is 120 s. */
@@ -48,7 +52,8 @@ const NARROW = 'the page is there to read, and its files are still arriving when
  * when the page asks for its first file, `filtered` what a provider's own DNS answers some names with (eth-canary-filter.mjs),
  * `known` why a row is expected to fail today.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
- *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, known?: string }>}
+ *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, known?: string,
+ *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number, awake?: boolean }, onDemand?: boolean }>}
  */
 export const ROWS = [
   { id: 'plain' },
@@ -80,7 +85,8 @@ export const ROWS = [
   { id: 'site-virgil', site: 'virgil.eth' },
   { id: 'site-swarm', site: 'swarm.eth', known: 'a first visit over Swarm takes longer than the wait' },
   { id: 'site-evmnow', site: 'evmnow.eth', known: 'its files are on peers that are hard to reach' },
-  { id: 'site-olivida', site: 'olivida.eth', known: 'a gateway answers 404 for a block that is there, and is not asked again' }
+  { id: 'site-olivida', site: 'olivida.eth', known: 'a gateway answers 404 for a block that is there, and is not asked again' },
+  ...SLEEP_ROWS
 ]
 
 /**
@@ -90,7 +96,7 @@ export const ROWS = [
  */
 export function chosenRows (list, repeat = 1) {
   const all = list === undefined || list.trim() === '' || list.trim() === 'all'
-  const named = (all ? ROWS.map((row) => row.id) : list.split(',')).map((name) => {
+  const named = (all ? ROWS.filter((row) => row.onDemand !== true).map((row) => row.id) : list.split(',')).map((name) => {
     const [id, run] = name.trim().split('.')
     const found = ROWS.find((row) => row.id === id)
     if (found === undefined) throw new Error(`no row ${id}: use ${ROWS.map((row) => row.id).join(', ')}`)
@@ -100,13 +106,12 @@ export function chosenRows (list, repeat = 1) {
   return Array.from({ length: repeat }, (_, again) => named.map((row) => ({ ...row, run: row.run + again }))).flat()
 }
 
-export const nameOf = ({ id, run }) => run === undefined || run === 1 ? id : `${id}.${run}`
-
-/** The matrix's jobs: at most `size` rows each, and never the same row twice in one, so its repeats meet different runners. */
+/** The matrix's jobs: at most `size` rows each, a long sleep alone, and never the same row twice in one, so its repeats meet different runners. */
 export function groupsOf (rows, size = ROWS_PER_JOB) {
   const groups = []
   for (const row of rows) {
-    const open = groups.find((group) => group.length < size && group.every((other) => other.id !== row.id))
+    const long = (other) => (other.sleep?.forS ?? 0) > 600
+    const open = long(row) ? undefined : groups.find((group) => group.length < size && group.every((other) => other.id !== row.id && !long(other)))
     if (open === undefined) groups.push([row])
     else open.push(row)
   }
@@ -160,69 +165,10 @@ export function notApplied (row, probe) {
   return undefined
 }
 
-/** `opened`, `failed`, `not applied` or `broken` (the spec gave no result, or the clock moved). */
-export function verdict (outcome) {
-  if (outcome.notApplied !== undefined) return 'not applied'
-  if (outcome.error !== undefined || outcome.attempt === undefined || (outcome.clockOffByMs !== undefined && !clockHeld(outcome.clockOffByMs))) return 'broken'
-  return outcome.attempt.ok ? 'opened' : 'failed'
-}
-
 /** A job is red for a row that should open and did not, and for a row that could not be tried as asked. */
 export function rowRed (row, outcome) {
   const got = verdict(outcome)
   return got === 'not applied' || got === 'broken' || (got === 'failed' && row.known === undefined)
-}
-
-const cell = (text) => String(text).replaceAll('|', '\\|').replace(/\s+/g, ' ')
-const seconds = (ms) => ms === undefined ? 'never' : `${(ms / 1000).toFixed(1)} s`
-const megabytes = (bytes) => (bytes / 1_000_000).toFixed(2)
-
-/**
- * What the light client's own lines and Settings said of how old the blocks it was given were.
- * @param {{ log?: string[], state?: string }} [said]
- */
-export function blockAges ({ log = [], state } = {}) {
-  const refused = [...new Set(log.flatMap((line) => /newest block the servers gave is (\d+) seconds old/.exec(line)?.[1] ?? []))]
-  const produced = /produced ([^.]+)/.exec(state ?? '')?.[1]
-  return [refused.length === 0 ? undefined : `refused ${refused.length === 1 ? 'a block' : 'blocks'} ${refused.map((age) => `${age} s`).join(' and ')} old`, produced === undefined ? undefined : `head produced ${produced}`]
-    .filter((part) => part !== undefined).join('; ')
-}
-
-function cells (outcome) {
-  const attempt = outcome.attempt
-  if (attempt === undefined) return ['-', '-', '-']
-  const { files } = attempt
-  const size = files === undefined ? '-' : `${files.arrived}/${files.asked} files, ${megabytes(files.arrivedBytes)} of ${megabytes(files.neededBytes)} MB${files.unsized === 0 ? '' : ` and ${files.unsized} unsized`}${outcome.linkBytes === undefined ? '' : `; link carried ${megabytes(outcome.linkBytes)} MB`}`
-  return [seconds(attempt.steps?.readableMs), attempt.ok ? seconds(attempt.ms) : `not in ${(attempt.ms / 1000).toFixed(0)} s`, size]
-}
-
-export function table (entries) {
-  const lines = entries.map(({ id, run, site, known, outcome }) => {
-    const got = verdict(outcome)
-    const attempt = outcome.attempt
-    const notes = [
-      outcome.notApplied, outcome.error,
-      outcome.clockOffByMs === undefined || clockHeld(outcome.clockOffByMs) ? undefined : 'the clock did not stay as set',
-      known === undefined ? undefined : got === 'opened' ? `known to fail, and it opened this time: the mark stays until it opens repeatedly (${known})` : `known: ${known}`,
-      outcome.blocks,
-      got !== 'failed' ? undefined : `page: ${`${attempt.title}. ${attempt.words}`.slice(0, 200)}`,
-      got !== 'failed' || !attempt.files?.missing.length ? undefined : `missing: ${attempt.files.missing.slice(0, 6).join(' ')}`
-    ].filter((note) => note !== undefined && note !== '')
-    return `| ${nameOf({ id, run })} | ${site ?? 'vitalik.eth'} | ${got} | ${cells(outcome).join(' | ')} | ${cell(notes.join('; '))} |`
-  })
-  return `| Row | Site | Result | Readable | Whole | Page's files | Notes |\n|---|---|---|---|---|---|---|\n${lines.join('\n')}\n${repeats(entries)}`
-}
-
-/** How often each repeated row opened, with every time it took: what a before and after of two branches is read from. */
-function repeats (entries) {
-  const byRow = Map.groupBy(entries, (entry) => entry.id)
-  if ([...byRow.values()].every((runs) => runs.length < 2)) return ''
-  const lines = [...byRow].map(([id, runs]) => {
-    const opened = runs.filter(({ outcome }) => verdict(outcome) === 'opened').length
-    const times = (pick) => runs.map(({ outcome }) => pick(outcome)).join(', ')
-    return `| ${id} | ${opened}/${runs.length} | ${times((outcome) => cells(outcome)[0])} | ${times((outcome) => cells(outcome)[1])} |`
-  })
-  return `\n| Row | Opened | Readable | Whole |\n|---|---|---|---|\n${lines.join('\n')}\n`
 }
 
 // Everything below changes the computer.
@@ -344,11 +290,25 @@ function probeInside (spec) {
 /** Packets this row's rules dropped or refused so far. */
 const dropped = () => [...sudo(['nft', 'list', 'table', 'inet', TABLE], { optional: true }).matchAll(/counter packets (\d+)/g)].reduce((sum, match) => sum + Number(match[1]), 0)
 
+/** What a sleeping row is reached by. */
+const sleepNet = {
+  link: OUTER,
+  pids: () => sudo(['ip', 'netns', 'pids', NS]).split(/\s+/).filter((pid) => pid !== '').map(Number),
+  signal: (name, pids) => { if (pids.length > 0) sudo(['kill', `-${name}`, ...pids.map(String)], { optional: true }) },
+  connections: () => sudo(['conntrack', '-L', '-s', INNER_IP], { optional: true }),
+  rules: (commands) => sudo(['nft', '-f', '-'], { input: commands }),
+  down: () => sudo(['ip', 'netns', 'exec', NS, 'ip', 'link', 'set', INNER, 'down']),
+  up: () => {
+    sudo(['ip', 'netns', 'exec', NS, 'ip', 'link', 'set', INNER, 'up'])
+    sudo(['ip', 'netns', 'exec', NS, 'ip', 'route', 'replace', 'default', 'via', OUTER_IP])
+  }
+}
+
 const addRule = (rule) => sudo(['nft', 'add', 'rule', 'inet', TABLE, 'forward', ...rule.split(' ')])
 const flushRules = () => sudo(['nft', 'flush', 'chain', 'inet', TABLE, 'forward'])
 
 /** Runs the spec inside the namespace, calling `onLine` for every line it prints. */
-function runSpec (env, onLine) {
+function runSpec (env, onLine, timeoutMs) {
   const child = spawn('sudo', inNamespace([process.execPath, 'scripts/run/run-headless.mjs', 'npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC], env), { stdio: ['ignore', 'pipe', 'pipe'] })
   for (const stream of [child.stdout, child.stderr]) {
     let rest = ''
@@ -361,7 +321,7 @@ function runSpec (env, onLine) {
     })
   }
   return new Promise((done) => {
-    const timer = setTimeout(tearDown, ROW_TIMEOUT_MS)
+    const timer = setTimeout(tearDown, timeoutMs)
     child.once('close', (status) => { clearTimeout(timer); done(status) })
   })
 }
@@ -411,9 +371,21 @@ async function runRow (row, out) {
     }
     if (row.netem !== undefined) env.ORIVON_ETH_LIVE_WATCH_MS = String(SLOW_WATCH_MS)
     // An error page shown while the network is away is not what the person is left with.
-    const awayS = block.liftAfterS ?? row.gone
+    const awayS = block.liftAfterS ?? row.gone ?? row.sleep?.lateS
     if (awayS !== undefined) env.ORIVON_ETH_LIVE_ERROR_SETTLED_MS = String((awayS + 30) * 1000)
+    let asleep
+    if (row.sleep !== undefined) {
+      mkdirSync(folder, { recursive: true })
+      env.ORIVON_ETH_LIVE_SLEEP = JSON.stringify(row.sleep)
+      // A load the sleep interrupts is watched past it.
+      if (row.sleep.duringLoad === true) env.ORIVON_ETH_LIVE_WATCH_MS = String((row.sleep.forS + 120) * 1000)
+      // A network that is back late leaves the same time after it as any load has.
+      if (row.sleep.lateS !== undefined) env.ORIVON_ETH_LIVE_WATCH_MS = String((row.sleep.lateS + 120) * 1000)
+      env.ORIVON_ETH_LIVE_WAKE_FILE = join(folder, 'wake.json')
+      asleep = sleeper({ sleep: row.sleep, wakeFile: env.ORIVON_ETH_LIVE_WAKE_FILE, net: sleepNet })
+    }
     await runSpec(env, (line) => {
+      asleep?.onLine(line)
       // Counted from the browser's first line, not from the test runner's start.
       if (block.liftAfterS !== undefined && !lifting && line.includes('[main]')) {
         lifting = true
@@ -424,7 +396,11 @@ async function runRow (row, out) {
         for (const rule of goneRules()) addRule(rule)
         timers.push(setTimeout(() => { outcome.dropped = dropped(); flushRules() }, row.gone * 1000))
       }
-    })
+    }, ROW_TIMEOUT_MS + (row.sleep?.forS ?? 0) * 1000)
+    if (asleep !== undefined) {
+      outcome.notApplied = asleep.end()
+      asleep.said.dropped = dropped()
+    }
     if (row.gone !== undefined) {
       outcome.dropped ??= dropped()
       if (!gone) outcome.notApplied = 'the page asked for no file of its own, so the network never went'
@@ -433,7 +409,8 @@ async function runRow (row, out) {
     if (block.liftAfterS !== undefined && (outcome.dropped ?? dropped()) === 0) outcome.notApplied = 'no packet met the outage'
     if (row.clockSeconds !== undefined) outcome.clockOffByMs.push(offBy())
     const result = JSON.parse(readFileSync(join(folder, 'result.json'), 'utf8'))
-    outcome.attempt = result.sites[0]?.attempts[0]
+    if (asleep === undefined) outcome.attempt = result.sites[0]?.attempts[0]
+    else ({ attempt: outcome.attempt, note: outcome.slept } = sleptAttempt(result, row.sleep, asleep.said))
     outcome.blocks = blockAges({ log: result.log, state: result.settings.at(-1)?.state })
     outcome.linkBytes = JSON.parse(sh(['ip', '-s', '-j', 'link', 'show', OUTER]))[0]?.stats64?.tx?.bytes
     if (outcome.attempt === undefined) outcome.error = 'the spec tried no site'
