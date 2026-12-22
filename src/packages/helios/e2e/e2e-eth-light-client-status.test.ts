@@ -59,6 +59,20 @@ async function heliosCard (panel: Page): Promise<{ drawn: boolean, state: string
   })
 }
 
+/** The package's card once a popup has been open for the settling time: opened again, and left to settle again, when the load of a name closed it, so a card read as absent was absent from a drawn popup. */
+async function heliosCardSettled (app: ElectronApplication): Promise<{ drawn: boolean, state: string, report: boolean }> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const panel = await popupNow(app)
+    await delay(ABSENCE_SETTLE_MS)
+    try {
+      return await heliosCard(panel)
+    } catch (error) {
+      if (!/closed/i.test(String(error))) throw error
+    }
+  }
+  throw new Error('the Available networks popup closed each time before it could be read')
+}
+
 /** Opens a .eth name in the tab: its load is what makes the package's first call, so its host starts. */
 async function openEthAddress (app: ElectronApplication): Promise<void> {
   await clickAddressBarRetrying(findChrome(app), 'status-check.eth')
@@ -87,10 +101,8 @@ it('has the Helios row off, with no card in the popup and no host, when the run 
       const off = await waitFor(async () => { const states = await heliosRowStates(app); return states.length > 0 && states.every((state) => state === 'off') }, 15_000)
       check(`switched off for the test run, every row the package added is off (${JSON.stringify(await heliosRowStates(app))})`, off)
       await openEthAddress(app)
-      const panel = await openNetworks(app)
       // A row that is off neither fails nor waits, which is what the popup draws a card for: it has none.
-      await delay(ABSENCE_SETTLE_MS)
-      const shown = await heliosCard(panel)
+      const shown = await heliosCardSettled(app)
       check(`the popup draws no card for it (${JSON.stringify(shown)})`, !shown.drawn)
       const stayed = await hostPid(app) === undefined
       check('and the package starts no host while it is off, though a .eth name was opened', stayed)

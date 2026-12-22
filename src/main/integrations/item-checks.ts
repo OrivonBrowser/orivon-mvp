@@ -5,7 +5,7 @@ import type { Integration } from '../../contracts/index.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import { isWalletDeclaration, providesOf } from '../../integrations/dependency-graph.js'
-import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { effectiveHosting, runsScript } from '../../loader/manifest/integrations.js'
 import { checkNameContracts, checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { PageIntegration } from './node-hosting.js'
@@ -58,7 +58,7 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       if ('refusal' in vetted) return { ok: false, refusal: vetted.refusal }
       // Then its vectors go through a host of its own, as a node's do: nothing else reaches a page in a build that has no test stand-in.
       const hosting = effectiveHosting(declaration)
-      if (hosting === 'page' || hosting === 'component') return await checkedInHost(declaration, deps.conformance)
+      if (hosting === 'page' || hosting === 'worker' || hosting === 'component') return await checkedInHost(declaration, deps.conformance)
       break
     }
     case 'standard': {
@@ -68,7 +68,7 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
     case 'network-node': case 'data-gathering': case 'account': case 'payment': case 'protocol': case 'link-scheme': {
       const hosting = effectiveHosting(declaration)
       // A source that asks a server runs no page: the browser's own gatherer answers for it, so there is nothing to test.
-      const throughHost = declaration.type === 'network-node' || declaration.type === 'protocol' ? hosting === 'page' || hosting === 'component' : hosting === 'page' && providesOf(declaration).length > 0
+      const throughHost = declaration.type === 'network-node' || declaration.type === 'protocol' ? hosting === 'page' || hosting === 'worker' || hosting === 'component' : runsScript(declaration) && providesOf(declaration).length > 0
       if (!throughHost) break
       return await checkedInHost(declaration, deps.conformance)
     }

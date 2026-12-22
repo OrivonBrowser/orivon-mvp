@@ -47,6 +47,7 @@ import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { IPFS_NODE_ORIGIN } from '../web3/local-node-route-support.js'
+import { WORKER_NODE_IDS, workerNodeSiteFiles } from '../apps/integrations/worker-nodes/site.mjs'
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeIntegrations, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 import { ETH, lifetimes, nodeSiteFiles } from './lifetime-support.js'
 import { seam, seamRaw } from './channel-support.js'
@@ -66,6 +67,8 @@ afterAll(async () => {
 const SETTLE_MS = 5_000
 /** Nothing asked for this long, so the cost of a host that stays up is read apart from the cost of starting it. `ORIVON_HOST_MEMORY_IDLE_MS` shortens it for a trial run of the spec itself. */
 const IDLE_MS = Number(process.env['ORIVON_HOST_MEMORY_IDLE_MS'] ?? '60000')
+// Each scene measures hosts that are up, so none sleeps for idleness while the ladder grows.
+process.env['ORIVON_TEST_INTEGRATION_IDLE_MS'] ??= '3600000'
 /** How many hosts of a kind each ladder of scenes runs to; every one stays live. */
 const ladder = (hosts: number): number[] => Array.from({ length: hosts }, (_, at) => at + 1)
 const PAGE_INDEXES = ladder(7)
@@ -351,6 +354,50 @@ test(title('two declarations of one origin: two page hosts started and called on
         const carried = found.idle60.processes.filter((reading) => reading.views.some((view) => view.startsWith('host ')))
         found.notes['host_processes'] = carried.map((reading) => ({ pssMb: reading.pssMb, views: reading.views }))
         record(`each of the ${String(index + 1)} hosts of the origin has a renderer process of its own (${String(carried.length)} carry them)`, carried.length === index + 1)
+      }
+    })
+  })
+}, SCENE_TEST_MS)
+
+test(title('two declarations of one origin hosted as Workers: started and called once, one renderer for both'), async () => {
+  await runPhase('host-memory-workers', async (record) => {
+    await withRig({ site: await withDeclaredTree(workerNodeSiteFiles()) }, async (rig) => await launchPhase(rig, { names: {} }), async (app, rig) => {
+      await recordMachine(app)
+      const names = new Names()
+      await scene(app, 'worker-hosts', 'no integration host', 0, names)
+      const origin = originOf(rig, 'site')
+      await devGrant(app, grantRequest(origin, manifestOf('app.orivon.hostmemory.workers', 'Worker nodes site')))
+      const installed = await seam<Installed>(app, 'install', `${origin}/`, [...WORKER_NODE_IDS])
+      record(`the site with two Worker declarations is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')
+      for (const [index, id] of WORKER_NODE_IDS.entries()) {
+        const principal = names.add(origin, id, `Worker ${String(index + 1)}`)
+        const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
+        const answered = await seam<Answer>(app, 'routed', { code: ETH, fn: 'chainId', args: [], provider: principal, timeoutMs: 15_000 })
+        record(`Worker ${String(index + 1)} is started and answers (${JSON.stringify({ started, answered })})`, started.ok && answered.ok)
+        const found = await scene(app, 'worker-hosts', `${String(index + 1)} Worker host${index === 0 ? '' : 's'} of one origin`, index + 1, names)
+        record(`${String(index + 1)} Workers asked for: ${String(index + 1)} hosts live a minute later (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === index + 1)
+      }
+    })
+  })
+}, SCENE_TEST_MS)
+
+test(title('two declarations of one origin hosted as Workers: started and called once, one renderer for both'), async () => {
+  await runPhase('host-memory-workers', async (record) => {
+    await withRig({ site: await withDeclaredTree(workerNodeSiteFiles()) }, async (rig) => await launchPhase(rig, { names: {} }), async (app, rig) => {
+      await recordMachine(app)
+      const names = new Names()
+      await scene(app, 'worker-hosts', 'no integration host', 0, names)
+      const origin = originOf(rig, 'site')
+      await devGrant(app, grantRequest(origin, manifestOf('app.orivon.hostmemory.workers', 'Worker nodes site')))
+      const installed = await seam<Installed>(app, 'install', `${origin}/`, [...WORKER_NODE_IDS])
+      record(`the site with two Worker declarations is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')
+      for (const [index, id] of WORKER_NODE_IDS.entries()) {
+        const principal = names.add(origin, id, `Worker ${String(index + 1)}`)
+        const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
+        const answered = await seam<Answer>(app, 'routed', { code: ETH, fn: 'chainId', args: [], provider: principal, timeoutMs: 15_000 })
+        record(`Worker ${String(index + 1)} is started and answers (${JSON.stringify({ started, answered })})`, started.ok && answered.ok)
+        const found = await scene(app, 'worker-hosts', `${String(index + 1)} Worker host${index === 0 ? '' : 's'} of one origin`, index + 1, names)
+        record(`${String(index + 1)} Workers asked for: ${String(index + 1)} hosts live a minute later (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === index + 1)
       }
     })
   })

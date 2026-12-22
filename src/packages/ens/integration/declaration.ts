@@ -13,11 +13,12 @@ export const ENS_DECLARATION_ID = 'ens'
 /** What the person reads for the resolver, on its row. */
 export const ENS_NAME = "Orivon's ENS resolver"
 export const ENS_NAMESPACE = '.eth'
-export const ENS_ENTRY = 'ens.html'
+/** The one script the Worker runs: the path it is served at, and the declaration's `entry`. */
 export const ENS_SCRIPT_PATH = '/host.js'
+export const ENS_ENTRY = 'host.js'
 export const ENS_ICON = 'icon.svg'
 
-/** The names codes the page answers, and the one Ethereum code it reads with: the resolver only reads, so it holds no key, no signing and no broadcast. */
+/** The names codes the script answers, and the one Ethereum code it reads with: the resolver only reads, so it holds no key, no signing and no broadcast. */
 export const NAMES_CODES = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'] as const
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
 
@@ -53,7 +54,7 @@ export const ENS_DECLARATION: NameResolutionIntegration = {
   type: 'name-resolution',
   id: ENS_DECLARATION_ID,
   name: ENS_NAME,
-  hosting: 'page',
+  hosting: 'worker',
   entry: ENS_ENTRY,
   icon: ENS_ICON,
   namespaces: [ENS_NAMESPACE],

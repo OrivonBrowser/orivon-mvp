@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../lifetime.js'
+import { IDLE_MS, SHORT_IDLE_MS, dueToSleep, idleMsFor, lifetimeStep, wakesAtLaunch } from '../lifetime.js'
 import type { LifetimeEvent, LifetimeState } from '../lifetime.js'
 
 const run = (start: LifetimeState, ...events: LifetimeEvent[]): LifetimeState => events.reduce(lifetimeStep, start)
@@ -69,6 +69,21 @@ describe('when a host sleeps', () => {
     expect(IDLE_MS).toBe(10 * 60_000)
     expect(dueToSleep({ background: false, lastUsed: 0, now: IDLE_MS - 1 })).toBe(false)
     expect(dueToSleep({ background: false, lastUsed: 0, now: IDLE_MS })).toBe(true)
+  })
+
+  it('keeps a host that holds nothing a start would win back for one minute only', () => {
+    expect(SHORT_IDLE_MS).toBe(60_000)
+    for (const type of ['address-list', 'name-resolution', 'crypto', 'payment', 'network-node'] as const) expect(idleMsFor({ type })).toBe(SHORT_IDLE_MS)
+    expect(idleMsFor({ type: 'address-list', capabilities: {} })).toBe(SHORT_IDLE_MS)
+  })
+
+  it('keeps every other host for ten minutes: what it declares costs time or the person to get back', () => {
+    expect(idleMsFor({ type: 'network-node', capabilities: { net: { https: { connect: ['node.example:443'] } } } })).toBe(IDLE_MS)
+    expect(idleMsFor({ type: 'account', capabilities: { devices: { hid: [] } } })).toBe(IDLE_MS)
+    expect(idleMsFor({ type: 'tunnel' })).toBe(IDLE_MS)
+    expect(idleMsFor({ type: 'network-node', runner: './run.html' })).toBe(IDLE_MS)
+    expect(idleMsFor({ type: 'account', panel: './panel.html' })).toBe(IDLE_MS)
+    expect(idleMsFor({ type: 'ai-agent', panel: './panel.html' })).toBe(IDLE_MS)
   })
 
   it('never sleeps a host that runs in the background', () => {

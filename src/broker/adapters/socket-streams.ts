@@ -3,10 +3,12 @@
 // pushed that file past 500 lines. NOT a generic Duplex-to-web adapter: it
 // only ever sees a connected TCP (or TLS) socket carrying bytes, never an
 // object-mode or half-constructed stream, so it does not have to handle
-// everything node:stream.Duplex.toWeb does. See README.md's Design notes
-// for why it exists at all instead of just calling that.
+// everything node:stream.Duplex.toWeb does. The pipes of a worker process
+// (./bare-worker-pipes.ts) are byte streams of the same kind, which is why
+// each function takes the one half of the stream API it uses. See README.md's
+// Design notes for why it exists at all instead of just calling that.
 
-import type { Socket } from 'node:net'
+import type { Readable, Writable } from 'node:stream'
 
 /**
  * The `code` a `write()` rejects with when the app writes after the peer's
@@ -17,6 +19,31 @@ import type { Socket } from 'node:net'
  * see README.md's Design notes.
  */
 export const WRITABLE_ALREADY_ENDED_CODE = 'ORIVON_WRITABLE_ALREADY_ENDED'
+
+/** The streams that are a child process's own pipes (./README.md's Design notes). */
+const workerPipes = new WeakSet<object>()
+
+/**
+ * Says `stream` is one of a worker process's own pipes, so `socketReadable` and `socketWritable` treat a reset or `EPIPE`
+ * on it as that stream's end: a socket pair answers them when the process has gone and left input unread, which is how a
+ * process ends and no fault of the pipe. A network socket is never marked.
+ */
+export function asWorkerPipe<S extends Readable | Writable> (stream: S): S {
+  workerPipes.add(stream)
+  return stream
+}
+
+/** True when `error` is only the other end of a worker's pipe having gone. */
+function isPipeEnd (stream: object, error: unknown): boolean {
+  if (!workerPipes.has(stream)) return false
+  const code = (error as { code?: unknown } | null)?.code
+  return code === 'ECONNRESET' || code === 'EPIPE'
+}
+
+/** What a write on a writable that has ended rejects with. */
+function alreadyEnded (): Error {
+  return Object.assign(new Error('the writable already ended'), { code: WRITABLE_ALREADY_ENDED_CODE })
+}
 
 /**
  * A hand-written substitute for `Duplex.toWeb(socket).readable`. See
@@ -34,7 +61,7 @@ export const WRITABLE_ALREADY_ENDED_CODE = 'ORIVON_WRITABLE_ALREADY_ENDED'
  * `controller.error()` call: `settled` makes the second one a plain no-op,
  * never a second attempt to read a field off a reference nothing nulls.
  */
-export function socketReadable (socket: Socket): ReadableStream<Uint8Array> {
+export function socketReadable (socket: Readable): ReadableStream<Uint8Array> {
   let settled = false
 
   return new ReadableStream<Uint8Array>({
@@ -62,7 +89,8 @@ export function socketReadable (socket: Socket): ReadableStream<Uint8Array> {
       const onError = (error: Error): void => {
         if (settled) return
         settled = true
-        controller.error(error)
+        if (isPipeEnd(socket, error)) controller.close()
+        else controller.error(error)
       }
       // Reachable with `settled` still false only when something OUTSIDE
       // this stream destroys the socket directly, with no error, before
@@ -105,7 +133,7 @@ export function socketReadable (socket: Socket): ReadableStream<Uint8Array> {
  * above. `write()` checks `socket.writable` itself, up front, rather than
  * inferring the A69 half-close case from an error's shape after the fact.
  */
-export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
+export function socketWritable (socket: Writable): WritableStream<Uint8Array> {
   let settled = false
   let controller: WritableStreamDefaultController
 
@@ -115,7 +143,8 @@ export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
   // AbortError for a peer-driven close (see the WRITABLE_ALREADY_ENDED_CODE
   // doc above for where that case is actually handled).
   socket.once('error', (error: Error) => {
-    if (settled) return
+    // A pipe whose process has gone leaves the writable ended, and the next write() is told that.
+    if (settled || isPipeEnd(socket, error)) return
     settled = true
     controller.error(error)
   })
@@ -124,7 +153,7 @@ export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
     start (c) { controller = c },
     write (chunk) {
       if (!socket.writable) {
-        return Promise.reject(Object.assign(new Error('the writable already ended'), { code: WRITABLE_ALREADY_ENDED_CODE }))
+        return Promise.reject(alreadyEnded())
       }
       // Resolves like `Duplex.toWeb` did: once the kernel accepts this chunk
       // (`socket.write` returns `true`), or -- past `writableHighWaterMark`
@@ -142,7 +171,7 @@ export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
           if (writeSettled) return
           writeSettled = true
           socket.off('drain', onDrain)
-          reject(error)
+          reject(isPipeEnd(socket, error) ? alreadyEnded() : error)
         }
         const onDrain = (): void => {
           if (writeSettled) return
@@ -160,7 +189,7 @@ export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
     },
     close () {
       return new Promise<void>((resolve, reject) => {
-        socket.end((error?: Error) => { if (error != null) reject(error); else resolve() })
+        socket.end((error?: Error) => { if (error != null && !isPipeEnd(socket, error)) reject(error); else resolve() })
       })
     },
     // Matches Duplex.toWeb's own abort(): destroys the socket (an RST via

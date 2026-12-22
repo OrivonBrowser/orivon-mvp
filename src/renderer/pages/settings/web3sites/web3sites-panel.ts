@@ -45,7 +45,7 @@ function capabilityRow (site: SiteRow, row: CapabilityRow, part: Web3sitesPart):
   const blocked = !row.on && !row.canTurnOn
   const busy = part.capabilityBusy.has(`${site.origin}|${row.capability}`)
   const item = switchRow(grantIcon(row.capability as GrantIconKind), row.message,
-    { on: row.on, disabled: blocked, busy, warning: row.warning, focusKey: `${site.origin}|cap|${row.capability}`, ...(blocked ? { note: OPEN_SITE_FIRST } : {}), ...(refused === undefined ? {} : { problem: capabilityFailure(refused) }) },
+    { on: row.on, disabled: blocked, busy, warning: row.warning, focusKey: `${site.origin}|cap|${row.capability}`, ...(blocked ? { note: OPEN_SITE_FIRST } : row.note === undefined ? {} : { note: row.note }), ...(refused === undefined ? {} : { problem: capabilityFailure(refused) }) },
     (on) => { void part.setCapability(site.origin, row, on) })
   item.dataset['capability'] = row.capability
   return item

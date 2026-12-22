@@ -9,7 +9,7 @@
 // asked at that moment. An Orivon that predates this file ignores the fields,
 // and one that does not know a `type` skips that entry. The Account type and
 // its document are in ./account-descriptors.ts, the protocol type in
-// ./integration-protocols.ts and the search type in ./integration-search.ts, which hold the types that grew past this file.
+// ./integration-protocols.ts, the search type in ./integration-search.ts and a wallet's other types in ./wallet-integrations.ts, which hold the types that grew past this file.
 
 import type { AccountIntegration } from './account-descriptors.js'
 import type { LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
@@ -17,6 +17,7 @@ import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
+import type { AddressListIntegration, CryptoIntegration, PaymentIntegration } from './wallet-integrations.js'
 
 /**
  * Every kind of integration, one per row of the catalogue in
@@ -106,13 +107,19 @@ export const PACKAGE_LIMITS = {
  * - `component`: a hash-pinned WebAssembly component the browser runs,
  *   sealed, inside the integration's hidden host; it has no sockets of its
  *   own unless its type carries traffic and it holds that grant.
+ * - `worker`: `entry` names a classic script of the site's bundle, and the
+ *   browser runs it as a Worker: no document, no storage and no network of
+ *   its own, with `self.orivonIntegration` in place of the page's. It may
+ *   declare no `capabilities`, `background`, `panel` or `runner`. The browser
+ *   may run it in one process with others hosted so, never with an
+ *   integration of another site that the person added.
  * - `data`: no running code, a declaration or a feed the browser reads.
  *
  * The Node bridge belongs to this build's Electron shell. An integration on
  * the web platform, `window.orivon` and WebAssembly depends on nothing
  * Electron supplies, so an engine beneath Orivon without Electron can host it.
  */
-export type IntegrationHosting = 'page' | 'component' | 'data'
+export type IntegrationHosting = 'page' | 'worker' | 'component' | 'data'
 
 /** A standard code an integration calls through the browser, as a site does with `orivon.use`. */
 export interface IntegrationUse {
@@ -150,7 +157,7 @@ export interface IntegrationBase {
   readonly name: string
   /** Omitted means the type's own default, listed in docs/architecture/integrations.md. */
   readonly hosting?: IntegrationHosting
-  /** The hidden page of a `page` integration, or the page of a `dashboard`, as a path in the site's bundle. */
+  /** The hidden page of a `page` integration, the page of a `dashboard`, or the script of a `worker` integration, as a path in the site's bundle. */
   readonly entry?: string
   /** The WebAssembly file of a `component` integration, as a path in the site's bundle. */
   readonly module?: string
@@ -200,24 +207,6 @@ export interface IntegrationBase {
    * Changing it on an update is not a widening and asks nothing again.
    */
   readonly icon?: string
-}
-
-/** The one implementation of each crypto code it lists (`BTC_0_1`). */
-export interface CryptoIntegration extends IntegrationBase {
-  readonly type: 'crypto'
-  readonly codes: readonly StandardCode[]
-}
-
-/** Addresses for a crypto code, with no keys of its own. */
-export interface AddressListIntegration extends IntegrationBase {
-  readonly type: 'address-list'
-  readonly codes: readonly StandardCode[]
-}
-
-/** The payment legs it carries, such as `atomic-swap:BTC>XMR`. */
-export interface PaymentIntegration extends IntegrationBase {
-  readonly type: 'payment'
-  readonly legs: readonly string[]
 }
 
 /** Network codes it answers (`BTC_NET_0_1`, `IPFS_0_1`), ordered with fallback among the nodes the person has. */

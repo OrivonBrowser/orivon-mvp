@@ -19,7 +19,6 @@ import { checkCode } from '../../wallet/eth/code-walk.js'
 import { checkNameCallContracts } from '../../wallet/eth/name-call-check.js'
 import type { ClaimedContract } from '../../wallet/eth/name-call-check.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
-import type { CarriedChecks } from './carried-checks.js'
 import { notRunnable } from './install-refusals.js'
 import { codeWhy, declarationWhy, subjectOf } from './name-call-words.js'
 import { SUPPORTED_CHAINS, readDeclared } from './name-call-reads.js'
@@ -81,7 +80,7 @@ export interface ConformanceDeps {
   /** The Address lists of `code` the wallet offers already (the installed ones that are on): a new list may not give an address one of them gives to another site. Absent, none. */
   readonly offeredLists?: ((code: string) => readonly { readonly label: string, readonly pathTemplate: string }[]) | undefined
   /** Set for a declaration the build carries (`InstallRunDeps.carriedByBuild`): no test host is started for it, a decoder's vectors are not run, no node is asked about the contracts it declares, and what an Address list would answer is what the build declares. Every check that reads only the declaration, the files or the profile still runs. Absent for every other install. */
-  readonly carriedChecks?: CarriedChecks | undefined
+  readonly carried?: boolean
 }
 
 export type StandardCheck =
@@ -107,7 +106,7 @@ async function checkDecoder (module: StandardModule, deps: ConformanceDeps): Pro
   const limits = checkWasmLimits(wasm)
   if (!limits.ok) return { refusal: decoderFailed(decoder.file, `cannot be run: ${limits.reason}`) }
   // The decoder host is the one step of a carried standard that starts a host: its vectors are the build's tests'.
-  if (deps.carriedChecks !== undefined) return { report: undefined }
+  if (deps.carried === true) return { report: undefined }
   if (deps.decoders === undefined) return { refusal: decoderUnchecked(decoder.file) }
   const outcome = await deps.decoders.checkVectors(decoder, wasm)
   if (!outcome.ok) {
@@ -159,10 +158,10 @@ export async function checkProvides (declaration: Integration, name: string, dep
     const streams = streamingRefusal(declaration, name, code, deps)
     if (streams !== undefined) return { refusal: streams }
     // What the declaration and the standards alone say of one the build carries is held above; its vectors are the build's tests', and a vector its own arguments settle would count as a test of it.
-    if (deps.carriedChecks !== undefined) continue
+    if (deps.carried === true) continue
     const invoke = deps.invokeFor?.(declaration, code)
     // A page or component cannot be reached in a build with no way to invoke it, so its vectors would blame the publisher.
-    if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
+    if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'worker', 'component'].includes(effectiveHosting(declaration) ?? '')) {
       return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
     }
     const covered = deps.registry.groupsFor(code)
@@ -192,7 +191,7 @@ export function addReports (a: ConformanceReport, b: ConformanceReport): Conform
 export async function checkNode (declaration: PageIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
   const { name } = declaration
   // One the build carries starts no host.
-  if (deps.carriedChecks !== undefined) return await checkProvides(declaration, name, deps)
+  if (deps.carried === true) return await checkProvides(declaration, name, deps)
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration)
   if (!started.ok) return { refusal: nodeNotStarted(name, started.reason) }
@@ -224,7 +223,7 @@ export async function checkNameContracts (declaration: NameResolutionIntegration
   const declared = checkNameCallContracts(contracts, declaration.namespaces, deps.claims ?? [], SUPPORTED_CHAINS)
   if (!declared.ok) return { refusal: contractDeclarationRefused(name, subjectOf(contracts, declared), declarationWhy(declared.reason, declared.by)) }
   // A declaration the build carries is not held to a node: at a first start none has a proven answer yet, and the signing sheet checks the contracts again each time.
-  if (deps.carriedChecks !== undefined) return { unchecked: contracts.length }
+  if (deps.carried === true) return { unchecked: contracts.length }
   const reads = deps.chain === undefined ? [] : await readDeclared(contracts, deps.chain, deps.files.origin)
   let unchecked = 0
   for (const [at, entry] of contracts.entries()) {

@@ -1,9 +1,29 @@
 // How long a hosted integration runs. One that was given Background execution runs from the browser's start, with a tab of its site open
-// or none, and ends with the browser. One that was not starts when something calls it and sleeps after ten minutes without a call. The
-// states, and the two questions the manager asks of them. Pure: no clock is read and nothing is started.
+// or none, and ends with the browser. One that was not starts when something calls it and sleeps once it goes unused: after one minute when a
+// start has nothing to win back, else after ten. The states, and the questions the manager asks of them. Pure: no clock is read and nothing is started.
+import type { Integration } from '../contracts/index.js'
 
 /** How long an on-demand host may go without a call before it sleeps. */
 export const IDLE_MS = 10 * 60_000
+/** The same for a host that holds nothing a start would have to win back. */
+export const SHORT_IDLE_MS = 60_000
+
+/** What of a declaration says whether a start of its host has something to win back. */
+export interface HostCost {
+  readonly type: Integration['type']
+  readonly capabilities?: Integration['capabilities']
+  readonly runner?: string
+  readonly panel?: string
+}
+
+/**
+ * How long the host of a declaration may go unused. One minute when it declares no capability (no network it synced over, no device, no
+ * secret), is not a tunnel and has no runner or panel; ten otherwise. Read from the declaration alone, never from who it is.
+ */
+export function idleMsFor ({ type, capabilities, runner, panel }: HostCost): number {
+  const holdsNothing = Object.keys(capabilities ?? {}).length === 0 && type !== 'tunnel' && runner === undefined && panel === undefined
+  return holdsNothing ? SHORT_IDLE_MS : IDLE_MS
+}
 
 /**
  * `idle`: no host runs. `starting`: one is being made, or waits on the supervisor's backoff after a crash. `running`: its document is up.

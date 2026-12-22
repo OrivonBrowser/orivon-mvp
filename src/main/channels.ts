@@ -250,8 +250,17 @@ export const HID_ANNOUNCE_CHANNEL = 'orivon-hid:announce'
 /** A sealed integration host's preload -> main, one-way, once its document is the declared entry and `window.orivonIntegration` stands: the host may now be handed its channel (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_READY_CHANNEL = 'orivon-integration-host:ready'
 
-/** Main -> a sealed integration host's main frame: delivers the host's one end of its channel as a transferred port, over `WebFrameMain.postMessage`; the host's preload (src/preload/integration-host.ts) is the only listener. */
+/** Main -> a sealed integration host's main frame: delivers the host's one end of its channel as a transferred port, over `WebFrameMain.postMessage`; the host's preload (src/preload/integration-host-start.ts, in both of them) is the only listener. */
 export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
+
+/** Main -> the main frame of a page that runs hosts as Workers: starts the Worker of one, with the host's one end of its channel as a transferred port (src/preload/integration-shared-host.ts is the only listener). */
+export const INTEGRATION_SHARED_START_CHANNEL = 'orivon-integration-shared:start'
+
+/** Main -> the same frame: ends the Worker of one host. */
+export const INTEGRATION_SHARED_END_CHANNEL = 'orivon-integration-shared:end'
+
+/** That page's preload -> main: what became of one host's Worker, and the warnings it wrote. */
+export const INTEGRATION_SHARED_REPORT_CHANNEL = 'orivon-integration-shared:report'
 
 /** Main -> a package's own page: delivers the one end of its calling channel as a transferred port, over `WebContents.postMessage`; the page's preload (src/preload/integration-gui.ts) is the only listener. */
 export const INTEGRATION_GUI_PORT_CHANNEL = 'orivon-integration-gui:port'

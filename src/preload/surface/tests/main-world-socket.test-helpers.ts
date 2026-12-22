@@ -10,12 +10,12 @@ import { installFetchBuilder } from '../main-world-fetch.js'
 import { installOrivon } from '../main-world-socket.js'
 import { installStreamBuilders } from '../main-world-streams.js'
 import type {
-  MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
+  MainWorldBareWorkerBridge, MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
 } from '../main-world-bridges.js'
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import type { BindScope } from '../../../contracts/capability-api.js'
-import type { SecureListenOptions } from '../../../contracts/index.js'
+import type { BarePaths, SecureListenOptions } from '../../../contracts/index.js'
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
 
@@ -224,6 +224,9 @@ export function fakeBridge (
   useStream: MainWorldBridge['useStream']
   payRequest: MainWorldBridge['payRequest']
   fetchOpen: MainWorldBridge['fetchOpen']
+  bareVersions: { readonly bare: string } | null
+  bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
+  barePaths: () => Promise<BarePaths>
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -278,6 +281,10 @@ export function fakeBridge (
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
     netLookup: async () => [],
+    // Present so this fake satisfies the bridge shape; main-world-socket-bare.test.ts drives orivon.bare.
+    bareVersions: null,
+    bareRun: async () => { throw new Error('bare.run is not stubbed') },
+    barePaths: async () => ({ root: '/', separator: '/' }),
     // Present so this fake satisfies the bridge shape; main-world-socket-use.test.ts drives orivon.use.
     useRequest: async (codes) => codes.map(() => null),
     useCall: async () => undefined,

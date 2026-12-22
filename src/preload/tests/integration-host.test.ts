@@ -29,12 +29,12 @@ vi.mock('electron', () => ({
 const ENTRY = 'https://offer.example/host.html'
 const original = { argv: process.argv, isMainFrame: (process as { isMainFrame?: boolean }).isMainFrame }
 
-async function load (options: { href: string, mainFrame: boolean, argument?: string, net?: boolean, tunnel?: boolean, agent?: boolean, extra?: string[] }): Promise<void> {
+async function load (options: { href: string, mainFrame: boolean, argument?: string, net?: boolean, tunnel?: boolean, agent?: boolean, extra?: string[], component?: boolean }): Promise<void> {
   vi.resetModules()
   vi.stubGlobal('location', { href: options.href })
   Object.assign(process, { isMainFrame: options.mainFrame })
   process.argv = ['electron', ...(options.argument === undefined ? [] : [options.argument]), ...(options.net === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []), ...(options.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : []), ...(options.agent === true ? [INTEGRATION_HOST_AGENT_ARGUMENT] : []), ...(options.extra ?? [])]
-  await import('../integration-host.js')
+  await (options.component === true ? import('../integration-component-host.js') : import('../integration-host.js'))
 }
 
 beforeEach(() => {
@@ -173,14 +173,47 @@ describe('an integration host that reaches the network', () => {
 
     expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
   })
+})
 
-  it('gets no network and no surface when it is a component\'s document, even launched with the argument', async () => {
-    const launch = { glue: 'https://offer.example/logic/c.p2/c.js', base: 'https://offer.example/logic/c.p2/', egress: false, background: false, codes: { 'CALC_0_1@offer.example': ['add'] } }
-    vi.stubGlobal('Worker', class { postMessage (): void {} terminate (): void {} })
-    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true, extra: [componentLaunchArgument(launch)] })
+describe('a component\'s document', () => {
+  const declared = `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}`
+  const launch = { glue: 'https://offer.example/logic/c.p2/c.js', base: 'https://offer.example/logic/c.p2/', egress: false, background: false, codes: { 'CALC_0_1@offer.example': ['add'] } }
+  const component = [componentLaunchArgument(launch)]
+
+  beforeEach(() => { vi.stubGlobal('Worker', class { postMessage (): void {} terminate (): void {} }) })
+
+  it('gets no network and no surface in its main world, even launched with the arguments of a page, and is ready and takes its channel', async () => {
+    await load({ component: true, href: ENTRY, mainFrame: true, argument: declared, net: true, tunnel: true, agent: true, extra: component })
 
     expect(electron.installed).toEqual([])
     expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
+    expect([...electron.listeners.keys()]).toEqual([INTEGRATION_HOST_PORT_CHANNEL])
+  })
+
+  it('is stood by nothing in another document, in a subframe, or with no entry declared', async () => {
+    await load({ component: true, href: 'https://offer.example/other.html', mainFrame: true, argument: declared, extra: component })
+    await load({ component: true, href: ENTRY, mainFrame: false, argument: declared, extra: component })
+    await load({ component: true, href: ENTRY, mainFrame: true, extra: component })
+
+    expect(electron.sent).toEqual([])
+    expect(electron.listeners.size).toBe(0)
+  })
+
+  it('is not stood by the preload of a page, which is not reported ready', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true, extra: component })
+
+    expect(electron.installed).toEqual([])
+    expect(electron.sent).toEqual([])
+    expect(electron.listeners.size).toBe(0)
+  })
+
+  it('has a preload that stands nothing in a page\'s document, or with a launch it cannot read', async () => {
+    await load({ component: true, href: ENTRY, mainFrame: true, argument: declared, net: true })
+    await load({ component: true, href: ENTRY, mainFrame: true, argument: declared, extra: [componentLaunchArgument({ ...launch, codes: {} })] })
+
+    expect(electron.installed).toEqual([])
+    expect(electron.sent).toEqual([])
+    expect(electron.listeners.size).toBe(0)
   })
 })
 

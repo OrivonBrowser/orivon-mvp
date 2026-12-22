@@ -27,19 +27,21 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
+const BARE_CONTRACT_FILE = 'src/contracts/bare.ts'
 const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
 const NET_CONTRACT_FILE = 'src/contracts/manifest-net.ts'
 const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
 const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
 const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
 const INTEGRATION_SEARCH_CONTRACT_FILE = 'src/contracts/integration-search.ts'
+const WALLET_INTEGRATIONS_CONTRACT_FILE = 'src/contracts/wallet-integrations.ts'
 const NAME_GATEWAYS_CONTRACT_FILE = 'src/contracts/name-gateways.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 
 /**
  * The integration interfaces, each with the loader array that must list its keys. Those of the Account document, of the
- * protocol type and of the search type are in their own contract files, named in `contractFile`.
+ * protocol type, of the search type and of a wallet's other types are in their own contract files, named in `contractFile`.
  */
 const INTEGRATION_INTERFACES = {
   IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
@@ -49,9 +51,10 @@ const INTEGRATION_INTERFACES = {
   AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
-  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS' },
-  AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS' },
-  PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS' },
+  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  AddressListPath: { arrayName: 'ADDRESS_LIST_PATH_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
   NetworkNodeIntegration: { arrayName: 'NETWORK_NODE_INTEGRATION_KEYS' },
   TunnelIntegration: { arrayName: 'TUNNEL_INTEGRATION_KEYS' },
   NameResolutionIntegration: { arrayName: 'NAME_RESOLUTION_INTEGRATION_KEYS' },
@@ -114,7 +117,10 @@ export const PARITY_MAP = [
   // The gateways a name resolver declares are read by their own file, and held in their own contract file.
   { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE },
   // The rows an integration brings to "Load sites from" are read by their own file, and held in the protocols' contract file.
-  { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE }
+  { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE },
+  // The Bare worker contracts live in their own file for the same reason.
+  { interfaceName: 'BareCapability', loaderFile: 'src/loader/manifest/bare.ts', arrayName: 'BARE_CAPABILITY_KEYS', contractFile: BARE_CONTRACT_FILE },
+  { interfaceName: 'BareWorkerCapability', loaderFile: 'src/loader/manifest/bare.ts', arrayName: 'BARE_WORKER_CAPABILITY_KEYS', contractFile: BARE_CONTRACT_FILE }
 ]
 
 /**

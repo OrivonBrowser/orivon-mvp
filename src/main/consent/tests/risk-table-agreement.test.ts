@@ -34,6 +34,11 @@ describe('the risk table and the wording of a grant', () => {
     }
   })
 
+  it('reads a program that runs as the person as severe, which nothing softens, and its row warns', () => {
+    expect(riskLevelOf(capabilityRisk('bare.worker', []))).toBe('severe')
+    expect(describeCapabilityGrant('bare.worker', []).warning).toBe(true)
+  })
+
   it('reads every row that warns as a high risk, so softening it has a level to lower', () => {
     for (const [kind, patterns] of grants) {
       if (!describeCapabilityGrant(kind, patterns).warning) continue

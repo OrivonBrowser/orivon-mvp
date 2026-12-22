@@ -19,7 +19,9 @@ import type { ShellServices } from '../shell/shell-services.js'
 import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
+import { memoryInputOf, memoryOf } from './process-memory.js'
 import { BUILD_COMMIT } from './build-commit.js'
+import { currentBareWorkers } from '../bare/bare-report.js'
 import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
@@ -105,7 +107,15 @@ function readTlsListeners (broker: SubsystemContext['broker']): ReturnType<typeo
   }
 }
 
+async function readProcesses (): Promise<DiagnosticsFacts['processes']> {
+  const metrics = app.getAppMetrics()
+  const memory = await memoryOf(metrics.map(memoryInputOf))
+  return metrics.map((metric) => ({ type: metric.type, memoryKb: memory.get(metric.pid) ?? metric.memory.workingSetSize }))
+}
+
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
+  // Read beside the rest: the memory of every process takes the kernel a few milliseconds each.
+  const processes = readProcesses()
   await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
@@ -136,7 +146,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     webgpuSites: { default: String(services.settings.get('sites.webgpu')), ...siteAnswerCounts(services.siteSettings.entries(), 'webgpu') },
     gpuInfo,
     displays: screen.getAllDisplays().map((display) => ({ width: display.size.width, height: display.size.height, scaleFactor: display.scaleFactor })),
-    processes: app.getAppMetrics().map((metric) => ({ type: metric.type, workingSetKb: metric.memory.workingSetSize })),
+    processes: await processes,
     browser: {
       windows: windows.length,
       tabs: windows.reduce((sum, window) => sum + window.tabs.getState().tabs.length, 0),
@@ -156,6 +166,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       confirmCalls: confirmCallsReading(),
       aiAgent: agentReading(),
       tlsListeners: readTlsListeners(broker),
+      bareWorkers: await currentBareWorkers(),
       settings: reportedSettings((key) => services.settings.get(key)),
       nameChanges: nameChangeReading(),
       nameJudgements: nameJudgementReading(),

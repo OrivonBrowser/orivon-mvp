@@ -1,8 +1,8 @@
 # Integration hosting: what a hosted integration is handed
 
-An integration answers the browser from one of two hosts: a hidden page of its own origin, or a
-WebAssembly component the browser runs inside that origin's hidden host (`hosting` in
-[`integrations.md`](integrations.md), section Hosting shapes). This page defines what each is handed
+An integration answers the browser from one of three hosts: a hidden page of its own origin, a script the
+browser runs as a Worker of a page of its own, or a WebAssembly component the browser runs inside that
+origin's hidden host (`hosting` in [`integrations.md`](integrations.md), section Hosting shapes). This page defines what each is handed
 to answer with. The page-hosted surface is written as types in
 [`src/contracts/integration-host.ts`](../../src/contracts/integration-host.ts) and the component's in
 [`resources/wit/orivon-integration.wit`](../../resources/wit/orivon-integration.wit); both transcribe this page, and where
@@ -53,8 +53,11 @@ Which hosts run, and when:
 
 - **In the background, or on demand.** A declaration the person gave Background execution is started when the browser starts,
   once the standards' providers exist, with or without a tab of its site, and runs until the browser quits or it is switched off. Any other host starts
-  when something asks for it and sleeps after ten minutes without a call (`IDLE_MS`); the next call starts it afresh. A host that
-  stops is started again on the supervisor's backoff, one second doubling to a minute.
+  when something asks for it and sleeps once it goes unused; the next call starts it afresh. How long it is kept is read from its
+  declaration, never from who it is (`idleMsFor`): one minute (`SHORT_IDLE_MS`) when a start has nothing to win back (no
+  `capabilities` at all, not a tunnel, no `runner`, no `panel`), ten (`IDLE_MS`) otherwise. A host answering a call is in use however
+  long the call takes, and the time counts from the end of its last answer; a stream is a call until it ends. A host that stops is
+  started again on the supervisor's backoff, one second doubling to a minute.
 - **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
   ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
   private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
@@ -91,6 +94,45 @@ Which hosts run, and when:
   session ends unless the row is switched off in that window.
 - **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
   private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
+
+## A Worker of a shared page
+
+A declaration hosted as `worker` ([`integrations.md`](integrations.md), Hosting shapes) has no view of its own. It runs as a dedicated
+Worker of a page of the browser's, beside other such Workers, so several hosts share one renderer process. Its `entry` is a classic
+script of the bundle. Everything above about which hosts run, sleep, strikes, removal and switching off holds for it: ending a host
+ends its Worker, and the page goes with its last one.
+
+**Who shares a process** is who the code is from, what it does and the route it leaves by, and all three must be equal:
+
+- **Who.** The packets this build carries count as one, and only when the bundle hash the person's record accepted is the hash of a
+  packet the build carries for that origin. Anything else is its origin. Never a publisher account, since a name can pass to somebody
+  without the agreement of the people who added it, and never an id, a name or a manifest's word.
+- **What.** A Crypto, a link scheme, a payment and an address list are apart from the types that read the network, so what a person
+  signs is never built beside code that parses it.
+- **Route.** An instance on a tunnel's route never shares a process with one on another route.
+
+The test of an install or an update, and a host a site runs for itself, are alone. A process that dies ends every member with its exit
+code, and each is started again as any host is. When the process of one group dies twice within ten minutes, for the rest of the run
+each member of it runs in a process of its own, so the one at fault fails alone.
+
+**The page.** An offscreen view in a session in memory, sealed as a host's is, named by the group. Its one origin is
+`https://shared.integrations.invalid`, which the session answers itself: a blank document, the bootstrap `/worker.js`, and each
+member's pinned files under `/m/<key>/`, where the key is random and the files are gone when the member leaves. Everything else is
+`404`. The document and every Worker carry `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`. The page runs
+no script of anybody's; its preload starts and ends Workers on main's word, answers each word once it is done, and passes on whether
+each Worker came up, why it failed and the warnings it wrote, bounded as a page host's console is. A page that leaves a word unanswered
+for ten seconds is ended whole, so an integration that was switched off is known to have stopped, and a stuck page is never taken for a
+fault of the member it was asked to start. The session is in memory until the browser quits; no script of a member reaches its storage.
+
+**Inside the Worker.** Before the script runs, the bootstrap takes the host's channel, stands `self.orivonIntegration` and takes off
+the global scope and its prototypes the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`,
+`EventSource`, `RTCPeerConnection`), storage (`indexedDB`, `caches`, `cookieStore`, `navigator.storage`, `.storageBuckets`, the file
+system entries), the ways to another member (`BroadcastChannel`, `Worker`, `SharedWorker`, `navigator.locks`, `.serviceWorker`), devices
+(`navigator.gpu`, `.usb`, `.hid`, `.serial`), the badge of the app's icon, `Notification`, `close` and `postMessage`: every member starts and ends through the event loop of
+the one page, so none may fill it, and what a script writes to its console is bounded inside its Worker. If any of them cannot be taken, the script is not run. It runs
+with `importScripts`, which is taken off afterwards. A script that throws is logged and the host is up, as a page's is. `provide`, `use`,
+`refusal`, `limit`, `unavailable`, `condition` and `onForget` are a page's. There is no `net`, `router`, `provideTunnel` or `agent`, and
+`secrets` answers `unavailable`.
 
 ## Panels
 
@@ -485,7 +527,7 @@ declaration that names a socket kind), and a refusal leaves no row, no record an
 **How it starts.** The host of a component is a document of the browser's own, `/.orivon-integration/component.html`, that runs no
 script of the site. When it starts, the browser reads the module and every file of the output folder once, checks each against its
 leaf in the pin and the module against the declared hash, and serves exactly those bytes for that run: a file changed on disk
-afterwards never runs, and one changed before it is refused. The document's preload provides each function of each declared code and
+afterwards never runs, and one changed before it is refused. The document's preload (`integration-component-host.ts`; a page host's, `integration-host.ts`, does not carry the component Worker's runtime) provides each function of each declared code and
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
 `blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 

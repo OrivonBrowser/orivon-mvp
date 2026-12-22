@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../../src/broker/policy/canonical-path.js'
+import type { AddressListPath } from '../../src/contracts/index.js'
 import type { Publisher } from '../../src/integrations/publisher.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
@@ -96,7 +97,7 @@ export const siteRows = (userData: string, origin: string) => readInstalledEntri
 export const siteRecords = (userData: string, origin: string) => readStoredGrants(userData).filter((record) => record.origin === origin).map(({ grantedAt: _grantedAt, conformance, publisher: _publisher, ...rest }) => ({ ...rest, conformance: conformance === undefined ? undefined : { ...conformance, at: 0 } }))
 
 /** One integration a packet adds, as its manifest declares it: the fields a spec reads to tell the packets of a build apart by what they are. */
-export interface PacketDeclaration { readonly id: string, readonly type: string, readonly name: string, readonly address?: string, /** The schemes a protocol declaration serves. */ readonly schemes?: readonly string[], /** The codes a declaration lists. */ readonly codes?: readonly string[] }
+export interface PacketDeclaration { readonly id: string, readonly type: string, readonly name: string, readonly address?: string, /** The schemes a protocol declaration serves. */ readonly schemes?: readonly string[], /** The codes a declaration lists. */ readonly codes?: readonly string[], /** The paths of an Address list that is data. */ readonly paths?: readonly AddressListPath[] }
 
 /**
  * The integrations a packet's listing adds (`ids`), read from the manifest the build embedded for the packet (`out/main/packets/<name>/`), so a spec tells a packet that carries an
@@ -109,5 +110,5 @@ export async function packetDeclarations (packet: Pick<PacketListing, 'name' | '
   const manifest = JSON.parse(new TextDecoder().decode(bytes)) as { integrations?: ReadonlyArray<Record<string, unknown>> }
   return (manifest.integrations ?? [])
     .filter((declaration) => packet.ids.includes(String(declaration['id'])))
-    .map((declaration) => ({ id: String(declaration['id']), type: String(declaration['type']), name: String(declaration['name'] ?? ''), ...(typeof declaration['address'] === 'string' ? { address: declaration['address'] } : {}), ...(Array.isArray(declaration['schemes']) ? { schemes: declaration['schemes'].map(String) } : {}), ...(Array.isArray(declaration['codes']) ? { codes: declaration['codes'].map(String) } : {}) }))
+    .map((declaration) => ({ id: String(declaration['id']), type: String(declaration['type']), name: String(declaration['name'] ?? ''), ...(typeof declaration['address'] === 'string' ? { address: declaration['address'] } : {}), ...(Array.isArray(declaration['schemes']) ? { schemes: declaration['schemes'].map(String) } : {}), ...(Array.isArray(declaration['codes']) ? { codes: declaration['codes'].map(String) } : {}), ...(Array.isArray(declaration['paths']) ? { paths: declaration['paths'] as AddressListPath[] } : {}) }))
 }

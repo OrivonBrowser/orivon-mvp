@@ -1,12 +1,14 @@
 // A call whose function reaches an Account and declares no deadline has no timer in the channel: only the asker, the document, the person and the host end it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
+import type { Principal } from '../../../broker/policy/principal.js'
 import { ACCOUNT_CODE } from '../../../integrations/dependency-graph.js'
 import { NO_DEADLINE } from '../../../standards/call-context.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { callsInFlight } from '../calls-in-flight.js'
 import type { ChannelAccountDoor, InboundCall } from '../channel.js'
 import type { ChannelAgentDoor } from '../channel-agent.js'
-import { NET, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
+import { NET, NODE, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }) })
@@ -47,6 +49,25 @@ describe('a call to the integration that has no deadline', () => {
     expect(await settled).toBe(812000)
     expect(r.logged).toEqual([])
     expect(r.strikes).toEqual([])
+  })
+
+  it('keeps its host counted as answering until the reply, so the idle timer leaves it up', async () => {
+    const r = rig()
+    const { id, settled } = await ask(r, NO_DEADLINE)
+    await settle(LONG)
+    expect(callsInFlight.answering(NODE as Principal)).toBe(true)
+    r.channel.receive({ type: 'reply', id, ok: true, value: 812000 })
+    await settled
+    expect(callsInFlight.answering(NODE as Principal)).toBe(false)
+    expect(callsInFlight.answeredAt(NODE as Principal)).toBe(Date.now())
+  })
+
+  it('counts no host as answering once the host is gone', async () => {
+    const r = rig()
+    const { settled } = await ask(r, NO_DEADLINE)
+    r.channel.close()
+    await expect(settled).rejects.toMatchObject({ code: 'unavailable' })
+    expect(callsInFlight.answering(NODE as Principal)).toBe(false)
   })
 
   it('is closed and cancelled when its asker leaves, and the log says nothing of a deadline', async () => {

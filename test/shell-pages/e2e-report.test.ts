@@ -66,7 +66,8 @@ const previewOf = async (page: Page): Promise<Record<string, unknown>> => (await
 /** Waits until the preview, which main rebuilds shortly after each change, satisfies `ok`. */
 async function previewWhere (page: Page, ok: (report: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> {
   let last: Record<string, unknown> = {}
-  expect(await waitFor(async () => { last = await previewOf(page); return ok(last) }), JSON.stringify(last).slice(0, 400)).toBe(true)
+  // A preview that is not drawn yet is no report: every field of it reads as absent, which some questions would take for an answer.
+  expect(await waitFor(async () => { last = await previewOf(page); return Object.keys(last).length > 0 && ok(last) }), JSON.stringify(last).slice(0, 400)).toBe(true)
   return last
 }
 
@@ -254,6 +255,8 @@ it('offers Report on a crashed tab\'s card, which opens the form at that crash',
     await card.getByRole('button', { name: 'Report', exact: true }).click()
 
     const page = await pageAt(app, 'orivon://report/crash/')
+    // The list of crashes is drawn once the report was read.
+    expect(await waitFor(async () => await page.inputValue('#report-crash') !== '')).toBe(true)
     const chosen = await page.inputValue('#report-crash')
     expect(chosen).toMatch(/^[0-9a-f]{16}$/)
     const crashShown = await previewWhere(page, (report) => report['crash'] !== null)

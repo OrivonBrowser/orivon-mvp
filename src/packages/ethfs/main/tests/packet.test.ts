@@ -26,7 +26,7 @@ import {
   ETHEREUM_CODE, ETHFS_ADDRESS, ETHFS_CODE, ETHFS_DECLARATION, ETHFS_DECLARATION_ID, ETHFS_ICON_PATH, ETHFS_NAME, ETHFS_NODE_DECLARATION, ETHFS_NODE_ENTRY, ETHFS_NODE_ID, ETHFS_NODE_ROW_ID,
   ETHFS_NODE_SCRIPT_PATH, ETHFS_ORIGIN, ETHFS_PACKAGE, ETHFS_PACKAGE_INFO, ETHFS_ROW_ID, ETHFS_SCRIPT_PATH, PLAN_CODE
 } from '../../integration/declaration.js'
-import { HOST_PAGE, NODE_PAGE } from '../../integration/pages.js'
+import { NODE_PAGE } from '../../integration/pages.js'
 import { ETHFS_PACKET } from '../index.js'
 
 const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
@@ -41,10 +41,9 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('the EthFS packet the build makes', () => {
-  it('is the package folder as a site: the two pages, their scripts, the picture and the manifest, listed under the hash the list records', () => {
+  it('is the package folder as a site: the node\'s page, the two scripts, the picture and the manifest, listed under the hash the list records', () => {
     expect(built.store).toBe('ethfs')
-    expect([...built.files.keys()].sort()).toEqual(['/index.html', `/${ETHFS_NODE_ENTRY}`, MANIFEST_PATH, `/${ETHFS_ICON_PATH}`, ETHFS_SCRIPT_PATH, ETHFS_NODE_SCRIPT_PATH].sort())
-    expect(text(built.files.get('/index.html'))).toBe(HOST_PAGE)
+    expect([...built.files.keys()].sort()).toEqual([`/${ETHFS_NODE_ENTRY}`, MANIFEST_PATH, `/${ETHFS_ICON_PATH}`, ETHFS_SCRIPT_PATH, ETHFS_NODE_SCRIPT_PATH].sort())
     expect(text(built.files.get(`/${ETHFS_NODE_ENTRY}`))).toBe(NODE_PAGE)
     expect(built.site).toMatchObject({ address: 'ethfs.orivon.eth', folder: 'ethfs', ids: ['eth', 'ethfs'], publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
     expect(built.site.bundleHash).toMatch(/^sha256:[0-9a-f]{64}$/)
@@ -65,13 +64,14 @@ describe('the EthFS packet the build makes', () => {
     expect(others).toEqual([])
     expect(declared).toEqual({ ...ETHFS_DECLARATION, icon: ETHFS_ICON_PATH })
     expect(node).toEqual({ ...ETHFS_NODE_DECLARATION, icon: ETHFS_ICON_PATH })
-    expect(ETHFS_DECLARATION).toMatchObject({ type: 'protocol', id: 'eth', name: 'eth:// on Ethereum', hosting: 'page', schemes: ['eth'], identity: 'ethfs' })
+    expect(ETHFS_DECLARATION).toMatchObject({ type: 'protocol', id: 'eth', name: 'eth:// on Ethereum', hosting: 'worker', entry: ETHFS_SCRIPT_PATH.slice(1), schemes: ['eth'], identity: 'ethfs' })
     expect(ETHFS_DECLARATION.loadRows).toEqual([expect.objectContaining({ record: 'ethfs', place: 'early', source: 'Files on Ethereum' })])
     expect(ETHFS_DECLARATION.uses?.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
     expect(ETHFS_DECLARATION.capabilities?.net).toBeUndefined()
     expect(parsed.manifest.package).toEqual(ETHFS_PACKAGE_INFO)
     expect((ETHFS_PACKAGE_INFO.summary ?? '').length).toBeLessThanOrEqual(PACKAGE_LIMITS.summaryLength)
-    expect(parsed.manifest.assets).not.toContain('index.html')
+    expect(parsed.manifest.entry).toBe(ETHFS_NODE_ENTRY)
+    expect(parsed.manifest.assets).not.toContain(ETHFS_NODE_ENTRY)
   })
 
   it('declares the node as a network node of ETHFS_0_1 that reads over the Ethereum read-only code and stores through the wallet\'s plan group, and no socket or capability of its own', () => {
@@ -105,7 +105,7 @@ describe('the EthFS packet the build makes', () => {
 })
 
 describe('the scripts the build makes from the source', () => {
-  it('is a protocol page script that can reach nothing at all: Ethereum is read only through the code the declaration names', () => {
+  it('is a protocol script that can reach nothing at all: Ethereum is read only through the code the declaration names', () => {
     const source = text(built.files.get(ETHFS_SCRIPT_PATH))
     expect(source.length).toBeGreaterThan(1000)
     for (const reach of REACHES) expect(source.includes(reach), `the script names ${reach}`).toBe(false)

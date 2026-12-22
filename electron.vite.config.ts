@@ -9,6 +9,7 @@ import { asciiOutput } from './scripts/build/bundles/ascii-output-plugin.js'
 import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
+import { barePinned } from './scripts/build/bare-pinned.js'
 import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE, builtinAgentBundle } from './scripts/build/bundles/builtin-agent-bundle.js'
 import { embedBundle } from './scripts/build/bundles/embed-bundle-plugin.js'
 import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
@@ -106,7 +107,7 @@ const PAGE_BUFFER_SOURCE = normalizePath(resolve(root, 'src/preload/page-buffer.
  * more layer of function scope around the whole chunk defuses this for any such name, not just
  * `Buffer`.
  */
-export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host', 'integration-host'])): Plugin {
+export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host', 'integration-host', 'integration-component-host', 'integration-worker'])): Plugin {
   return {
     name: 'orivon:wrap-sandboxed-preload-body',
     // Only the preloads that bundle shim code or run in a hidden host need it; every other
@@ -266,9 +267,11 @@ export default defineConfig({
     // Mirrors main's own `define` above: src/preload/sign-in-identity.ts
     // reads this same compiled-in flag for its test-only host seam, so the
     // flag must reach the preload bundle for an ordinary build to fold that
-    // branch away, as it does main's dev-grant code.
+    // branch away, as it does main's dev-grant code. __ORIVON_BARE_PINNED__ is `orivon.bare.versions`
+    // (src/preload/surface/bare.ts), a build constant no page load asks main for.
     define: {
-      __ORIVON_DEV_GRANT_ENABLED__: JSON.stringify(process.env.ORIVON_ENABLE_DEV_GRANT === '1')
+      __ORIVON_DEV_GRANT_ENABLED__: JSON.stringify(process.env.ORIVON_ENABLE_DEV_GRANT === '1'),
+      __ORIVON_BARE_PINNED__: JSON.stringify(barePinned)
     },
     build: {
       // CommonJS, which a sandboxed preload requires: it has no ESM context
@@ -297,6 +300,10 @@ export default defineConfig({
           embed: resolve(root, 'src/preload/embed.ts'),
           'child-host': resolve(root, 'src/preload/child-host.ts'),
           'integration-host': resolve(root, 'src/preload/integration-host.ts'),
+          'integration-component-host': resolve(root, 'src/preload/integration-component-host.ts'),
+          'integration-shared-host': resolve(root, 'src/preload/integration-shared-host.ts'),
+          // Not a preload: the script each Worker of that page starts from, wrapped so none of its names is a global the integration's script sees.
+          'integration-worker': resolve(root, 'src/preload/integration-worker.ts'),
           'integration-panel': resolve(root, 'src/preload/integration-panel.ts'),
           'integration-gui': resolve(root, 'src/preload/integration-gui.ts'),
           'agent-panel': resolve(root, 'src/preload/agent-panel.ts'),

@@ -110,6 +110,9 @@ describe('the view the popup is drawn from', () => {
     expect(view.cards[0]?.metrics).toContainEqual({ label: 'Memory', value: '200 MB' })
     expect(view.cards[0]?.metrics.map((metric) => metric.label)).not.toContain('CPU')
     expect(view.cards[2]?.metrics).toEqual([{ label: 'Tunnels open', value: '2' }])
+    // Memory not read yet is left out, never shown as another figure.
+    r.metrics = [{ pid: 22, serviceName: undefined, memoryKb: undefined, cpuPercent: undefined }]
+    expect(createNetworksSource(r.env).view().cards[0]?.metrics.map((metric) => metric.label)).not.toContain('Memory')
     r.nodes = r.nodes.map((node) => node.id === A ? { ...node, processInfo: { pid: undefined, startedAt: 4_500_000 } } : node)
     expect(createNetworksSource(r.env).view().cards[0]?.metrics).toEqual([{ label: 'Running for', value: '8 min' }])
   })

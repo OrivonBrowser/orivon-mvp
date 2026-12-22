@@ -18,6 +18,7 @@ import type { ChannelAgentDeps } from './channel-agent.js'
 import { resolvesNames, tunnelNotLeftBy, withoutCcipRead } from './channel-ccip.js'
 import { DEADLINE_WORDS, RETIRED_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
+import { callsInFlight } from './calls-in-flight.js'
 import { servedCall } from './channel-pending.js'
 import type { Pending } from './channel-pending.js'
 import { createTokenBucket } from './channel-bucket.js'
@@ -129,9 +130,11 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       return await new Promise<unknown>((resolve, reject) => {
         const ended = new AbortController()
         const turn = turns.turn(request.lane)
+        const answered = callsInFlight.hold(principal, deps.route)
         let timer: ReturnType<typeof setTimeout> | undefined
         const finish: Pending['finish'] = (outcome) => {
           if (!turn.end()) return
+          answered()
           pending.delete(id)
           clearTimeout(timer)
           request.signal.removeEventListener('abort', onAbandoned)

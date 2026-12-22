@@ -125,7 +125,16 @@ export const TIMEOUT_MS = {
    * compat.awaitEvent: ../ethereum.ts's long poll. Main ends each wait after 25 s by its own clock (`EVENT_WAIT_MS`), so this
    * budget is always the later of the two and the answer is main's own, null for "none yet", as for `openUrl`.
    */
-  compatEvents: 30_000
+  compatEvents: 30_000,
+  /**
+   * bare.run and bare.paths (provisional): a page on this computer is asked first, under the highest warning (a person's
+   * own time, as `grant`'s), and a worker's pack is then written to disk, up to LIMITS.barePackMaxBytes.
+   */
+  bareRun: 300_000,
+  /** bare.awaitExit: the broker ends each wait after BARE_EXIT_POLL_MS (25 s) and the page asks again, so this is always the later of the two. */
+  bareExit: 30_000,
+  /** bare.close: the stop sequence, up to LIMITS.bareStopGraceMs for the worker to end on its own and then the kill of its process tree. */
+  bareClose: 15_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */

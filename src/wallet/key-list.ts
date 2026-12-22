@@ -6,6 +6,9 @@
 //                                         segments of either kind; {0-*}' ranges over hardened indexes
 //   template  m/44'/60'/0'/0/{i}          exactly one {i} or {i}', read as {0-*} or {0-*}'
 
+/** The most characters an Address list's path template may have, whoever says it: the list's answer, its manifest or the build. */
+export const MAX_TEMPLATE = 256
+
 /** The first hardened index. An unhardened index at or above it is refused, never read as the hardened index it aliases. */
 export const HARDENED = 2 ** 31
 

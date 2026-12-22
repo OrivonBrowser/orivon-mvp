@@ -1,5 +1,5 @@
 // How long each host lives, and whether the integration behind it is well. A host with Background execution is started with the browser
-// and kept; any other is started by the first call and put to sleep after ten minutes without one (or sooner by the pool, when the machine
+// and kept; any other is started by the first call and put to sleep once it has gone unused for its idle time, counted from the end of its last answer (or sooner by the pool, when the machine
 // is short of memory). No host is refused for room. A host that stops is started again by its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
 // failing, and the router leaves it out of the order until a call is let through to find out. No Electron: the pool, the clock and the
 // registry's view of the hosts come in, so the rules run under plain vitest.
@@ -9,6 +9,8 @@ import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrat
 import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integrations/lifetime.js'
 import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
+import { callsInFlight } from './calls-in-flight.js'
+import type { CallsInFlight } from './calls-in-flight.js'
 import { createConditionReports } from './condition-reports.js'
 import { hostLabelsIn } from './host-label.js'
 import type { AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
@@ -80,8 +82,10 @@ export interface LifetimeDeps {
   readonly strikes?: Strikes
   /** The name the person knows an integration by, which a failing one's words begin with when it reports itself. */
   readonly nameOf?: (principal: Principal) => string | undefined
-  /** How long a host that was not given Background execution may go unused. */
+  /** How long every host that was not given Background execution may go unused; left out, each host's own (`HostSpec.idleMs`). */
   readonly idleMs?: number
+  /** Which hosts are answering a call; the channels' own when left out. */
+  readonly calls?: CallsInFlight
   readonly now?: () => number
   /** Calls `run` once after `ms`; returns the stop. */
   readonly setTimer?: (run: () => void, ms: number) => () => void
@@ -94,6 +98,8 @@ interface Life {
   state: LifetimeState
   lastUsed: number
   background: boolean
+  /** The idle time of the spec last read for this host. */
+  idleMs: number
   stopTimer: (() => void) | undefined
   /** Fires when the failing state can lapse, so the cards and the dot follow it with nobody reading. */
   lapseTimer: (() => void) | undefined
@@ -116,7 +122,7 @@ const isIntegration = (id: string): boolean => integrationOfHost(id) !== null
 
 export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const now = deps.now ?? Date.now
-  const idleMs = deps.idleMs ?? IDLE_MS
+  const calls = deps.calls ?? callsInFlight
   const setTimer = deps.setTimer ?? realTimer
   const write = deps.log ?? (() => {})
   const privateSession = deps.privateSession === true
@@ -150,7 +156,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const lifeOf = (principal: Principal): Life => {
     let life = lives.get(principal)
     if (life === undefined) {
-      life = { state: 'idle', lastUsed: now(), background: false, stopTimer: undefined, lapseTimer: undefined, retryTimer: undefined }
+      life = { state: 'idle', lastUsed: now(), background: false, idleMs: IDLE_MS, stopTimer: undefined, lapseTimer: undefined, retryTimer: undefined }
       lives.set(principal, life)
     }
     return life
@@ -198,14 +204,15 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       life.stopTimer = undefined
       // A host that is failing but up still sleeps; only one that is gone or leaving has nothing to put to sleep.
       if (life.state === 'idle' || life.state === 'sleeping') return
-      if (deps.busy?.(principal) === true) life.lastUsed = now()
-      if (dueToSleep({ background: life.background, lastUsed: life.lastUsed, now: now(), idleMs })) {
+      if (deps.busy?.(principal) === true || calls.answering(principal)) life.lastUsed = now()
+      life.lastUsed = Math.max(life.lastUsed, calls.answeredAt(principal) ?? 0)
+      if (dueToSleep({ background: life.background, lastUsed: life.lastUsed, now: now(), idleMs: deps.idleMs ?? life.idleMs })) {
         step(principal, 'sleep')
         deps.pool.sleep(principal).catch((error: unknown) => { log(`[integration-host] ${principal} did not go to sleep: ${String(error)}`) })
         return
       }
       watchIdle(principal)
-    }, Math.max(0, life.lastUsed + idleMs - now()))
+    }, Math.max(0, life.lastUsed + (deps.idleMs ?? life.idleMs) - now()))
   }
 
   reports.onChange(announce)
@@ -276,7 +283,10 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     try {
       result = await deps.pool.acquire(principal, () => {
         const spec = deps.specOf(principal)
-        if (spec !== null) life.background = spec.background
+        if (spec !== null) {
+          life.background = spec.background
+          life.idleMs = spec.idleMs ?? IDLE_MS
+        }
         return spec
       }, undefined, () => deps.whyNone?.(principal))
     } catch (error) {

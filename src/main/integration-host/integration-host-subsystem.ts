@@ -24,6 +24,7 @@ import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
 import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { partitionsOfKind } from './host-partition.js'
+import { electronSharedHosts, workerMemberOf } from './shared-hosting.js'
 import { createHostPool, hostIdOf } from './host-pool.js'
 import { readMemory } from './memory-pressure.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
@@ -121,7 +122,6 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // Every part says its lines through one sink, which writes the principals in them as the pool does: the lines of a private session carry no site.
       const warn = labelledSink((message: string) => { console.warn(message) }, ctx.privateSession)
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
-      const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => unknown> = []
       let functionsOf: FunctionsOf = () => []
       let onTheFlySpec: (principal: Principal) => HostSpec | null = () => null
@@ -151,6 +151,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         return routeNet(() => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback, answerRefused)), label, loopback)
       }
       const limiter = createControlLimiter(() => Date.now())
+      const workerHosts = electronSharedHosts(routes.controller, (origin, bundleHash) => ctx.integrationInstall?.carriedPacket?.(origin, bundleHash) === true)
       const tunnelConditions = createTunnelConditions({ log: warn, privateSession: ctx.privateSession })
       /** Whether each live host but one an install is testing was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. A test host is left out: no row speaks for it, and it ends with its test. */
       const netAtFork = new Map<string, { readonly principal: Principal, readonly egress: boolean }>()
@@ -192,6 +193,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
           const adapter = createHostProcess({
             open: async () => {
               const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
+              if (spec.worker !== undefined) return await workerHosts.open(workerMemberOf(spec, spec.worker, packageName, (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)))
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
@@ -201,7 +203,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 source: spec.source,
                 entryUrl: spec.entryUrl,
                 ...(spec.provides === undefined ? {} : { provides: spec.provides }),
-                preload,
+                preload: join(import.meta.dirname, spec.component === undefined ? '../preload/integration-host.js' : '../preload/integration-component-host.js'),
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession),
                 egress: spec.egress,
@@ -230,14 +232,17 @@ export function createIntegrationHostSubsystem (): Subsystem {
               views.add(host.view)
               host.webContents.once('destroyed', () => {
                 views.delete(host.view)
-                netAtFork.delete(hostIdOf(spec.principal, spec.route))
-                if (spec.route === undefined) backgroundAtFork.delete(spec.principal)
               })
               return openedHostOf(host)
             },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
             // A host that does not open is told by the pool, once and counted, with this `hide` applied to its reason.
             hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)
+          })
+          // Every kind of host leaves by its exit, a Worker of a shared page too, so what was noted at its start is dropped here.
+          adapter.on('exit', () => {
+            netAtFork.delete(hostIdOf(spec.principal, spec.route))
+            if (spec.route === undefined) backgroundAtFork.delete(spec.principal)
           })
           if (spec.tunnel) {
             const bridge = createTunnelBridge({

@@ -4,6 +4,7 @@ import type { NetworkInterfaceInfo } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AcquireResult, HostPool, HostSpec } from '../host-pool.js'
+import { createCallsInFlight } from '../calls-in-flight.js'
 import { createLoopbackRule, createRouteInstances, holdsAddress, hostNetOptions } from '../route-instances.js'
 import type { RouteFor } from '../../../broker/route/provider.js'
 import type { TunnelKind } from '../../route/route-state.js'
@@ -319,5 +320,46 @@ describe('the addresses this computer holds', () => {
     const routeVia = (kind: TunnelKind): RouteFor => () => ({ provider: { connect: async () => { throw new Error(`no ${kind}`) } } })
     expect(hostNetOptions(undefined, routeVia, rule).ownAddress).toBe(holdsAddress)
     expect(hostNetOptions('nym', routeVia, rule).ownAddress).toBe(holdsAddress)
+  })
+})
+
+describe('how long an instance is kept', () => {
+  const made = (idleMs?: number) => {
+    const clock = { at: 1_000 }
+    const calls = createCallsInFlight(() => clock.at)
+    const slept: string[] = []
+    let timer: { run: () => void, ms: number } | undefined
+    const instances = createRouteInstances({
+      pool: { acquire: async () => ({ ok: true, adapter: {} as never }), sleep: async (principal) => { slept.push(principal) }, sleepRoutes: async () => {}, touch: () => {} },
+      specOf: () => own(idleMs === undefined ? {} : { idleMs }),
+      calls,
+      now: () => clock.at,
+      setTimer: (run, ms) => { timer = { run, ms }; return () => {} }
+    })
+    const pass = (ms: number): void => { clock.at += ms; timer?.run() }
+    return { instances, calls, slept, pass, waits: () => timer?.ms }
+  }
+
+  it('is its spec\'s own idle time, and ten minutes where the spec says none', async () => {
+    const quick = made(60_000)
+    await quick.instances.start(NODE, 'nym')
+    expect(quick.waits()).toBe(60_000)
+    const slow = made()
+    await slow.instances.start(NODE, 'nym')
+    expect(slow.waits()).toBe(600_000)
+  })
+
+  it('does not end while the instance answers a call, and counts from the answer', async () => {
+    const { instances, calls, slept, pass } = made(60_000)
+    await instances.start(NODE, 'nym')
+    const answered = calls.hold(NODE, 'nym')
+    pass(600_000)
+    expect(slept).toEqual([])
+    pass(30_000)
+    answered()
+    pass(59_999)
+    expect(slept).toEqual([])
+    pass(1)
+    expect(slept).toEqual([NODE])
   })
 })

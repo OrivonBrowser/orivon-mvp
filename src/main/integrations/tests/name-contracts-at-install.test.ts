@@ -129,19 +129,19 @@ describe('checkNameContracts: what the node shows of each contract', () => {
 
 describe('checkNameContracts: a declaration the build carries', () => {
   const held = plain()
-  const carriedChecks = { describe: () => undefined }
+  const carried = true
 
   it('asks no node, says nothing, and counts every contract unchecked', async () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const read = vi.fn(nodeOver({ [REGISTRY]: held }).read)
     const contracts = [describing(held), describing(held, { address: OTHER })]
-    expect(await checkNameContracts(resolverOf(contracts), { files, registry, carriedChecks, chain: { provenRead: read } })).toEqual({ unchecked: 2 })
+    expect(await checkNameContracts(resolverOf(contracts), { files, registry, carried, chain: { provenRead: read } })).toEqual({ unchecked: 2 })
     expect(read).not.toHaveBeenCalled()
     expect(warned).not.toHaveBeenCalled()
   })
 
   it('still refuses a declaration that claims what it may not', async () => {
-    const outcome = await checkNameContracts(resolverOf([describing(held, { chainId: 10 })]), { files, registry, carriedChecks })
+    const outcome = await checkNameContracts(resolverOf([describing(held, { chainId: 10 })]), { files, registry, carried })
     expect(codeOf(outcome)).toBe('contract-declaration')
   })
 

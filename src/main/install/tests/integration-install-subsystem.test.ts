@@ -39,6 +39,7 @@ vi.mock('../../integration-host/node-hosting.js', () => ({ createNodeHosting: vi
 vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {}, prune: async () => {} })) }))
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
 vi.mock('../../preinstalled/listed.js', () => ({
+  carriedPacketsOf: () => () => false,
   listedSites: () => built.listed,
   addsOf: (packets: typeof built.listed.packets) => packets.map((each) => ({ origin: `https://${each.site.folder}.orivon.eth`, ids: [`${each.site.folder}-id`] })),
   readListed: async () => ({ declarations: [], look: { names: [], marks: [] }, blocks: built.blocks }),

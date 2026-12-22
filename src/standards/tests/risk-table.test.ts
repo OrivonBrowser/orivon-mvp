@@ -28,7 +28,8 @@ const KINDS: Record<CapabilityKind, true> = {
   fetch: true,
   'integrations.list': true,
   'install.id': true,
-  'devices.hid': true
+  'devices.hid': true,
+  'bare.worker': true
 }
 const ALL_KINDS = Object.keys(KINDS) as CapabilityKind[]
 const CONNECT_KINDS: CapabilityKind[] = ['tcp.connect', 'https.connect', 'udp.send']
@@ -52,6 +53,10 @@ describe('capabilityRisk', () => {
       expect(capabilityRisk(kind, ['8080']), kind).toBe(BROAD_RISK)
     }
     expect(BROAD_RISK).toBe(8)
+  })
+
+  it('puts a program that runs as the person at the top of the scale, whatever it names', () => {
+    for (const patterns of [[], ['*'], ['8080']]) expect(capabilityRisk('bare.worker', patterns)).toBe(10)
   })
 
   it('keeps media, the clipboard, the trust score, reading addresses and the app\'s own folder below the broad risk', () => {

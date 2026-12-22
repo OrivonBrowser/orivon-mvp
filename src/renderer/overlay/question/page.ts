@@ -10,8 +10,11 @@ import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
 import { factLines } from '../../pages/shared/fact-lines.js'
 import { amountControl, heldBy, linkRow, optionList, riskChip, scoreBadge, titleIcon, type AmountControl, type OptionList } from './rows.js'
-import { displayOrder, isPageQuestion, isQuestionView, isRoom, primaryIndex } from './view.js'
+import { displayOrder, filledIndex, isPageQuestion, isQuestionView, isRoom, primaryIndex } from './view.js'
 import './question.css'
+
+/** What the band above the title of a highest-risk question says. */
+const RISK_BAND = 'Highest risk'
 
 export const questionPage: OverlayPage = {
   mount (content, overlay: Overlay) {
@@ -259,7 +262,7 @@ export const questionPage: OverlayPage = {
       const buttons = displayOrder(view.buttons, view.cancelId).map((index) => {
         const button = h('button', {
           type: 'button',
-          className: `btn${index === primaryIndex(view.buttons, view.cancelId) ? ' primary' : ''}${view.guarded.includes(index) ? ' guarded' : ''}`,
+          className: `btn${index === filledIndex(view) ? ' primary' : ''}${view.guarded.includes(index) ? ' guarded' : ''}`,
           onclick: () => { answer(index) }
         }, view.buttons[index] ?? '')
         button.dataset['button'] = String(index)
@@ -268,12 +271,13 @@ export const questionPage: OverlayPage = {
         return button
       })
       setRoom(view.room)
-      root.className = `q ${page ? 'q-page' : 'q-browser'}${view.warning ? ' q-warning' : ''}${view.choices === undefined ? '' : ' q-with-choices'}`
+      root.className = `q ${page ? 'q-page' : 'q-browser'}${view.warning !== false ? ' q-warning' : ''}${view.warning === 'highest' ? ' q-highest' : ''}${view.choices === undefined ? '' : ' q-with-choices'}`
       root.dataset['kind'] = view.kind
       root.setAttribute('aria-labelledby', 'q-message')
       root.setAttribute('aria-describedby', 'q-detail')
       // The words scroll when the card is taller than the room the window leaves it; the answers under them never do.
       replaceChildren(root,
+        view.warning === 'highest' && h('p', { className: 'q-risk-band', role: 'note' }, RISK_BAND),
         h('div', { className: 'q-body' },
           h('div', { className: 'q-head' }, h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''), view.badge === undefined || page ? undefined : scoreBadge(view.badge)),
           titleRow(view, page),

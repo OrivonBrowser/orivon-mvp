@@ -39,10 +39,10 @@ describe('the files of the nodes packet, made from the package folder', () => {
     expect(built.site).toMatchObject({ address: 'nodes.orivon.eth', folder: 'nodes', ids: ['bitcoin', 'prices'] })
   })
 
-  it('holds the two pages, their two scripts, the two icons and the manifest, and nothing else', () => {
-    expect([...built.files.keys()].sort()).toEqual(['/bitcoin.html', '/bitcoin.js', '/chainlink.svg', '/mempool.png', '/prices.html', '/prices.js', MANIFEST_PATH].sort())
+  it('holds the Bitcoin node\'s page, the two scripts, the two icons and the manifest, and nothing else', () => {
+    expect([...built.files.keys()].sort()).toEqual(['/bitcoin.html', '/bitcoin.js', '/chainlink.svg', '/mempool.png', '/prices.js', MANIFEST_PATH].sort())
     expect(textOf(built.files.get(`/${BITCOIN_ENTRY}`))).toContain(`<script src="${BITCOIN_SCRIPT_PATH}"></script>`)
-    expect(textOf(built.files.get(`/${PRICES_ENTRY}`))).toContain(`<script src="${PRICES_SCRIPT_PATH}"></script>`)
+    expect(`/${PRICES_ENTRY}`).toBe(PRICES_SCRIPT_PATH)
   })
 
   it('declares the package `orivon.nodes` with the title and line of its card, and the two network nodes as they have always been declared, each with its icon', () => {
@@ -55,7 +55,7 @@ describe('the files of the nodes packet, made from the package folder', () => {
       capabilities: {},
       package: { summary: 'The nodes the browser reads Bitcoin and Chainlink prices from.' }
     })
-    expect(manifest['assets']).toEqual(expect.arrayContaining(['bitcoin.js', 'prices.html', 'prices.js', BITCOIN_ICON, PRICES_ICON]))
+    expect(manifest['assets']).toEqual(expect.arrayContaining(['bitcoin.js', 'prices.js', BITCOIN_ICON, PRICES_ICON]))
     expect(manifest['assets']).not.toContain(BITCOIN_ENTRY)
     expect(manifest['integrations']).toEqual(JSON.parse(JSON.stringify(NODES_DECLARATIONS)))
     expect(manifest['integrations']).toEqual([
@@ -64,7 +64,7 @@ describe('the files of the nodes packet, made from the package folder', () => {
         capabilities: { net: { https: { connect: ['mempool.space:443', 'blockstream.info:443'] } } }
       },
       {
-        type: 'network-node', id: 'prices', name: 'Chainlink prices', hosting: 'page', entry: 'prices.html', icon: 'chainlink.svg', codes: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'],
+        type: 'network-node', id: 'prices', name: 'Chainlink prices', hosting: 'worker', entry: 'prices.js', icon: 'chainlink.svg', codes: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'],
         uses: [{ code: 'ETH_NET_0_1_READONLY', why: expect.stringContaining('Reads the price feed of a coin from the Chainlink contract') as string }]
       }
     ])
@@ -113,7 +113,7 @@ function providedBy (script: string): Map<string, IntegrationImplementation> {
     provide: (code: string, implementation: IntegrationImplementation) => { provided.set(code, implementation) },
     refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' })
   }
-  new Function('window', script)({ orivonIntegration })
+  new Function('window', 'self', script)({ orivonIntegration }, { orivonIntegration })
   return provided
 }
 

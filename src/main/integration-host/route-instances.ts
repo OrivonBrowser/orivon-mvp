@@ -12,6 +12,8 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { RouteFor } from '../../broker/route/provider.js'
 import { IDLE_MS } from '../../integrations/lifetime.js'
 import type { TunnelKind } from '../route/route-state.js'
+import { callsInFlight } from './calls-in-flight.js'
+import type { CallsInFlight } from './calls-in-flight.js'
 import type { HostSource } from './host-handler.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 
@@ -93,7 +95,10 @@ export interface RouteInstancesDeps {
   readonly busy?: (principal: Principal, route: TunnelKind) => boolean
   /** Hears that whether the nodes serve a tunnel's websites may have changed; returns how to stop hearing. Every instance is put to sleep then, since what it opened under the old answer may not stay open. */
   readonly onNodeServing?: (listener: () => void) => () => void
+  /** How long every instance may go unused; left out, each one's own (`HostSpec.idleMs`). */
   readonly idleMs?: number
+  /** Which hosts are answering a call; the channels' own when left out. */
+  readonly calls?: CallsInFlight
   readonly now?: () => number
   /** Runs `run` once after `ms`; returns how to cancel it. */
   readonly setTimer?: (run: () => void, ms: number) => () => void
@@ -117,7 +122,7 @@ const realTimer = (run: () => void, ms: number): (() => void) => {
 
 export function createRouteInstances (deps: RouteInstancesDeps): RouteInstances {
   const now = deps.now ?? Date.now
-  const idleMs = deps.idleMs ?? IDLE_MS
+  const calls = deps.calls ?? callsInFlight
   const setTimer = deps.setTimer ?? realTimer
   const log = deps.log ?? (() => {})
   const lastUsed = new Map<string, number>()
@@ -140,10 +145,11 @@ export function createRouteInstances (deps: RouteInstancesDeps): RouteInstances 
   const watchIdle = (principal: Principal, route: TunnelKind): void => {
     const id = idOf(principal, route)
     if (timers.has(id)) return
+    const idleMs = deps.idleMs ?? deps.specOf(principal)?.idleMs ?? IDLE_MS
     const check = (): void => {
       timers.delete(id)
-      if (deps.busy?.(principal, route) === true) lastUsed.set(id, now())
-      const since = now() - (lastUsed.get(id) ?? 0)
+      if (deps.busy?.(principal, route) === true || calls.answering(principal, route)) lastUsed.set(id, now())
+      const since = now() - Math.max(lastUsed.get(id) ?? 0, calls.answeredAt(principal, route) ?? 0)
       if (since < idleMs) {
         timers.set(id, setTimer(check, idleMs - since))
         return

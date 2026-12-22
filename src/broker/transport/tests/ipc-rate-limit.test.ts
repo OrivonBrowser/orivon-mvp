@@ -39,7 +39,8 @@ const HANDLE_IO: ReadonlyArray<[string, unknown]> = [
   ['fs.close', { id: 'h' }],
   ['net.close', { id: 'h' }],
   ['net.setNoDelay', { id: 'h', on: true }],
-  ['net.setKeepAlive', { id: 'h', on: true }]
+  ['net.setKeepAlive', { id: 'h', on: true }],
+  ['bare.awaitExit', { id: 'h' }]
 ]
 
 /** A control bucket that is always empty, plus a handle budget answering `allowHandleIo`, recording which one each call reached. */
@@ -130,7 +131,7 @@ describe('the rate limiter (open-questions.md A38)', () => {
     const broker = stubBroker(calls, { grants: async () => [] })
     const registered = new Map<string, (event: ControlEvent, envelope: RequestEnvelope<unknown>) => Promise<ResponseEnvelope<unknown>>>()
     const fakeIpcMain: IpcMainLike = { handle: (channel, listener) => { registered.set(channel, listener) } }
-    const fakeTransport = { createPortPair: (): never => { throw new Error('not needed for this test') }, registry: { register: vi.fn(), get: vi.fn(), remove: vi.fn() }, dials: { begin: vi.fn(), cancel: vi.fn(), holds: vi.fn(() => false) }, uses: { begin: vi.fn(), cancel: vi.fn(), holds: vi.fn(() => false) } }
+    const fakeTransport = { createPortPair: (): never => { throw new Error('not needed for this test') }, registry: { register: vi.fn(), get: vi.fn(), remove: vi.fn() }, dials: { begin: vi.fn(), cancel: vi.fn(), holds: vi.fn(() => false) }, uses: { begin: vi.fn(), cancel: vi.fn(), holds: vi.fn(() => false) }, bare: { register: vi.fn(), get: vi.fn(), remove: vi.fn() } }
     const limiter = fixedLimiter(false)
 
     registerBrokerIpc(fakeIpcMain, broker, fakeTransport, limiter)
