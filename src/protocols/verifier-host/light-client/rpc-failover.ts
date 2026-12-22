@@ -16,6 +16,7 @@ import { Outrun, racePass } from '../../gateways/race.js'
 import type { AttemptOutcome, PassResult } from '../../gateways/race.js'
 import { sleepOrAbort, unlessAborted } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
+import { RATE_WAIT_MS, Turns, limitedAs, pauseBefore } from './rate-limited.js'
 import { RPC_AGAIN_MS, RPC_ATTEMPT_TIMEOUT_MS, RPC_HEDGE_MS } from '../pace.js'
 
 export interface FailoverTiming {
@@ -47,6 +48,8 @@ export interface ServerKind {
   readonly silence?: { readonly asideMs: number }
   /** Whether `next` takes the place of `previous` as the answer returned when every endpoint fails; the later one always does when absent. */
   readonly replaces?: (previous: Answered, next: Answered) => boolean
+  /** An endpoint that says it is asked too often, with no other giving a success, is waited for and asked again (`rate-limited.ts`). */
+  readonly waitsOutRateLimits?: boolean
   /** The error when no endpoint answered and none said why. */
   readonly nobody: string
 }
@@ -185,6 +188,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     if (!wasCooling) cooled?.(endpoint, why, own.readyAt() - now())
   }
 
+  const turns = new Turns()
+
   return async (url, init) => {
     const callerSignal = init?.signal ?? new AbortController().signal
     let order: string[] = []
@@ -194,9 +199,22 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     let last: { readonly answer: Response, readonly said: Answered } | undefined
     let lastError: unknown
     let attemptTimeoutMs = timing.attemptTimeoutMs
+    /** The endpoints whose last answer to this request was that it is asked too often, with the wait each named. */
+    const limited = new Map<string, number | undefined>()
+    let secondPass = false
+    const limitKey = (endpoint: string): string => limitedAs(kind.addressOf(endpoint, url))
     const failed = (reason: string): AttemptOutcome<Response> => ({ kind: 'failed', retryable: false, reason })
 
-    const attempt = async (endpoint: string, signal: AbortSignal): Promise<AttemptOutcome<Response>> => {
+    const attempt = async (endpoint: string, signal: AbortSignal, inTurn = false): Promise<AttemptOutcome<Response>> => {
+      // A request made while others wait out this endpoint's limit comes after them, not between their tries.
+      if (kind.waitsOutRateLimits === true && !inTurn) {
+        try {
+          await unlessAborted(turns.clear(limitKey(endpoint)), signal)
+        } catch {
+          return failed('the request was cancelled')
+        }
+      }
+      limited.delete(endpoint)
       started++
       running++
       const askedAt = now()
@@ -248,6 +266,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         const problem = kind.problem(response, text)
         const outcome: GatewayOutcome = problem === undefined ? { kind: 'ok', latencyMs: now() - askedAt } : badAnswer(response)
         record(endpoint, outcome)
+        if (outcome.kind === 'rate-limited') limited.set(endpoint, outcome.retryAfterMs)
         mayDiffer = mayDiffer || mayAnswerDifferently(response, outcome)
         note(endpoint, problem)
         return problem === undefined ? { kind: 'verified', value: answer } : failed(problem)
@@ -274,9 +293,30 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     }
 
     const pass = async (): Promise<PassResult<Response>> => {
-      order = [...endpoints.filter((endpoint) => !health.get(endpoint)!.cooling()), ...endpoints.filter((endpoint) => health.get(endpoint)!.cooling())]
+      const asked = secondPass && kind.waitsOutRateLimits === true ? endpoints.filter((endpoint) => !limited.has(endpoint)) : endpoints
+      order = [...asked.filter((endpoint) => !health.get(endpoint)!.cooling()), ...asked.filter((endpoint) => health.get(endpoint)!.cooling())]
       started = 0
       return await racePass(order, attempt, timing.hedgeAfterMs, callerSignal)
+    }
+
+    /** Asks the limited endpoints again, after a pause each time, until one answers something else or the wait is up. */
+    const waitOut = async (): Promise<PassResult<Response> | undefined> => {
+      const deadline = now() + RATE_WAIT_MS
+      return await turns.take(limitKey(limited.keys().next().value!), callerSignal, async () => {
+        for (let refusals = 0; limited.size > 0; refusals++) {
+          const [endpoint, retryAfter] = [...limited][refusals % limited.size]!
+          const pause = pauseBefore(retryAfter, refusals)
+          if (now() + pause > deadline) return undefined
+          await sleepOrAbort(pause, callerSignal)
+          callerSignal.throwIfAborted()
+          // As in a pass of several: a try that says nothing is given up on.
+          order = [...endpoints]
+          started = 0
+          const outcome = await attempt(endpoint, callerSignal, true)
+          if (outcome.kind === 'verified') return outcome
+        }
+        return undefined
+      })
     }
 
     let result = await pass()
@@ -286,8 +326,11 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
       await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
       callerSignal.throwIfAborted()
       attemptTimeoutMs = timing.againAttemptTimeoutMs ?? timing.attemptTimeoutMs
+      secondPass = true
       result = await pass()
     }
+    const success = last !== undefined && last.answer.ok
+    if (kind.waitsOutRateLimits === true && result.kind === 'exhausted' && limited.size > 0 && !success) result = await waitOut() ?? result
     if (result.kind === 'verified') return result.value
     if (result.kind === 'fatal') throw result.error
     if (last !== undefined) return last.answer
