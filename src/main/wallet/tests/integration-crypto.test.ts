@@ -165,7 +165,7 @@ describe('an installed Crypto reads the request it prepared', () => {
   it('sends the request exactly as it will be signed, and nothing of the call', async () => {
     const answers = host()
     await proxy(answers.call).read(request)
-    expect(answers.calls).toEqual([{ fn: 'read', args: ['NOSTR_0_1', { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path, payloadType: 'nostr-event', payload: request.payload, context: {} }, []] }])
+    expect(answers.calls).toEqual([{ fn: 'read', args: ['NOSTR_0_1', { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path, payloadType: 'nostr-event', payload: request.payload, context: {} }, [], null, null] }])
   })
 
   it('sends beside it the keys the wallet pinned for the request, as plain bytes it copies, and no key when it pinned none', async () => {

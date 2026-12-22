@@ -70,9 +70,20 @@
   "CRYPTO_RULES_0_2": {
     "functions": {
       "addressFromKey": "rules",
+      "build": "money",
+      "codeId": "told",
+      "cost": "money",
       "finish": "rules",
+      "holdings": "money",
+      "landed": "told",
+      "look": "money",
+      "page": "page",
+      "place": "money",
       "prepare": "rules",
-      "read": "rules"
+      "read": "rules",
+      "readMany": "many",
+      "recipient": "money",
+      "send": "money"
     }
   },
   "DATA_GATHERING_0_1": {
