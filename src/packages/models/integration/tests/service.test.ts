@@ -68,6 +68,17 @@ describe('removing a connection', () => {
     expect(plan.revoked).toEqual([planned])
     expect(await r.service.remove('model-ffffffffffff')).toMatchObject({ reason: 'unknown-connection' })
   })
+
+  it('forgets the thinking its models signed and the sign-in of a plan, and only that connection\'s', async () => {
+    const forgotten: string[] = []
+    const signIns: string[] = []
+    const r = rig({ plan: fakePlan({ forget: (id) => { signIns.push(id) } }) })
+    r.engine.forget = (id) => { forgotten.push(id) }
+    const gone = await r.add()
+    await r.local()
+    await r.service.remove(gone)
+    expect([forgotten, signIns]).toEqual([[gone], [gone]])
+  })
 })
 
 describe('the choice', () => {

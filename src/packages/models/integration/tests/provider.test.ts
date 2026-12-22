@@ -188,3 +188,61 @@ describe('where a key is', () => {
     expect(open.engine.calls[0]?.apiKey).toBe(`sk-key-of-${second}`)
   })
 })
+
+describe('what is kept of a call', () => {
+  it('holds no site, conversation, model or word of it, whether it was answered, refused or asked for a model nobody lists', async () => {
+    const r = rig()
+    await r.add()
+    const over = { siteId: 'https://private-site.eth' }
+    await call(r, { ...ASK, conversationId: 'my-conversation' }, over)
+    await call(r, { ...ASK, model: 'alice@example.com' }, over)
+    await call(r, { input: [] }, over)
+    expect([...r.kept.held].filter(([name]) => !name.startsWith('key:') && name !== 'connections').join()).not.toMatch(/private-site|my-conversation|alice|weather|Hello|small|large/)
+  })
+
+  it('takes no model it was asked for into the connections kept', async () => {
+    const r = rig()
+    await r.add()
+    await call(r, { ...ASK, model: 'alice@example.com' }, { siteId: 'https://private-site.eth' })
+    expect([...r.kept.held.values()].join()).not.toMatch(/alice|private-site/)
+  })
+})
+
+describe('a call nobody reads any more', () => {
+  it.each(['the reader stops', 'the router withdraws it'])('ends the request at the service when %s', async (how) => {
+    const r = rig()
+    await r.add()
+    let signal: AbortSignal | undefined
+    r.engine.answer = async function * (asked) {
+      signal = asked.signal
+      yield { type: 'text', text: 'One' }
+      await new Promise<void>((resolve) => { asked.signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+      return { stopReason: 'cancelled', usage: { inputTokens: 1, outputTokens: 1 } }
+    }
+    const stop = new AbortController()
+    const stream = r.provider.respond?.(context({ signal: stop.signal }), ASK) as AsyncGenerator<unknown, unknown>
+    await stream.next()
+    expect(signal?.aborted).toBe(false)
+    if (how === 'the reader stops') await stream.return(undefined)
+    else { const next = stream.next(); stop.abort(); await next }
+    expect(signal?.aborted).toBe(true)
+  })
+})
+
+describe('a connection to a plan', () => {
+  it('is asked with the sign-in\'s access token and never with anything kept as a key', async () => {
+    const r = rig({ plan: fakePlan() })
+    const id = await r.plan()
+    await r.keys.put(id, 'sk-kept-under-the-plan')
+    await call(r)
+    expect(r.engine.calls[0]?.apiKey).toBe('access')
+  })
+
+  it('is not asked at all where there is no way to sign in', async () => {
+    const r = rig()
+    const id = await r.plan()
+    await r.keys.put(id, 'sk-kept-under-the-plan')
+    expect((await call(r)).error).toBeDefined()
+    expect(r.engine.calls).toEqual([])
+  })
+})
