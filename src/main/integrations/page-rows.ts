@@ -391,7 +391,8 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   return {
     type,
     key,
-    kind: kindOf(type, key),
+    // The whole browser's tunnels are drawn as one choice, the default tunnel: any number of them is on, and one is the default.
+    kind: type === 'tunnel' && key === BROWSER_SCOPE ? 'exclusive' : kindOf(type, key),
     keepsDefault: DEFAULTED_TYPES.has(type),
     heading: rows[0]?.widget === undefined ? headingFor(type, key, modules) : `Widget on a new tab · ${rows[0].name}`,
     empty: rows.length === 0 && servedBy.length === 0,
@@ -432,7 +433,8 @@ export function pageList (
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     // A built-in tunnel is as much in use as the default tunnel says; an installed one is as its own switch left it, so it keeps its own health.
-    const state = shownTunnelState(entry, defaultTunnel)
+    // A default that names no row here leaves no row reading as the default.
+    const state = tunnelKind === undefined ? entry.state : shownTunnelState(entry, defaultTunnel ?? '')
     const health = healthOf(entry.builtIn ? { ...entry, state } : entry)
     const turnedOff = turnedOffOf(entry)
     const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
