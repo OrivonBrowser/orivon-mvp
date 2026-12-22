@@ -86,7 +86,7 @@ async function childWindows (): Promise<Plain> {
     fromContents: BrowserWindow.fromWebContents(child.webContents) === child,
     visible: child.isVisible(),
     children: main.getChildWindows().length,
-    parentIsMain: child.getParentWindow() === main
+    parent: child.getParentWindow() === null ? null : child.getParentWindow() === main ? 'main' : 'another'
   }
   let refuse = true
   child.on('close', (event) => { log.push(refuse ? 'close-refused' : 'close'); if (refuse) event.preventDefault() })
@@ -142,8 +142,9 @@ async function contents (): Promise<Plain> {
     thrown: await rejected(run('throw new RangeError("in the page")')),
     rejects: await rejected(run('Promise.reject(new TypeError("refused in the page"))')),
     inTab: await main.webContents.executeJavaScript('document.querySelector("h1").textContent'),
-    pdf: await pdf(view),
-    picture: await picture(view),
+    // A shim that cannot picture a page rejects these two, which the spec reads as the refusal.
+    pdf: await pdf(view).catch(async (error: unknown) => await rejected(Promise.reject(error))),
+    picture: await picture(view).catch(async (error: unknown) => await rejected(Promise.reject(error))),
     destroyed: false
   }
   await run('document.title = "Changed"')

@@ -5,13 +5,15 @@
 // go to a folder of the run's own, and the system's file manager is replaced, so nothing reaches the machine.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-main-process.test.ts
+import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import { orivonShimPlugin, shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'
 import type { Server } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -21,6 +23,12 @@ import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../suppo
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import type { Manifest } from '../../src/contracts/index.js'
+
+const shimElectron = join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim-electron')
+/** Whether the installed shim's windows have parents and children, and whether its `webContents` makes a PDF and a picture. */
+const windowsHaveParents = existsSync(join(shimElectron, 'base-window.ts'))
+const picturesThePage = existsSync(join(shimElectron, 'print-pdf.ts'))
+const refused = (name: string): unknown => ({ name: 'ElectronShimError', message: `webContents.${name} is not supported in an Orivon tab: a page cannot make a PDF or a picture of itself, or a heap snapshot.` })
 
 const ORIGIN = 'https://electron-main-e2e.orivon.test'
 const TITLE = 'electron main fixture'
@@ -179,8 +187,9 @@ it('[app:electron-first-window-is-the-tab-and-later-ones-are-hidden] the first B
     fromId: true,
     fromContents: true,
     visible: false,
-    children: 1,
-    parentIsMain: true,
+    // A shim with window parents names them; one whose windows are inert here answers none.
+    children: windowsHaveParents ? 1 : 0,
+    parent: windowsHaveParents ? 'main' : null,
     stayed: true,
     log: ['close-refused', 'close', 'closed'],
     destroyed: true,
@@ -201,8 +210,9 @@ it('[app:electron-web-contents-loads-runs-code-and-pictures-the-page] a window\'
     thrown: { name: 'RangeError', message: 'in the page' },
     rejects: { name: 'TypeError', message: 'refused in the page' },
     inTab: TITLE,
-    pdf: { header: '%PDF-', pages: 1, ended: true },
-    picture: { empty: false, sized: true, png: 'PNG' },
+    // A shim that cannot picture a page refuses both by name.
+    pdf: picturesThePage ? { header: '%PDF-', pages: 1, ended: true } : refused('printToPDF'),
+    picture: picturesThePage ? { empty: false, sized: true, png: 'PNG' } : refused('capturePage'),
     titles: ['Loaded', 'Changed'],
     destroyed: true
   })

@@ -32,7 +32,6 @@ let detail = ''
 /** A folder of the host, outside every app's files, holding a file that sets a flag when something evaluates it. */
 let outsideFolder = ''
 
-/** The fixture app of `name` at an origin of its own, with the entry bundled as its page script, shown once its `moduleE2e` is set. */
 const shim = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
 /** Whether the installed shim's bundler gives each module of a bundle its own file's name (`import.meta.url` for `createRequire`). */
 const modulesKnowTheirNames = existsSync(join(shim, 'src/shim/bundler/program-identity.ts'))
@@ -40,6 +39,7 @@ const modulesKnowTheirNames = existsSync(join(shim, 'src/shim/bundler/program-id
 const requiresEsModules = (JSON.parse(readFileSync(join(shim, 'src/shim/support.json'), 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ note: string, members: string[] }> }> })
   .modules.find((entry) => entry.runtime === 'node' && entry.name === 'module')?.rows.find((entry) => entry.members.includes('_extensions'))?.note.includes('evaluates it as an ES module') === true
 
+/** The fixture app of `name` at an origin of its own, with the entry bundled as its page script, shown once its `moduleE2e` is set. */
 async function openFixture (name: string, bundle: Uint8Array): Promise<Awaited<ReturnType<typeof navigateToFixture>>> {
   const origin = `https://${name}.orivon.test`
   const title = `${name} fixture`
@@ -68,17 +68,19 @@ beforeAll(async () => {
   await writeFile(outsideFile, "globalThis.moduleE2eOutsideEvaluated = true\nmodule.exports = 'read from outside'\n")
   app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   const bundle = await bundleForApp(fileURLToPath(new URL('./module-loader-entry.ts', import.meta.url)), 'esm')
-  interface Entry { moduleE2e?: Record<'run' | 'packages', () => Promise<unknown>> }
-  // The broker gives every origin a budget of file calls (a bucket of 200, refilled at 100 a second) and refuses a call past it
-  // with "this origin is calling too frequently": the package cases run at an origin of their own, and the rest at another.
+  interface Entry { moduleE2e?: Record<'run' | 'packages' | 'resolve', () => Promise<unknown>> }
+  // The broker gives every origin a budget of file calls (a bucket of 200, refilled at 100 a second) and refuses a call past it with
+  // "this origin is calling too frequently", which a page's main thread cannot wait out: each page writes only the files its cases use.
   const packagesView = await openFixture('node-module-packages-e2e', bundle)
   const packagesResults = await evaluateRetrying(packagesView, async () => await (globalThis as unknown as Entry).moduleE2e?.packages(), 120_000) as ModuleResults
+  const resolveView = await openFixture('node-module-resolve-e2e', bundle)
+  const resolveResults = await evaluateRetrying(resolveView, async () => await (globalThis as unknown as Entry).moduleE2e?.resolve(), 120_000) as ModuleResults
   const view = await openFixture('node-module-e2e', bundle)
   await view.evaluate((path: string) => { (globalThis as unknown as { moduleE2eOutsidePath: string }).moduleE2eOutsidePath = path }, outsideFile)
   const restResults = await evaluateRetrying(view, async () => await (globalThis as unknown as Entry).moduleE2e?.run(), 120_000) as ModuleResults
-  const failed = [restResults, packagesResults].map((part) => part.error).find((error) => error !== undefined)
-  results = { ...restResults, ...packagesResults, ...(failed === undefined ? {} : { error: failed }) }
-  detail = JSON.stringify({ rest: restResults, packages: packagesResults })
+  const failed = [restResults, packagesResults, resolveResults].map((part) => part.error).find((error) => error !== undefined)
+  results = { ...restResults, ...packagesResults, ...resolveResults, ...(failed === undefined ? {} : { error: failed }) }
+  detail = JSON.stringify({ rest: restResults, packages: packagesResults, resolve: resolveResults })
 }, 300_000)
 
 // Closing takes longer than the default hook time on a loaded runner.
