@@ -48,6 +48,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **A name that points at one picture or video opens**: an IPFS root that is a single file is typed from its first bytes (images, audio, video, PDF), where it was saved as an unnamed download.
 - A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, names still do not open.
 - A computer whose clock is off no longer waits on an unreachable first beacon server while the second answers well: the age of an answer is judged by the servers' time, from the first request.
+- Where the first beacon server refuses the connection or its name is not found, Orivon waits for the second one's limit and asks it again, where the burst of requests used to be refused and the light client failed.
 - A computer whose date is days off opens `.eth` sites again when three independent servers agree on the time, IPNS records and the IPFS node included; otherwise a date that makes servers' certificates fail is named as the reason.
 - **`.eth` names open when one checkpoint server is blocked, rate limited or slow**: a fresh checkpoint now needs two of three to agree and none to differ, and after a failure it is tried again within seconds, or when you ask for the page again.
 - **The start-up timings stay whole in the log**: the `[orivon][startup]` line now fits what the log and a problem report keep of a line, so a start with many parts no longer loses its timings to the cut.
