@@ -16,7 +16,8 @@ import { createChannelExecutor } from '../facilitator-channel.js'
 import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import { confirmedLeg } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
-import { ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
+import { btcWorld, ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
+import type { PaymentPorts } from '../ports.js'
 
 export const CONTRACT = '0x5555555555555555555555555555555555555555'
 export const ATTACKER = '0x6666666666666666666666666666666666666666'
@@ -135,7 +136,8 @@ export function channelRig (settings = { receiptsProvable: true }) {
     }
     return id
   }
-  const ports = { eth: eth.port, sign: { ethereum: eth.sign.ethereum, bitcoin: async (): Promise<Uint8Array> => { throw new Error('no Bitcoin here') }, leafSpend: async () => { throw new Error('no leaf spend in this rig') } } }
+  const bitcoin = btcWorld()
+  const ports: PaymentPorts = { eth: eth.port, btc: bitcoin.port, sign: { ethereum: eth.sign.ethereum, ...bitcoin.sign } }
   const memory = createChannelMemory(() => world.now)
   const call: ChannelCall = async (fn, args) => {
     world.calls.push({ fn, args })
@@ -159,7 +161,7 @@ export function channelRig (settings = { receiptsProvable: true }) {
   })
   const request = (from: 'ETH' | 'DAI' = world.from): LegRequest => ({ from: ethereumAsset('mainnet', from), to: ethereumAsset('mainnet', 'USDC'), amount: OUTPUT })
   return {
-    eth, world, ports, memory, origins, facilitator, settings, call, signal: new AbortController().signal,
+    eth, btc: bitcoin, world, ports, memory, origins, facilitator, settings, call, signal: new AbortController().signal,
     setRow: (next: IntegrationEntry | undefined) => { row = next },
     executor: (over: Partial<ChannelExecutorDeps> = {}): LegExecutor => createChannelExecutor(deps(over), ROW.id),
     request,
