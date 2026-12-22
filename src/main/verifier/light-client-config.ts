@@ -29,8 +29,11 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
     const retryAt = deps.renewal.problem() === 'clock-off' ? undefined : deps.renewal.retryAt?.()
     return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus, deps.renewal.clockLeadMs(), deps.renewal.silent?.())}`, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
   }
+  // A lead main has measured is the host's from the start, so a clock set wrong does not cost its first poll.
+  const lead = deps.renewal.clockLeadMs()
   return {
     lightClient: {
+      ...(lead !== undefined && lead !== 0 && { clockLeadMs: lead }),
       executionRpcs: servers.executionRpcs,
       consensusRpc: servers.consensusRpc,
       ...(servers.consensusFallbackRpcs.length > 0 && { consensusFallbackRpcs: servers.consensusFallbackRpcs }),

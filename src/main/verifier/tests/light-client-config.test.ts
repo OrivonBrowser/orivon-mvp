@@ -17,6 +17,12 @@ describe('lightClientConfig', () => {
     expect(config).toEqual({ lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, consensusFallbackRpcs: DEFAULT_ENDPOINTS.consensusFallbackRpcs, checkpoint: ROOT } })
   })
 
+  it('hands the host the lead main has measured, and none when the clock is right or nothing was measured', async () => {
+    const config = async (lead: number | undefined) => (await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: { ...renewal(ok), clockLeadMs: () => lead }, servers: orivon })).lightClient
+    expect((await config(-3_599_000))?.clockLeadMs).toBe(-3_599_000)
+    for (const lead of [0, undefined]) expect(await config(lead)).not.toHaveProperty('clockLeadMs')
+  })
+
   it('gives the person\'s servers in place of Orivon\'s, names which fields are theirs, and names the local ones', async () => {
     const servers = effectiveEthServers({ choice: 'custom', rpcs: 'https://rpc.example.com/x\nhttp://127.0.0.1:8545', beacon: 'http://192.168.1.20:5052' })
     const config = await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(ok), servers })

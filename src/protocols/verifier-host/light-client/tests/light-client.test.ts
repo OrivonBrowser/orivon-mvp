@@ -269,6 +269,13 @@ describe('startHeliosLightClient -- a computer whose clock is behind the chain',
     expect(client.status()).toMatchObject({ state: 'synced', clockLeadMs: heliosClockLead() })
   })
 
+  it('starts with the lead main measured, so that the first poll is judged by it', async () => {
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const client = startHeliosLightClient({ ...CONFIG, clockLeadMs: -3_600_000 }, serversAhead(0), () => {})
+    expect(heliosClockLead()).toBe(-3_600_000)
+    await synced(client)
+  })
+
   it('does not touch a client whose clock is right: no lead, no second start, nothing reported', async () => {
     vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
     const client = startHeliosLightClient(CONFIG, serversAhead(0), () => {})
