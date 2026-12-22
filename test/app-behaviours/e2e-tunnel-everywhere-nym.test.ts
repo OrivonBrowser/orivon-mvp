@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -38,10 +38,6 @@ afterEach(async () => {
 async function launched (failStart: boolean) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-tunnel-everywhere-nym-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   const decoy = await host('direct')
   const real = await host('tunnelled')
   cleanups.push(async () => { await decoy.close(); await real.close() })
@@ -52,7 +48,7 @@ async function launched (failStart: boolean) {
 
   const started = Date.now()
   const { app, chrome } = await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.tunnel.everywhere': true } })) }
   })

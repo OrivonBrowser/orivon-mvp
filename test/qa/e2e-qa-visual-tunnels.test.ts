@@ -16,7 +16,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { closeSiteInfo, NAMED_HOST_RULES, startAppServer, underName } from '../integrations/use-support.js'
 import { activateTunnel, LONG_TUNNEL_NAME, openTunnelPopup, seedInstalledTunnel, TUNNEL_FROM } from '../integrations/third-party-tunnel-support.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
@@ -62,14 +62,11 @@ for (const scheme of SCHEMES) {
     const titled = await startServer((req, res) => { html(res, `<!doctype html><meta charset="utf-8"><title>Tab ${req.url ?? ''}: a page whose title is long enough to need an ellipsis in the list</title><body>page`) })
     const site = `http://site.qa.test:${new URL(titled.origin).port}/`
     const dir = mkdtempSync(join(tmpdir(), 'orivon-qa-tunnels-'))
-    mkdirSync(join(dir, 'module'))
-    writeFileSync(join(dir, 'module', 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-    writeFileSync(join(dir, 'module', 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
     writeFileSync(join(dir, 'fake.json'), JSON.stringify({ failStart: false, log: join(dir, 'fake.log'), targets: {} }))
     writeFileSync(join(dir, 'fake.log'), '')
     const { app, chrome } = await launchShell({
       scheme,
-      env: { ORIVON_TEST_NYM_MODULE: join(dir, 'module'), ORIVON_TEST_NYM_FAKE: join(dir, 'fake.json') },
+      env: { ...(await standInTunnel(join(dir, 'fake.json'))).env },
       args: ['--host-resolver-rules=MAP site.qa.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
       seedProfile: (userDataDir: string) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.tunnel.everywhere': true } })) }
     })

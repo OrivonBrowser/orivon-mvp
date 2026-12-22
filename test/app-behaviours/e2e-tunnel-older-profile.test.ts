@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -42,10 +42,6 @@ const address = (name: string): string => `http://${name}:${String(decoy.port)}/
 beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-older-profile-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   decoy = await host('direct')
   real = await host('tunnelled')
   cleanups.push(async () => { await decoy.close(); await real.close() })
@@ -55,7 +51,7 @@ beforeAll(async () => {
   const through = { host: '127.0.0.1', port: real.port }
   writeFileSync(configFile, JSON.stringify({ failStart: false, log: logFile, targets: { [`${ON_NYM}:${String(decoy.port)}`]: through, [`${ON_GONE}:${String(decoy.port)}`]: through } }))
   const launched = await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${ON_NYM} 127.0.0.1, MAP ${ON_GONE} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: (userDataDir: string) => {
       profile = userDataDir

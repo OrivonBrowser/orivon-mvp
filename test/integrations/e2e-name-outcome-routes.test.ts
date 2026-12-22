@@ -18,7 +18,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import type { FrontEndpoint, FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -98,10 +98,6 @@ async function connectVia (endpoint: FrontEndpoint, target: string): Promise<{ r
 it('[name-outcome-routes] each front asks the verifier host on its own route: the name front on the host\'s road, the Nym profile\'s on Nym\'s, a resolver the tunnel may not carry ends in a stop there and never in the engine', async () => {
   await runPhase('name-outcome-routes', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-name-outcome-routes-'))
-    const moduleDir = join(dir, 'module')
-    mkdirSync(moduleDir)
-    writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-    writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
     const nymLog = join(dir, 'fake.log')
     writeFileSync(nymLog, '')
     const nymConfig = join(dir, 'fake.json')
@@ -124,7 +120,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       const live = await launchPhase(rig, {
         names: { [PLAIN_SITE]: 'plain', [REACHING_SITE]: 'reaching' },
         owners: ownedByPublisher(PLAIN_SITE, REACHING_SITE),
-        env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: nymConfig },
+        env: { ...(await standInTunnel(nymConfig)).env },
         seed: (profile) => {
           // The website's entry is Nym, as a person's pick is saved: its traffic goes by the Nym profile, whose front the seam names.
           writeFileSync(join(profile, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [NYM_ORIGIN], via: { [NYM_ORIGIN]: 'nym' }, off: [], apart: [], apartProxy: [], apartDirect: [], apartIntegration: [] }))

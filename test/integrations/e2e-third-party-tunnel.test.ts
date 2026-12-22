@@ -24,7 +24,7 @@ import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tu
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { READER_HOST, ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { namedRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/named-site.mjs'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -123,10 +123,6 @@ const sessionName = async (address: string): Promise<string | null> => await app
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-third-party-tunnel-e2e-'))
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   decoyWeb = await host('direct-leak')
   realWeb = await host('through-integration')
   nymWeb = await host('through-nym')
@@ -156,8 +152,7 @@ beforeAll(async () => {
 
   const launched = await launchShell({
     env: {
-      ORIVON_TEST_NYM_MODULE: moduleDir,
-      ORIVON_TEST_NYM_FAKE: nymConfig,
+      ...(await standInTunnel(nymConfig, { cleanups })).env,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: { contenthash: `ipfs://${rig.gateway.roots['v1']!}`, owner: SITE_PUBLISHER }, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['whole']!}` }),
       ...ipfsGatewayEnv(rig.gateway),
       ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`
