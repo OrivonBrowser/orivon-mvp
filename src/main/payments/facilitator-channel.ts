@@ -8,7 +8,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import { isOrivonErrorLike } from '../../broker/errors.js'
-import { FeeUnreadable, PayeeRefused } from '../../payments/facilitator.js'
+import { changesOnPrepare, FeeUnreadable, PayeeRefused } from '../../payments/facilitator.js'
 import type { Facilitator, LegKey, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
 import { checksumOf, readDeposit, readSteps } from '../../payments/facilitator-steps.js'
 import type { DepositRefusal, StepRefusal } from '../../payments/facilitator-steps.js'
@@ -292,6 +292,12 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const refuse = (words: string): never => {
       deps.strike(words)
       throw new Error('the facilitator asked for a signature its quote does not allow')
+    // A price that moved, told as the new amounts with nothing to sign: the person is shown them, and the leg is asked for again at them. It is no answer that breaks the quote.
+    const moved: PreparedLeg = { input, output, fee, target: leg.target ?? '' }
+    if (Array.isArray(answer.steps) && answer.steps.length === 0 && changesOnPrepare(leg, moved).length > 0) {
+      deps.memory.remember(legKey(self.id, { ...leg, input, output, fee }), memo, leg.expiresAt)
+      return moved
+    }
     }
     let target: string
     let deposit: PreparedLeg['deposit']

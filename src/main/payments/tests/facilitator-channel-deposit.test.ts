@@ -144,6 +144,17 @@ describe('a later leg paid by a deposit, whose sheet is long gone', () => {
     expect(r.world.strikes).toEqual([])
   })
 
+  it('is prepared a second time at the new price when the page answers a price and nothing to sign', async () => {
+    const r = rig()
+    let asked = 0
+    r.world.prepare = () => ++asked === 1 ? prepared({ input: '100500', fee: { asset: { standard: 'BTC_0_1', asset: 'BTC' }, amount: '1000' }, target: '', steps: [] }) : prepared({ input: '100500', fee: { asset: { standard: 'BTC_0_1', asset: 'BTC' }, amount: '1000' }, steps: [deposit({ amount: '100500' })] })
+    const answer = await later(r)
+    expect(answer).toMatchObject({ ok: true, leg: { input: 100_500n }, prepared: { input: 100_500n, deposit: { to: ADDRESS } } })
+    expect(asked).toBe(2)
+    expect(answer.ok && r.facilitator.holds?.(answer.leg, PAYEE)).toBe(true)
+    r.world.prepare = () => prepared({ input: String(100_500 + ++asked), target: '', steps: [] })
+    expect(await later(r)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
+  })
 })
 
 describe('a leg that needs a key of the person\'s', () => {

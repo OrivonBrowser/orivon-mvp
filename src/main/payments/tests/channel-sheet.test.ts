@@ -118,5 +118,20 @@ describe('a sheet that is no longer the payment', () => {
     expect(d.world.strikes).toEqual([])
   })
 
+  it('is drawn again with the new amounts, and no strike, when the page answers a new price and nothing to sign', async () => {
+    const d = deposits((leg) => leg['input'] === '100000' ? { input: '101000', output: leg['output'], fee: { asset: BTC_WIRE, amount: '1500' }, target: '', steps: [] } : depositAt(leg, 12))
+    const made = sheetOf([d.facilitator])
+    const result = made.shown()
+    await made.until(() => made.opens.length > 0)
+    await press(made)
+    expect(made.begun).toHaveLength(0)
+    expect(made.bodyOf().notice).toBe(AMOUNTS_CHANGED_WORDS)
+    expect(made.bodyOf().routes.map((row) => row.fee)).toEqual(['fee 0.00004512 BTC'])
+    await press(made)
+    await result
+    expect(made.begun[0]).toMatchObject({ legs: [{ input: 101_000n }], first: { input: 101_000n, deposit: { to: ADDRESS } } })
+    expect(d.world.strikes).toEqual([])
+  })
+
 })
 
