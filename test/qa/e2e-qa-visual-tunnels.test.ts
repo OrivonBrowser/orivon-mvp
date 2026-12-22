@@ -160,7 +160,8 @@ for (const scheme of SCHEMES) {
         const settings = await openSettings(app, chrome, 'tunnels')
         await settings.waitForSelector('#row-route-kind select')
         const label = `${LONG_TUNNEL_NAME} · from ${TUNNEL_FROM}`
-        check('the choice lists the two built in and the installed tunnel named with its site', (await settings.locator('#row-route-kind option').allTextContents()).join('|') === `Nym (built in)|Your own SOCKS5 address|${label}`)
+        const choices = await settings.locator('#row-route-kind option').allTextContents()
+        check('the choice lists the person\'s proxy, the build\'s Nym tunnel and the installed tunnel named with its site', choices.length === 3 && choices.includes('Your own SOCKS5 address') && choices.includes(label) && choices.some((choice) => choice.startsWith('Nym')), choices.join('|'))
         check('the saved choice shows it selected', await settings.locator('#row-route-kind select').inputValue() === 'integration')
         check('its row does not run past the page', await settings.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await prepareWindow(app)
@@ -174,7 +175,7 @@ for (const scheme of SCHEMES) {
         await settings.waitForSelector('#row-route-kind .route-confirm')
         await settings.mouse.move(1180, 300)
         checkState(check, await captureState(app, `settings-tunnels-integration-ask-${scheme}`, {
-          expected: 'orivon://settings on Tunnels, the "Default tunnel" row now showing "Nym (built in)" in its drop-down because nothing was saved yet. Under the help text sits a tinted rounded box holding a paragraph in dim type that starts "While all of Orivon\'s traffic goes through the default tunnel, Orivon\'s own requests depend on Mixer relay that gives every tab a circuit of its own, wider" and goes on to say that the list that can switch integrations off goes through it and that there is no other tunnel and no direct connection to fall back to. Under the paragraph two buttons: Cancel and "Use Mixer relay that gives every tab a circuit of its own, wider" (the whole name on one line, inside the button). The text wraps inside the box and nothing is cut at its edges.',
+          expected: 'orivon://settings on Tunnels, the "Default tunnel" row now showing the Nym tunnel in its drop-down because nothing was saved yet. Under the help text sits a tinted rounded box holding a paragraph in dim type that starts "While all of Orivon\'s traffic goes through the default tunnel, Orivon\'s own requests depend on Mixer relay that gives every tab a circuit of its own, wider" and goes on to say that the list that can switch integrations off goes through it and that there is no other tunnel and no direct connection to fall back to. Under the paragraph two buttons: Cancel and "Use Mixer relay that gives every tab a circuit of its own, wider" (the whole name on one line, inside the button). The text wraps inside the box and nothing is cut at its edges.',
           action: 'Picked Nym, then picked the installed tunnel again in the Default tunnel drop-down, without pressing Use.'
         }))
       })

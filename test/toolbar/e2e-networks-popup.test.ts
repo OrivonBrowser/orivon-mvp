@@ -1,5 +1,5 @@
-// The Available networks popup in the running shell: it lists a card for each network node that runs on this computer (each installed row that says so) and one for the Nym tunnel, each with
-// its status and a switch; the Nym switch writes the setting Settings uses for the same thing, so it shows it moved; no node card stands while a file of the registry cannot be used and no package was added;
+// The Available networks popup in the running shell: it lists a card for each network node that runs on this computer (each installed row that says so) and one for the installed Nym tunnel in use, each with
+// its status and a switch; the tunnel's switch turns its row off, so it shows it moved; no node card stands while a file of the registry cannot be used and no package was added;
 // the dot on the toolbar button says nothing runs while no node does; an installed integration that failed has a card with a Report this problem link that opens the report
 // page at that failure. A node that runs on this computer is a card whoever made it, shown on a neutral fixture node (test/apps/integrations/node-pages/local-node-site.mjs): the card is drawn from
 // its row (its name, the icon its install vetted, the one line of its package and its status), its switch moves the rows of "Load sites from" that read through the node and no row that reads the
@@ -21,7 +21,7 @@ import { SWARM_NODE_ID } from '../../src/packages/swarm/integration/declaration.
 import { SWARM_PACKET } from '../../src/packages/swarm/listing.js'
 import { LOCAL_NODE_NAME, LOCAL_NODE_SUMMARY } from '../apps/integrations/node-pages/local-node-site.mjs'
 import { launchLocalNode, loadOrderModes } from '../support/local-node-support.js'
-import { cardDetailsOf, cardOf, cards, marksOf, openPopup, popupOf, settingsFile } from '../support/networks-popup-support.js'
+import { cardDetailsOf, cardOf, cards, marksOf, openPopup, popupOf } from '../support/networks-popup-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from '../integrations/channel-support.js'
 import { integrationCardsOf, launchSites } from '../integrations/lifetime-support.js'
@@ -69,7 +69,7 @@ it('lists a card for each node that runs on this computer, then the Nym tunnel, 
     for (const id of [IPFS_CARD, SWARM_CARD]) expect(read.map((card) => card.id), `no card for the node ${id}`).toContain(id)
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running', 'Needs setup', 'Needs your OK']).toContain(card.status)
     expect(await popup.locator('#cards .card .switch').count()).toBe(read.length)
-    // Each card wears its mark: a node the icon its install vetted, the Nym tunnel a file this build bundles (the popup's CSP allows nothing else).
+    // Each card wears its mark: a node the icon its install vetted, the tunnel a generic mark (the popup's CSP allows nothing else).
     expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === read.length)).toBe(true)
     expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(read.map((card) => card.id))
     // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
@@ -105,30 +105,26 @@ it('draws no node while a list of built-in choices cannot be used and no package
   try {
     const popup = await openPopup(app, chrome)
     // The packages are not added while a list cannot be used, so no row stands for a node on this computer: the Nym tunnel's card is the only one. (The held switch of a node that is there is a unit of the source.)
-    expect((await cards(popup)).map((card) => card.id)).toEqual(['nym'])
+    expect((await cards(popup)).map((card) => card.id).filter((id) => id !== 'nym')).toEqual([])
     // A press for a node that reaches main anyway is refused: the file is as it was written.
     for (const id of ['https://nodes.example#node', 'ipfs', 'swarm']) expect(await popup.evaluate(async (card) => await (window as unknown as { orivonNetworks: { setSwitch: (id: string, on: boolean) => Promise<boolean> } }).orivonNetworks.setSwitch(card, false), id)).toBe(false)
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
     expect(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')).toBe(JSON.stringify({ version: 2, entries: [] }))
-    // Another switch of the popup, one that writes a setting and no row, moves as ever.
-    await popup.locator('.card[data-id="nym"] .switch').click()
-    expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === false)).toBe(true)
     await shoot(app, chrome, popup, 'networks-popup-ipfs-held')
   } finally {
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('moves the Nym switch by the setting Settings uses, and the card shows it moved', async () => {
+it('switches the Nym tunnel off from its card, which shows it moved and that its sites stop', async () => {
   const { app, chrome } = await launchShell({ env: REAL_IPFS_NODE })
   try {
     const popup = await openPopup(app, chrome)
-    expect((await cardOf(popup, 'nym'))?.on).toBe(true)
+    expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === true, 60_000)).toBe(true)
 
     await popup.locator('.card[data-id="nym"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === false)).toBe(true)
     expect(await cardOf(popup, 'nym')).toMatchObject({ status: 'Off', note: expect.stringContaining('not sent directly') as string })
-    expect(await waitFor(async () => (await settingsFile(app))['network.nym.enabled'] === false)).toBe(true)
   } finally {
     await closeElectron(app)
   }

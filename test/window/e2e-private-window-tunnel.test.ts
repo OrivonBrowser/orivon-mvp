@@ -24,7 +24,7 @@ import { privatePeer, processesWith } from './private-peer.js'
 const NAME = 'private.nym.test'
 const FLAG = '--orivon-private-tunnel=nym'
 /** What the profile that opens a window with Nym has chosen: everything contrary. */
-const CONTRARY = { version: 2, values: { 'network.tunnel.everywhere': false, 'network.route.kind': 'socks5', 'network.route.proxy': '127.0.0.1:9', 'network.nym.enabled': false, 'appearance.theme': 'dark' } }
+const CONTRARY = { version: 2, values: { 'network.tunnel.everywhere': false, 'network.route.kind': 'socks5', 'network.route.proxy': '127.0.0.1:9', 'appearance.theme': 'dark' } }
 
 interface Hosted { port: number, hits: () => number, close: () => Promise<void> }
 
@@ -99,7 +99,7 @@ it('the held window has the tunnel on before its first request, whatever the pro
   // The settings file this process read is the ordinary one with the three choices written over.
   const written = JSON.parse(readFileSync(join(world.userData, 'settings.json'), 'utf8')) as { version: number, values: Record<string, unknown> }
   expect(written.version).toBe(2)
-  expect(written.values).toMatchObject({ 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.nym.enabled': true, 'network.route.proxy': '', 'appearance.theme': 'dark' })
+  expect(written.values).toMatchObject({ 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.route.proxy': '', 'appearance.theme': 'dark' })
 }, 4 * QA_TEST_TIMEOUT_MS)
 
 it('says what it is on the Private page, shows the Tunnels switches on and fixed with a line that says why, and refuses a change from the page', async () => {
@@ -113,14 +113,14 @@ it('says what it is on the Private page, shows the Tunnels switches on and fixed
 
   const settings = await openPage(world.app, world.chrome, 'settings', '/tunnels')
   await settings.waitForSelector('#row-route-everywhere input[type=checkbox]')
-  for (const row of ['route-everywhere', 'route-nym-enabled']) {
+  for (const row of ['route-everywhere']) {
     const box = settings.locator(`#row-${row} input[type=checkbox]`)
     expect(await box.isChecked(), `${row} shows on`).toBe(true)
     expect(await box.isDisabled(), `${row} is fixed`).toBe(true)
   }
   expect(await settings.locator('#row-route-kind select').isDisabled(), 'the tunnel choice is fixed').toBe(true)
   expect(await settings.locator('#row-route-kind select').inputValue()).toBe('nym')
-  for (const row of ['route-kind', 'route-everywhere', 'route-nym-enabled']) {
+  for (const row of ['route-kind', 'route-everywhere']) {
     expect(await settings.locator(`#row-${row}`).textContent(), row).toContain('This private window always goes through Nym')
     expect(await settings.locator(`#row-${row} .changed`).count(), `${row} offers no Reset`).toBe(0)
   }
@@ -129,7 +129,6 @@ it('says what it is on the Private page, shows the Tunnels switches on and fixed
   // The page asks for the opposite and is told no; nothing moves.
   expect(await ask(settings, 'settings', { type: 'set', key: 'network.tunnel.everywhere', value: false })).toEqual({ ok: false, reason: 'locked' })
   expect(await ask(settings, 'settings', { type: 'set', key: 'network.route.kind', value: 'socks5' })).toEqual({ ok: false, reason: 'locked' })
-  expect(await ask(settings, 'settings', { type: 'set', key: 'network.nym.enabled', value: false })).toEqual({ ok: false, reason: 'locked' })
   expect(await ask(settings, 'settings', { type: 'set', key: 'network.route.proxy', value: '127.0.0.1:9050' })).toEqual({ ok: false, reason: 'locked' })
   expect(await settings.locator('#row-route-proxy input').isDisabled(), 'the person\'s proxy address is fixed too').toBe(true)
   expect(await ask(settings, 'route', { type: 'test', kind: 'socks5' }), 'and its test is refused').toEqual({ ok: false, reason: 'no-proxy' })
@@ -242,7 +241,7 @@ it.skipIf(process.platform !== 'linux')('the command starts a process that knows
   peerPids.push(...found.pids)
   expect(found.command, 'the process is told on its command line').toContain(FLAG)
   const copy = JSON.parse(readFileSync(join(found.dir, 'settings.json'), 'utf8')) as { version: number, values: Record<string, unknown> }
-  expect(copy.values).toMatchObject({ 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.nym.enabled': true, 'network.route.proxy': '', 'appearance.theme': 'dark' })
+  expect(copy.values).toMatchObject({ 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.route.proxy': '', 'appearance.theme': 'dark' })
   expect(existsSync(join(found.dir, 'bookmarks.json'))).toBe(false)
   expect(await waitFor(() => existsSync(join(found.dir, '.orivon-private.json')), 30_000), 'it started').toBe(true)
   // The window that opened it is as it was.

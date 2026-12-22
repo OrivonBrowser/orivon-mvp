@@ -250,7 +250,7 @@ alone (`systemProxyFor`), since the default session answers with the tunnel's ow
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
 `tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node's page reads each of its files once and runs only the bytes it hashed against the build's pins
 (each package's own pins, through `../../protocols/local-node/component-source.ts`); [`local-node-artifact.ts`](local-node-artifact.ts) checks a node's files against them (`verifyArtifact`) for the specs that run a component live.
-[`process-supervisor.ts`](process-supervisor.ts) keeps the verifier host's process, the built-in tunnel host's ([`../route/nym-supervisor.ts`](../route/nym-supervisor.ts)) and what the integration host's and the decoder host's supervisors extend: forking, the config handed over, backoff, sleep.
+[`process-supervisor.ts`](process-supervisor.ts) keeps the verifier host's process, and is what the integration host's and the decoder host's supervisors extend: forking, the config handed over, backoff, sleep.
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies.
 
 **Where content is read from applies at once.** A node says it is switched off when its row of the load order (the registry's data-gathering rows) flips to Off, and runs again when it flips back (read by its package's node subsystem); the node's own switches (the lookup service, the relay, announcing) are the node page's, which applies them to its own start.
