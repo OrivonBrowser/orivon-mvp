@@ -8,6 +8,9 @@ export const LOG_LINE_LIMIT = 2000
 export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const
 export type LogLevel = (typeof LOG_LEVELS)[number]
 
+/** The longest one-line message no cut touches: the limit less the time and the longest level written in front of it. */
+export const LOG_MESSAGE_LIMIT = LOG_LINE_LIMIT - `${new Date(0).toISOString()} ${'x'.repeat(Math.max(...LOG_LEVELS.map((level) => level.length)))} `.length
+
 const CONTINUATION = '    '
 
 function cut (line: string): string {
