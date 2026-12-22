@@ -23,6 +23,7 @@ const KIND_ICONS: Readonly<Record<NodeKind, () => SVGSVGElement>> = {
   price: coinsIcon,
   network: networkTreeIcon,
   chain: webIcon,
+  model: cpuIcon,
   other: cpuIcon
 }
 

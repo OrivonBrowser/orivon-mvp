@@ -294,6 +294,11 @@ export const INTEGRATION_HOST_TUNNEL_ARGUMENT = '--orivon-integration-tunnel'
 /** The launch argument that gives a sealed integration host's preload `agent.plan`: set only for a host whose registry row is an AI agent's, never from anything the page says (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_AGENT_ARGUMENT = '--orivon-integration-agent'
 
+/** `orivonIntegration.native`: a host of a declaration that names programs asks the browser to start, read, write and end one. Answered for the integration the host runs for, from its main frame only. */
+export const INTEGRATION_HOST_NATIVE_CHANNEL = 'orivon-integration-host:native'
+/** The launch argument that gives a sealed integration host's preload `native`: set only for a page host whose own declaration names programs. */
+export const INTEGRATION_HOST_NATIVE_ARGUMENT = '--orivon-integration-native'
+
 /** Main -> a tunnel integration's host main frame: one tunnel stream's port, tagged with the stream id its `tunnel-open` carries (src/main/integration-host/tunnel-bridge.ts). */
 export const INTEGRATION_HOST_TUNNEL_PORT_CHANNEL = 'orivon-integration-host:tunnel-port'
 

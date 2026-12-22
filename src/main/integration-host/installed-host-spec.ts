@@ -168,7 +168,8 @@ export function readInstalledHostSpec (integrations: Pick<IntegrationsService, '
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
     tunnel: egress && first.type === 'tunnel' && hosting === 'page',
-    ...(first.type === 'ai-agent' ? { agent: true as const } : {})
+    ...(first.type === 'ai-agent' ? { agent: true as const } : {}),
+    ...(declaration.capabilities?.native !== undefined && hosting === 'page' ? { native: true as const } : {})
   }
   if (hosting === 'component') {
     const host = componentHost(parsed.origin, declaration, functionsOf, declaresSocketKind(declaration), common.background, libraryLinks(parsed.origin, addedLibraries(integrations, parsed.origin)))

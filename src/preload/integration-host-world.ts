@@ -402,6 +402,11 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const secrets = Reflect.getOwnPropertyDescriptor(target, secretsKey)?.value as object | undefined
   Reflect.deleteProperty(target, secretsKey)
 
+  // `native` is left the same way, by the page host of a declaration that names programs.
+  const nativeKey = Symbol.for('orivon.integration-native')
+  const native = Reflect.getOwnPropertyDescriptor(target, nativeKey)?.value as object | undefined
+  Reflect.deleteProperty(target, nativeKey)
+
   // `testValue` is left the same way, by a page host of a test build only.
   const testValueKey = Symbol.for('orivon.integration-test-value')
   const testValue = Reflect.getOwnPropertyDescriptor(target, testValueKey)?.value as ((name?: unknown) => string | undefined) | undefined
@@ -412,5 +417,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, use: useFor(undefined) }), enumerable: true })
     return
   }
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, unsent, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, unsent, ...(secrets === undefined ? {} : { secrets }), ...(native === undefined ? {} : { native }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

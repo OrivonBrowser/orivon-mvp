@@ -1,7 +1,7 @@
 // What each kind of integration can reach, and what a call of each official function lets a logic integration send out.
 // The reasons are in README.md's Design notes.
 import type { Integration, IntegrationType } from '../../contracts/index.js'
-import { declaresSocketKind } from './declared-sockets.js'
+import { declaresSocketKind, runsPrograms } from './declared-sockets.js'
 import type { Section } from '../../standards/floors.js'
 import { nodeKindOf } from '../../standards/module-format.js'
 import type { StandardModule } from '../../standards/module-format.js'
@@ -38,11 +38,11 @@ export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> 
 }
 
 /**
- * Whether an integration may open a connection of its own: its declaration declares a socket kind, or its type acts as a site does (`open`).
+ * Whether an integration may open a connection of its own: its declaration declares a socket kind or names a program to run, or its type acts as a site does (`open`).
  * One that does neither reaches a network only through the codes it uses, so whatever it sends out, a provider of those codes sends.
  */
 export function opensConnection (row: { readonly type: IntegrationType, readonly declaration?: Integration }): boolean {
-  return REACH_CLASS_BY_TYPE[row.type] === 'open' || (row.declaration !== undefined && declaresSocketKind(row.declaration))
+  return REACH_CLASS_BY_TYPE[row.type] === 'open' || (row.declaration !== undefined && (declaresSocketKind(row.declaration) || runsPrograms(row.declaration)))
 }
 
 /**

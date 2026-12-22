@@ -9,6 +9,7 @@ import { SET_ASIDE_WAY, keptBundleWords } from './kept-words.js'
 import type { KeptBundleKind } from './kept-words.js'
 
 export type RefusalCode =
+  | 'program-not-model'
   | 'private-window'
   | 'unreadable'
   | 'no-integrations'
@@ -211,6 +212,10 @@ export const sendsOutBesideKeys = (type: IntegrationType, code: StandardCode, ch
 
 export const notOrivonsCode = (type: IntegrationType, code: StandardCode): Refusal =>
   refusal('not-orivons-code', `${subject(type)} can use only the codes Orivon itself defines, and ${code} is not one of them.`)
+
+/** A declaration that runs a program on this computer and provides a code that is not an AI model's. */
+export const programNotModel = (type: IntegrationType, code: StandardCode): Refusal =>
+  refusal('program-not-model', `${subject(type)} runs a program on this computer, which only an AI model may do, and ${code} is not an AI model's code.`)
 
 export const officialCode = (code: StandardCode): Refusal =>
   refusal('official-code', `${code} is one of Orivon's own codes. A site cannot define it.`)

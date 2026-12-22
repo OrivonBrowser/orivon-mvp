@@ -1,0 +1,166 @@
+// What one integration host may do with the programs its declaration names: start one, read its lines, write to it, end it. Everything is checked
+// here, in the browser's process: that the integration runs, that the declaration (read at each call) names the program, command and slots, that the
+// person granted `native.run` for it, that nothing the declaration says refuses it stands, and that the file passes the checks of `find-program.ts`.
+// Every program started here ends with the door, and with a grant or a declaration that no longer covers it (`recheck`).
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { fail } from '../../broker/errors.js'
+import type { NativeProgram, OrivonErrorCode } from '../../contracts/index.js'
+import { childEnvironment } from './child-env.js'
+import { fillArguments, readCommandLine } from './command-line.js'
+import type { CommandLine } from './command-line.js'
+import { findProgram } from './find-program.js'
+import type { FinderDeps, ProgramRefusalCode } from './find-program.js'
+import { connectionOf } from './native-connection.js'
+import type { NativeConnectionHandle, NativeEnd, NativeRead } from './native-connection.js'
+import { refusedHere } from './refuse-while.js'
+import { noteRefused, noteStarted } from './report.js'
+import { startProgram } from './start-program.js'
+
+export interface NativeDoorDeps {
+  /** The integration this door is for, for the log only. */
+  readonly label: string
+  /** The programs its installed declaration names now; none when it names none or has no installed row. */
+  readonly programs: () => readonly NativeProgram[]
+  /** The program names the person's grant of `native.run` covers now. */
+  readonly granted: () => Promise<readonly string[]>
+  /** Whether the integration is on and may run here. */
+  readonly runs: () => boolean
+  readonly finder: FinderDeps
+  /** The folder each program gets a private one of, removed once it is gone. */
+  readonly workRoot: string
+  readonly log: (line: string) => void
+}
+
+const REFUSAL_WORDS: Readonly<Record<ProgramRefusalCode, string>> = {
+  'not-found': 'the program was not found on this computer',
+  'not-native': 'the program on this computer is a script or a launcher, not the program itself',
+  'not-runnable': 'the program on this computer cannot be started',
+  'not-yours': 'the program, or a folder it is in, belongs to another user of this computer',
+  'writable-by-others': 'the program can be changed by other users of this computer',
+  'refused-here': 'something on this computer refuses this program'
+}
+
+interface Open {
+  readonly program: NativeProgram
+  readonly connection: NativeConnectionHandle
+}
+
+export interface NativeDoor {
+  connect: (payload: unknown) => Promise<{ readonly id: string }>
+  read: (id: unknown) => Promise<NativeRead>
+  send: (id: unknown, line: unknown) => Promise<void>
+  close: (id: unknown) => Promise<void>
+  /** Resolves when the program is gone, whether or not its lines are read. */
+  wait: (id: unknown) => Promise<NativeEnd>
+  /** Ends each program the grant, the declaration or the integration's state no longer allows. */
+  recheck: () => Promise<void>
+  /** Ends every program and takes no other. */
+  closeAll: () => Promise<void>
+}
+
+export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
+  const open = new Map<string, Open>()
+  let next = 0
+  let shut = false
+  const same = (a: NativeProgram, b: NativeProgram): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+  const allowed = async (program: NativeProgram): Promise<boolean> =>
+    !shut && deps.runs() && deps.programs().some((each) => same(each, program)) && (await deps.granted()).includes(program.name)
+
+  const denied = (name: string): never => {
+    noteRefused(name, 'denied')
+    throw fail('denied', 'the integration holds no permission to run this program')
+  }
+
+  const refuse = (program: NativeProgram, code: ProgramRefusalCode, kind: OrivonErrorCode = 'unavailable'): never => {
+    noteRefused(program.name, code)
+    deps.log(`[native] ${deps.label}: ${program.name} was not started: ${code}`)
+    throw fail(kind, REFUSAL_WORDS[code], undefined, code)
+  }
+
+  const start = async (line: CommandLine): Promise<{ readonly id: string }> => {
+    const { program } = line
+    if (!await allowed(program)) denied(program.name)
+    if (await refusedHere(program.refuseWhile ?? [], deps.finder)) refuse(program, 'refused-here')
+    const found = findProgram(program.file, program.places ?? [], deps.finder)
+    if (!found.ok) return refuse(program, found.code)
+    // Asked again after the waits: a grant taken back meanwhile starts nothing.
+    if (!await allowed(program)) denied(program.name)
+    mkdirSync(deps.workRoot, { recursive: true, mode: 0o700 })
+    const dir = mkdtempSync(join(deps.workRoot, 'run-'))
+    const clean = (): void => { rmSync(dir, { recursive: true, force: true }) }
+    let connection: NativeConnectionHandle
+    try {
+      const args = fillArguments(line, dir)
+      const env = childEnvironment(deps.finder.env, deps.finder.platform, program.env)
+      const child = startProgram(found.program.real, args, { env, cwd: dir })
+      connection = connectionOf(child)
+      await new Promise<void>((resolve, reject) => {
+        child.once('spawn', () => { resolve() })
+        child.once('error', reject)
+      })
+    } catch (error) {
+      clean()
+      deps.log(`[native] ${deps.label}: ${program.name} could not be started: ${String((error as NodeJS.ErrnoException).code ?? 'unknown')}`)
+      return refuse(program, 'not-runnable')
+    }
+    const id = `native-${String(next += 1)}`
+    open.set(id, { program, connection })
+    const stopped = noteStarted(program.name)
+    deps.log(`[native] ${deps.label}: ${program.name} started`)
+    void connection.ended.then((end) => { // orivon:floating-ok -- ended never rejects
+      stopped()
+      clean()
+      deps.log(`[native] ${deps.label}: ${program.name} ended (${end.code === null ? 'by Orivon' : `code ${String(end.code)}`})`)
+    })
+    // A door shut, or a grant taken back, while the program started ends it here.
+    if (!await allowed(program)) {
+      await connection.close()
+      open.delete(id)
+      denied(program.name)
+    }
+    return { id }
+  }
+
+  const held = (id: unknown): Open => {
+    const found = typeof id === 'string' ? open.get(id) : undefined
+    if (found === undefined) throw fail('closed', 'no such program is running')
+    return found
+  }
+
+  return {
+    connect: async (payload) => {
+      const programs = deps.programs()
+      if (!deps.runs() || programs.length === 0) throw fail('denied', 'this integration runs no program')
+      return await start(readCommandLine(programs, payload))
+    },
+    read: async (id) => {
+      const { connection } = held(id)
+      const read = await connection.read()
+      if ('end' in read) open.delete(id as string)
+      return read
+    },
+    send: async (id, line) => { await held(id).connection.send(line) },
+    wait: async (id) => await held(id).connection.ended,
+    close: async (id) => {
+      const found = typeof id === 'string' ? open.get(id) : undefined
+      if (found === undefined) return
+      await found.connection.close()
+      open.delete(id as string)
+    },
+    recheck: async () => {
+      for (const [, { program, connection }] of open) {
+        if (connection.running() && !await allowed(program)) {
+          deps.log(`[native] ${deps.label}: ${program.name} is ended: it is no longer allowed`)
+          await connection.close()
+        }
+      }
+    },
+    closeAll: async () => {
+      shut = true
+      await Promise.all([...open.values()].map(async ({ connection }) => { await connection.close() }))
+      open.clear()
+    }
+  }
+}

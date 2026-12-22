@@ -54,6 +54,8 @@ export interface HostSpec {
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** Whether its row is an AI agent's: only its host is given `orivonIntegration.agent`, and the browser asks the person before its calls that write or spend (src/main/agent-floor/). */
   readonly agent?: true
+  /** Whether its declaration names programs: only its host is given `orivonIntegration.native`, and each start is still the browser's to allow by what the person granted. */
+  readonly native?: true
   /** Whether it is a tunnel whose host is given `net`: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
   readonly tunnel: boolean
   /** The declared entry document, as an address; for a component, the host's own document. */

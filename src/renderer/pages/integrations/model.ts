@@ -58,6 +58,7 @@ export const NODE_KIND_HEADINGS: Readonly<Record<NodeKind, string>> = {
   price: 'Price nodes',
   network: 'Network nodes',
   chain: 'Chain nodes',
+  model: 'AI models',
   other: 'Other nodes'
 }
 

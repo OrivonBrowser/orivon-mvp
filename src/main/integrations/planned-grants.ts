@@ -70,9 +70,21 @@ export function capabilityRowsOf (declaration: Integration): readonly PlannedGra
   return (Object.keys(patternSetFromCapabilities(declaration.capabilities)) as CapabilityKind[]).flatMap((kind): PlannedGrant[] => {
     const offer = offerCapability(manifest, kind)
     if (offer === undefined) return []
-    const account = declaration.type === 'account' ? accountKindWords(kind, offer.patterns) : undefined
+    const account = kind === 'native.run' ? programWords(declaration) : declaration.type === 'account' ? accountKindWords(kind, offer.patterns) : undefined
     return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: account?.words ?? offer.message, optional: false, own: true, capability: kind, ...(account === undefined ? {} : { detail: account.detail }) }]
   })
+}
+
+/** The install row of the programs a declaration runs, by the titles and file names it declares: the person decides on those, not on the short names a grant holds. */
+function programWords (declaration: Integration): { readonly words: string, readonly detail: string } | undefined {
+  const programs = declaration.capabilities?.native?.programs ?? []
+  if (programs.length === 0) return undefined
+  const all = (list: readonly string[]): string => list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1] ?? ''}`
+  const one = programs.length === 1
+  return {
+    words: `Run ${all(programs.map((program) => program.title))}, ${one ? 'a program' : 'programs'} on this computer`,
+    detail: `${one ? 'It runs' : 'They run'} as you, with everything you can open. Orivon starts only ${one ? 'a file named' : 'files named'} ${all([...new Set(programs.map((program) => program.file))])} that ${one || new Set(programs.map((program) => program.file)).size === 1 ? 'is' : 'are'} yours.`
+  }
 }
 
 /** The row an update of `declaration` asks when the integration holds keys, even if it asks for nothing more: the code that holds them is replaced. */

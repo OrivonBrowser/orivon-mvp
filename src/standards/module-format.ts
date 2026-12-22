@@ -19,7 +19,7 @@ export type ModuleKind = typeof MODULE_KINDS[number]
  * What a network node is, for the page that lists them: a price feed, the node of a network the person reaches through
  * their own computer (IPFS, Swarm), the node of a chain, or anything else.
  */
-export const NODE_KINDS = ['price', 'network', 'chain', 'other'] as const
+export const NODE_KINDS = ['price', 'network', 'chain', 'model', 'other'] as const
 export type NodeKind = typeof NODE_KINDS[number]
 
 /** What a function may do beyond computing: nothing, touch local state, reach a network, or reach an Account. */
