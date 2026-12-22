@@ -38,7 +38,7 @@ export interface FakeHost {
   destroyOnClose: boolean
 }
 
-export function fakeHost (pid = 1234): FakeHost {
+export function fakeHost (pid = 1234, up?: OpenedHost['up']): FakeHost {
   let onGone: ((code: number) => void) | undefined
   const delivered: unknown[] = []
   const closes = { count: 0 }
@@ -54,7 +54,8 @@ export function fakeHost (pid = 1234): FakeHost {
         closes.count += 1
         if (host.destroyOnClose) onGone?.(0)
       },
-      onGone: (listener) => { onGone = listener }
+      onGone: (listener) => { onGone = listener },
+      ...(up === undefined ? {} : { up })
     }
   }
   return host
@@ -71,8 +72,8 @@ export interface Rig {
 }
 
 /** An adapter whose open is held until the test lets it settle. */
-export function adapterRig (): Rig {
-  const host = fakeHost()
+export function adapterRig (up?: OpenedHost['up']): Rig {
+  const host = fakeHost(undefined, up)
   const port = fakePort()
   const logs: string[] = []
   let resolve: (value: OpenedHost) => void = () => {}

@@ -8,6 +8,7 @@ import { SHARED_CSP } from '../shared-host-handler.js'
 import { SHARED_HOST_ORIGIN, SHARED_TEXT_LIMIT } from '../shared-wire.js'
 import type { PageSays, SharedStart } from '../shared-wire.js'
 import type { AppRequestHandler } from '../../../loader/serve/serve.js'
+import type { OpenedHost } from '../host-process.js'
 
 interface FakePage extends SharedPageHandle {
   readonly group: string
@@ -145,6 +146,50 @@ describe('who is in a page', () => {
     expect(page?.closed).toBe(true)
     await made.hosts.open(spec('one'))
     expect(made.pages).toHaveLength(2)
+  })
+})
+
+describe('when a member is up', () => {
+  const heardOf = (host: OpenedHost): unknown[] => {
+    const heard: unknown[] = []
+    void host.up?.then((up) => { heard.push(up) })
+    return heard
+  }
+
+  it('is when its Worker says its script has run, not when the page has made it', async () => {
+    const made = setup()
+    const { host } = await running(made, spec('one'))
+    const heard = heardOf(host)
+    await Promise.resolve()
+    expect([made.pages[0]?.started.length, heard]).toEqual([1, []])
+    made.pages[0]?.say({ kind: 'up', id: made.pages[0].started[0]!.id })
+    await Promise.resolve()
+    expect(heard).toEqual([{ ok: true }])
+  })
+
+  it('is never, with the reason and before its end is told, for a Worker that failed, a page that died and a member that was closed', async () => {
+    const made = setup()
+    const order: string[] = []
+    const ends = async (name: string, end: (id: number, host: OpenedHost) => void): Promise<void> => {
+      const { host } = await running(made, spec(name, name))
+      void host.up?.then((up) => { order.push(`${name} ${up.ok ? 'up' : up.reason}`) })
+      host.onGone(() => { order.push(`${name} gone`) })
+      end(made.pages.at(-1)!.started[0]!.id, host)
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+    }
+    await ends('failed', (id) => { made.pages.at(-1)?.say({ kind: 'failed', reason: 'no script', id }) })
+    await ends('died', () => { made.pages.at(-1)?.die(9) })
+    await ends('closed', (_id, host) => { host.close() })
+    expect(order).toEqual([
+      'failed its Worker failed: no script', 'failed gone',
+      'died its process ended (exit 9)', 'died gone',
+      'closed it was ended before its script had run', 'closed gone'
+    ])
+  })
+
+  it('may take longer than the browser itself stands still on a slow computer', () => {
+    expect(WORKER_UP_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000)
+    expect(PAGE_ANSWER_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000)
   })
 })
 

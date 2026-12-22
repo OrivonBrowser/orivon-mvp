@@ -7,7 +7,8 @@
 //   ORIVON_LIVE_ETH=1 node scripts/build/build-e2e.mjs && ORIVON_LIVE_ETH=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-eth-clock-live.test.ts
 import { afterAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../../../../test/support/launch-electron.mjs'
+import { assertNoElectronSurvivors, launchElectron } from '../../../../test/support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
 import { activeTabInfo, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { TEST_VALUE_NAME } from '../integration/test-seam.js'
@@ -28,23 +29,28 @@ describe.skipIf(!LIVE)('a .eth name on a computer whose clock is wrong, live', (
     ['3 minutes behind', -180_000, /Clock: 1[78]\d s behind the servers/],
     ['2 minutes ahead', 120_000, /Clock: 1[12]\d s ahead of the servers/]
   ])('opens with the clock %s, and a report says so', async (_label, offset, said) => {
-    const app = await launchElectron({ appPath: '.', env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_TEST_INTEGRATION_VALUES: JSON.stringify({ [TEST_VALUE_NAME]: JSON.stringify({ clockOffsetMs: offset }) }) } })
+    // The answers are off because they stand a fixture in for the public gateways, which no real site opens through.
+    const app = await launchElectron({ appPath: '.', env: { ...REAL_IPFS_NODE, ORIVON_TEST_PROVIDER_ANSWERS: 'off', ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_TEST_INTEGRATION_VALUES: JSON.stringify({ [TEST_VALUE_NAME]: JSON.stringify({ clockOffsetMs: offset }) }) } })
     try {
       await waitFor(() => app.windows().length === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
-      // Opening the name starts the package's page, whose light client must then follow the chain.
-      await clickAddressBarRetrying(chrome, NAME)
-      const synced = await waitFor(() => /light client synced at block \d+/.test(mainOutput(app)), SYNC_WITHIN_MS)
-      expect(synced, mainOutput(app).split('\n').filter((line) => /\[verifier\]|light client/.test(line)).slice(-30).join('\n')).toBe(true)
-      await clickAddressBarRetrying(chrome, NAME)
-      const opened = await waitFor(async () => {
+      const shown = async (): Promise<boolean> => {
         const tab = await activeTabInfo(chrome)
         return (tab.address ?? '').startsWith(`ipfs://${NAME}`) && await app.evaluate(({ webContents }, name) => webContents.getAllWebContents().some((contents) => !contents.isDestroyed() && contents.getURL().includes(name) && !contents.isLoading() && /vitalik/i.test(contents.getTitle())), NAME)
-      }, OPEN_WITHIN_MS)
+      }
+      // Opening the name starts the package's page, whose light client must then follow the chain. A first visit may end on the error page while it does, so the name is asked once more.
+      await clickAddressBarRetrying(chrome, NAME)
+      let opened = await waitFor(shown, SYNC_WITHIN_MS)
+      if (!opened) {
+        await clickAddressBarRetrying(chrome, NAME)
+        opened = await waitFor(shown, OPEN_WITHIN_MS)
+      }
       const page = opened ? '' : await app.evaluate(async ({ webContents }, name) => await (webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes(name))?.executeJavaScript('document.body.innerText') ?? 'no page'), NAME)
       expect(opened, `${JSON.stringify(await activeTabInfo(chrome))}\n${String(page)}`).toBe(true)
-      expect(await reportStatingTheClock(app)).toMatch(said)
+      const report = await reportStatingTheClock(app)
+      expect(report).toMatch(said)
+      expect(report).toMatch(/Light client: synced/)
     } finally {
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     }
