@@ -6,7 +6,7 @@ import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { SHARED_HOST_URL } from '../../src/main/integration-host/shared-wire.js'
 import type { HostPoolReading } from '../../src/main/integration-host/host-pool.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
@@ -66,7 +66,7 @@ it('integrations hosted as Workers share a renderer with their own site alone, f
       record(`fetch, IndexedDB and a nested Worker fail inside (${JSON.stringify(reach)})`, toldBy(reach.value) === 'nothing')
 
       const named = await ask(running, first, 'getBalance', [WORKER_NODE_ADDRESSES.left, 'latest'])
-      record(`nothing of the platform is left inside but what is expected (${JSON.stringify(toldBy(named.value))})`, toldBy(named.value) === 'nothing')
+      record(`nothing of the platform is left inside but what is expected (${JSON.stringify(named.ok ? toldBy(named.value) : named)}: ${/left inside: [^\n]*/.exec(mainOutput(running))?.[0] ?? 'no line'})`, toldBy(named.value) === 'nothing')
 
       const spun = await ask(running, first, 'getBalance', [WORKER_NODE_ADDRESSES.spin, 'latest'], 5_000)
       record(`the one that loops fails (${JSON.stringify(spun)})`, !spun.ok)

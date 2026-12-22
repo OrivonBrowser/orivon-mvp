@@ -48,7 +48,9 @@ function left () {
       }
     }
   }
-  return [...found].sort().join(' ') || 'nothing'
+  // The list can be longer than the answer that carries the word, so the names go to the log and the answer says how many.
+  if (found.size > 0) console.warn(`left inside: ${[...found].sort().join(' ')}`)
+  return found.size === 0 ? 'nothing' : `${String(found.size)} names`
 }
 /** Addresses that make the node ask the browser for a balance of its own, with proof asked or not, and record what came back (`nodeState().asked`). */
 const ASK_WITH = '0x00000000000000000000000000000000000000f8'
