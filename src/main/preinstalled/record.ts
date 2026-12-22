@@ -16,6 +16,12 @@ export { PREINSTALLED_FILE }
 
 const WORDS: OwedWords = { store: 'preinstalled-sites', what: 'The pre-installed sites already tried', file: PREINSTALLED_FILE, maxEntry: 400 }
 
+/** The key the record holds the try of `id`, an integration a later build gave a site, apart from the site's own. */
+export const laterKey = (origin: string, id: string): string => `${origin}#${id}`
+
+/** The ids of `site` that a profile already holding its rows is tried with once. */
+export const laterIdsOf = (site: { readonly ids: readonly string[], readonly later?: readonly string[] }): readonly string[] => (site.later ?? []).filter((id) => site.ids.includes(id))
+
 /** The counted tries a site gets in all. */
 export const MAX_PREINSTALL_TRIES = 3
 
@@ -119,11 +125,12 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
 }
 
 /** Whether the profile's record lets one of `sites` be tried: a start with none has nothing to add. A site whose address is none a site can have adds nothing. */
-export function anyMayBeTried (userData: string, sites: ReadonlyArray<{ readonly site: { readonly address: string } }>): boolean {
+export function anyMayBeTried (userData: string, sites: ReadonlyArray<{ readonly site: { readonly address: string, readonly ids: readonly string[], readonly later?: readonly string[] } }>): boolean {
   const record = createPreinstallRecord({ userData, log: () => {} })
   return sites.some(({ site }) => {
     try {
-      return record.mayTry(originOf(site))
+      const origin = originOf(site)
+      return record.mayTry(origin) || laterIdsOf(site).some((id) => record.mayTry(laterKey(origin, id)))
     } catch {
       return false
     }
