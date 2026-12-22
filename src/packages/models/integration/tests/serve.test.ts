@@ -39,6 +39,13 @@ describe('what the page is told', () => {
     expect(state.kinds.map((kind) => kind.kind)).not.toContain('chatgpt-plan')
   })
 
+  it('holds no account, client or token of a plan, in the page\'s state or in a report', async () => {
+    const r = rig({ plan: fakePlan({ clientIdOf: async () => 'oaiapp_private', subjectOf: async () => 'user-private', accessFor: async () => 'access-private' }) })
+    await r.plan()
+    const told = JSON.stringify([(await stateOf(r)()).rows, factsOf({ ...r.shared, connections: r.store.list() }, true)])
+    expect(told).not.toMatch(/oaiapp_|user-private|access-private|openai\.com/)
+  })
+
   it('says a connection whose key is gone needs a sign-in, and counts today', async () => {
     const r = rig()
     const id = await r.add()

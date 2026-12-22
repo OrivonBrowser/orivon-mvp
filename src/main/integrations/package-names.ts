@@ -55,6 +55,8 @@ export interface ListedPackage {
   readonly origin: string
   /** The manifest's own name for the package, as the build embedded it; absent when it embedded none. */
   readonly title?: string
+  /** The manifest's one-line summary of the package, as the build embedded it. */
+  readonly summary?: string
 }
 
 export interface PackageNames {

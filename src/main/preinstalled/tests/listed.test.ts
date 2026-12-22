@@ -4,13 +4,14 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
 import { digestOf } from '../../integrations/icon-vetting.js'
 import { pngOf } from '../../integrations/tests/icon-fixtures.js'
-import { addedPackagesOf, listSites, listedDeclarations, listedPackagesOf, listedSites, pairedNamesOf, readListed } from '../listed.js'
+import { isOfferedOnly, listSites, listedDeclarations, listedPackagesOf, listedSites, pairedNamesOf, readListed, shelfPackagesOf } from '../listed.js'
 import type { ListedSite } from '../listed.js'
 import { NO_LOOK } from '../look.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
@@ -105,8 +106,20 @@ describe('the package names the packets pair with their origins', () => {
   it('stay the ones the profile added: a packet the record does not say was added, or was refused, is no package of the profile', () => {
     const second: PacketListing = { ...packet, name: 'second', address: 'second.orivon.eth' }
     const both = listSites([packet, second], [], [], '/nowhere').packets
-    expect(addedPackagesOf(both, (origin) => origin === 'https://second.orivon.eth')).toEqual([{ name: 'orivon.second', origin: 'https://second.orivon.eth' }])
-    expect(addedPackagesOf(both, () => false)).toEqual([])
+    expect(shelfPackagesOf(both, (origin) => origin === 'https://second.orivon.eth', true)).toEqual([{ name: 'orivon.second', origin: 'https://second.orivon.eth' }])
+    expect(shelfPackagesOf(both, () => false, true)).toEqual([])
+  })
+
+  it('hold a packet whose every listed integration runs a program before it is ever added, with its summary, and in a private session only once added', () => {
+    const program = { type: 'network-node', id: 'trade', name: 'Chat', codes: ['LLM_0_1'], entry: 'node.html', capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: [] } }] } } } as unknown as Integration
+    const carried = (declarations: readonly Integration[]) => listSites([packet], [], [{ store: 'fixture', bundleHash: 'a'.repeat(64), namespaces: [], look: NO_LOOK, declarations, info: { summary: 'Answers.' } }], '/nowhere').packets
+    const offered = carried([program])
+    expect(offered.map(isOfferedOnly)).toEqual([true])
+    expect(shelfPackagesOf(offered, () => false, true)).toEqual([{ name: 'orivon.fixture', origin: 'https://fixture.orivon.eth', summary: 'Answers.' }])
+    expect(shelfPackagesOf(offered, () => false, false)).toEqual([])
+    // A packet that also lists an integration a start adds, or whose declarations the build did not embed, is a start's to add.
+    expect(carried([program, searchDeclaration()]).map(isOfferedOnly)).toEqual([false])
+    expect(carried([]).map(isOfferedOnly)).toEqual([false])
   })
 })
 

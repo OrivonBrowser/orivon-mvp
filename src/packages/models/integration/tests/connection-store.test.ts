@@ -110,6 +110,18 @@ describe('the connections kept', () => {
     expect(read).not.toHaveProperty('effort')
   })
 
+  it('drops a description that says a hosted service is elsewhere, or that it is paid another way than it is, so no edit of the file sends a key away or passes the paid switch', () => {
+    const stored = (kind: string, baseUrl: string, billing: string): unknown => ({ ...draft(), kind, baseUrl, billing, id: 'model-0123456789ab', addedAt: 1 })
+    expect(connectionOf(KINDS, stored('openai', 'https://api.openai.com/v1', 'per-request'))).toBeDefined()
+    expect(connectionOf(KINDS, stored('openai', 'https://api.example.test/v1', 'per-request'))).toBeUndefined()
+    expect(connectionOf(KINDS, stored('chatgpt-plan', 'https://api.example.test/v1', 'subscription'))).toBeUndefined()
+    expect(connectionOf(KINDS, stored('openai', 'https://api.openai.com/v1', 'none'))).toBeUndefined()
+    expect(connectionOf(KINDS, stored('openai', 'https://api.openai.com/v1', 'subscription'))).toBeUndefined()
+    expect(connectionOf(KINDS, stored('chatgpt-plan', 'https://api.openai.com/v1', 'per-request'))).toBeUndefined()
+    expect(connectionOf(KINDS, stored('openai-compatible', 'http://127.0.0.1:1234/v1', 'per-request'))).toBeUndefined()
+    expect(connectionOf(KINDS, stored('openai-compatible', 'https://api.example.test/v1', 'none'))).toBeUndefined()
+  })
+
   it('keeps the paid switch off until the person turns it on', () => {
     const kept = memoryText()
     expect(made(kept).paid()).toBe(false)

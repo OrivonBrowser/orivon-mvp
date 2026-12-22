@@ -122,8 +122,13 @@ export function createProvider (deps: ProviderDeps): IntegrationImplementation {
     let failed: unknown
     // A connection that does not list the model is passed over: it was not tried, so it holds nothing back.
     for (const connection of store.list()) {
-      const model = canBeAsked(connection) ? modelFor(connection, request.model) : undefined
+      const model = connection.on ? modelFor(connection, request.model) : undefined
       if (model === undefined || !walk.passes(connection)) continue
+      if (!canBeAsked(connection)) {
+        // A plan whose sign-in is gone has missed as much as one that refused: the call does not move on from it to a connection that bills.
+        if (connection.kind === PLAN_KIND) walk.missed(connection)
+        continue
+      }
       const unfit = engine.capabilityProblem(request, model)
       if (unfit !== undefined) throw deps.errors.refusal(unfit)
       const answer = attempt(connection, model, request, context)
