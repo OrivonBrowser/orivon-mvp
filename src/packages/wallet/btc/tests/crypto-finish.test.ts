@@ -70,7 +70,7 @@ describe('finish of signTransaction', () => {
     const ready = await prepared(op('signTransaction', built.bytes), source(BIP84(0)))
     const keys = keysAt(BIP84(0))
     const answer = honest(ready.request.payload)
-    const refused = { ok: false, reason: 'failed' }
+    const refused = { ok: false, reason: 'bad-signature' }
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, edited(answer, (tx) => tx.updateOutput(0, { amount: 95_000n }, true)), keys)).toEqual(refused)
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, ready.request.payload, keys)).toEqual(refused)
     const tx = readPsbt(ready.request.payload)
@@ -93,7 +93,7 @@ describe('finish of signTransaction', () => {
     const built = buildPsbt([spend(0)], pays)
     const ready = await prepared(op('signTransaction', built.bytes), source(BIP84(0)))
     const answer = honest(ready.request.payload)
-    expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer, keysAt(BIP84(1)))).toEqual({ ok: false, reason: 'failed' })
+    expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer, keysAt(BIP84(1)))).toEqual({ ok: false, reason: 'bad-signature' })
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer, [])).toEqual({ ok: false, reason: 'failed' })
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer)).toEqual({ ok: false, reason: 'failed' })
   })
@@ -122,7 +122,7 @@ describe('finish of signMessage', () => {
 
   it('refuses a signature under another key, of another message, or of another address', async () => {
     const ready = await prepared(op('signMessage', 'Hello World'), from)
-    const refused = { ok: false, reason: 'failed' }
+    const refused = { ok: false, reason: 'bad-signature' }
     const other = signSimple(text, keyAt(BIP84(5)), ownScript(BIP84(5), 'p2wpkh')) as Uint8Array
     const again = signSimple(new TextEncoder().encode('Hello Worle'), keyAt(BIP84(4)), ownScript(BIP84(4), 'p2wpkh')) as Uint8Array
     const mine = signSimple(text, keyAt(BIP84(4)), ownScript(BIP84(4), 'p2wpkh')) as Uint8Array
@@ -135,12 +135,13 @@ describe('finish of signMessage', () => {
 
   it('refuses bytes that are not a signature, and a request it cannot read', async () => {
     const ready = await prepared(op('signMessage', 'Hello World'), from)
-    const refused = { ok: false, reason: 'failed' }
+    const refused = { ok: false, reason: 'bad-signature' }
     expect(await crypto.finish(op('signMessage', 'Hello World'), ready.carry, new Uint8Array(3).fill(7))).toEqual(refused)
     expect(await crypto.finish(op('signMessage', 'Hello World'), ready.carry, new Uint8Array(5000).fill(1))).toEqual(refused)
     const mine = signSimple(text, keyAt(BIP84(4)), ownScript(BIP84(4), 'p2wpkh')) as Uint8Array
     for (const carry of [undefined, null, 'x', new Uint8Array(3), { payload: ready.request.payload }] as Array<PlainValue | undefined>) {
-      expect(await crypto.finish(op('signMessage', 'Hello World'), carry, mine)).toEqual(refused)
+      // A request that cannot be read is judged by nobody, so nothing is said against the Account.
+      expect(await crypto.finish(op('signMessage', 'Hello World'), carry, mine)).toEqual({ ok: false, reason: 'failed' })
     }
   })
 
@@ -151,7 +152,7 @@ describe('finish of signMessage', () => {
     if (!signed.ok) throw new Error('signing failed')
     expect((await crypto.finish(op('signMessage', 'x'), ready.carry, signed.signature)).ok).toBe(true)
     const other = signSimple(new TextEncoder().encode('x'), keyAt(BIP86(3)), ownScript(BIP86(3), 'p2tr')) as Uint8Array
-    expect(await crypto.finish(op('signMessage', 'x'), ready.carry, other)).toEqual({ ok: false, reason: 'failed' })
+    expect(await crypto.finish(op('signMessage', 'x'), ready.carry, other)).toEqual({ ok: false, reason: 'bad-signature' })
   })
 })
 
