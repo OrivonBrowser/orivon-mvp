@@ -28,6 +28,11 @@ export interface OpenedHost {
   readonly close: () => void
   /** The one place the host's end is reported: the renderer died or the contents were destroyed. Called with the exit code. */
   readonly onGone: (listener: (code: number) => void) => void
+  /**
+   * For a host that is opened before its script has run (a Worker, which starts once it has its channel): settles when the script has run, or with why it never did, before `onGone` is told.
+   * Never rejects. A host without it ran its script while it opened.
+   */
+  readonly up?: Promise<HostOpened>
 }
 
 export interface HostProcessDeps {
@@ -39,7 +44,7 @@ export interface HostProcessDeps {
   readonly hide?: (text: string) => string
 }
 
-/** How a start ended: the document is up and holds its channel, or the host could not be made. */
+/** How a start ended: the document is up, its script has run and it holds its channel, or the host could not be made. */
 export type HostOpened = { readonly ok: true } | { readonly ok: false, readonly reason: string }
 
 export interface HostProcessAdapter extends HostProcess {
@@ -117,7 +122,7 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
   const hidden = (text: string): string => deps.hide?.(text) ?? text
 
   const result = deps.open().then(
-    (host): HostOpened => {
+    async (host): Promise<HostOpened> => {
       opened = host
       host.onGone((code) => { finish(code) })
       if (killed || exited) {
@@ -125,7 +130,12 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
         return { ok: false, reason: 'the host was stopped before it opened' }
       }
       connect(host)
-      return { ok: true }
+      // The time a document has to provide its codes counts from `opened`, so a script that has still to be fetched and run is waited for.
+      const up = await (host.up ?? { ok: true })
+      if (up.ok) return up
+      if (killed) return { ok: false, reason: 'the host was stopped before it opened' }
+      openFailure = hidden(up.reason)
+      return { ok: false, reason: openFailure }
     },
     (error: unknown): HostOpened => {
       const reason = hidden(error instanceof Error ? error.message : String(error))

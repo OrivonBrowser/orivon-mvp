@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HostSupervisor } from '../host-process.js'
+import type { HostOpened } from '../host-process.js'
 import { adapterRig } from './host-fakes.js'
 
 const settle = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
@@ -134,6 +135,49 @@ describe('the host process adapter', () => {
     await up.adapter.opened
     up.adapter.kill()
     expect(up.adapter.openFailure).toBeUndefined()
+  })
+})
+
+describe('a host that is opened before its script has run', () => {
+  const opening = () => {
+    let settle: (up: HostOpened) => void = () => {}
+    const rig = adapterRig(new Promise<HostOpened>((resolve) => { settle = resolve }))
+    let opened: HostOpened | undefined
+    void rig.adapter.opened.then((how) => { opened = how })
+    return { ...rig, settle: (up: HostOpened) => { settle(up) }, read: () => opened }
+  }
+
+  it('is up when the script has run, and holds its channel before', async () => {
+    const made = opening()
+    made.adapter.postMessage({ type: 'a' })
+    made.open()
+    await settle()
+    expect([made.read(), made.port.sent]).toEqual([undefined, [{ type: 'a' }]])
+    made.settle({ ok: true })
+    await settle()
+    expect(made.read()).toEqual({ ok: true })
+  })
+
+  it('never opened when the script never ran, and says why to whatever hears its exit', async () => {
+    const made = opening()
+    const heard: unknown[] = []
+    made.adapter.on('exit', (code) => { heard.push([code, made.adapter.openFailure]) })
+    made.open()
+    await settle()
+    made.settle({ ok: false, reason: 'no script' })
+    queueMicrotask(() => { made.host.gone(1) })
+    await settle()
+    expect([made.read(), heard]).toEqual([{ ok: false, reason: 'no script' }, [[1, 'no script']]])
+  })
+
+  it('is no failure when it was stopped before the script had run', async () => {
+    const made = opening()
+    made.open()
+    await settle()
+    made.adapter.kill()
+    made.settle({ ok: false, reason: 'it was ended' })
+    await settle()
+    expect([made.read()?.ok, made.adapter.openFailure]).toEqual([false, undefined])
   })
 })
 
