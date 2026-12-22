@@ -54,8 +54,9 @@ export interface BareRuntimeStatus {
   readonly target: string
   /** Where the file is looked for; null where this system has none pinned. */
   readonly path: string | null
-  readonly state: 'ready' | 'unsupported-platform' | 'missing' | 'mismatch' | 'store-install'
-  /** Why the runtime is not ready; null when it is. */
+  /** `ready` once a start has checked it whole; `present` while none has, and only its size is known to be right. */
+  readonly state: 'ready' | 'present' | 'unsupported-platform' | 'missing' | 'mismatch' | 'store-install'
+  /** Why the runtime is not `ready`; null when it is. */
   readonly detail: string | null
 }
 
@@ -90,16 +91,21 @@ async function signedRecord (program: string): Promise<Expected | string> {
   }
 }
 
+/** How far a check goes: `whole` reads and hashes the file, near 50 MB of it; `size` reads none of it. */
+export type RuntimeCheckDepth = 'whole' | 'size'
+
 /** The refusal for a file that is there and is not the pinned one, or is not one Orivon can start. */
-async function refusalFor (path: string, target: BareRuntimeTarget, { platform, packaged }: BareRuntimeWhere): Promise<string | null> {
+async function refusalFor (path: string, target: BareRuntimeTarget, { platform, packaged }: BareRuntimeWhere, depth: RuntimeCheckDepth): Promise<string | null> {
   const found = await lstat(path)
   if (!found.isFile()) return `${path} is not a regular file`
   const expected = platform === 'darwin' && packaged ? await signedRecord(path) : target
   if (typeof expected === 'string') return expected
   const pins = expected === target ? 'this build pins' : 'this build signed'
   if (found.size !== expected.bytes) return `${path} is ${found.size} bytes; ${pins} ${expected.bytes}`
-  const actual = await sha256Of(path)
-  if (actual !== expected.sha256) return `${path} is not the file ${pins} (its sha256 is ${actual}, not ${expected.sha256})`
+  if (depth === 'whole') {
+    const actual = await sha256Of(path)
+    if (actual !== expected.sha256) return `${path} is not the file ${pins} (its sha256 is ${actual}, not ${expected.sha256})`
+  }
   if (platform !== 'win32') {
     try {
       await access(path, constants.X_OK)
@@ -110,8 +116,8 @@ async function refusalFor (path: string, target: BareRuntimeTarget, { platform, 
   return null
 }
 
-/** What `resolveBareRuntime` answers, with the target and the path it looked at. */
-export async function checkRuntime (pin: BareRuntimePin, where: BareRuntimeWhere): Promise<{ readonly target: string, readonly path: string | null, readonly result: BareRuntime }> {
+/** What `resolveBareRuntime` answers, with the target and the path it looked at. Only a `whole` check may be followed by a start. */
+export async function checkRuntime (pin: BareRuntimePin, where: BareRuntimeWhere, depth: RuntimeCheckDepth = 'whole'): Promise<{ readonly target: string, readonly path: string | null, readonly result: BareRuntime }> {
   const name = `${where.platform}-${where.arch}`
   const target = targetOf(pin, where)
   if (target === undefined) return { target: name, path: null, result: { ok: false, reason: 'unsupported-platform', detail: `no Bare runtime is pinned for ${name}` } }
@@ -120,7 +126,7 @@ export async function checkRuntime (pin: BareRuntimePin, where: BareRuntimeWhere
     return { target: name, path, result: { ok: false, reason: 'store-install', detail: 'Orivon runs as a Microsoft Store package, which starts only the programs its manifest names, and the Bare runtime is not one of them' } }
   }
   try {
-    const refused = await refusalFor(path, target, where)
+    const refused = await refusalFor(path, target, where, depth)
     if (refused !== null) return { target: name, path, result: { ok: false, reason: 'mismatch', detail: refused } }
   } catch (error) {
     const absent = (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -130,15 +136,17 @@ export async function checkRuntime (pin: BareRuntimePin, where: BareRuntimeWhere
   return { target: name, path, result: { ok: true, path, version: pin.version } }
 }
 
-/** The runtime's state as the report shows it. */
-export function statusOf (pin: BareRuntimePin, checked: Awaited<ReturnType<typeof checkRuntime>>): BareRuntimeStatus {
-  const { result } = checked
+/** The runtime's state as the report shows it: what a `size` check finds now, then what the last start's `whole` check found (undefined before the first start). */
+export function statusOf (pin: BareRuntimePin, checked: Awaited<ReturnType<typeof checkRuntime>>, lastStart: BareRuntime | undefined): BareRuntimeStatus {
+  // A file that was missing at the last start and is there now has been checked by no start.
+  const whole = lastStart?.ok === false && lastStart.reason !== 'mismatch' ? undefined : lastStart
+  const result = checked.result.ok ? whole ?? checked.result : checked.result
   const pinned = result.ok || result.reason !== 'unsupported-platform'
   return {
     version: pinned ? pin.version : null,
     target: checked.target,
     path: checked.path,
-    state: result.ok ? 'ready' : result.reason,
-    detail: result.ok ? null : result.detail
+    state: !result.ok ? result.reason : whole === undefined ? 'present' : 'ready',
+    detail: !result.ok ? result.detail : whole === undefined ? 'only its size is checked until a worker starts' : null
   }
 }

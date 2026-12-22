@@ -5,7 +5,7 @@ allow-list, or a page on a loopback origin, may run its Bare worker as a process
 
 | File | Job |
 |---|---|
-| `runtime-binary.ts` | What the rest of main calls for the runtime: `resolveBareRuntime()` answers the path of the runtime for this system after checking its size and SHA-256 against the pin, or the reason it cannot (`unsupported-platform`, `missing`, `mismatch`, `store-install`); `bareRuntimeStatus()` answers the state for `orivon://report` |
+| `runtime-binary.ts` | What the rest of main calls for the runtime: `resolveBareRuntime()` answers the path of the runtime for this system after checking its size and SHA-256 against the pin, or the reason it cannot (`unsupported-platform`, `missing`, `mismatch`, `store-install`); `bareRuntimeStatus()` answers the state for `orivon://report`: what the last start's check found, or `present` before one, with only the file's size looked at again |
 | `runtime-pin.ts` | The runtime check's logic, taking the pin, the system and the folders as arguments |
 | `allow-list-format.ts` | Pure: the allow-list file (`orivon-bare-allowlist/1`), its parser and the refusals, the compiled-in IPNS name of the list (`BARE_ALLOW_LIST_IPNS_NAME`, `null` while no list is published, and then no IPNS origin is listed), and the copy of it the profile keeps |
 | `allow-list.ts` | Keeps the list: reads the kept copy at start, reads the list at once and then hourly (every ten minutes while a read fails), refuses a list issued before the one in hand, counts a copy as `expired` after 24 hours or when its read is dated ahead of the clock, and answers `listedKeyOf(origin)`. Electron-free over an injected read and store |
@@ -45,11 +45,12 @@ environment variable names), and the test seam is honoured only in an end-to-end
 
 ## Design notes
 
-**The runtime is verified at every call, from a folder only Orivon's installer writes.** The pin names the file by size
+**The runtime is verified at every start, from a folder only Orivon's installer writes.** The pin names the file by size
 and SHA-256. A hash check and a start are two steps and an operating system's `exec` reads the file again, so a file
 replaced between them would run: the in-process second check a local node's component gets is not available for a
 native program. What closes the window is that the file is in the package, written once by the installer, and a link, a
-file that is not regular or one that cannot be executed is refused beside a changed one.
+file that is not regular or one that cannot be executed is refused beside a changed one. The report never hashes the file:
+its form waits for the answer, and the file is near 50 MB.
 
 **Refused rather than started where Orivon cannot start it.** A system with no pinned program answers
 `unsupported-platform`. A Microsoft Store package answers `store-install`: an MSIX starts only the programs its

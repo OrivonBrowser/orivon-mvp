@@ -136,14 +136,35 @@ describe('checkRuntime in a macOS package, whose program signing rewrote', () =>
 })
 
 describe('statusOf', () => {
-  it('shows a ready runtime with its path and no detail', async () => {
-    expect(statusOf(PIN, await checkRuntime(PIN, where))).toEqual({ version: '1.40.2', target: 'linux-x64', path: sourceFile('linux-x64', 'bare'), state: 'ready', detail: null })
+  const now = async (at: BareRuntimeWhere = where): ReturnType<typeof checkRuntime> => await checkRuntime(PIN, at, 'size')
+
+  it('shows a runtime the last start checked whole as ready, with its path and no detail', async () => {
+    const lastStart = (await checkRuntime(PIN, where)).result
+    expect(statusOf(PIN, await now(), lastStart)).toEqual({ version: '1.40.2', target: 'linux-x64', path: sourceFile('linux-x64', 'bare'), state: 'ready', detail: null })
+  })
+
+  it('says a file no start has checked is present, never ready', async () => {
+    expect(statusOf(PIN, await now(), undefined)).toMatchObject({ version: '1.40.2', state: 'present', detail: 'only its size is checked until a worker starts' })
+    expect(statusOf(PIN, await now(), { ok: false, reason: 'missing', detail: 'it was not there' })).toMatchObject({ state: 'present' })
+  })
+
+  it('shows the mismatch the last start found, which a look at the size cannot see', async () => {
+    await writeFile(sourceFile('linux-x64', 'bare'), Buffer.from('a pretend BARE program'))
+    const lastStart = (await checkRuntime(PIN, where)).result
+    expect((await now()).result.ok).toBe(true)
+    expect(statusOf(PIN, await now(), lastStart)).toMatchObject({ state: 'mismatch', detail: expect.stringContaining('is not the file this build pins') as string })
+  })
+
+  it('shows a file that changed size since the last start, whatever that start found', async () => {
+    const lastStart = (await checkRuntime(PIN, where)).result
+    await writeFile(sourceFile('linux-x64', 'bare'), Buffer.concat([PROGRAM, Buffer.from('!')]))
+    expect(statusOf(PIN, await now(), lastStart)).toMatchObject({ state: 'mismatch', detail: expect.stringContaining('this build pins') as string })
   })
 
   it('shows why a runtime is not ready, with the pinned version unless the system has none', async () => {
     await rm(sourceFile('linux-x64', 'bare'))
-    expect(statusOf(PIN, await checkRuntime(PIN, where))).toMatchObject({ version: '1.40.2', state: 'missing', detail: expect.stringContaining('is missing') as string })
-    expect(statusOf(PIN, await checkRuntime(PIN, { ...where, arch: 'ia32' }))).toEqual({ version: null, target: 'linux-ia32', path: null, state: 'unsupported-platform', detail: 'no Bare runtime is pinned for linux-ia32' })
-    expect(statusOf(PIN, await checkRuntime(PIN, { ...where, platform: 'win32', storeInstall: true }))).toMatchObject({ version: '1.40.2', state: 'store-install' })
+    expect(statusOf(PIN, await now(), undefined)).toMatchObject({ version: '1.40.2', state: 'missing', detail: expect.stringContaining('is missing') as string })
+    expect(statusOf(PIN, await now({ ...where, arch: 'ia32' }), undefined)).toEqual({ version: null, target: 'linux-ia32', path: null, state: 'unsupported-platform', detail: 'no Bare runtime is pinned for linux-ia32' })
+    expect(statusOf(PIN, await now({ ...where, platform: 'win32', storeInstall: true }), undefined)).toMatchObject({ version: '1.40.2', state: 'store-install' })
   })
 })
