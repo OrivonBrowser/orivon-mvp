@@ -9,8 +9,10 @@ allow-list, or a page on a loopback origin, may run its Bare worker as a process
 | `runtime-pin.ts` | The runtime check's logic, taking the pin, the system and the folders as arguments |
 | `allow-list-format.ts` | Pure: the allow-list file (`orivon-bare-allowlist/1`), its parser and the refusals, the compiled-in IPNS name of the list (`BARE_ALLOW_LIST_IPNS_NAME`, `null` while no list is published, and then no IPNS origin is listed), and the copy of it the profile keeps |
 | `allow-list.ts` | Keeps the list: reads the kept copy at start, reads the list at once and then hourly (every ten minutes while a read fails), refuses a list issued before the one in hand, counts a copy as `expired` after 24 hours or when its read is dated ahead of the clock, and answers `listedKeyOf(origin)`. Electron-free over an injected read and store |
-| `allow-list-runner.ts` | The real I/O: the read through `netFetchJson` (the https form `https://<key>.ipns.orivon/allowlist.json`, so the verifier's signature check and sequence floor apply), `bare-allow-list.json` under the profile, and the test-build seam `ORIVON_TEST_BARE_ALLOW_LIST` |
-| `worker-host.ts` | The host: `startBareWorker`, `bareWorkerPaths` and `stopBareWorkers`, the three functions the broker calls, over `createBareWorkerHost`. The gates in a fixed order (origin, arguments, route, runtime, manifest entry, limit, the question to a loopback page, pack), the stop triggers, the refusal log. Electron-free: every fact comes in through its deps |
+| `allow-list-runner.ts` | The real I/O: the read through `netFetchJson` (the https form `https://<key>.ipns.orivon/allowlist.json`), made only while the browser's own reader serves that address and thrown away when that changed during it, `bare-allow-list.json` under the profile, and the test-build seam `ORIVON_TEST_BARE_ALLOW_LIST` |
+| `ipns-key.ts` | Pure: the one spelling of an IPNS key, and the origin a key is served at, both ways |
+| `reader-gate.ts` | Whether a listed app's files are its publisher's: read by a reader the browser itself carries, as their pin says, and so was the asking page when it is served live. Electron-free over injected facts |
+| `worker-host.ts` | The host: `startBareWorker`, `bareWorkerPaths` and `stopBareWorkers`, the three functions the broker calls, over `createBareWorkerHost`. The gates in a fixed order (origin, arguments, reader, route, runtime, manifest entry, limit, the question to a loopback page, pack), the stop triggers, the refusal log. Electron-free: every fact comes in through its deps |
 | `bare-process.ts` | The one file that starts a program: `spawn`, the environment kept, the stop order and the process-tree kill. `tests/spawn-guard.test.ts` fails a `child_process` import elsewhere in `src/main/` |
 | `pack.ts` | The worker pack: `pack.json` checked in full, then each file's size and SHA-256, written as regular files under `<appDataRoot>/native/<sha256 of pack.json>/` with a completion marker last, reused when complete (every file hashed again the first time a run uses it); earlier folders are pruned, a loopback page's at once |
 | `pack-sources.ts`, `loopback-fetch.ts` | Where the pack's bytes come from: the bundle the loader pinned, or the dev server of a loopback page (`net.fetch`, to this computer only) |
@@ -30,7 +32,9 @@ WebAssembly worker is the default.
 **What it depends on.** `resources/bare-runtime/` (the pin and the fetched file;
 [its README](../../../resources/bare-runtime/README.md) says where each comes from);
 [`../os/windows-store.ts`](../os/windows-store.ts) (`isStoreInstall`); [`src/protocols/`](../../protocols/)
-(`builtin.ts`, `address.ts` and `ipfs/names.ts`, for the one spelling of a key and the origin made from it);
+(`address.ts` and `protocol.ts`, for the origin made from a key and for when a scheme's claim changes);
+[`src/integrations/`](../../integrations/) (`claimed-schemes.ts`), [`../integrations/listed-origins.ts`](../integrations/listed-origins.ts) and
+[`../verifier/`](../verifier/) (`claimed-page.ts`, `document-loads-store.ts`), for who read an app;
 [`../browsing/score-provider-client.ts`](../browsing/score-provider-client.ts);
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts);
 [`../children/`](../children/) (the page tracker, shared with the child host: a worker ends with its app's last page);
@@ -64,17 +68,26 @@ validation off, because a worker loads native add-ons that its app's build made 
 loses its no-prompt grant at the next read that drops it; an install that cannot read keeps it until the copy is a day
 old, and a copy older than that lists nothing.
 
+**A listed key says whose app it is, never whose files these are.** `ipns` is a scheme like any other: the package that comes
+with the browser serves it, and an integration a person installs may serve it instead, with bytes no part of core checks. The
+pre-grant starts a native program with no question, so it holds only for files whose pin names a row that a package the browser
+carries declared and reads itself (`content.reader`, written at the install), whoever serves the address now: an app kept from
+another reader's files stays refused after that reader is gone, and one the browser's own reader read goes on working with the
+package off. A row another integration brought for the browser's reader to read a server through is refused as well, since the pin
+does not say which reader read it. The facts fail closed: before the registry or the list of packages is there, no row is the
+browser's own.
+
 **A list is refused whole.** One entry that is not an IPNS key, or a key listed twice, says the publisher did not mean
 the rest, and the copy in hand stays.
 
 **A key is compared in the one spelling its origin's label has** (`canonicalKey`, a CIDv1 libp2p-key in base36), so a
 base58 peer ID in the list and the same key in a tab's address are one key.
 
-**The gates keep one order, and each refusal names its gate:** origin, arguments, route, runtime, manifest entry, limit,
+**The gates keep one order, and each refusal names its gate:** origin, arguments, reader, route, runtime, manifest entry, limit,
 the question to a loopback page, pack. The question comes after everything that would refuse the start anyway, so a person
 is never asked about a program that cannot start; `paths()` asks it in the same place. A place under the limit is taken
 before the first wait, so starts made together cannot all pass, and freed by every refusal. After the waits (the question,
-the pack's write) the route, then the grant and the listing, are looked at once more before the process starts, and the
+the pack's write) who read the files, the route, then the grant and the listing, are looked at once more before the process starts, and the
 grant and the listing again once it is counted as running, since only then does a revocation or quit reach it.
 
 **A worker is stopped the way its own end would stop it.** The IPC stream and stdin are ended first, so a worker that reads

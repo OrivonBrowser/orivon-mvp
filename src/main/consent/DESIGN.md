@@ -36,7 +36,8 @@ this computer (`bare.worker`, provisional):
 
 - An origin `https://<label>.ipns.orivon` whose key is on the allow-list holds it with no question, until the person turns it
   off. The pre-grant is derived from the list at each question and is never a ledger grant, so a key leaving the list needs no
-  revoke and nothing for it reaches `grants.json`.
+  revoke and nothing for it reaches `grants.json`. Whose files they are is the worker host's question, at each start
+  (`../bare/reader-gate.ts`).
 - A loopback origin is always asked, under the highest warning level (`../shell/question/question-spec.ts`) with two presses, and a
   yes is a ledger grant of no patterns. The ledger never persists a loopback grant (T13c), `heldSync` answers it, and
   `onGrantsChanged` shows it going. The pack folder and entries the question showed are kept with it: a manifest that

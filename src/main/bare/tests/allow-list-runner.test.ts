@@ -14,7 +14,7 @@ const LIST_NAME = keyOf('the list')
 let dir: string
 
 /** The browser's own reader serving the list's address, or not, and a way to change it. */
-function readerNow (handle: string | undefined = 'own'): OwnReader & { set (next: string | undefined): void } {
+function readerNow (handle: string | undefined): OwnReader & { set (next: string | undefined): void } {
   let now = handle
   const listeners = new Set<() => void>()
   return {
@@ -23,7 +23,7 @@ function readerNow (handle: string | undefined = 'own'): OwnReader & { set (next
     set: (next) => { now = next; for (const listener of [...listeners]) listener() }
   }
 }
-const ownReader = readerNow()
+const ownReader = readerNow('own')
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-21T12:00:00Z') })

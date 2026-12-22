@@ -1188,31 +1188,34 @@ and the entries of it that may be started; whether the page holds the grant depe
 
 | Origin | What it gets |
 |---|---|
-| `https://<label>.ipns.orivon`, published under an IPNS key on the allow-list | The grant, with no question, on the first start and after every update of the app. The person sees a granted row in the site's permissions and may turn it off; that "off" is stored and the list never turns it back on |
+| `https://<label>.ipns.orivon`, published under an IPNS key on the allow-list | The grant, with no question, on the first start and after every update of the app. It covers only files that Orivon's own reader of `ipns` addresses read: an app kept from files that an integration the person installed served is `'denied'`. The person sees a granted row in the site's permissions and may turn it off; that "off" is stored and the list never turns it back on |
 | A loopback origin: `http://127.0.0.1:<port>`, `localhost`, `[::1]` | A question, whether or not the developer's key is listed, under the highest warning Orivon shows, and allowing takes two presses. A yes covers the pack folder and entries shown, and lasts until the origin's last page closes (a reload keeps it) or the session ends. A no stands until the page that asked is loaded again |
 | Any other origin: an IPNS key off the list, an ENS name (even one whose content hash is a listed key), an https site, a local file | `'denied'`, with no question |
 
 The allow-list is one file at one IPNS name compiled into the build, read again every hour; a copy that could not be
 refreshed stands for 24 hours and then the feature is off until a read succeeds. The grant of a listed key is derived
 from the list at each start and never stored, so a key that leaves the list loses it, and its workers stop, at the next
-fresh read. A build with no list has every IPNS origin refused and loopback working.
+fresh read. The list itself is taken only from Orivon's own reader of its address. A build with no list has every IPNS
+origin refused and loopback working.
 
 **Gates, in this order.** Each refuses with an `OrivonError` whose message names the gate. `paths()` goes through 1,
-3, 4 and, for its manifest, 5, then asks as 7 does; `run` goes through all of them.
+3, 4, 5 and, for its manifest, 6, then asks as 8 does; `run` goes through all of them.
 
 1. The origin is one of the first two rows above and, for a listed key, the person has not turned the row off:
    otherwise `'denied'`.
 2. The arguments are a list of strings without a NUL, within their limits: otherwise `'invalid'`.
-3. No tunnel or proxy route applies to the app, for a listed key too: the process dials the network itself, outside the
+3. For a listed key, the files kept for the app were read by Orivon's own reader of `ipns` addresses, and so was the page
+   that asks when it is served live: otherwise `'denied'`, or `'unavailable'` while no files are kept yet.
+4. No tunnel or proxy route applies to the app, for a listed key too: the process dials the network itself, outside the
    broker and the tunnel, so a start under one would show the person's address. Otherwise `'unavailable'`.
-4. The platform is supported and the pinned runtime's size and SHA-256 verify, checked before every start: otherwise
+5. The platform is supported and the pinned runtime's size and SHA-256 verify, checked before every start: otherwise
    `'unavailable'`.
-5. The manifest declares a `bare.worker` pack folder, and `entry` is one of its `entries`: otherwise `'invalid'`.
-6. The app runs fewer than `LIMITS.bareWorkers` workers, those still starting included: otherwise `'unavailable'`.
-7. For loopback, the person allowed it: otherwise `'denied'`. Nobody is asked about a start that an earlier gate refuses.
-8. The pack passes the checks below: otherwise `'invalid'`.
+6. The manifest declares a `bare.worker` pack folder, and `entry` is one of its `entries`: otherwise `'invalid'`.
+7. The app runs fewer than `LIMITS.bareWorkers` workers, those still starting included: otherwise `'unavailable'`.
+8. For loopback, the person allowed it: otherwise `'denied'`. Nobody is asked about a start that an earlier gate refuses.
+9. The pack passes the checks below: otherwise `'invalid'`.
 
-The route, the grant and the listing are looked at again before the process starts, and the grant and listing once more
+Who read the files, the route, the grant and the listing are looked at again before the process starts, and the grant and listing once more
 after it: a worker whose authority went while it started is stopped and the call refused.
 
 **The worker pack** is a folder of the app's bundle holding `pack.json` and the files it lists:

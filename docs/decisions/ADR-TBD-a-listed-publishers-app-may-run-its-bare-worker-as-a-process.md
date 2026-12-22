@@ -56,6 +56,14 @@ anyway has passed.
    - *A listed key:* granted. The pre-grant is derived from the list at each start and never written to the grant
      store, so a key that leaves the list loses it and nothing stored needs cleaning. A person's "off" is stored and wins
      over the list.
+     A listed key says whose app it is, and only the reader of its address says which files are that key's. An
+     integration the person installs may serve `ipns` addresses in place of the one Orivon carries, and Orivon checks no
+     block of what a reader hands it. So the pre-grant covers only files that a package the browser itself carries read:
+     the reader the pin of the app's files names (`src/main/bare/reader-gate.ts`), whatever serves the address now, and
+     the reader of the asking page when that page is served live. Files read through a server another integration brought
+     are left out too, since the pin does not say which reader read that server then. Such an app is refused `'denied'`, and
+     opening it again from Orivon's own reader mends it. Asking the person instead was rejected: the question would name a
+     publisher that nothing shows wrote the program.
    - *A loopback origin* (`127.0.0.1`, `localhost`, `[::1]`): asked, at gate 5. It carries no key Orivon can verify, so
      the list is never read for it. A yes covers the pack folder and entries the question showed and ends when the
      origin's last page closes (a reload keeps it); a no stands until the page that asked is loaded again.
@@ -81,11 +89,12 @@ A start that is refused behaves, to the app, as Node does when a program cannot 
 - **What a key is.** An IPNS public key in the form of an `ipns://k51...` name. No new signing scheme is added.
 - **Where it lives.** One file at one IPNS name the owner controls. The name is a constant compiled into the build,
   never a setting and never a page-supplied value. A build with no name has the feature off for every IPNS origin.
-- **Format.** `{"format":"orivon-pear-allowlist/1","issued":"<ISO date>","keys":["k51...", ...]}`. A wrong `format`, an
+- **Format.** `{"format":"orivon-bare-allowlist/1","issued":"<ISO date>","keys":["k51...", ...]}`. A wrong `format`, an
   `issued` in the future, a file over 64 KiB, more than a few hundred keys and any entry that does not parse as a key
   are refused; keys are normalised to one encoding before they are compared.
-- **Reading it.** Through the same path Orivon reads any IPNS content from main, so the verifier's signature check and
-  its floor against an older record apply.
+- **Reading it.** Through the same path Orivon reads any IPNS content from main, so the signature check and the floor
+  against an older record apply, and only while the reader of `ipns` addresses is the one the browser carries: a list
+  that an installed reader served, or that was being read when the reader changed, is not taken.
 - **When it cannot be read.** A fresh install with no answer has the feature off. The last good list is kept on disk and
   used for 24 hours, because IPNS answers slowly, or not at all, often enough to matter.
 - **When a key leaves the list.** Its apps' workers stop, and its pre-grant goes, at the next fresh read. An install that
