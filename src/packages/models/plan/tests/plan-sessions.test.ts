@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ISSUER, createPlanAuth, planAuthFetch } from '../../../../../test/integrations/plan-auth-fixture.ts'
-import { failureKindOf } from '../../../../main/standards/model-providers/failure-kinds.js'
+import { failureKindOf } from '../../../../standards/llm/failure-words.js'
 import type { PlanVault } from '../plan-vault.js'
 import { mapStorage, vaultOver } from './plan-support.js'
 import { beginSignIn, completeSignIn, readCallback } from '../plan-sign-in.js'

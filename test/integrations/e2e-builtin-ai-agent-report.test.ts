@@ -19,7 +19,7 @@ import type { CodesRun } from './builtin-agent-codes-support.js'
 import { ANSWER, ASKED, LONG, PLAIN, STEP_WORDS, TASK_WORDS, previewText, reportPageOf, runReportTask, sayAndWait, useFixtureModel } from './builtin-agent-report-support.js'
 import { startAgent } from './builtin-agent-task-support.js'
 import type { ModelServer } from './model-server.js'
-import { KEYRING_ENV, hook } from './model-provider-support.js'
+import { KEYRING_ENV } from './model-provider-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
 
@@ -124,17 +124,17 @@ it('[app:builtin-ai-agent-record-lists-what-each-task-did] [app:builtin-ai-agent
       check('and the preview is built again without it', await waitFor(async () => await previewText(page) !== previewWith, 20_000))
       check('with none of the words in it', hasNone(await previewText(page), [ASKED, ANSWER, 'heliotrope']))
 
-      // ---- 6. a connection to a model answers a message: the report states those calls by kind of connection, model and ending, with their tokens ----
+      // ---- 6. a connection to a model answers a message: the report states those calls the package's own connection ----
       const fixture = await useFixtureModel(run)
       model = fixture.server
       await sayAndWait(panel, PLAIN)
       check(`the service was asked for its models and then for the answer (${JSON.stringify(model.requests.map((request) => request.path))})`, model.requests.some((request) => request.path.endsWith('/chat/completions')))
       report = await reportedAgent(app, run.chrome)
-      await waitFor(async () => { report = await reportedAgent(app, run!.chrome); return (report.modelCalls?.length ?? 0) > 0 }, 30_000)
-      const entries = await hook<ReadonlyArray<{ caller: string }>>(app, 'calls')
-      check(`the report counts its model calls by kind of connection and model (${JSON.stringify(report.modelCalls)}; the record names the caller ${JSON.stringify(entries.map((entry) => entry.caller))})`, JSON.stringify(report.modelCalls) === JSON.stringify([{ provider: 'ollama', model: 'llama3.2:latest', calls: 1, outcomes: { end: 1 }, inputTokens: 10, outputTokens: 4 }]))
+      // The connection is the AI models package's, whose calls the browser does not record: the report states none of them under the agent, and the package's own section states the connection.
+      check(`the report groups no model call of the package under the agent (${JSON.stringify(report.modelCalls)})`, (report.modelCalls ?? []).length === 0)
+      check('and it states the connection in the package\'s section', (await previewText(reportPageOf(app) as Page)).includes('c1.kind'))
       const calls = await previewText(reportPageOf(app) as Page)
-      check('and the report holds none of the words of either task, nor the address of the service', hasNone(calls, [...TASK_WORDS, docs, model.baseUrl, String(model.port), fixture.connectionId]))
+      check('and the report holds none of the words of either task, nor the address of the service', hasNone(calls, [...TASK_WORDS, docs, model.baseUrl, String(model.port)]))
 
       // ---- 7. a message far longer than the bound: the text is cut to fit, with the marks and the steps kept ----
       await sayAndWait(panel, LONG)

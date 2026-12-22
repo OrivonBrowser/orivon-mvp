@@ -26,6 +26,7 @@ import type { FixtureFiles } from './claude-code-support.js'
 import { openSite } from './code-support.js'
 import { seam } from './install-seam-support.js'
 import { FIXTURE_KEY, KEYRING_ENV, addConnection } from './model-provider-support.js'
+import { MODELS_ROW_ID } from '../../src/packages/models/e2e/models-package-support.js'
 import { startModelServer } from './model-server.js'
 import type { ModelServer } from './model-server.js'
 import { ASK_CODE, MODEL_CODE, ORIGIN, launchModels, modelWhen, principalOf } from './model-support.js'
@@ -57,12 +58,12 @@ beforeAll(async () => {
   fixture = fixtureFiles(dir)
   const certificate = selfSigned(dir, ['api.anthropic.com'])
   anthropic = await startModelServer({ flavor: 'anthropic', key: FIXTURE_KEY, tls: certificate, models: [KEYED] })
-  const rules = [`MAP api.anthropic.com 127.0.0.1:${String(anthropic.port)}`, 'MAP * ~NOTFOUND', 'EXCLUDE 127.0.0.1']
-  run = await launchModels({ env: { ...KEYRING_ENV, ...fixture.env }, args: [`--host-resolver-rules=${rules.join(', ')}`, `--ignore-certificate-errors-spki-list=${certificate.spki}`] })
-  const key = await addConnection(run.app, { kind: 'anthropic', name: KEY_NAME }, FIXTURE_KEY)
+  run = await launchModels({ env: { ...KEYRING_ENV, ...fixture.env }, standIns: { dir, certificate, hosts: { 'api.anthropic.com': anthropic.port } } })
+  const key = await addConnection(run.app, { kind: 'anthropic', name: KEY_NAME, key: FIXTURE_KEY })
   const connected = await claudeHook<{ ok: boolean }>(run.app, 'connect')
   if (!connected.ok) throw new Error(`the Claude Code fixture was not connected: ${JSON.stringify(connected)}`)
-  for (const [row, index] of [[`builtin:${key.id}`, 0], [`builtin:${CLAUDE_CODE_ID}`, 1]] as const) {
+  expect(key.kind).toBe('anthropic')
+  for (const [row, index] of [[MODELS_ROW_ID, 0], [`builtin:${CLAUDE_CODE_ID}`, 1]] as const) {
     const placed = await seam<{ ok: boolean, reason?: string }>(run.app, 'place', row, 'LLM_0_1', index)
     if (!placed.ok) throw new Error(`${row} was not placed: ${JSON.stringify(placed)}`)
   }
@@ -105,9 +106,11 @@ it('[app:llm-0-1-site-is-offered-the-browsers-model-ids] a site granted LLM_0_1 
   expect(entries.filter((entry) => entry.id === SHARED), 'one entry, though two connections offer it; one of them reads no images').toEqual([{ ...MAKER, contextTokens: 8192, outputTokens: 1024, tools: true, images: false }])
   const ids = entries.map((entry) => entry.id)
   expect(new Set(ids).size, 'every id once').toBe(ids.length)
-  for (const raw of [KEYED, 'sonnet', 'opus', 'haiku', 'scripted-small', 'scripted-large']) expect(ids, `${raw} is the id a connection lists, not one the browser offers`).not.toContain(raw)
-  const unknown = entries.filter((entry) => entry.id !== SHARED)
-  expect(unknown.length, 'the large model of each node, the key\'s one and the program\'s three').toBe(6)
+  for (const raw of ['sonnet', 'opus', 'haiku', 'scripted-small', 'scripted-large']) expect(ids, `${raw} is the id a connection lists, not one the browser offers`).not.toContain(raw)
+  // The package says which of its models the maker knows, so the key's model is offered under the maker's id and name.
+  expect(entries.find((entry) => entry.id === KEYED)?.name).toMatch(/Sonnet/)
+  const unknown = entries.filter((entry) => entry.id !== SHARED && entry.id !== KEYED)
+  expect(unknown.length, 'the large model of each node and the program\'s three').toBe(5)
   for (const entry of unknown) {
     expect(entry.id).toMatch(OPAQUE)
     expect(entry.name, 'a name that says what it can do and nothing else').toMatch(/^Chat model( with (tools|images|tools and images))?$/)
@@ -132,9 +135,9 @@ it('[app:llm-0-1-site-call-follows-the-persons-order] a site\'s respond is answe
   expect(anthropic.requests.at(-1)?.model, 'it was asked by the id it lists').toBe(KEYED)
 
   models = await openModels(run)
-  expect(await rowNames(models)).toEqual([KEY_NAME, PLAN_NAME])
+  expect(await rowNames(models)).toEqual([PLAN_NAME])
   await rowOf(models, PLAN_NAME).locator('button.model-move.up').click()
-  expect(await waitFor(async () => (await rowNames(models)).join('|') === [PLAN_NAME, KEY_NAME].join('|'))).toBe(true)
+  await expect.poll(async () => (await run.app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, key: string, order: number }> } }).__orivonDevIntegrations.entries().filter((row) => row.key === 'LLM_0_1').sort((a, b) => a.order - b.order).map((row) => row.id)))[0]).toBe(`builtin:${CLAUDE_CODE_ID}`)
   await backOnSite()
 
   anthropic.requests.length = 0
@@ -251,7 +254,8 @@ it('[app:llm-0-1-report-counts-the-calls-of-sites] orivon://report states how th
     return readings.length > 0
   })).toBe(true)
   const byKind = Object.fromEntries(readings.map((reading) => [reading['kind'] as string, reading]))
-  expect(byKind['anthropic']).toMatchObject({ billing: 'per-request', local: false, siteCalls: { end: 1 } })
+  // The package's connections are in the package's own section of the report; the browser states the calls it made itself.
+  expect(byKind['anthropic']).toBeUndefined()
   expect(byKind['claude-code']).toMatchObject({ billing: 'subscription', local: true, siteCalls: { end: 3, 'usage-limit': 2, auth: 1 } })
   expect(JSON.stringify(readings), 'counts and fixed words only').not.toMatch(/model-site|model-poor|127\.0\.0\.1|script:|Hello|claude-sonnet|sonnet/)
 }, QA_TEST_TIMEOUT_MS)

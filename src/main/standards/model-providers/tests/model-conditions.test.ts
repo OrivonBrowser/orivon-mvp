@@ -4,11 +4,11 @@ import { createBuiltinHealth } from '../../../integrations/builtin-health.js'
 import { createOwnConditions } from '../../../integrations/own-conditions.js'
 import { builtIn, seeded } from '../../../integrations/tests/support.js'
 import { registerModelConditions } from '../model-conditions.js'
-import { rowOf } from '../model-service.js'
-import type { RowCondition } from '../model-service.js'
+import type { RowCondition } from '../rows.js'
+import type { NewBuiltIn } from '../../../../integrations/registry-edit.js'
 
 const ID = 'model-0123456789ab'
-const ROW = rowOf({ id: ID, kind: 'openai-compatible', name: 'My service', baseUrl: 'https://api.example.test/v1', billing: 'per-request', models: [], addedAt: 5, refreshedAt: 5 })
+const ROW: NewBuiltIn = { builtIn: true, id: `builtin:${ID}`, type: 'network-node', key: 'LLM_0_1', name: 'My service', provides: ['LLM_0_1'], installedAt: 5 }
 
 /** The health of `entries[0]` once a service of connections registered its condition: `condition` is what the service answers for the row. */
 function healthOf (condition: () => RowCondition | undefined, entries: readonly IntegrationEntry[] = seeded(ROW)) {

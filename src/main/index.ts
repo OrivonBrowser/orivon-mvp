@@ -6,7 +6,6 @@ import type { TabManager } from './shell/tabs.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
 import { openBeside } from './shell/open-beside.js'
-import { openedInFront } from './shell/redirect-capture.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening, questionTabOn } from './shell/shell-softening.js'
 import { runShellAfterStart, runShellInstallers } from './shell/shell-installers.js'
@@ -74,6 +73,7 @@ import { installPageReads } from './browsing/install-page-reads.js'
 import { forgetEvents } from './verifier/forget-events.js'
 import { installStandards } from './standards/install-standards.js'
 import { lendEarlierSettings } from '../packages/preinstalled.js'
+import { openModelVault } from './keyring/model-vault.js'
 import { alsoAfterEachPass, carryInputsOf } from './preinstalled/carry-inputs.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { installHeldSources } from './shell/install-held-sources.js'
@@ -290,8 +290,9 @@ export function boot (runtime: Runtime): void {
     publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin, asking) => questionTabOn(shell.windows.liveTabsOn(origin), origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn }, asking), siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveNameContent: verifierNameContentCid, canonicalName: verifierCanonical })
-    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet has its rows only then)
-    installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, settings: { retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, isLoaded: () => shell.settings.isLoaded() }, retirementsOf: codeRetirementsOf, forgets: forgetEvents, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
+    const modelVault = openModelVault(app.getPath('userData'), ctx.privateSession)
+    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, modelVault, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet has its rows only then)
+    installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { vault: modelVault, historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, settings: { retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, isLoaded: () => shell.settings.isLoaded() }, retirementsOf: codeRetirementsOf, forgets: forgetEvents, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The wallet's codes, and the gate and sheet `orivon.pay`, a link a row reads as a payment and `window.webln` pay through.

@@ -1,7 +1,7 @@
 // One ChatGPT sign-in from end to end: the service's description, the identity of this browser, a page for the person to sign in on, the address
 // the page sends the browser back to, and the exchange of its code. The page is opened by a `SignInTab`, which gives the redirect back
 // (`plan-redirect.ts`). Plain TypeScript: the tab, the route and the clock are handed in.
-import type { LibraryFetch } from '../../../main/standards/model-providers/guarded-fetch.js'
+import type { LibraryFetch } from '../engine/guarded-fetch.js'
 import { ListenFailed } from './plan-redirect.js'
 import type { HostIdentity } from './plan-host-id.js'
 import { beginSignIn, completeSignIn, discover, readCallback } from './plan-sign-in.js'

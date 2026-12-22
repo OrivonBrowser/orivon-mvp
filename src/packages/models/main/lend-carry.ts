@@ -1,5 +1,5 @@
 // Lends the package's page the connections an earlier build kept (`./carry.ts` makes the offer): the browser seals each secret for the page's principal with its own `secrets` and
-// drops the load order's rows of the connections that moved. A private session moves nothing. Tied to Electron through the report's door.
+// drops the load order's rows of the connections that moved. A private session is never given this. Tied to Electron through the report's door.
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { noteProblem } from '../../../main/diagnostics/problem-hook.js'
@@ -10,12 +10,14 @@ import { MODELS_DECLARATION_ID, MODELS_ORIGIN } from '../integration/declaration
 import { MODELS_NOT_MOVED_WORDS, modelCarryOffer } from './carry.js'
 import type { ModelCarryDeps } from './carry.js'
 
-export interface LendModelCarry extends Pick<ModelCarryDeps, 'folder' | 'vault' | 'retire'> {
+export interface LendModelCarry extends Pick<ModelCarryDeps, 'folder' | 'vault'> {
+  /** Drops the rows of the moved connections; a grant that chose one now chooses `replacement`. */
+  readonly retireRows: (rowIds: readonly string[], replacement: string) => void
   /** The broker, read at each use: it is published after the packages register. */
   readonly broker: () => Pick<Broker, 'secrets'> | undefined
 }
 
-export function lendModelCarry ({ folder, vault, retire, broker }: LendModelCarry): void {
+export function lendModelCarry ({ folder, vault, retireRows, broker }: LendModelCarry): void {
   const principal = integrationPrincipal(MODELS_ORIGIN, MODELS_DECLARATION_ID)
   if (principal === null) return
   const secrets = (): Broker['secrets'] => {
@@ -24,7 +26,9 @@ export function lendModelCarry ({ folder, vault, retire, broker }: LendModelCarr
     return live.secrets
   }
   lendHostOffer(principal, modelCarryOffer({
-    folder, vault, retire,
+    folder,
+    vault,
+    retire: (rowIds) => { retireRows(rowIds, `${MODELS_ORIGIN}#${MODELS_DECLARATION_ID}`) },
     seal: async (plain) => await secrets().encrypt(principal, plain),
     open: async (sealed) => await secrets().decrypt(principal, sealed),
     note: (secret) => { noteSecret(secret) },

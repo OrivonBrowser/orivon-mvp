@@ -1,11 +1,11 @@
 // What a read of a public page takes from an Electron session: the address each response came from, reported to a ledger of `connection-watch.ts` while a request is
-// watched, and which proxy the session names for an address. The page reader and the hosted roads hand their sessions in here and keep one
+// watched, and which proxy the session names for an address. The page reader and `orivon.fetch` hand their sessions in here and keep one
 // way of listening. Tied to Electron: it registers on the web-request events of the sessions it is handed and asks them `resolveProxy`; `electron` is imported for a type.
 import type { Session } from 'electron'
 import { webRequestOwnerFor } from '../../sessions/web-request-owner.js'
 import type { ConnectLedger } from './connection-watch.js'
 
-/** The schemes whose responses a watch reports: a read of a page over https, which the page reader and the hosted roads make, or one over http too (`orivon.fetch`, which reads a web address as a tab opens it). */
+/** The schemes whose responses a watch reports: a read of a page over https, which the page reader makes, or one over http too (`orivon.fetch`, which reads a web address as a tab opens it). */
 export type WatchedScheme = 'http' | 'https'
 
 /**

@@ -7,7 +7,7 @@ import type { ChoiceModel } from './models-choice.js'
 import { BILLING_WORDS, ROW_BUTTONS, healthWords, kindWords, modelsWords, removeWords, usageWords } from './model-words.js'
 import type { Tone } from './model-words.js'
 
-export type RowAction = 'check' | 'resume' | 'signIn' | 'remove'
+export type RowAction = 'check' | 'resume' | 'remove'
 
 export interface RowModel {
   readonly id: string
@@ -34,19 +34,17 @@ export interface RowModel {
   readonly signature: string
 }
 
-/** What a row offers in its state: the way to make it work again, then Remove. */
+/** What the row offers in its state: the way to make it work again, then Disconnect. */
 function actionsOf (row: ModelRowView, now: number): RowModel['actions'] {
-  const remove = { action: 'remove' as const, label: row.kind === 'claude-code' ? ROW_BUTTONS.disconnect : ROW_BUTTONS.remove }
-  // A spent plan waits until the time it is asked again; a connection paid per request is asked on every call, so there is nothing to bring forward.
+  const remove = { action: 'remove' as const, label: ROW_BUTTONS.disconnect }
+  // A spent plan waits until the time it is asked again.
   if (row.state === 'usage-limit') return row.retryAt !== undefined && row.retryAt > now ? [{ action: 'resume', label: ROW_BUTTONS.tryAgain }, remove] : [remove]
-  if (row.state === 'needs-sign-in' && row.kind === 'chatgpt-plan') return [{ action: 'signIn', label: ROW_BUTTONS.signIn }, remove]
-  if (row.state === 'needs-sign-in' && row.kind === 'claude-code') return [{ action: 'check', label: ROW_BUTTONS.check }, remove]
-  // A key the service refused is not replaced here: the person removes the connection and connects again with a new key.
-  if (row.state !== 'connected' && row.kind !== 'chatgpt-plan') return [{ action: 'check', label: ROW_BUTTONS.check }, remove]
+  if (row.state !== 'connected') return [{ action: 'check', label: ROW_BUTTONS.check }, remove]
   return [remove]
 }
 
-export function rowModel (row: ModelRowView, index: number, total: number, now: number): RowModel {
+/** `total` is how many rows answer `LLM_0_1`, the others that are listed under Nodes among them: the order the row moves in. */
+export function rowModel (row: ModelRowView, total: number, now: number): RowModel {
   const health = healthWords(row, now)
   const parts = {
     id: row.id,
@@ -58,18 +56,18 @@ export function rowModel (row: ModelRowView, index: number, total: number, now: 
     models: modelsWords(row.models),
     health,
     usage: usageWords(row),
-    position: index + 1,
-    canUp: index > 0,
-    canDown: index < total - 1,
+    position: row.position,
+    canUp: row.position > 1,
+    canDown: row.position < total,
     actions: actionsOf(row, now),
     choice: choiceOf(row),
     removeWords: removeWords(row),
-    removeLabel: row.kind === 'claude-code' ? ROW_BUTTONS.disconnect : ROW_BUTTONS.remove
+    removeLabel: ROW_BUTTONS.disconnect
   }
   return { ...parts, signature: JSON.stringify(parts) }
 }
 
-export const rowModels = (list: Pick<ModelsList, 'rows'>, now: number): RowModel[] => list.rows.map((row, at) => rowModel(row, at, list.rows.length, now))
+export const rowModels = (list: Pick<ModelsList, 'rows' | 'others'>, now: number): RowModel[] => list.rows.map((row) => rowModel(row, list.rows.length + list.others, now))
 
 /** What a new list does to the rows drawn: the ones to make again (new, or drawn differently), the ones to leave as they are, and the ones that are gone. */
 export interface RowDiff {

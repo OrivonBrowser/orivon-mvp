@@ -1,6 +1,6 @@
-# Design notes: model providers
+# Design notes: the engine
 
-Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
+Why the code here has its shape. Read it only when changing one of these decisions; [`../README.md`](../README.md) is the map.
 
 **[`pi-bridge.ts`](pi-bridge.ts) asks the models the library's catalogue marks as thinking adaptively to think, and shows the summary, on purpose.** Without a `thinking` field the Claude models of the 5 generation think by their own default but send the reasoning as empty text, and Opus 4.7 and 4.8 do not think at all, so an integration that reads `reasoning` items gets none that say anything. For a model whose catalogue entry carries `compat.forceAdaptiveThinking` the call is made with `thinkingEnabled` and `thinkingDisplay: 'summarized'`, and the request carries `thinking: { type: 'adaptive', display: 'summarized' }` and nothing else about thinking (but the binding a given-back block asks for, below): no effort, so the model keeps its own, which is a service default this build does not choose for the person; no budget and no `disabled`, which Sonnet 5.5, Opus 5.5 and Fable 5 and 5.1 answer with a 400 (`tests/pi-bridge-thinking.test.ts`).
 

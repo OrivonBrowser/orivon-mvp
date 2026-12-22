@@ -60,7 +60,7 @@ interface Admitted {
   readonly metered: MeteredCall | null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, confirmEach, fallbackToPerRequest, followsNoOffchain, noteLookup, say }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, confirmEach, followsNoOffchain, noteLookup, say }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
   const asking = { budgets, askSpent, now }
@@ -205,7 +205,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       code,
       waitWords: module.waitWords
     })
-    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
+    const payment = paymentWalk()
     const alone = answersAlone(found.moduleCode, fn)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
@@ -313,7 +313,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     let handedOver = false
-    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
+    const payment = paymentWalk()
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))

@@ -17,7 +17,7 @@ const CLAUDE = [
 ]
 
 const row = (over: Partial<ModelRowView> = {}, choice: Partial<ModelRowView['choice']> = {}): ModelRowView => ({
-  id: 'claude-code', kind: 'claude-code', kindLabel: 'Your Claude Code', name: 'Claude Code', billing: 'subscription', local: true, on: true, position: 1, models: CLAUDE,
+  id: 'claude-code', kind: 'claude-code', kindLabel: 'Your Claude Code', name: 'Claude Code', billing: 'subscription', local: true, program: { version: '', plan: '', modelsFrom: 'not-asked', modelsFallback: '' }, on: true, position: 1, models: CLAUDE,
   choice: { defaultModel: 'default', model: null, effort: null, modelListed: true, effortListed: true, ...choice }, state: 'connected', reason: '', words: '', calls: 0, inputTokens: 0, outputTokens: 0, ...over
 })
 
@@ -46,7 +46,7 @@ describe('the model list', () => {
   })
 
   it('names the model Default stands for when it is not itself called Default', () => {
-    const choice = choiceOf(row({ kind: 'anthropic', models: [model('a', 'Claude A'), model('b', 'Claude B')] }, { defaultModel: 'a' }))
+    const choice = choiceOf(row({ models: [model('a', 'Claude A'), model('b', 'Claude B')] }, { defaultModel: 'a' }))
     expect(labels(choice?.model.options ?? [])).toEqual(['Default (Claude A)', 'Claude A', 'Claude B'])
   })
 
@@ -69,7 +69,7 @@ describe('the model list', () => {
   })
 
   it('shows no line for a model that has no description', () => {
-    const choice = choiceOf(row({ kind: 'anthropic', models: [model('a', 'Claude A')] }, { defaultModel: 'a' }))
+    const choice = choiceOf(row({ models: [model('a', 'Claude A')] }, { defaultModel: 'a' }))
     expect(choice?.model.note).toBe('')
   })
 
@@ -103,7 +103,7 @@ describe('the effort list', () => {
 
   it('is not offered when the model that runs takes no effort', () => {
     expect(choiceOf(row({}, { model: 'claude-haiku-4-5' }))?.effort).toBeNull()
-    expect(choiceOf(row({ kind: 'ollama', models: [model('m', 'Llama')] }, { defaultModel: 'm' }))?.effort).toBeNull()
+    expect(choiceOf(row({ models: [model('m', 'Llama')] }, { defaultModel: 'm' }))?.effort).toBeNull()
   })
 
   it('follows the model that runs: the default when the model chosen is gone', () => {
@@ -123,14 +123,13 @@ describe('the effort list', () => {
   })
 
   it('carries the line that says a higher effort uses more, only when the effort is offered', () => {
-    expect(choiceOf(row())?.help).toBe('A higher effort thinks longer and uses more of the plan or key.')
+    expect(choiceOf(row())?.help).toBe('A higher effort thinks longer and uses more of the plan.')
     expect(choiceOf(row({}, { model: 'claude-haiku-4-5' }))?.help).toBe('')
   })
 })
 
 describe('asking the program again', () => {
-  it('is offered for the person’s Claude Code and no other connection', () => {
+  it('is offered for the person’s Claude Code', () => {
     expect(choiceOf(row())?.detect).toBe(true)
-    expect(choiceOf(row({ kind: 'anthropic', models: [model('a', 'Claude A')] }, { defaultModel: 'a' }))?.detect).toBe(false)
   })
 })

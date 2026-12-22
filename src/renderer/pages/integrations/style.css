@@ -215,9 +215,6 @@
   .engine-sheet .sheet-note { margin: 0; }
   .sheet-message { margin: 0; color: var(--wdanger-text); font-size: 13px; overflow-wrap: anywhere; }
   .sheet-message:empty { display: none; }
-  .plan-words { display: grid; gap: 6px; }
-  .plan-words p { margin: 0; }
-  .plan-title { color: var(--wink-strong); font-weight: 600; }
   .claude-found { margin: 0; color: var(--wink-strong); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .model-row { flex-wrap: wrap; row-gap: 8px; }
   .model-lead { display: flex; align-items: center; gap: 4px; width: 88px; flex: none; }
@@ -242,7 +239,4 @@
   .model-choice-note.gone { color: var(--wwarn-text); }
   .model-choice-refusal { flex: 1 1 100%; margin: 0; color: var(--wdanger-text); font-size: 13px; overflow-wrap: anywhere; }
   .models-others, .models-private { margin: 12px 2px 0; max-width: 640px; }
-  .models-fallback { margin-top: 22px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
-  .models-fallback-text { display: grid; gap: 2px; max-width: 640px; font-size: 14px; }
-  .models-fallback-text .muted { font-size: 13px; }
 }

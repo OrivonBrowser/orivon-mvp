@@ -6,18 +6,16 @@ in an answer or a refusal that names a provider.
 
 | File | What it is |
 |---|---|
-| `canonical-models.ts` | the catalogue's id for a name a service gives a model. Nothing the browser runs reads it |
 | `site-listing.ts` | the one list of models a site is offered, made of what every provider lists: a model two providers say is one (`known`) is one entry with the least of what they allow, and a model none says it knows has an id made for this site alone |
 | `site-key.ts` | the key those ids are made from: 32 random bytes, made once and kept in the credential vault |
-| `known-models.ts` | the library's catalogue of the models of every service it has one for, as one map. Nothing the browser runs reads it |
 | `site-face.ts` | `faceTable`: the table of providers with the providers of `LLM_0_1` handed to a site behind a wrapper that reads the site's ids and passes each provider its own |
 
-[`../install-models.ts`](../install-models.ts) is the wiring: it builds the face over the vault and `install-standards.ts` puts it in charge of the order.
+`install-standards.ts` is the wiring: it builds the face over the vault and puts it in charge of the order.
 
 **Tied to Electron?** No file here. A test hands each file a key, providers written by hand and the real router.
 
-**What it depends on.** [`../model-providers/`](../model-providers/README.md) (the credential vault), [`../standard-router.ts`](../standard-router.ts) and [`../router-types.ts`](../router-types.ts) (the provider and the table), [`../who-pays.ts`](../who-pays.ts) (the rule about who pays),
-[`../../../broker/errors.ts`](../../../broker/errors.ts) and [`../../../broker/policy/principal.ts`](../../../broker/policy/principal.ts). `canonical-models.ts` and `known-models.ts` also read `../model-providers/`'s catalogue types.
+**What it depends on.** [`../../keyring/credential-vault.ts`](../../keyring/credential-vault.ts), [`../standard-router.ts`](../standard-router.ts) and [`../router-types.ts`](../router-types.ts) (the provider and the table), [`../who-pays.ts`](../who-pays.ts) (the rule about who pays),
+[`../../../broker/errors.ts`](../../../broker/errors.ts) and [`../../../broker/policy/principal.ts`](../../../broker/policy/principal.ts).
 
 **What it must never import.** `electron`; the model library; a service's or a vendor's name, or a list of models: what a model is, its provider says.
 

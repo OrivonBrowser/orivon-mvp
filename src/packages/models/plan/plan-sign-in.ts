@@ -2,7 +2,7 @@
 // dynamic client, PKCE, a loopback redirect, a code exchange that must carry the scope the plan needs, a refresh that replaces the refresh
 // token, and a revocation. Plain TypeScript over the `fetch` it is given (held to OpenAI's sign-in origin): where the redirect is read belongs
 // to `plan-redirect.ts`.
-import type { LibraryFetch } from '../../../main/standards/model-providers/guarded-fetch.js'
+import type { LibraryFetch } from '../engine/guarded-fetch.js'
 import { b64url, fromB64url, randomBytes, sameText, sha256, utf8 } from './plan-encoding.js'
 
 export const OPENAI_ISSUER = 'https://auth.openai.com'

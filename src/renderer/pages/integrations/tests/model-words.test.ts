@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelRowView } from '../../../../main/standards/models-view.js'
 import {
-  BILLING_WORDS, CHOICE_WORDS, CLAUDE_SHEET, EFFORT_WORDS, FALLBACK_WORDS, KEY_SHEET, LOCAL_SHEET, PLAN_SHEET, choiceGroupWords, claudeFoundWords, clockWords, countWords, defaultModelWords, healthWords, kindWords, modelsWords, movedWords,
+  BILLING_WORDS, CHOICE_WORDS, CLAUDE_SHEET, EFFORT_WORDS, choiceGroupWords, claudeFoundWords, clockWords, countWords, defaultModelWords, healthWords, kindWords, modelsWords, movedWords,
   refusedWords, removeWords, usageWords
 } from '../model-words.js'
 
@@ -9,7 +9,7 @@ const NOW = new Date(2026, 10, 6, 15, 30).getTime()
 const at = (hour: number, minute: number, day = 6): number => new Date(2026, 10, day, hour, minute).getTime()
 
 const row = (over: Partial<ModelRowView> = {}): ModelRowView => ({
-  id: 'c1', kind: 'openai-compatible', kindLabel: 'OpenAI-compatible server', name: 'Home server', billing: 'none', local: true, on: true, position: 1, models: [], choice: { model: null, effort: null, modelListed: true, effortListed: true, defaultModel: '' }, state: 'connected', reason: '', words: '',
+  id: 'c1', kind: 'claude-code', kindLabel: 'Your Claude Code', name: 'Claude Code', billing: 'subscription', local: true, program: { version: '', plan: '', modelsFrom: 'not-asked', modelsFallback: '' }, on: true, position: 1, models: [], choice: { model: null, effort: null, modelListed: true, effortListed: true, defaultModel: '' }, state: 'connected', reason: '', words: '',
   calls: 0, inputTokens: 0, outputTokens: 0, ...over
 })
 
@@ -18,18 +18,13 @@ describe('how a connection is doing', () => {
     expect(healthWords(row(), NOW)).toEqual({ tone: 'ok', words: 'Connected' })
   })
 
-  it('says a key the service refused needs a new key, with the fixed words of why', () => {
-    const words = healthWords(row({ kind: 'anthropic', state: 'needs-sign-in', reason: 'auth', words: 'The service did not accept the key.' }), NOW)
-    expect(words).toEqual({ tone: 'danger', words: 'Needs a new key: The service did not accept the key.' })
-  })
-
-  it('says a plan or a Claude Code that is signed out needs a sign-in', () => {
-    expect(healthWords(row({ kind: 'chatgpt-plan', state: 'needs-sign-in', reason: 'auth', words: 'Sign in again.' }), NOW).words).toBe('Needs sign-in: Sign in again.')
-    expect(healthWords(row({ kind: 'claude-code', state: 'needs-sign-in', reason: 'auth' }), NOW).words).toBe('Needs sign-in')
+  it('says a Claude Code that is signed out needs a sign-in, with the fixed words of why', () => {
+    expect(healthWords(row({ state: 'needs-sign-in', reason: 'auth', words: 'Sign in again.' }), NOW)).toEqual({ tone: 'danger', words: 'Needs sign-in: Sign in again.' })
+    expect(healthWords(row({ state: 'needs-sign-in', reason: 'auth' }), NOW).words).toBe('Needs sign-in')
   })
 
   it('says a spent plan is at its usage limit and when Orivon asks again, never when it lifts', () => {
-    const words = healthWords(row({ kind: 'chatgpt-plan', billing: 'subscription', state: 'usage-limit', reason: 'usage-limit', retryAt: at(15, 40) }), NOW)
+    const words = healthWords(row({ state: 'usage-limit', reason: 'usage-limit', retryAt: at(15, 40) }), NOW)
     expect(words.tone).toBe('warn')
     expect(words.words).toBe('Usage limit reached. Orivon does not know when it lifts and asks again at 15:40.')
   })
@@ -63,11 +58,9 @@ describe('how a connection is paid', () => {
     for (const each of Object.values(BILLING_WORDS)) expect(each.detail).toMatch(/\.$/)
   })
 
-  it('puts the kind, the billing and where it runs on one line', () => {
-    expect(kindWords(row())).toBe('OpenAI-compatible server · No charge · reached directly on this computer or a home network')
-    expect(kindWords(row({ kind: 'anthropic', kindLabel: 'Anthropic', billing: 'per-request', local: false }))).toBe('Anthropic · Per request')
-    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '2.1.0', plan: 'max', modelsFrom: 'detected', modelsFallback: '' } }))).toBe('Your Claude Code · Subscription · version 2.1.0')
-    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '', plan: '', modelsFrom: 'not-asked', modelsFallback: '' } }))).toBe('Your Claude Code · Subscription · on this computer')
+  it('puts the kind, the billing and the version on one line', () => {
+    expect(kindWords(row({ program: { version: '2.1.0', plan: 'max', modelsFrom: 'detected', modelsFallback: '' } }))).toBe('Your Claude Code · Subscription · version 2.1.0')
+    expect(kindWords(row())).toBe('Your Claude Code · Subscription · on this computer')
   })
 })
 
@@ -90,39 +83,18 @@ describe('what a connection offers and used', () => {
 })
 
 describe('what removing drops', () => {
-  it('says what a key, a server, the plan and the person\'s Claude Code each lose', () => {
-    expect(removeWords({ kind: 'anthropic', name: 'Anthropic' })).toContain('deletes its key from this computer')
-    expect(removeWords({ kind: 'ollama', name: 'Ollama' })).toContain('deletes its address and any key')
-    expect(removeWords({ kind: 'chatgpt-plan', name: 'ChatGPT plan' })).toContain('signs this browser out of your ChatGPT plan')
-    const claude = removeWords({ kind: 'claude-code', name: 'Claude Code' })
+  it('says what disconnecting the person\'s Claude Code loses, and what it leaves', () => {
+    const claude = removeWords({ name: 'Claude Code' })
     expect(claude).toContain('Your Claude Code itself is not touched')
-    for (const kind of ['anthropic', 'ollama', 'chatgpt-plan', 'claude-code'] as const) expect(removeWords({ kind, name: 'X' })).toContain('place in the order')
+    expect(claude).toContain('place in the order')
+    expect(claude).toContain('record of calls')
   })
 })
 
 describe('the sheets', () => {
-  it('say before asking that a key is kept encrypted, never shown again and never given to a site', () => {
-    expect(KEY_SHEET.how).toMatch(/never shown again/)
-    expect(KEY_SHEET.how).toMatch(/never given to a site/)
-  })
-
-  it('say a server is reached directly from this computer, through no tunnel', () => {
-    expect(LOCAL_SHEET.how).toMatch(/directly/)
-    expect(LOCAL_SHEET.how).toMatch(/never goes through your tunnel/)
-  })
-
-  it('say the sign-in is the service\'s own page and what to do when it does not finish', () => {
-    expect(PLAN_SHEET.how).toMatch(/never your password/)
-    expect(PLAN_SHEET.fails).toMatch(/press the button again/)
-  })
-
   it('say Claude Code runs under the person\'s own plan and that the responsibility is theirs', () => {
     expect(CLAUDE_SHEET.how).toMatch(/your own Claude Code, under your plan/i)
     expect(CLAUDE_SHEET.terms).toMatch(/responsibility/)
-  })
-
-  it('say the fallback may cost money', () => {
-    expect(FALLBACK_WORDS).toMatch(/can cost money/)
   })
 
   it('say what the check of Claude Code found, or why it did not pass', () => {
@@ -151,8 +123,8 @@ describe('the words of the choice of a model and an effort', () => {
     expect(Object.entries(EFFORT_WORDS)).toEqual([['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']])
   })
 
-  it('says a higher effort thinks longer and uses more of the plan or key, and what each gone choice means', () => {
-    expect(CHOICE_WORDS.effortHelp).toBe('A higher effort thinks longer and uses more of the plan or key.')
+  it('says a higher effort thinks longer and uses more of the plan, and what each gone choice means', () => {
+    expect(CHOICE_WORDS.effortHelp).toBe('A higher effort thinks longer and uses more of the plan.')
     expect(CHOICE_WORDS.modelStale).toMatch(/no longer offered.*default/)
     expect(CHOICE_WORDS.effortStale).toMatch(/not offered.*default/)
   })

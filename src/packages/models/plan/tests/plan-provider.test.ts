@@ -1,73 +1,76 @@
-// The ChatGPT plan as a provider of `LLM_0_1`, through the real library, the sessions of its sign-in and a stand-in for the route
-// (test/integrations/plan-responses-fixture.ts): what the route is sent, how each failure it can send ends the call, and what the connection's
-// health says after it.
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+// The ChatGPT plan answering `LLM_0_1` through the package: the real library, the sessions of its sign-in and a stand-in for the route (test/integrations/plan-responses-fixture.ts): what the route is sent,
+// how each failure it can send ends the call, and what the connection's health says after it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ISSUER, createPlanAuth, planAuthFetch } from '../../../../../test/integrations/plan-auth-fixture.ts'
 import { createResponsesFixture, responsesFetch } from '../../../../../test/integrations/plan-responses-fixture.ts'
 import type { ResponsesPlan } from '../../../../../test/integrations/plan-responses-fixture.ts'
-import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
-import { createCallLedger } from '../../../../main/standards/model-providers/call-ledger.js'
-import type { ModelConnection } from '../../../../main/standards/model-providers/connection.js'
-import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
-import { USAGE_PROBE_MS, createModelHealth } from '../../../../main/standards/model-providers/model-health.js'
-import { createModelProvider } from '../../../../main/standards/model-providers/model-provider.js'
-import { DEFAULT_OUTPUT_TOKENS } from '../../../../main/standards/model-providers/model-types.js'
-import type { ModelRequest } from '../../../../main/standards/model-providers/model-types.js'
-import { createPiRunner } from '../../../../main/standards/model-providers/pi-bridge.js'
-import type { PiRunner } from '../../../../main/standards/model-providers/pi-bridge.js'
+import { FAILURE_WORDS } from '../../../../standards/llm/failure-words.js'
+import { DEFAULT_OUTPUT_TOKENS } from '../../../../standards/llm/model-types.js'
+import type { ModelRequest } from '../../../../standards/llm/model-types.js'
+import type { PiRunner } from '../../engine/pi-bridge.js'
+import { createConnectionStore } from '../../integration/connection-store.js'
+import { createEngine } from '../../integration/engine-adapter.js'
+import { createKeyStore } from '../../integration/key-store.js'
+import { USAGE_PROBE_MS, createModelHealth } from '../../integration/model-health.js'
+import { createPlan } from '../../integration/plan-adapter.js'
+import { createProvider } from '../../integration/provider.js'
+import { context, errors, memoryText, read } from '../../integration/tests/support.js'
+import { createUsageRecord } from '../../integration/usage-record.js'
 import { PLAN_ADDED_TOKENS, PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS } from '../plan-connection.js'
 import { BYTES_PER_OUTPUT_TOKEN, cutUsage } from '../plan-output.js'
-import { createPlanSessions } from '../plan-sessions.js'
-import { REJECTED_FIELDS } from '../plan-request.js'
-import { beginSignIn, completeSignIn, readCallback } from '../plan-sign-in.js'
-import type { Endpoints } from '../plan-sign-in.js'
-import { context, read } from '../../../../main/standards/model-providers/tests/provider-support.js'
+import { planRequestBody, REJECTED_FIELDS } from '../plan-request.js'
+import { fakeNet, fakeSecrets, requestFor } from './plan-support.js'
+
+/** The library's runner is stood in for where a test names one: everything else of the engine is real. */
+const library = vi.hoisted(() => ({ runner: undefined as unknown }))
+vi.mock('../../engine/pi-bridge.js', async (original) => {
+  const real = await original<typeof import('../../engine/pi-bridge.js')>()
+  return { ...real, createPiRunner: (deps: Parameters<typeof real.createPiRunner>[0]) => (library.runner as PiRunner | undefined) ?? real.createPiRunner(deps) }
+})
 
 const START = 1_800_000_000_000
-const ID = 'model-0123456789ab'
-const ENDPOINTS: Endpoints = { authorize: `${ISSUER}/api/accounts/authorize`, token: `${ISSUER}/api/accounts/oauth/token`, revocation: `${ISSUER}/api/accounts/oauth/revoke`, jwks: `${ISSUER}/.well-known/jwks.json` }
-const CONNECTION: ModelConnection = { id: ID, kind: PLAN_KIND, name: 'ChatGPT plan', baseUrl: PLAN_ADDRESS, billing: 'subscription', models: PLAN_MODELS.map((model) => ({ ...model })), addedAt: START, refreshedAt: START }
 
-let dir: string
 let clock = START
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'orivon-plan-provider-'))
   clock = START
+  library.runner = undefined
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
-  vi.restoreAllMocks()
-})
+afterEach(() => { vi.restoreAllMocks() })
 
-async function rig (runner: PiRunner = createPiRunner()) {
+async function rig (runner?: PiRunner) {
+  library.runner = runner
   const auth = createPlanAuth(() => clock)
   const wire = planAuthFetch(auth).fetch
   const route = createResponsesFixture()
-  const vault = createCredentialVault({ path: join(dir, 'model-credentials.json'), storage: createFakeKeyring() })
-  const sessions = createPlanSessions({ vault, fetch: wire, now: () => clock })
-  const attempt = await beginSignIn(ENDPOINTS, 'urn:host')
-  const callback = readCallback(auth.redirectFor(attempt.url), attempt)
-  if (!callback.ok) throw new Error('refused')
-  const signed = await completeSignIn(wire, ENDPOINTS, attempt, callback, clock)
-  if (!signed.ok) throw new Error('failed')
-  await sessions.keep(ID, signed.tokens)
+  const kept = memoryText()
+  const secrets = fakeSecrets()
+  const net = fakeNet()
+  const plan = createPlan({ net: net.net, secrets, kept, fetch: wire, now: () => clock })
+  const engine = createEngine({ planRequest: planRequestBody, now: () => clock })
+  const store = createConnectionStore({ kinds: engine.kinds, kept, now: () => clock })
+  const keys = createKeyStore({ secrets, kept })
+  const health = createModelHealth(() => clock, FAILURE_WORDS)
+  const usage = createUsageRecord({ kept, now: () => clock })
+  const made = store.add({ kind: PLAN_KIND, name: 'ChatGPT plan', baseUrl: PLAN_ADDRESS, billing: 'subscription', models: PLAN_MODELS.map((model) => ({ ...model })) })
+  if (!made.ok) throw new Error(made.reason)
+  const ID = made.connection.id
+  const signed = await plan.signIn(undefined, (url) => { void net.send(requestFor(auth.redirectFor(url))) }, new AbortController().signal)
+  if (!signed.ok) throw new Error(signed.words)
+  await plan.keep(ID, signed.tokens)
   route.accept = signed.tokens.access
-  const ledger = createCallLedger({ now: () => clock })
-  const health = createModelHealth(() => clock)
-  const made = createModelProvider({ connection: CONNECTION, vault, ledger, health, runner, plan: sessions, fetchFor: () => responsesFetch(route), partiesOf: () => ({ caller: 'https://bisq.eth' }), now: () => clock })
-  return { auth, route, sessions, health, ledger, made, tokens: signed.tokens }
+  // With the paid switch on, a call a plan could not answer ends with the failure's own kind, which is what these read; with it off it ends `limit` (`provider.test.ts`).
+  store.setPaid(true)
+  const provider = createProvider({ engine, store, keys, health, usage, plan, fetchFor: () => responsesFetch(route), errors, now: () => clock })
+  return { ID, auth, route, plan, health, usage, store, keys, kept, engine, provider, tokens: signed.tokens }
 }
 
 const ask = (text: string, extra: Partial<ModelRequest> = {}): ModelRequest => ({ input: [{ role: 'user', parts: [{ type: 'text', text }] }], ...extra })
-const live = () => context({ deadlineAt: clock + 30_000 })
+const live = () => context({ siteId: 'https://bisq.eth', deadlineAt: clock + 30_000 })
 
-async function respond (r: Awaited<ReturnType<typeof rig>>, request: ModelRequest = ask('Hello'), plan?: ResponsesPlan) {
-  if (plan !== undefined) r.route.queue(plan)
-  return await read(await r.made.call('LLM_0_1', 'respond', [request], live()))
+async function respond (r: Awaited<ReturnType<typeof rig>>, request: ModelRequest = ask('Hello'), script?: ResponsesPlan) {
+  if (script !== undefined) r.route.queue(script)
+  return await read(await r.provider.respond?.(live(), request))
 }
 
 describe('what the route is sent', () => {
@@ -98,7 +101,7 @@ describe('what the route is sent', () => {
     expect(r.route.seen).toHaveLength(1)
     expect(r.route.seen[0]).toMatchObject({ method: 'POST', path: '/v1/responses' })
     expect(r.route.seen[0]?.headers['authorization']).toBe(`Bearer ${r.tokens.access}`)
-    expect(r.ledger.entries()[0]).toMatchObject({ provider: ID, destination: 'https://api.openai.com', outcome: 'end' })
+    expect(r.usage.today(r.ID)).toMatchObject({ calls: 1, inputTokens: 10, outputTokens: 4, outcomes: { end: 1 } })
   })
 
   it('stores nothing, streams, and carries none of the fields the route rejects, however the request asks', async () => {
@@ -151,33 +154,33 @@ describe('what the route is sent', () => {
     expect(answer.final?.stopReason).toBe('tool')
   })
 
-  it('is paid for by the plan, and holds the sign-in as no key', () => {
-    return rig().then(async (r) => {
-      expect(r.made.billing).toBe('subscription')
-      expect(r.made.where).toBe('the service you connected')
-      const raw = JSON.stringify(r.route.seen)
-      expect(raw).not.toContain(r.tokens.refresh)
-      expect(await r.made.call('LLM_0_1', 'models', [], live())).toHaveLength(PLAN_MODELS.length)
-    })
+  it('is paid for by the plan, and holds the sign-in as no key', async () => {
+    const r = await rig()
+    await respond(r)
+    expect(r.store.list()[0]?.billing).toBe('subscription')
+    expect(r.keys.has(r.ID)).toBe(false)
+    expect(JSON.stringify(r.route.seen)).not.toContain(r.tokens.refresh)
+    expect(JSON.stringify([...r.kept.held])).not.toContain(r.tokens.refresh)
+    expect(await r.provider.models?.(context())).toHaveLength(PLAN_MODELS.length)
   })
 })
 
 describe('a plan that is spent', () => {
-  const kind = (answer: Awaited<ReturnType<typeof read>>): string | undefined => answer.error?.platformCode
+  const kind = (answer: Awaited<ReturnType<typeof read>>): string | undefined => (answer.error as { kind?: string } | undefined)?.kind
 
   it('is a usage limit: new requests pause, the health says so, and no reset time is guessed', async () => {
     const r = await rig()
     const first = await respond(r, ask('Hello'), 'usage-limit')
     expect(kind(first)).toBe('usage-limit')
-    expect(r.health.stateOf(ID)).toBe('usage-limit')
-    expect(r.health.conditionOf(ID)).toMatchObject({ reason: 'usage-limit', strikes: 1, probeAt: START + USAGE_PROBE_MS })
-    expect(JSON.stringify(r.health.conditionOf(ID))).not.toMatch(/reset/i)
+    expect(r.health.stateOf(r.ID)).toBe('usage-limit')
+    expect(r.health.conditionOf(r.ID)).toMatchObject({ reason: 'usage-limit', strikes: 1, probeAt: START + USAGE_PROBE_MS })
+    expect(JSON.stringify(r.health.conditionOf(r.ID))).not.toMatch(/reset/i)
     const sent = r.route.seen.length
     const second = await respond(r, ask('Hello again'))
     expect(kind(second)).toBe('usage-limit')
     expect(r.route.seen).toHaveLength(sent)
-    expect(r.health.conditionOf(ID)?.strikes).toBe(1)
-    expect(r.health.conditionOf(ID)?.probeAt).toBe(START + USAGE_PROBE_MS)
+    expect(r.health.conditionOf(r.ID)?.strikes).toBe(1)
+    expect(r.health.conditionOf(r.ID)?.probeAt).toBe(START + USAGE_PROBE_MS)
   })
 
   it('lets one request through when the probe is due, pauses again when it fails, and is connected when one answers', async () => {
@@ -188,19 +191,19 @@ describe('a plan that is spent', () => {
     const probe = await respond(r, ask('two'), 'usage-limit')
     expect(kind(probe)).toBe('usage-limit')
     expect(r.route.seen).toHaveLength(2)
-    expect(r.health.conditionOf(ID)).toMatchObject({ strikes: 2, probeAt: clock + USAGE_PROBE_MS })
+    expect(r.health.conditionOf(r.ID)).toMatchObject({ strikes: 2, probeAt: clock + USAGE_PROBE_MS })
     clock += USAGE_PROBE_MS
     const answer = await respond(r, ask('three'))
     expect(answer.error).toBeUndefined()
-    expect(r.health.stateOf(ID)).toBe('connected')
+    expect(r.health.stateOf(r.ID)).toBe('connected')
   })
 
   it('lets requests through at once when the person asks to try again', async () => {
     const r = await rig()
     await respond(r, ask('one'), 'usage-limit')
-    r.health.resume(ID)
+    r.health.resume(r.ID)
     expect((await respond(r, ask('two'))).error).toBeUndefined()
-    expect(r.health.stateOf(ID)).toBe('connected')
+    expect(r.health.stateOf(r.ID)).toBe('connected')
   })
 
   it('is the answer, and the connection is paused after it, when the limit arrives as the failed event of a stream that had begun', async () => {
@@ -208,7 +211,7 @@ describe('a plan that is spent', () => {
     const answer = await respond(r, ask('Hello'), 'usage-limit-in-stream')
     expect(answer.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Starting')
     expect(kind(answer)).toBe('usage-limit')
-    expect(r.health.stateOf(ID)).toBe('usage-limit')
+    expect(r.health.stateOf(r.ID)).toBe('usage-limit')
     const sent = r.route.seen.length
     expect(kind(await respond(r, ask('again')))).toBe('usage-limit')
     expect(r.route.seen).toHaveLength(sent)
@@ -217,16 +220,19 @@ describe('a plan that is spent', () => {
   it('is a usage limit for a person in a workplace too', async () => {
     const r = await rig()
     expect(kind(await respond(r, ask('Hello'), 'workplace-limit'))).toBe('usage-limit')
-    expect(r.health.stateOf(ID)).toBe('usage-limit')
+    expect(r.health.stateOf(r.ID)).toBe('usage-limit')
   })
 
   it('never asks the person to sign in again for a plan that is spent', async () => {
     const r = await rig()
     await respond(r, ask('Hello'), 'usage-limit')
-    expect(r.health.conditionOf(ID)?.state).not.toBe('needs-sign-in')
-    expect(await r.sessions.signedIn(ID)).toBe(true)
+    expect(r.health.conditionOf(r.ID)?.state).not.toBe('needs-sign-in')
+    expect(await signedIn(r)).toBe(true)
   })
 })
+
+/** Whether the record of the sign-in is still kept and usable. */
+const signedIn = async (r: Awaited<ReturnType<typeof rig>>): Promise<boolean> => r.plan.signInState(r.ID) !== 'signed-out'
 
 describe('the other codes of the route', () => {
   it.each<[ResponsesPlan, string, string]>([
@@ -242,10 +248,10 @@ describe('the other codes of the route', () => {
     // A 401 is sent once more with a renewed token; the route says the same the second time.
     if (plan === 'invalid-user') r.route.queue('invalid-user')
     const answer = await respond(r, ask('Hello'), plan)
-    expect(answer.error?.platformCode).toBe(expected)
-    expect(r.health.stateOf(ID)).not.toBe('needs-sign-in')
-    expect(await r.sessions.signedIn(ID)).toBe(true)
-    if (expected !== 'model-unavailable') expect(r.health.stateOf(ID)).toBe(state)
+    expect((answer.error as { kind?: string } | undefined)?.kind).toBe(expected)
+    expect(r.health.stateOf(r.ID)).not.toBe('needs-sign-in')
+    expect(await signedIn(r)).toBe(true)
+    if (expected !== 'model-unavailable') expect(r.health.stateOf(r.ID)).toBe(state)
   })
 })
 
@@ -259,7 +265,7 @@ describe('an access token the route refuses', () => {
     expect(r.route.seen).toHaveLength(2)
     expect(r.route.seen[0]?.headers['authorization']).toBe(`Bearer ${r.tokens.access}`)
     expect(r.route.seen[1]?.headers['authorization']).toBe(`Bearer ${r.auth.lastAccess()}`)
-    expect(r.health.stateOf(ID)).toBe('connected')
+    expect(r.health.stateOf(r.ID)).toBe('connected')
   })
 
   it('is renewed only once a request: a route that refuses the new token as well is a sign-in that is needed', async () => {
@@ -267,7 +273,7 @@ describe('an access token the route refuses', () => {
     r.route.accept = undefined
     r.route.queue('unauthorized')
     const answer = await respond(r, ask('Hello'), 'unauthorized')
-    expect(answer.error?.platformCode).toBe('auth')
+    expect((answer.error as { kind?: string } | undefined)?.kind).toBe('auth')
     expect(r.auth.refreshes.asked).toBe(1)
     expect(r.route.seen).toHaveLength(2)
   })
@@ -277,9 +283,9 @@ describe('an access token the route refuses', () => {
     r.route.accept = 'a token no one has'
     r.auth.refresh = 'spent'
     const answer = await respond(r, ask('Hello'))
-    expect(answer.error?.platformCode).toBe('auth')
-    expect(r.health.stateOf(ID)).toBe('needs-sign-in')
-    expect(await r.sessions.signedIn(ID)).toBe(false)
+    expect((answer.error as { kind?: string } | undefined)?.kind).toBe('auth')
+    expect(r.health.stateOf(r.ID)).toBe('needs-sign-in')
+    expect(await signedIn(r)).toBe(false)
   })
 
   it('is a failure of the connection, and no sign-out, when the sign-in service could not be asked', async () => {
@@ -287,21 +293,19 @@ describe('an access token the route refuses', () => {
     r.route.accept = 'a token no one has'
     r.auth.refresh = 'down'
     const answer = await respond(r, ask('Hello'))
-    expect(answer.error?.platformCode).toBe('connection')
-    expect(await r.sessions.signedIn(ID)).toBe(true)
-    expect(r.health.stateOf(ID)).toBe('failing')
+    expect((answer.error as { kind?: string } | undefined)?.kind).toBe('connection')
+    expect(await signedIn(r)).toBe(true)
+    expect(r.health.stateOf(r.ID)).toBe('failing')
   })
 })
 
-describe('a plan connection with no way to renew its sign-in', () => {
-  it('is never asked with the record of the sign-in as a key', async () => {
+describe('a plan connection with no way to sign in', () => {
+  it('is never asked, and its record is never sent as a key', async () => {
     const r = await rig()
-    const vault = createCredentialVault({ path: join(dir, 'other.json'), storage: createFakeKeyring() })
-    await vault.put(ID, JSON.stringify({ v: 1, clientId: 'x', subject: 'y' }))
-    const made = createModelProvider({ connection: CONNECTION, vault, ledger: createCallLedger({ now: () => clock }), health: createModelHealth(() => clock), runner: createPiRunner(), fetchFor: () => responsesFetch(r.route), partiesOf: () => ({ caller: 'https://bisq.eth' }), now: () => clock })
+    const provider = createProvider({ engine: r.engine, store: r.store, keys: r.keys, health: r.health, usage: r.usage, fetchFor: () => responsesFetch(r.route), errors, now: () => clock })
     const before = r.route.seen.length
-    const answer = await read(await made.call('LLM_0_1', 'respond', [ask('Hello')], live()))
-    expect(answer.error?.platformCode).toBe('auth')
+    const answer = await read(await provider.respond?.(live(), ask('Hello')))
+    expect(answer.error).toBeDefined()
     expect(r.route.seen).toHaveLength(before)
   })
 })
@@ -340,8 +344,8 @@ describe('the output limit of a request, which the route does not take', () => {
     // two deltas of 20 bytes arrived: 30 were passed and all 40 were sent, and a token can be one byte, so 40 is what the call is recorded at
     expect(answer.final?.usage.outputTokens).toBe(40)
     expect(seen).toEqual({ produced: 2, aborted: true, returned: true })
-    expect(r.ledger.entries()[0]).toMatchObject({ outcome: 'length', outputTokens: 40 })
-    expect(r.health.stateOf(ID)).toBe('connected')
+    expect(r.usage.today(r.ID)).toMatchObject({ outputTokens: 40, outcomes: { length: 1 } })
+    expect(r.health.stateOf(r.ID)).toBe('connected')
   })
 
   it('is 8192 tokens when the request names none', async () => {
@@ -398,10 +402,5 @@ describe('the output limit of a request, which the route does not take', () => {
     const answer = await respond(r, ask('Hello', { maxOutputTokens: 100 }))
     expect(written(answer.items)).toBe('Hello, world')
     expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
-  })
-
-  it('declares what the route adds to every call', async () => {
-    const r = await rig()
-    expect(r.made.meterOverhead).toBe(PLAN_ADDED_TOKENS)
   })
 })

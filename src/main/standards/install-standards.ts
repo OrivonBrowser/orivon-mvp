@@ -41,21 +41,31 @@ import { isConnectionLevel, type ConnectionSource } from './connection-levels.js
 import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { hostedWiringOf } from './hosted-wiring.js'
 import { installAgentReads } from './install-agent-reads.js'
-import { installModels } from './install-models.js'
+import { installClaudeCode } from './install-claude-code.js'
+import type { HistoryRetention } from './install-claude-code.js'
+import { faceTable } from './site-models/site-face.js'
+import { createSiteKey } from './site-models/site-key.js'
+import type { CredentialVault } from '../keyring/credential-vault.js'
 import { installWebFetch } from './install-web-fetch.js'
-import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
 import { readerWordCounts, useReaderWordRule } from '../verifier/reader-word.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
 import type { StandardsService } from './standards-service.js'
 
+/** What the browser gives the model connections it makes, and the face of the models it shows a site. */
+export interface ModelInputs {
+  readonly historyRetention: HistoryRetention
+  /** The vault of `model-credentials.json`, the one instance of the process: the key of the ids a site is shown is kept in it. */
+  readonly vault: CredentialVault
+}
+
 export interface InstallStandardsInputs {
   readonly websiteScore: PageScoreLookup
   /** The Web3 Score providers' side of an installed provider's level: they judge the integration that answers as they judge any other. */
   readonly integrationScores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'> & Partial<Pick<MixedScoreClient, 'integrationPending'>>
   readonly verifier: BuiltinVerifier
-  /** What the person's model connections are given of the browser; without it there are none. */
+  /** What the person's model connections are given of the browser; without it there are none, and a site is shown providers' models as they are. */
   readonly models?: ModelInputs
   /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
   readonly profileFolder?: string
@@ -155,8 +165,13 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [], registry: standards.view, changes: standards.registry })
     // A built-in row of the build names the provider that answers for it in its own description, so a row and its provider never part.
     for (const row of describeBuiltins(builtinEnv(ctx.integrations))) if (row.provider !== undefined) table.bind(row.id, row.provider)
-    const installed = models === undefined ? undefined : installModels(ctx, standards, (row, provider) => table.bind(row, provider), models)
-    standards.providers.govern(installed === undefined ? table : installed.forSites(table))
+    if (models === undefined) standards.providers.govern(table)
+    else {
+      installClaudeCode(ctx, standards, (row, provider) => table.bind(row, provider), models.historyRetention)
+      // A site is given the providers of `LLM_0_1` as one list of models in the browser's own ids (`site-models/README.md`).
+      const siteKey = createSiteKey(models.vault)
+      standards.providers.govern(faceTable(table, { key: async () => await siteKey.get() }))
+    }
     exposeRoutingForTests({
       addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },
       bind: (rowId, providerId) => { table.bind(rowId, providerId) },

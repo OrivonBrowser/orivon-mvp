@@ -1,3 +1,4 @@
+import { createModelService } from '../service.js'
 import { describe, expect, it, vi } from 'vitest'
 import { REFRESH_MS, RETRY_MS } from '../service.js'
 import { fakePlan, fakeSecrets, model, rig } from './support.js'
@@ -7,6 +8,14 @@ const HOSTED = { kind: 'openai', name: 'My service', key: KEY } as const
 const HOME = { kind: 'ollama', name: 'Home server' } as const
 
 describe('adding a connection', () => {
+  it('tells the change again once the key is kept, so what was told when the connection was listed, before its key, is not the last word', async () => {
+    const r = rig()
+    const told: boolean[] = []
+    const service = createModelService({ ...r.shared, now: () => 0, changed: () => { told.push(r.store.list().every((connection) => r.keys.has(connection.id))) } })
+    expect(await service.add({ kind: 'openai', name: 'A', key: 'sk-proj-abc' })).toEqual({ ok: true })
+    expect(told.at(-1)).toBe(true)
+  })
+
   it('checks the service with its model list, then keeps the description and the sealed key', async () => {
     const r = rig()
     expect(await r.service.add(HOSTED)).toEqual({ ok: true })

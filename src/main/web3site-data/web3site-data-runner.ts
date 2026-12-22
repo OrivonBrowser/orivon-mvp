@@ -27,7 +27,7 @@ import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import { forgetCodeFilesForDelete, loadChoices, principalsKeepingFor, siteDataForgotten, siteIdHandedFor } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
-import { modelsSlot } from '../registry-models.js'
+import { modelCallsSlot } from '../registry-models.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { allProfiles, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -143,7 +143,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       confirmedGrants: confirmedGrantsStep((origin) => { try { loadChoices().forgetConfirmedGrants(origin) } finally { siteDataForgotten() } }),
       accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin, keptByRecord) }),
       onTheFly: onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
-      modelCalls: modelCallsStep((origin) => { modelsSlot.get(ctx)?.forgetCallsOf(origin) }),
+      modelCalls: modelCallsStep((origin) => { modelCallsSlot.get(ctx)?.forgetCallsOf(origin) }),
       extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['settings']) } }),
       browserStorage: browserStorageStep({
         // Only an origin that has a partition: asking for any other would make an empty one.

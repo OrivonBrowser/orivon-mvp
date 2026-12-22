@@ -66,8 +66,10 @@ export async function sayAndWait (panel: Page, text: string): Promise<void> {
 /** A connection to a fixture service that speaks Ollama's format and lists a model that calls tools, put first among the rows that answer the AI model, so the agent's next requests are asked of it and the record of model calls holds them. */
 export async function useFixtureModel (run: ModelRun): Promise<{ readonly server: ModelServer, readonly connectionId: string }> {
   const server = await startModelServer({ flavor: 'ollama' })
-  const connection = await addConnection(run.app, { kind: 'ollama', name: 'Fixture Ollama', baseUrl: server.baseUrl }, undefined)
-  await placeFirst(run.app, connection.id)
+  const connection = await addConnection(run.app, { kind: 'ollama', name: 'Fixture Ollama', baseUrl: server.baseUrl })
+  await placeFirst(run.app)
+  // The package's page took the tab in front; it is closed, so the report and the panel stay where they were.
+  await run.chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('tab.close') })
   return { server, connectionId: connection.id }
 }
 
