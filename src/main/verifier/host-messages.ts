@@ -8,7 +8,10 @@
 
 import { BLOCK_ROOT_PATTERN, isHeaderPairs } from '../../protocols/verifier-host/protocol.js'
 import type { FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import type { ContentPointer, ContentRoot, PointerStep, Provenance } from '../../protocols/resolution/records.js'
+import type { ContentPointer, ContentRoot, PointerStep, Provenance, ResolutionFailure } from '../../protocols/resolution/records.js'
+import { LIGHT_CLIENT_FAILURES } from '../../protocols/verifier-host/light-client/helios-errors.js'
+import { SERVER_OUTCOMES, SERVER_ROLES } from '../../protocols/verifier-host/light-client/server-tally.js'
+import type { ServerCounts } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { DdocReport, Refusal } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
@@ -96,14 +99,25 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     (value['servedFrom'] === undefined || isServedFrom(value['servedFrom']))
 }
 
+function isLead (value: unknown): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isFinite(value))
+}
+
+const PAGE_FAILURES: Readonly<Record<ResolutionFailure, true>> = { 'invalid-name': true, 'not-found': true, unsupported: true, 'not-synced': true, unverifiable: true, unavailable: true }
+
+function isServerCounts (value: unknown): value is ServerCounts {
+  return isRecord(value) && (SERVER_ROLES as readonly unknown[]).includes(value['role']) && isCount(value['place']) &&
+    SERVER_OUTCOMES.every((outcome) => isCount(value[outcome]))
+}
+
 function isLightClientState (value: unknown): value is LightClientState {
   if (!isRecord(value)) return false
   switch (value.state) {
     case 'off': return true
     case 'starting': return true
     case 'syncing': return typeof value['since'] === 'number'
-    case 'synced': return typeof value['block'] === 'number' && typeof value['at'] === 'number' && (value['clockLeadMs'] === undefined || (typeof value['clockLeadMs'] === 'number' && Number.isFinite(value['clockLeadMs'])))
-    case 'failed': return typeof value['reason'] === 'string' && (value['retryAt'] === undefined || typeof value['retryAt'] === 'number') && (value['bootstrapMissing'] === undefined || value['bootstrapMissing'] === true) && (value['ownServersFailed'] === undefined || value['ownServersFailed'] === true)
+    case 'synced': return typeof value['block'] === 'number' && typeof value['at'] === 'number' && isLead(value['clockLeadMs'])
+    case 'failed': return typeof value['reason'] === 'string' && (value['retryAt'] === undefined || typeof value['retryAt'] === 'number') && (value['bootstrapMissing'] === undefined || value['bootstrapMissing'] === true) && (value['ownServersFailed'] === undefined || value['ownServersFailed'] === true) && (value['code'] === undefined || (LIGHT_CLIENT_FAILURES as readonly unknown[]).includes(value['code'])) && isLead(value['clockLeadMs'])
     default: return false
   }
 }
@@ -148,6 +162,8 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
     case 'status': return isLightClientState(message['status'])
+    case 'eth-servers': return isReadonlyArray(message['servers'], isServerCounts)
+    case 'eth-page': return (message['result'] === 'opened' || message['result'] === 'name' || message['result'] === 'content') && isCount(message['ms']) && (message['failure'] === undefined || (typeof message['failure'] === 'string' && Object.hasOwn(PAGE_FAILURES, message['failure'])))
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'

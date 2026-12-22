@@ -5,12 +5,21 @@
 import shippedCheckpoint from './mainnet-checkpoint.json'
 import { chooseCheckpoint, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 import type { Checkpoint, CheckpointChoice } from './checkpoint.js'
-import { CheckpointFetcher, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
+import { CheckpointFetcher, fetchAgreedCheckpoint, MalformedAnswer, NotFoundAnswer } from './checkpoint-fetch.js'
+import { problemOf } from '../../protocols/verifier-host/light-client/rpc-failover.js'
+import { outcomeOf } from '../../protocols/verifier-host/light-client/server-tally.js'
+import type { ServerOutcome } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { FetchOutcome, FetchProblem } from './checkpoint-fetch.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { shippedCheckpointAgeDays, testBeaconApis } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
+
+/** A 404 or a body that does not read is still an answer; an error status is a refusal. */
+function beaconOutcome (error: unknown): ServerOutcome {
+  if (error instanceof NotFoundAnswer || error instanceof MalformedAnswer) return 'answered'
+  return error instanceof Error && / answered \d+$/.test(error.message) ? 'refused' : outcomeOf(problemOf(error))
+}
 
 const SHIPPED_CHECKPOINT = { root: shippedCheckpoint.root, timestamp: slotTimestamp(shippedCheckpoint.slot) }
 
@@ -26,6 +35,8 @@ export interface RenewalDeps {
   readonly restartHost: () => void
   /** The beacon server the light client bootstraps from, when the person named one (`local`: it is on this computer or a home network, so a request to it must not go through a proxy or a tunnel). Absent: Orivon's. */
   readonly consensus?: () => { readonly url: string, readonly local: boolean }
+  /** Told how each request to one of `servers()` ended, by its place there (from 1): for a bug report. */
+  readonly heard?: (place: number, outcome: ServerOutcome) => void
 }
 
 /** A wall clock that moved this far against the monotonic one was set, or the computer slept: a lead measured before says nothing now. */
@@ -148,6 +159,19 @@ export class CheckpointRenewal {
     return this.aged() && (this.fetcher.mayAttempt() || this.fetcher.busy)
   }
 
+  /** `request` for `url`, noted against the server of `servers()` it asked. */
+  private async counted (url: string, request: Promise<unknown>): Promise<unknown> {
+    const place = this.servers().findIndex((server) => url.startsWith(`${server}/`)) + 1
+    try {
+      const body = await request
+      this.deps.heard?.(place, 'answered')
+      return body
+    } catch (error) {
+      this.deps.heard?.(place, beaconOutcome(error))
+      throw error
+    }
+  }
+
   /**
    * One attempt to fetch a checkpoint, stored as this install's own with the servers of Orivon's that agreed on it, so that
    * Settings can say where it came from. It counts as a success only if a checkpoint the light client can start from is then at hand: a
@@ -158,7 +182,7 @@ export class CheckpointRenewal {
     const consensus = this.consensusRpc()
     // Only the person's own server can be local; a test build's stand-in beacon servers are asked as they always were.
     const local = testBeaconApis() === undefined && this.deps.consensus?.().local === true ? consensus : undefined
-    const outcome = await fetchAgreedCheckpoint(async (url, heard) => await beaconJson(url, local, heard), this.servers(), consensus, Math.floor(Date.now() / 1000), {
+    const outcome = await fetchAgreedCheckpoint(async (url, heard) => await this.counted(url, beaconJson(url, local, heard)), this.servers(), consensus, Math.floor(Date.now() / 1000), {
       unserved: this.unserved,
       onLead: (leadMs) => {
         this.measured = { leadMs, clock: Date.now() - performance.now() }
