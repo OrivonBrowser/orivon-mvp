@@ -139,7 +139,7 @@ describe('createInstalledIcons.urlsFor', () => {
 })
 
 describe('the icons of some rows, asked beside the built-in rows', () => {
-  const all = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(), installed(withIcon('a', 'Nym Search', 'icon.png'), 'search'), installed(withIcon('b', 'Uniswap Router', 'icon.png'), 'search'), installed(withIcon('c', 'Acme', 'icon.png'), 'search'))
+  const all = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(), installed(withIcon('a', 'Nym Search', 'icon.png'), 'search'), installed(withIcon('b', 'Nym Router', 'icon.png'), 'search'), installed(withIcon('c', 'Acme', 'icon.png'), 'search'))
   const own = all.filter((row) => !row.builtIn)
 
   it('hands the rows asked for and the built-in rows, each once', () => {

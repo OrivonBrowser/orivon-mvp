@@ -539,7 +539,7 @@ describe('a call the tunnel of its party cannot carry', () => {
     return { route: made.startedRoutes.at(-1), reached: made.doc.sent.some((message) => (message as { type?: string }).type === 'call') }
   }
   const SCORE = { code: 'WEB3_SCORE_0_1', fn: 'websiteScore', args: ['shop.sol'] } as const
-  const FACILITATE = { code: 'FACILITATOR_0_1', fn: 'status', args: ['0x1'] } as const
+  const FACILITATE = { code: 'FACILITATOR_0_2', fn: 'status', args: ['0x1'] } as const
   const PROTOCOL = { code: 'PROTOCOL_0_1', fn: 'canonical', args: ['x', 'shop'] } as const
   const scorer = { type: 'web3-score', id: 'rows', name: 'ROWS', hosting: 'page', entry: 'score.html' } as unknown as Integration
   const payer = { type: 'payment', id: 'rows', name: 'ROWS', hosting: 'page', entry: 'pay.html', legs: ['atomic-swap:BTC>XMR'] } as unknown as Integration

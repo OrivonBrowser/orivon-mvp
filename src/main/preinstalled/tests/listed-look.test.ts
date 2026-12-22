@@ -138,8 +138,8 @@ describe('the words an installed integration\'s name may not hold beside an icon
     expect([...words].sort()).toEqual([...BEFORE].sort())
   })
 
-  it('hold the service of the mark a package carries when the package is named for it (Helios, and the wallet package\'s Orivon mark), and no file named for one of a package\'s integrations', () => {
-    expect(look.words).toEqual(['helios', 'orivon'])
+  it('hold the service of the mark a package carries when the package is named for it (Helios, the payment packages\' own marks, and the wallet package\'s Orivon mark), and no file named for one of a package\'s integrations', () => {
+    expect(look.words).toEqual(['helios', 'boltz', 'orivon', 'thorchain', 'uniswap'])
   })
 
   it('hold bitcoin, ledger, nostr and ens by the names the listed packages declare', () => {
