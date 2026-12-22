@@ -7,14 +7,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchElectron } from '../support/launch-electron.mjs'
 import { processesUnder, readProcessTable } from '../support/process-table.mjs'
 import { launchShell, startServer } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { answerAccepting, answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, shellWindowCount, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
 
 const APP_DIR = join(process.cwd(), 'test', 'apps', 'bare-echo')
@@ -160,7 +160,7 @@ export async function openLoopbackApp (options: Parameters<typeof launchShell>[0
 }
 
 export interface IpnsApp extends Running {
-  readonly gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+  readonly gateway: Awaited<ReturnType<typeof startNamedGateway>>
   /** The IPNS key the app is published under, and another one that is not it. */
   readonly key: string
   readonly otherKey: string
@@ -190,7 +190,7 @@ export function allowListReadAt (userData: string): number | undefined {
 /** The bare-echo app published under an IPNS key to the fixture gateway, the key on the list or not, and opened as a first visit allows it. */
 export async function openIpnsApp (options: { listed: boolean }): Promise<IpnsApp> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-bare-worker-'))
-  const gateway = await startFixtureGateway({ echo: await withDeclaredTree(appFiles()), other: { 'index.html': 'another site' } }, { ipnsKeys: ['echo', 'other'] })
+  const gateway = await startNamedGateway({ echo: await withDeclaredTree(appFiles()), other: { 'index.html': 'another site' } }, { ipnsKeys: ['echo', 'other'] })
   const key = gateway.keys['echo'] as string
   const otherKey = gateway.keys['other'] as string
   const listFile = join(dir, 'allowlist.json')
@@ -202,7 +202,7 @@ export async function openIpnsApp (options: { listed: boolean }): Promise<IpnsAp
     args: [HERMETIC_RESOLVER],
     env: {
       ORIVON_TEST_ETH_FIXTURES: '{}',
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+      ...ipfsGatewayEnv(gateway),
       ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500',
       ORIVON_TEST_BARE_ALLOW_LIST: listFile,
       ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS: '400'
@@ -218,7 +218,7 @@ export async function openIpnsApp (options: { listed: boolean }): Promise<IpnsAp
     const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
     if (!listening) throw new Error('the verifier host never reported listening')
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-    await waitFor(() => app.windows().length === 2)
+    await waitFor(async () => await shellWindowCount(app) === 2)
     const chrome = findChrome(app)
     await waitForAddressBarStable(chrome)
     await clickAddressBarRetrying(chrome, `ipns://${key}`)
