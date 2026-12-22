@@ -104,6 +104,8 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
     if (page.over) return
     drop(page)
     died(page.name)
+    // A renderer that died leaves its view behind, which nothing else would close.
+    void page.opened.then((handle) => { handle.close() }, () => {})
     for (const member of [...page.members.values()]) member.lost(code)
   }
 

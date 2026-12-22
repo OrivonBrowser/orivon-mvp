@@ -176,6 +176,7 @@ describe('a process that dies', () => {
     made.pages[0]?.die(133)
     await Promise.resolve()
     expect([one.codes, two.codes]).toEqual([[133], [133]])
+    expect(made.pages[0]?.closed).toBe(true)
   })
 
   it('sets the members apart after two deaths within the window, and not before', async () => {
