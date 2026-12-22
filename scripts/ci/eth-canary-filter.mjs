@@ -3,9 +3,12 @@
  * few names wrongly and passes every other question on, and the server those answers lead to, whose certificate is for
  * its own name. Run as root inside no namespace: `node scripts/ci/eth-canary-filter.mjs <upstream> <listen> <certificate> <key>`.
  */
+import { spawn } from 'node:child_process'
 import { createSocket } from 'node:dgram'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:https'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The provider's own server: a public address, so that only its certificate tells it apart. */
@@ -69,6 +72,39 @@ function serve (upstream, listen, certificate, key) {
     response.writeHead(403, { 'content-type': 'text/html' })
     response.end('<title>Blocked</title>This site is blocked by your provider.')
   }).listen(443, FILTER_ADDRESS, () => { console.log('filter ready') })
+}
+
+/** The DNS server the namespace asks: the runner's own upstream, since its local stub listens on loopback only. */
+export function upstreamResolver () {
+  for (const file of ['/run/systemd/resolve/resolv.conf', '/etc/resolv.conf']) {
+    try {
+      const found = /^nameserver\s+((?!127\.)\d+\.\d+\.\d+\.\d+)$/m.exec(readFileSync(file, 'utf8'))?.[1]
+      if (found !== undefined) return found
+    } catch {}
+  }
+  return '8.8.8.8'
+}
+
+/**
+ * Starts the provider on the runner's end of a row's link and makes `listen` the namespace's DNS server. Both its
+ * addresses are the runner's own, so a row's blocks, which act on what is forwarded, never meet it. `sudo` and `sh` are
+ * the row's own. Returns how to stop it.
+ */
+export async function startFilter ({ upstream, listen, link, resolvConf, sudo, sh }) {
+  const folder = mkdtempSync(join(tmpdir(), 'dns-filter-'))
+  const [certificate, key] = [join(folder, 'cert.pem'), join(folder, 'key.pem')]
+  sh(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', `/CN=${FILTER_NAME}`, '-addext', `subjectAltName=DNS:${FILTER_NAME}`, '-keyout', key, '-out', certificate])
+  sudo(['ip', 'addr', 'add', `${FILTER_ADDRESS}/32`, 'dev', link])
+  sudo(['tee', resolvConf], { input: `nameserver ${listen}\n` })
+  const child = spawn('sudo', [process.execPath, 'scripts/ci/eth-canary-filter.mjs', upstream, listen, certificate, key], { stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise((done, fail) => {
+    child.stdout.once('data', done)
+    child.once('close', (status) => { fail(new Error(`the DNS filter ended at once (${status})`)) })
+  })
+  return () => {
+    sudo(['kill', String(child.pid)], { optional: true })
+    rmSync(folder, { recursive: true, force: true })
+  }
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) serve(...process.argv.slice(2))

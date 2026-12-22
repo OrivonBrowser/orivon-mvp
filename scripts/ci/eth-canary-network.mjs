@@ -12,12 +12,12 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createSocket } from 'node:dgram'
 import { Resolver, lookup } from 'node:dns/promises'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
-import { tmpdir, userInfo } from 'node:os'
+import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
-import { FILTERED, FILTER_ADDRESS, FILTER_NAME } from './eth-canary-filter.mjs'
+import { FILTERED, FILTER_ADDRESS, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
@@ -249,17 +249,6 @@ async function addressesOf (hosts) {
   return [...found]
 }
 
-/** The DNS server the namespace asks: the runner's own upstream, since its local stub listens on loopback only. */
-function upstreamResolver () {
-  for (const file of ['/run/systemd/resolve/resolv.conf', '/etc/resolv.conf']) {
-    try {
-      const found = /^nameserver\s+((?!127\.)\d+\.\d+\.\d+\.\d+)$/m.exec(readFileSync(file, 'utf8'))?.[1]
-      if (found !== undefined) return found
-    } catch {}
-  }
-  return '8.8.8.8'
-}
-
 function tearDown () {
   const pids = sudo(['ip', 'netns', 'pids', NS], { optional: true }).split(/\s+/).filter((pid) => pid !== '')
   if (pids.length > 0) sudo(['kill', '-9', ...pids], { optional: true })
@@ -291,27 +280,6 @@ function setUp (resolver) {
   // Docker's forwarding policy on a runner is DROP.
   for (const way of ['-i', '-o']) {
     if (spawnSync('sudo', ['iptables', '-C', 'FORWARD', way, OUTER, '-j', 'ACCEPT']).status !== 0) sudo(['iptables', '-I', 'FORWARD', way, OUTER, '-j', 'ACCEPT'])
-  }
-}
-
-/**
- * Starts the filtering provider beside the namespace and makes it the namespace's DNS server. Its two addresses are the
- * runner's end of the link, so a row's blocks, which act on what is forwarded, never meet it. Returns how to stop it.
- */
-async function filterDns (upstream) {
-  const folder = mkdtempSync(join(tmpdir(), 'dns-filter-'))
-  const [certificate, key] = [join(folder, 'cert.pem'), join(folder, 'key.pem')]
-  sh(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', `/CN=${FILTER_NAME}`, '-addext', `subjectAltName=DNS:${FILTER_NAME}`, '-keyout', key, '-out', certificate])
-  sudo(['ip', 'addr', 'add', `${FILTER_ADDRESS}/32`, 'dev', OUTER])
-  sudo(['tee', `/etc/netns/${NS}/resolv.conf`], { input: `nameserver ${OUTER_IP}\n` })
-  const child = spawn('sudo', [process.execPath, 'scripts/ci/eth-canary-filter.mjs', upstream, OUTER_IP, certificate, key], { stdio: ['ignore', 'pipe', 'inherit'] })
-  await new Promise((done, fail) => {
-    child.stdout.once('data', done)
-    child.once('close', (status) => { fail(new Error(`the DNS filter ended at once (${status})`)) })
-  })
-  return () => {
-    sudo(['kill', String(child.pid)], { optional: true })
-    rmSync(folder, { recursive: true, force: true })
   }
 }
 
@@ -414,7 +382,7 @@ async function runRow (row, out) {
     const reject = await addressesOf(block.reject ?? [])
     setUp(resolver)
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
-    if (row.filtered === true) stopFilter = await filterDns(resolver)
+    if (row.filtered === true) stopFilter = await startFilter({ upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)
     const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered === true, resolver, timeoutMs: 4000 })
     outcome.probe = reached

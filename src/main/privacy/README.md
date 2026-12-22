@@ -11,7 +11,7 @@ for the whole process at start, and `dns-prefetch-switch.ts` turns DNS prefetchi
 is followed by `https-fallback.ts` (the per-tab record), `https-fallback-runner.ts` (the tab's events) and
 `https-state.ts` (this run's exemptions), and ends in the sheet `https-warning-overlay.ts`
 ([`../../renderer/overlay/https-warning/`](../../renderer/overlay/https-warning/)). `secure-dns.ts` maps the
-Secure DNS choice to the resolver's options, `secure-dns-fallback.ts` keeps the default choice (Quad9 first, this computer's DNS when Quad9 cannot be reached) by running it in secure mode and checking that Quad9 answers, `chromium-resolver.ts` hands the broker's direct dials and `orivon.net.lookup` the answers of that same resolver (`net.resolveHost`), and `storage-access.ts` answers the two storage-access permissions
+Secure DNS choice to the resolver's options, `secure-dns-fallback.ts` keeps the default choice (Quad9 first, this computer's DNS when Quad9 cannot be reached; why, in [`DESIGN.md`](DESIGN.md)), `quad9-ask.ts` asks Quad9 outside the resolver, `chromium-resolver.ts` hands the broker's direct dials and `orivon.net.lookup` the answers of that same resolver (`net.resolveHost`), and `storage-access.ts` answers the two storage-access permissions
 from the cookie choice. `resolver-hold.ts` is the hold the name relay puts on Chromium's own resolver while it runs (this computer's DNS, and no Quad9 check, whatever the Secure DNS setting says, so no availability probe of a DNS provider leaves from this computer's address), which `install-privacy-net.ts`, the installer `../shell/shell-installers.ts` runs at start, applies and releases.
 
 Showing what sites keep: `cookie-list.ts` is the pure side (which cookies belong to a site, a cookie's view without
@@ -40,20 +40,6 @@ The network controls decide in plain functions and meet Electron only in `instal
 registrations, `configureHostResolver`) and in the events `https-fallback-runner.ts` listens to.
 
 ## Design notes
-
-**The default Secure DNS choice runs in `secure` mode, and `automatic` is only its fallback.** Chromium's `automatic`
-mode answers from the platform's resolver until its own probe of the DoH server succeeds (tens of seconds on a
-network that hijacks DNS), and those answers stay in the host cache, so a page or an app opened early kept
-hijacked addresses. `secure-dns-fallback.ts` applies `secure` with Quad9 at launch, bypassing the cache to look up
-one stable name, and applies `automatic` (which degrades to the platform's DNS) only when that does not answer in 3 s.
-A slow line makes one late answer common, so in the fallback Quad9 is asked again directly, over
-DNS-over-HTTPS and outside the resolver (`quad9-ask.ts`): at once, then after 5 s, 15 s, 45 s, 2 min and every 5 min,
-with 10 s for each answer, and at once again when `net.online` turns true. Such a try costs no lookup anything. Only
-when Quad9 answers it is `secure` mode set again, checked through the resolver, kept, and the host cache of the website
-sessions dropped. In `secure` mode the same 3 s check runs every five minutes. A provider whose DNS filters is noticed
-only by a local node, which looks names up itself: Chromium's resolver cannot be told to ask elsewhere for one name, so
-in the fallback a page gets this computer's answers. The other values keep their meaning, and a forced-off run never
-starts the check.
 
 **A time range applies to history only.** Electron clears a session's data by type and origin, with no time range,
 so site data and the cache are all or nothing, and the page says so.
