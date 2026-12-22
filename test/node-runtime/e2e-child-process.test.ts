@@ -29,6 +29,13 @@ import type { ComponentListenerResults } from './child-process-listener-entry.js
 import { echoProgram } from '@orivon/shim/wasi/tests/support/programs.js'
 import { LISTENER_TARGET, SOCKET_TARGET, listenerFixture, socketFixture, tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
 import type { Manifest } from '../../src/contracts/index.js'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { shimRoot } from '../../scripts/build/shim-package.js'
+
+// A shim that names each program's own file puts the forked module's source file in `argv[1]`; one that does not puts the path `fork` was given.
+const NAMES_ITS_PROGRAM = existsSync(join(shimRoot, 'src/shim/bundler/program-identity.ts'))
+const FORKED_ARGV = [NAMES_ITS_PROGRAM ? '/orivon/app/test/node-runtime/child-process-fork-entry.ts' : '/child.js', 'argument']
 
 const ORIGIN = 'https://child-process-e2e.orivon.test'
 const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0])
@@ -131,7 +138,7 @@ it('[app:fork-runs-module-in-worker] [app:node-fs-writes-land-at-app-root] [app:
       check('the program echoed the page\'s stdin to its stdout', results.echo?.stdout === 'ping from the page', detail)
       check('a native program in the bundle is refused by name, as ENOEXEC', results.native?.code === 'ENOEXEC' && results.native.reason === 'excluded', detail)
       check('a missing program is ENOENT, as Node reports one', results.missing?.code === 'ENOENT', detail)
-      check('the forked module answered over IPC with its argv', JSON.stringify(results.forked?.reply) === JSON.stringify({ argv: ['/child.js', 'argument'], wrote: true }), detail)
+      check('the forked module answered over IPC with its argv', JSON.stringify(results.forked?.reply) === JSON.stringify({ argv: FORKED_ARGV, wrote: true }), detail)
       check('the forked module\'s fs write reached the app\'s files through the broker', results.forked?.fileText === 'written by a forked child', detail)
       check('the forked module\'s process.exit code reached the page', results.forked?.exitCode === 5, detail)
       check('kill() ended a running child with SIGTERM', JSON.stringify(results.killed?.events) === JSON.stringify(['spawn', 'exit null SIGTERM']), detail)
