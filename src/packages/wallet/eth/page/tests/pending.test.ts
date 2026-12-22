@@ -1,4 +1,4 @@
-// What a page that waits for a transaction is answered while the light client has not followed its block: the provider says so in the closed words `NOT_YET_WORDS`, and the shim turns them
+// What a page that waits for a transaction is answered while the light client has not followed its block: the provider says so in the closed words `NOT_YET_WORDS`, and the door turns them
 // into what a node answers for a transaction it has not seen, which a library polls again, and never into a failure it would give up on.
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../../../broker/errors.js'

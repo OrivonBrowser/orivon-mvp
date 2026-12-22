@@ -25,7 +25,7 @@ interface World {
   readonly abandon: AbortController
   /** Ends the notice as the question's own clock does (`noticeSignal`). */
   readonly noticeEnds: AbortController
-  /** What the shim recorded as declined, as `tools.decline` was told. */
+  /** What the door recorded as declined, as `tools.decline` was told. */
   readonly declines: Array<{ codes: readonly string[], groups: readonly string[] }>
   readonly tools: CompatTools
 }

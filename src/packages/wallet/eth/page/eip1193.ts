@@ -99,7 +99,7 @@ export interface EthereumRequest {
   readonly params?: unknown
 }
 
-/** Methods the shim names and refuses, so a dApp reads that it is not supported rather than that it does not exist. */
+/** Methods the door names and refuses, so a dApp reads that it is not supported rather than that it does not exist. */
 const REFUSED_4200: ReadonlySet<string> = new Set(['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe'])
 
 export const MAX_MESSAGE_BYTES = 65_536
@@ -196,7 +196,7 @@ function transactionParam (value: unknown): { transaction: Record<string, unknow
   return { transaction: out, from }
 }
 
-/** `[{ eth_accounts: {} }]`, the one permission this shim has. Another permission is a well-formed request it does not serve. */
+/** `[{ eth_accounts: {} }]`, the one permission this door has. Another permission is a well-formed request it does not serve. */
 function permissionParam (params: unknown): void {
   const [entry] = paramList(params, 1)
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) throw invalidParams('Expected a permission request object.')
@@ -378,7 +378,7 @@ function capabilitiesPlan (params: unknown, chain: number): EthereumPlan {
 
 /**
  * The plan for a request, or a thrown `ProviderRpcError`. `chain` is the one network the page is told it is on and every request naming a chain is held against
- * (`asksChain` says which do): the network the wallet sends on, whether the origin is connected or not. A method the shim does not know
+ * (`asksChain` says which do): the network the wallet sends on, whether the origin is connected or not. A method the door does not know
  * is `-32601`, one it knows and will not serve is `4200`.
  */
 export function planRequest (request: EthereumRequest, chain: number = MAINNET): EthereumPlan {

@@ -44,7 +44,7 @@ const GIVEN: GivenBitcoin = {
 
 interface World {
   readonly held: Set<string>
-  readonly asks: Array<{ codes: readonly string[], groups: readonly string[], noted: readonly string[] }>
+  readonly asks: Array<{ codes: readonly string[], groups: readonly string[] }>
   readonly calls: Array<{ code: string, fn: string, args: readonly unknown[] }>
   readonly revoked: string[]
   /** The question places held now (a notice open). */
@@ -52,7 +52,7 @@ interface World {
   readonly abandon: AbortController
   /** Ends the notice as the question's own clock does (`noticeSignal`). */
   readonly noticeEnds: AbortController
-  /** What the shim recorded as declined, as `tools.decline` was told. */
+  /** What the door recorded as declined, as `tools.decline` was told. */
   readonly declines: Array<{ codes: readonly string[], groups: readonly string[] }>
   readonly tools: CompatTools
 }
@@ -500,7 +500,7 @@ describe('sendTransfer', () => {
 })
 
 describe('taking the connection back', () => {
-  it('revokes every row the shim asked for, and marks the groups so a Level 4 site does not connect itself again', async () => {
+  it('revokes every row the door asked for, and marks the groups so a Level 4 site does not connect itself again', async () => {
     const { handle, gone } = handlerOf()
     const world = worldOf({ held: [...CONNECTED, row('BTC_0_1', 'sign'), row('BTC_NET_0_1', 'broadcast')] })
     expect(await handle(ORIGIN, { method: 'wallet_disconnect' }, world.tools)).toEqual(ok(null))

@@ -72,7 +72,7 @@ describe('connecting', () => {
   })
 })
 
-describe('the methods the shim names and will not serve', () => {
+describe('the methods the door names and will not serve', () => {
   it('answers 4200 for eth_sign, eth_signTransaction, wallet_addEthereumChain, wallet_watchAsset and eth_subscribe', () => {
     for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe']) {
       expect(refusal(method, []).code, method).toBe(4200)

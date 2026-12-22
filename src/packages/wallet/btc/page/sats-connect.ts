@@ -16,7 +16,7 @@ export class SatsRpcError extends Error {
 export const userRejected = (): SatsRpcError => new SatsRpcError(-32000, 'User rejected the request.')
 /** The origin holds no connection for this request. A request that only reads or signs never starts a connect. */
 export const accessDenied = (words = 'The site is not connected to this wallet.'): SatsRpcError => new SatsRpcError(-32002, words)
-/** A method this shim serves, asked for something it does not do. */
+/** A method this door serves, asked for something it does not do. */
 export const notSupported = (words: string): SatsRpcError => new SatsRpcError(-32001, words)
 export const methodNotFound = (): SatsRpcError => new SatsRpcError(-32601, 'Method not supported')
 export const invalidParams = (words: string): SatsRpcError => new SatsRpcError(-32602, words)
@@ -41,7 +41,7 @@ const KNOWN_PURPOSES: ReadonlySet<string> = new Set(['payment', 'ordinals', 'sta
 /** The protocol level the answer to `getInfo` states (the library reads it to adapt its requests to older wallets). */
 export const PROTOCOL_VERSION = '1.5.0'
 
-/** The methods this shim serves. Every other name is answered -32601, `runes_*`, `ord_*`, `stx_*` and the rest of `wallet_*` included. */
+/** The methods this door serves. Every other name is answered -32601, `runes_*`, `ord_*`, `stx_*` and the rest of `wallet_*` included. */
 export const SERVED_METHODS: readonly string[] = ['getInfo', 'getAddresses', 'getAccounts', 'wallet_connect', 'wallet_disconnect', 'getBalance', 'signMessage', 'signPsbt', 'sendTransfer']
 
 export const MAX_MESSAGE_CHARS = 65_536
@@ -167,7 +167,7 @@ function sendTransferPlan (params: unknown): BitcoinPlan {
   return { kind: 'send-transfer', recipients }
 }
 
-/** The plan for a request, or a thrown `SatsRpcError`. A method this shim does not serve is `-32601`, whatever its prefix. */
+/** The plan for a request, or a thrown `SatsRpcError`. A method this door does not serve is `-32601`, whatever its prefix. */
 export function planRequest (request: BitcoinRequest): BitcoinPlan {
   const { method, params } = request
   switch (method) {
