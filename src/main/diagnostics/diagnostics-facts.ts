@@ -85,8 +85,8 @@ export function channelOf (inputs: ChannelInputs): Channel {
 
 export interface ProcessReading {
   readonly type: string
-  /** Electron's `workingSetSize`, in kilobytes. */
-  readonly workingSetKb: number
+  /** The process's own memory, in kilobytes (`process-memory.ts`). */
+  readonly memoryKb: number
 }
 
 export interface DisplayReading {
@@ -377,7 +377,7 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
   const groups = new Map<string, { count: number, kb: number }>()
   for (const reading of readings) {
     const group = groups.get(reading.type) ?? { count: 0, kb: 0 }
-    groups.set(reading.type, { count: group.count + 1, kb: group.kb + reading.workingSetKb })
+    groups.set(reading.type, { count: group.count + 1, kb: group.kb + reading.memoryKb })
   }
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
 }

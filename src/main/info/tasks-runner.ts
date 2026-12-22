@@ -1,13 +1,15 @@
-// Reads the running processes and what each one shows, ends one on request,
+// Reads the running processes, each one's own memory and what it shows, ends one on request,
 // and takes the person to a tab. The decisions (names, what may be ended) are
 // tasks-model.ts's; everything here touches live Electron objects.
 import { app, webContents as allContents } from 'electron'
 import type { WebContents } from 'electron'
 import { markEndedOnPurpose, takeEndedOnPurpose } from '../diagnostics/crash-lookup.js'
+import { memoryNote, memoryOf } from '../diagnostics/process-memory.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 import { appTabViews } from '../shell/tab-partition.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { buildTasks, canEnd, totalsOf } from './tasks-model.js'
-import type { ContentsInput, MetricInput, TaskRow, TaskTotals } from './tasks-model.js'
+import type { ContentsInput, MetricInput, TasksReading } from './tasks-model.js'
 
 export interface TasksEnv {
   readonly windows: Pick<WindowRegistry, 'all' | 'findTab' | 'findOwner'>
@@ -15,8 +17,10 @@ export interface TasksEnv {
   readonly extensionName: (id: string) => string | undefined
 }
 
+type GatheredMetric = MetricInput & { readonly privateKb: number | undefined }
+
 interface Gathered {
-  readonly metrics: MetricInput[]
+  readonly metrics: GatheredMetric[]
   readonly entries: Array<ContentsInput & { readonly contents: WebContents | undefined }>
 }
 
@@ -41,7 +45,7 @@ function hostOf (url: string): string {
   }
 }
 
-function gatherMetrics (): MetricInput[] {
+function gatherMetrics (): GatheredMetric[] {
   const warm = Date.now() - lastSample < CPU_WARM_MS
   lastSample = Date.now()
   return app.getAppMetrics().map((metric) => ({
@@ -49,6 +53,7 @@ function gatherMetrics (): MetricInput[] {
     type: metric.type,
     cpu: warm ? metric.cpu.percentCPUUsage : null,
     memoryKb: metric.memory.workingSetSize,
+    privateKb: metric.memory.privateBytes,
     name: metric.name,
     serviceName: metric.serviceName
   }))
@@ -86,6 +91,9 @@ function gatherContents (env: TasksEnv): Gathered['entries'] {
       entries.push({ pid: processIdOf(contents), kind: 'extension', name: env.extensionName(id) ?? id, contents })
     } else if (env.windows.findOwner(contents) !== undefined) {
       entries.push({ pid: processIdOf(contents), kind: 'overlay', name: '', contents })
+    } else if (isIntegrationHost(contents)) {
+      // A host's address is the browser's own bookkeeping: the row names none.
+      entries.push({ pid: processIdOf(contents), kind: 'integration', name: '', contents })
     }
   }
   return entries
@@ -95,10 +103,11 @@ function gather (env: TasksEnv): Gathered {
   return { metrics: gatherMetrics(), entries: gatherContents(env) }
 }
 
-export function listTasks (env: TasksEnv): { rows: TaskRow[], totals: TaskTotals } {
+export async function listTasks (env: TasksEnv): Promise<TasksReading> {
   const { metrics, entries } = gather(env)
-  const rows = buildTasks(metrics, entries)
-  return { rows, totals: totalsOf(rows) }
+  const memory = await memoryOf(metrics.map((metric) => ({ pid: metric.pid, workingSetKb: metric.memoryKb, privateKb: metric.privateKb })))
+  const rows = buildTasks(metrics.map((metric) => ({ ...metric, memoryKb: memory.get(metric.pid) ?? metric.memoryKb })), entries)
+  return { rows, totals: totalsOf(rows), memoryNote: memoryNote(process.platform) }
 }
 
 /** Ends `pid` if, in a fresh reading, it is a process of Orivon's own that may be ended. Whether it was. */
