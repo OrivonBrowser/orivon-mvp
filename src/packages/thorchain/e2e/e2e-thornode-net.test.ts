@@ -2,7 +2,7 @@
 // the two operators the node declares, reached under their real names over https: a quote that names the pair and the amount sends nothing of who pays, the destination reaches the first
 // operator only in the request that names it, the vaults come back only where both operators name them and a deposit's status in the
 // shapes the module declares, a request that is not well formed never leaves this computer, and a node that is down, or one operator
-// of the two that is, is `unavailable`. A site cannot ask for the code: it is the browser's own.
+// of the two that is, is `unavailable`. A site's ask for the code puts the usual question to the person first, and until they allow it the node is not asked.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/thorchain/e2e/e2e-thornode-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -137,21 +137,21 @@ it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answe
   expect(value(await ask('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: AMOUNT.toString() }))['expectedAmountOut']).toBe((out - fee).toString())
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('a site cannot reach the node: its ask for the code is the ask for a code nothing defines, the page is answered null and the node is never asked', async () => {
+it('a site reaches the node only through the person: its ask for the code puts the usual question, and answered Not now the page is given nothing and the node is never asked', async () => {
   const before = mock.requests.length
   const { site, view } = await openSite(app, chrome, 'thornode-site')
   try {
     const asked = askUseTracked(site, view, [CODE])
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
-    // The question is the one for any code this browser does not describe: it names the code the page typed and nothing of a THORChain node.
+    // Nothing is learned from the page's side while the person decides.
+    expect(asked.settled()).toBe(false)
     const rows = await readRows(panel)
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.words).toBe(`Use ${CODE}, a standard this browser does not describe`)
-    expect(rows[0]?.detail?.endsWith('Nothing answers it yet.')).toBe(true)
-    expect(`${rows[0]?.words} ${rows[0]?.detail}`).not.toMatch(/THORChain|ninerealms|liquify|swap|vault/i)
-    await answerQuestion(app, 'Allow on this site')
-    expect(await asked.outcome).toEqual({ handles: [null] })
+    expect(rows.map((row) => row.tag)).toEqual([CODE, CODE])
+    expect(rows.every((row) => row.detail?.includes('\nWhat it learns: '))).toBe(true)
+    await answerQuestion(app, 'Not now')
+    const outcome = await asked.outcome
+    expect(JSON.stringify(outcome)).not.toContain('functions')
     expect(await questionGone(app)).toBe(true)
   } finally {
     await site.close()
