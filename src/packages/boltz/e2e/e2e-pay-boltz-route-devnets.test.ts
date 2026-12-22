@@ -1,6 +1,6 @@
 // A whole route against local chains: Bitcoin into a Lightning invoice, on a Bitcoin regtest. The planner composes the route as the payment sheet
 // does and the runner carries it: the swap of the package over the browser's channel, executor and later step, against a model of Boltz
-// (pay-route-boltz-support.ts), since Boltz's regtest image serves no explorer for the browser's Bitcoin reads; its swaps are checked by the same
+// (pay-route-boltz.test-helpers.ts), since Boltz's regtest image serves no explorer for the browser's Bitcoin reads; its swaps are checked by the same
 // code that checks Boltz's. Opt-in and skipped, with the reason printed, unless ORIVON_DEVNETS=1 is set and Docker answers
 // (test/support/devnets/README.md).
 //
@@ -28,8 +28,8 @@ import type { KeptLeg } from '../../../../test/support/pay-route-support.js'
 import { hostSwap } from '../../../../test/support/pay-channel-support.js'
 import { BOLTZ_CODE, BTC_READ_CODE, SWAP_DECLARATION, SWAP_DECLARATION_ID } from '../integration/declaration.js'
 import { createSwapRow } from '../integration/swap-row.js'
-import { boltzCode, boltzPorts, startHonestBoltz, SWAP_BLOCKS } from './pay-route-boltz-support.js'
-import type { HonestBoltz, MadeSwap, RefundsSeen } from './pay-route-boltz-support.js'
+import { boltzCode, boltzPorts, startHonestBoltz, SWAP_BLOCKS } from './pay-route-boltz.test-helpers.js'
+import type { HonestBoltz, MadeSwap, RefundsSeen } from './pay-route-boltz.test-helpers.js'
 import { seedWallet } from './pay-route-own-coins-support.js'
 
 const DEVNETS = skipReason()

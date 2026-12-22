@@ -132,6 +132,7 @@ browser does by itself; like a driven launch it is refused on a Linux desktop ou
 
 | File | Job |
 |---|---|
+| `support/pay-route-support.ts`, `support/pay-channel-support.ts`, `support/pay-route-bitcoin-support.ts` | A payment carried through the planner and the runner over the devnets: a package's swap hosted as the browser hosts it, the person's Ethereum and Bitcoin keys, and the kept payments. The specs that use them are in each payment package's `e2e/` |
 | `support/qa-evidence.mjs` | Records each launched app and snapshots it at close; writes the bundle of a failed test. Called by `launch-electron.mjs`; it never throws into a launch or a teardown |
 | `support/qa-setup.ts`, `support/qa-global-setup.ts` | Vitest setup: decide per test whether to write or drop the held bundles, and clear `qa-artifacts/latest/` once per run |
 | `support/qa-layout-audit.mjs` | The in-page layout audit. Plain JavaScript and self-contained: Playwright serialises the function, so it may close over nothing |

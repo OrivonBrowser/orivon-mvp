@@ -30,7 +30,7 @@ import { depositLog, transferOutLog } from '../../../wallet/eth/thorchain-calls.
 import { ANVIL_ACCOUNTS } from '../../../../test/support/devnets/anvil.js'
 import { BTC_VAULT as MOCK_BTC_VAULT, KNOWN_DEPOSIT, PAID_OUT_TX, startThorchainMock } from '../../../../test/support/devnets/thorchain-mock.js'
 import type { ThorchainMock } from '../../../../test/support/devnets/thorchain-mock.js'
-import { PINNED_ROUTER, realNode, thornodeCode, thornodeOver } from './pay-route-thorchain-support.js'
+import { PINNED_ROUTER, realNode, thornodeCode, thornodeOver } from './pay-route-thorchain.test-helpers.js'
 
 const SWAP_ROW_ID = `${THORCHAIN_ORIGIN}#${SWAP_DECLARATION_ID}`
 const signal = new AbortController().signal

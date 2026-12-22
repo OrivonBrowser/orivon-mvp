@@ -27,7 +27,7 @@ import type { Rpc } from '../../../../test/support/pay-route-support.js'
 import { hostSwap } from '../../../../test/support/pay-channel-support.js'
 import { BTC_READ_CODE, ETH_READ_CODE, SWAP_DECLARATION, SWAP_DECLARATION_ID, THORCHAIN_ORIGIN, THORNODE_CODE } from '../integration/declaration.js'
 import { createSwapRow } from '../integration/swap-row.js'
-import { PINNED_ROUTER, realNode, routerCode, standInNetwork, thornodeCode, thornodeOver } from './pay-route-thorchain-support.js'
+import { PINNED_ROUTER, realNode, routerCode, standInNetwork, thornodeCode, thornodeOver } from './pay-route-thorchain.test-helpers.js'
 
 const DEVNETS = skipReason()
 if (DEVNETS !== undefined) console.log(`[devnets] e2e-pay-thorchain-route-devnets is skipped: ${DEVNETS}`)

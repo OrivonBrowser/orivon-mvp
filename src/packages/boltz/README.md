@@ -1,6 +1,6 @@
 # `src/packages/boltz/`: the Boltz package
 
-**What it is.** Boltz, as two integrations of one site: a `network-node` that answers `BOLTZ_NET_0_1` (a swap's fees and limits, the making of a swap and its status, from `api.boltz.exchange`), and a `payment` integration that
+**What it is.** Boltz, as two integrations of one site: a `network-node` that answers `BOLTZ_NET_0_1` (a swap's fees and limits, the making of a swap and its status, from `api.boltz.exchange`), and a `payment` integration that Why the swap is built as it is: [`DESIGN.md`](DESIGN.md). Its payment specs are in `e2e/`.
 pays a Lightning invoice from Bitcoin through such a swap, with the lock the coins sit in, its refund and the reading of the swaps an earlier version made. It is a packet: the build turns this folder into a site's files under the
 name `boltz.orivon.eth`, carries them in the browser, and a profile's first start adds the integrations the listing names through the normal install, with the question answered as pressing Add answers it
 ([`../../main/preinstalled/`](../../main/preinstalled/README.md)). Each is an installed row, off in private windows until the person allows it there, removed by Remove, and holds no privilege a third party's lacks: the node
