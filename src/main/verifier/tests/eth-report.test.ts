@@ -46,3 +46,12 @@ describe('EthReport', () => {
     expect(report.reading(NOW).pageLoads).toEqual({ opened: 1, failedAtName: 1, failedAtContent: 0, last: { at: 'name', code: 'not-synced', ms: 20 } })
   })
 })
+
+describe('EthReport, the clock', () => {
+  it('takes the lead the checkpoint requests measured while no light client has said one', () => {
+    const report = new EthReport(() => 0)
+    expect(report.reading({ ...NOW, checkpointLeadMs: 700_000 }).clockLeadMs).toBe(700_000)
+    report.status({ state: 'synced', block: 1, at: 0, clockLeadMs: 90_000 })
+    expect(report.reading({ ...NOW, checkpointLeadMs: 700_000 }).clockLeadMs).toBe(90_000)
+  })
+})

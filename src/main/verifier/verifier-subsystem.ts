@@ -313,12 +313,14 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 /** The light client's state in words, for the Settings section and the site-info popover. */
 export function verifierView (): LightClientView {
   const fetchProblem = renewal.problem()
+  const clockLeadMs = renewal.clockLeadMs()
   const servers = ethServers.current()
   return lightClientView({
     lightClient,
     // A sleeping host reports no newer checkpoint, so the one it would start from is chosen again at the age it has now.
     checkpoint: hostAsleep ? renewal.choose() : renewal.chosen ?? renewal.choose(),
     ...(fetchProblem !== undefined && { checkpointFetchProblem: fetchProblem }),
+    ...(clockLeadMs !== undefined && { checkpointClockLeadMs: clockLeadMs }),
     hostDown,
     hostAsleep: hostAsleep && hostDown === undefined,
     switchedOff: lightClientSwitchedOff(),
@@ -341,6 +343,7 @@ export function ethNamesReading (): EthNamesReading {
     checkpoint: choice,
     fetchProblem: renewal.problem(),
     ownServers: ethServers.current().own,
+    checkpointLeadMs: renewal.clockLeadMs(),
     ipfsNode: { source: ipfsFromNode(ethTestSeam()) ? 'node' : 'gateways', ...node }
   })
 }
@@ -428,7 +431,7 @@ export const verifierSubsystem: Subsystem = {
         ethPage: (load) => { ethReport.page(load) },
         checkpoint: (root, timestamp) => {
           try {
-            verifierStore().saveCheckpoint({ root, timestamp }, Math.floor(Date.now() / 1000))
+            verifierStore().saveCheckpoint({ root, timestamp }, renewal.nowSeconds())
           } catch (error) {
             // A full or read-only profile: the checkpoint is fetched again by a later run.
             console.error('[verifier] could not keep the new checkpoint:', error)

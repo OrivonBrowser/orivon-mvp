@@ -44,6 +44,8 @@ export interface VerifierFacts {
   readonly checkpoint: CheckpointChoice | undefined
   /** Why the last try to fetch a fresh checkpoint failed, until one succeeds. */
   readonly checkpointFetchProblem?: FetchProblem
+  /** How far this computer's clock is behind the beacon servers', negative when ahead, as measured for the checkpoint. */
+  readonly checkpointClockLeadMs?: number
   readonly hostDown: string | undefined
   /** No host process is running and nothing has failed: it has not been needed yet, or it slept after going unused. */
   readonly hostAsleep: boolean
@@ -90,7 +92,7 @@ function age (seconds: number): string {
 const SOURCE_WORDS = { release: 'shipped with this release', 'this-install': 'last verified on this computer', fetched: 'fetched from beacon servers' } as const
 
 /** Why a try to fetch a fresh checkpoint came to nothing, as the end of a sentence. `ownBeacon`: the beacon server the light client bootstraps from is the person's. */
-function fetchFailure (problem: FetchProblem, ownBeacon: boolean): string {
+function fetchFailure (problem: FetchProblem, ownBeacon: boolean, leadMs?: number): string {
   switch (problem) {
     case 'unreachable': return 'a beacon server did not answer'
     case 'malformed': return 'a beacon server gave an answer that could not be read'
@@ -98,6 +100,7 @@ function fetchFailure (problem: FetchProblem, ownBeacon: boolean): string {
     case 'disagree': return 'the beacon servers did not give the same answer'
     case 'future': return "the checkpoint the beacon servers gave is dated after this computer's clock, which may be set behind"
     case 'too-old': return "the checkpoint the beacon servers gave is older than a checkpoint may be, which suggests this computer's clock is ahead"
+    case 'clock-off': return `this computer's clock is ${leadMs === undefined ? 'far from the beacon servers\'' : `about ${clockOff(leadMs, 'the beacon')}`}, more than Orivon makes up for; set it in the system's date and time settings`
     case 'too-few-servers': return 'fewer than two beacon servers are set'
     case 'no-bootstrap': return `${beaconServer(ownBeacon)} would not start the light client from any recent finalized block`
   }
@@ -117,12 +120,14 @@ function duration (ms: number): string {
   const seconds = Math.round(ms / 1000)
   if (seconds < 90) return `${String(seconds)} seconds`
   const minutes = Math.round(seconds / 60)
-  return minutes < 90 ? `${String(minutes)} minutes` : `${String(Math.round(minutes / 60))} hours`
+  if (minutes < 90) return `${String(minutes)} minutes`
+  const hours = Math.round(minutes / 60)
+  return hours < 48 ? `${String(hours)} hours` : `${String(Math.round(hours / 24))} days`
 }
 
 /** How far this computer's clock is from the servers', as the end of a sentence: the lead is positive when it is behind, negative when ahead. */
-function clockOff (leadMs: number): string {
-  return `${duration(Math.abs(leadMs))} ${leadMs > 0 ? 'behind' : 'ahead of'} the servers'`
+function clockOff (leadMs: number, whose = 'the'): string {
+  return `${duration(Math.abs(leadMs))} ${leadMs > 0 ? 'behind' : 'ahead of'} ${whose} servers'`
 }
 
 function hostsOf (urls: readonly string[]): string {
@@ -134,23 +139,25 @@ function utcMinute (seconds: number): string {
 }
 
 /** Why no checkpoint can be used, and what fixes it, as one sentence for Settings and the error page. */
-export function checkpointProblem (choice: Extract<CheckpointChoice, { ok: false }>, fetchProblem?: FetchProblem, ownBeacon = false): string {
+export function checkpointProblem (choice: Extract<CheckpointChoice, { ok: false }>, fetchProblem?: FetchProblem, ownBeacon = false, clockLeadMs?: number): string {
+  if (choice.problem === 'clock-behind' && fetchProblem === 'clock-off') return fetchFailure(fetchProblem, ownBeacon, clockLeadMs)
   if (choice.problem === 'clock-behind') return "this computer's clock is behind the checkpoint shipped with this release, so its age cannot be judged. Setting the clock right lets the light client start"
   const tried = fetchProblem === undefined
     ? 'Opening a .eth or .og name asks two beacon servers for a fresh one'
-    : `A fresh one could not be fetched from the beacon servers: ${fetchFailure(fetchProblem, ownBeacon)}`
+    : `A fresh one could not be fetched from the beacon servers: ${fetchFailure(fetchProblem, ownBeacon, clockLeadMs)}`
   if (choice.problem === 'not-served') return `${beaconServer(ownBeacon)} would not start the light client from the newest checkpoint (${SOURCE_WORDS[choice.source]}). ${tried}. Installing a newer release brings one too`
   if (choice.skippedUnserved === true) return `a newer checkpoint has no bootstrap on ${beaconServer(ownBeacon)}, and the newest one it would start from (${SOURCE_WORDS[choice.source]}) is ${age(choice.ageSeconds)} old, past the ${age(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be. ${tried}. Installing a newer release brings one too`
   return `the newest checkpoint (${SOURCE_WORDS[choice.source]}) is ${age(choice.ageSeconds)} old, past the ${age(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be. ${tried}. Installing a newer release brings one too; if this computer's clock is wrong, setting it right may be enough`
 }
 
-function checkpointLine (choice: CheckpointChoice | undefined, fetchProblem: FetchProblem | undefined, ownBeacon: boolean): string {
+function checkpointLine (choice: CheckpointChoice | undefined, fetchProblem: FetchProblem | undefined, ownBeacon: boolean, leadMs: number | undefined): string {
   if (choice === undefined) return 'No checkpoint chosen.'
-  if (!choice.ok) return `No usable checkpoint: ${checkpointProblem(choice, fetchProblem, ownBeacon)}.`
+  if (!choice.ok) return `No usable checkpoint: ${checkpointProblem(choice, fetchProblem, ownBeacon, leadMs)}.`
+  const judged = leadMs === undefined || fetchProblem === 'clock-off' ? '' : ` This computer's clock is about ${clockOff(leadMs, 'the beacon')}; Orivon judged the checkpoint by their time.`
   if (choice.source === 'fetched' && choice.fetchedFrom !== undefined) {
-    return `Checkpoint ${age(choice.ageSeconds)} old, dated ${utcMinute(choice.checkpoint.timestamp)}. It was fetched while a .eth or .og name was opened, because none stored here was recent enough; ${hostsOf(choice.fetchedFrom)} gave the same answer.`
+    return `Checkpoint ${age(choice.ageSeconds)} old, dated ${utcMinute(choice.checkpoint.timestamp)}. It was fetched while a .eth or .og name was opened, because none stored here was recent enough; ${hostsOf(choice.fetchedFrom)} gave the same answer.${judged}`
   }
-  return `Checkpoint ${age(choice.ageSeconds)} old, ${SOURCE_WORDS[choice.source]}.`
+  return `Checkpoint ${age(choice.ageSeconds)} old, ${SOURCE_WORDS[choice.source]}.${judged}`
 }
 
 function summaryOf (facts: VerifierFacts, now: number): { state: LightClientView['state'], summary: string } {
@@ -159,7 +166,7 @@ function summaryOf (facts: VerifierFacts, now: number): { state: LightClientView
   if (facts.switchedOff) return { state: 'off', summary: 'Switched off. No .eth or .og name can be verified, so none loads.' }
   if (facts.checkpoint !== undefined && !facts.checkpoint.ok) {
     const ownBeacon = facts.ownServers?.consensus === true
-    const note = facts.checkpoint.problem !== 'clock-behind' && facts.checkpointFetchProblem !== undefined ? ` A fresh one could not be fetched: ${fetchFailure(facts.checkpointFetchProblem, ownBeacon)}.` : ''
+    const note = (facts.checkpoint.problem !== 'clock-behind' || facts.checkpointFetchProblem === 'clock-off') && facts.checkpointFetchProblem !== undefined ? ` A fresh one could not be fetched: ${fetchFailure(facts.checkpointFetchProblem, ownBeacon, facts.checkpointClockLeadMs)}.` : ''
     const refused = facts.checkpoint.problem === 'not-served' || (facts.checkpoint.problem === 'too-old' && facts.checkpoint.skippedUnserved === true)
     return { state: 'failed', summary: refused ? `Not running: ${beaconServer(ownBeacon)} would not start it from the checkpoint it was given, and no other is at hand.${note}` : `Not started: it needs a recent checkpoint to start from.${note}` }
   }
@@ -188,7 +195,7 @@ export function lightClientView (facts: VerifierFacts, now: number): LightClient
     ...(head !== undefined && { block: head.block, headAt: head.at }),
     ...(facts.checkpoint?.ok === true && { checkpointAgeSeconds: facts.checkpoint.ageSeconds }),
     ...(facts.checkpoint?.ok === true && facts.checkpoint.source === 'fetched' && { checkpointFetched: true as const }),
-    checkpoint: checkpointLine(facts.checkpoint, facts.checkpointFetchProblem, facts.ownServers?.consensus === true),
+    checkpoint: checkpointLine(facts.checkpoint, facts.checkpointFetchProblem, facts.ownServers?.consensus === true, facts.checkpointClockLeadMs),
     about: ABOUT,
     ...(facts.swarmNode !== undefined && { swarmNode: swarmNodeView(facts.swarmNode) }),
     ...(facts.ipfsNode !== undefined && { ipfsNode: ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService) }),

@@ -5,7 +5,7 @@ import { beaconJson } from '../checkpoint-fetch-net.js'
 const sent = vi.hoisted(() => ({ own: [] as string[], local: [] as string[], status: 200 }))
 
 vi.mock('electron', () => ({
-  net: { fetch: async () => new Response(sent.status === 200 ? '{"data":"own"}' : null, { status: sent.status }) }
+  net: { fetch: async () => new Response(sent.status === 200 ? '{"data":"own"}' : null, { status: sent.status, headers: { date: 'Mon, 21 Dec 2026 10:00:00 GMT' } }) }
 }))
 
 vi.mock('../../route/own-requests.js', () => ({
@@ -62,5 +62,16 @@ describe('beaconJson: what an error says', () => {
     sent.status = 500
     const failed = await beaconJson('https://beacon.example.com/FAKEKEY123456/eth/v1/beacon/blocks/1/root').catch((error: unknown) => error)
     expect((failed as Error).message).toBe('https://beacon.example.com/•••• answered 500')
+  })
+})
+
+describe('beaconJson: the server\'s time', () => {
+  it('tells what the answer\'s Date header says, and nothing for an answer without one', async () => {
+    const readings: Array<{ serverMs: number, sentAt: number, receivedAt: number }> = []
+    await beaconJson(`${ORIVON}${FINALIZED}`, undefined, (reading) => readings.push(reading))
+    expect(readings).toEqual([expect.objectContaining({ serverMs: Date.UTC(2026, 11, 21, 10) })])
+    expect(readings[0]!.receivedAt).toBeGreaterThanOrEqual(readings[0]!.sentAt)
+    await beaconJson(`${LOCAL}${FINALIZED}`, LOCAL, (reading) => readings.push(reading))
+    expect(readings).toHaveLength(1)
   })
 })
