@@ -3,6 +3,7 @@
 // the manifest), by the hosts and by the panel (which read the ids and the entry paths). It imports nothing of the browser but the contracts and, through its Cryptos' asset lists, their coin tables.
 import type { AccountDescriptor, AccountIntegration, CryptoIntegration, LinkSchemeIntegration } from '../../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
+import { BTC_ASSETS } from '../btc/money/assets.js'
 import { ETH_ASSETS } from '../eth/money/assets.js'
 import { BITCOIN_DOOR, ETHEREUM_DOOR, NOSTR_DOOR, WEBLN_DOOR } from './doors.js'
 import { LIST_DECLARATIONS } from './lists.js'
@@ -78,8 +79,12 @@ export const BTC_HOST_SCRIPT_PATH = '/btc-host.js'
 export const BTC_HOST_ENTRY = 'btc-host.js'
 /** The code the Bitcoin Crypto reads the chain through: the read functions alone, so it can move no coin. */
 export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
+/** The code the Bitcoin Crypto sends a signed transaction through. It can send what the person signed, no more. */
+export const BTC_SEND_CODE = 'BTC_NET_0_1'
+/** The code the dollar figure of a holding is read from. */
+export const BTC_PRICE_CODE = 'BTC_PRICE_0_1'
 
-/** The Bitcoin Crypto: a Worker that builds the requests an Account signs for BTC_0_1 and reads them for the person. It declares no network and no grant but the read of the funding transactions, which it does without. */
+/** The Bitcoin Crypto: a Worker that builds the requests an Account signs for BTC_0_1, reads them for the person, and reads, builds, sends and follows payments. It declares no network of its own, and each code it uses is one it does without. */
 export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   type: 'crypto',
   id: BTC_CRYPTO_DECLARATION_ID,
@@ -89,7 +94,12 @@ export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   entry: BTC_HOST_ENTRY,
   codes: ['BTC_0_1'],
   page: [BITCOIN_DOOR, WEBLN_DOOR],
-  uses: [{ code: BTC_READ_CODE, optional: true, why: 'Reads the transactions a payment you are asked to sign spends from, so the fee is known, from your Bitcoin nodes.' }]
+  assets: BTC_ASSETS,
+  uses: [
+    { code: BTC_READ_CODE, optional: true, why: 'Reads your coins, the fee rate and the transactions a payment spends from, from your Bitcoin nodes.' },
+    { code: BTC_SEND_CODE, optional: true, why: 'Sends a payment you have confirmed and signed to your Bitcoin nodes.' },
+    { code: BTC_PRICE_CODE, optional: true, why: 'Shows what your bitcoin is worth in dollars.' }
+  ]
 }
 
 /** The declaration id of the Nostr Crypto, and what the person reads of it. */
