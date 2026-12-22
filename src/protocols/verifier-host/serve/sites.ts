@@ -32,29 +32,14 @@ export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-sourc
 export { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, MAX_MOUNTS_PER_PRINCIPAL, MAX_CONCURRENT_CODE_MOUNTS } from './site-limits.js'
 import { watchMount } from '../mount-progress.js'
 import { MountDeadline, walkTimeOf } from './mount-deadline.js'
-
-/** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
-const ABORT_GRACE_MS = 200
+import { ABORT_GRACE_MS, expiryOf, noteFailedContent } from './mount-end.js'
+export { failedLoadingContent, timedOutLoadingContent } from './mount-end.js'
 
 /** Why the wait of a mount for the others' places was ended: a page asked for the name it is for. */
 const PROMOTED = new Error('a page asked for this name')
 
 /** What a mount was doing when its time ran out: the log says it, so a name that never loads says where it stopped. */
 type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its content'
-
-const failedContent = new WeakSet<object>()
-
-/** Whether a mount that threw `error` had proved the name and was loading its content. */
-export function failedLoadingContent (error: unknown): boolean {
-  return typeof error === 'object' && error !== null && failedContent.has(error)
-}
-
-const timedOut = new WeakSet<object>()
-
-/** Whether a mount that threw `error` ran out of time while it was loading content. */
-export function timedOutLoadingContent (error: unknown): boolean {
-  return typeof error === 'object' && error !== null && timedOut.has(error)
-}
 
 export interface SiteRecord {
   readonly site: MountedSite
@@ -454,19 +439,8 @@ export class Sites {
     let expired = false
     let stage: MountStage = 'waiting for a free slot'
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
-    let expire: (afterMs: number) => void = () => {}
-    const out = new Promise<never>((_resolve, reject) => {
-      expire = (afterMs) => {
-        const seconds = String(afterMs / 1000)
-        console.error(`[verifier] a name was not verified within ${seconds} s while ${stage}`)
-        expired = true
-        controller.abort()
-        // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
-        work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
-        setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${seconds} s`)) }, ABORT_GRACE_MS).unref()
-      }
-    })
-    const watch = new MountDeadline(timeoutMs, (afterMs) => { expire(afterMs) })
+    const { out, expire } = expiryOf(host, () => stage, () => { expired = true; controller.abort() }, () => work)
+    const watch = new MountDeadline(timeoutMs, expire)
     const time = walkTimeOf(watch, ABORT_GRACE_MS)
     const work = this.steps.asLoad(progress, async () => await watchMount(watch, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
       stopped.throwIfAborted()
@@ -511,10 +485,7 @@ export class Sites {
       return await Promise.race([out, work])
     } catch (error) {
       progress.end('failed')
-      if ((stage as MountStage) === 'loading its content' && typeof error === 'object' && error !== null) {
-        failedContent.add(error)
-        if (expired) timedOut.add(error)
-      }
+      if ((stage as MountStage) === 'loading its content') noteFailedContent(error, expired)
       throw error
     } finally {
       watch.stop()
