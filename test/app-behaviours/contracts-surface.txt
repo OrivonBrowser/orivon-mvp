@@ -291,6 +291,7 @@ export type {
 export type { OrivonApp, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
+export type { LanPort } from './lan.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
 export type {
@@ -442,6 +443,8 @@ export const WRITE_HEARTBEAT_MS = 5_000
 export const WRITE_SILENCE_TIMEOUT_MS = 15_000
 export const DATAGRAM_CREDIT_COALESCE = 32
 export const DROP_REPORT_MS = 1_000
+== lan.ts
+export type LanPort = string
 == limits.ts
 export const LIMITS = {
   concurrentSockets: 512,
@@ -469,6 +472,7 @@ export const LIMITS = {
 export type Limits = typeof LIMITS
 == manifest.ts
 import type { DevicesCapability } from './devices.js'
+import type { LanPort } from './lan.js'
 export type GrantId = string
 export type Pattern = string
 export type ConsentGranularity =
@@ -513,6 +517,7 @@ export interface TcpCapability {
 export interface UdpCapability {
   readonly bind?: BindScopes
   readonly send?: readonly Pattern[]
+  readonly sendLan?: readonly LanPort[]
 }
 export interface BindScopes {
   readonly local?: readonly Pattern[]
@@ -558,6 +563,7 @@ export type CapabilityKind =
   | 'udp.bind.local'
   | 'udp.bind.network'
   | 'udp.send'
+  | 'udp.send.lan'
   | 'https.connect'
   | 'fs'
   | 'id'

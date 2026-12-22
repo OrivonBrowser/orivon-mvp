@@ -90,6 +90,8 @@ export type { OrivonTrust, WebsiteScore } from './trust.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 
+export type { LanPort } from './lan.js'
+
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
 

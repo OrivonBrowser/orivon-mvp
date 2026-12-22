@@ -255,9 +255,9 @@ export interface UdpSocket extends Handle {
   /** Count of inbound datagrams discarded because the app was not reading. */
   readonly droppedInbound: number
   /**
-   * Count of OUTBOUND datagrams the broker did not send -- a destination the
-   * origin's `udp.send` grant does not authorise, an oversized payload, or a
-   * send the OS refused.
+   * Count of OUTBOUND datagrams the broker did not send -- a destination
+   * neither the origin's `udp.send` grant nor its `udp.send.lan` grant
+   * authorises, an oversized payload, or a send the OS refused.
    *
    * A COUNTER RATHER THAN A REJECTED WRITE, and the asymmetry with every other
    * failure in this file is deliberate. A denied destination is ORDINARY

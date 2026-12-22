@@ -2,30 +2,25 @@
 //
 // manifest.ts - What an app can declare
 //
-// The manifest is served alongside the app's frontend assets at
-// /.well-known/orivon.json and fetched before first run. It DECLARES what an
-// app may ask for; the user GRANTS what it actually gets. An app can never
-// obtain a capability absent from its manifest, even with user consent, and
-// absence means absence, not default-allow (design rules 4 and 5).
+// The manifest is served alongside the app's frontend assets at /.well-known/orivon.json and fetched before first run.
+// It DECLARES what an app may ask for; the user GRANTS what it actually gets. An app can never obtain a capability
+// absent from its manifest, even with user consent, and absence means absence, not default-allow (design rules 4 and 5).
 //
-// NEVER PROBED AUTOMATICALLY. An unsolicited request to every origin the user
-// visits is an active, attributable "this visitor runs Orivon" signal, sent
-// from a privacy-branded browser. Discovery is a <link rel="orivon-manifest">
-// hint in HTML already delivered -- the only trigger; there is no separate
-// user action (capability-api.md's 2026-09-03 correction).
+// NEVER PROBED AUTOMATICALLY. An unsolicited request to every origin the user visits is an active, attributable "this
+// visitor runs Orivon" signal, sent from a privacy-branded browser. Discovery is a <link rel="orivon-manifest"> hint in
+// HTML already delivered -- the only trigger; there is no separate user action (capability-api.md's 2026-09-03 correction).
 
 import type { DevicesCapability } from './devices.js'
+import type { LanPort } from './lan.js'
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
 
 /**
- * A host:port pattern such as `"*:*"` or `"api.example.com:443"`, or a port
- * range such as `"6881-6889"`.
+ * A host:port pattern such as `"*:*"` or `"api.example.com:443"`, or a port range such as `"6881-6889"`.
  *
- * Patterns are matched against RESOLVED ADDRESSES, never against the hostname
- * the app supplied (security-model.md T12 -- a correct glob matcher fed a
- * hostname is still fully defeated by DNS rebinding).
+ * Patterns are matched against RESOLVED ADDRESSES, never against the hostname the app supplied
+ * (security-model.md T12 -- a correct glob matcher fed a hostname is still fully defeated by DNS rebinding).
  */
 export type Pattern = string
 
@@ -236,8 +231,10 @@ export interface UdpCapability {
    * (ADR-0034). Same rules as `TcpCapability.listen`.
    */
   readonly bind?: BindScopes
-  /** host:port patterns, same rules as tcp.connect. */
+  /** host:port patterns, same rules as tcp.connect: `"*:*"` is every PUBLIC address, never the person's own network. */
   readonly send?: readonly Pattern[]
+  /** Ports to send to on the devices of the person's own network: a grant of its own, `udp.send.lan` (`LanPort`). */
+  readonly sendLan?: readonly LanPort[]
 }
 
 /**
@@ -484,6 +481,8 @@ export type CapabilityKind =
   /** Reachable from the local network, and the internet if forwarded (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
+  /** The devices of the person's own network, which `udp.send` reaches only one by one (`LanPort`, ./lan.js). */
+  | 'udp.send.lan'
   | 'https.connect'
   | 'fs'
   | 'id'
