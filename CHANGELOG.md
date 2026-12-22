@@ -37,6 +37,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 ### Fixed
 
 - The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.
+- A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, names still do not open.
 - A computer whose date is days off opens `.eth` sites again when three independent servers agree on the time, IPNS records and the IPFS node included; otherwise a date that makes servers' certificates fail is named as the reason.
 - **`.eth` names open when one checkpoint server is blocked, rate limited or slow**: a fresh checkpoint now needs two of three to agree and none to differ, and after a failure it is tried again within seconds, or when you ask for the page again.
 - **The start-up timings stay whole in the log**: the `[orivon][startup]` line now fits what the log and a problem report keep of a line, so a start with many parts no longer loses its timings to the cut.

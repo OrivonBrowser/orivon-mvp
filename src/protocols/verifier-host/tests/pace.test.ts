@@ -19,7 +19,7 @@ describe('the pace of the verifier host', () => {
   })
 
   it('keeps the direct pace at a sync wait of 35 s, a proof of 45 s, a light client that starts at once, and execution servers hedged after 1 s and given up on after 10 s', () => {
-    expect(paceOn(DIRECT_ROUTE)).toEqual({ syncWaitMs: 35_000, mountTimeoutMs: 45_000, lightClientStartAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
+    expect(paceOn(DIRECT_ROUTE)).toEqual({ syncWaitMs: 35_000, mountTimeoutMs: 45_000, lightClientStartAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
   })
 
   it('stretches the waits on the execution servers for a tunnel, and keeps a request that hangs inside the proof that waits on it', () => {
@@ -38,7 +38,7 @@ describe('the pace of the verifier host', () => {
 
   it('hands the light client its sync wait, its start delay and the two waits on the execution servers', () => {
     const pace = paceOn(new RouteMeter(TUNNEL_PROFILE))
-    expect(lightClientPace(pace)).toEqual({ syncWaitMs: pace.syncWaitMs, startAfterMs: pace.lightClientStartAfterMs, rpcHedgeMs: pace.rpcHedgeMs, rpcAttemptTimeoutMs: pace.rpcAttemptTimeoutMs })
+    expect(lightClientPace(pace)).toEqual({ syncWaitMs: pace.syncWaitMs, startAfterMs: pace.lightClientStartAfterMs, rpcHedgeMs: pace.rpcHedgeMs, rpcAttemptTimeoutMs: pace.rpcAttemptTimeoutMs, beaconSilenceMs: pace.beaconSilenceMs })
   })
 
   it('holds the light client back on a slow route, which would otherwise share it with a person\'s page', () => {

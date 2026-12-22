@@ -33,6 +33,7 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
     lightClient: {
       executionRpcs: servers.executionRpcs,
       consensusRpc: servers.consensusRpc,
+      ...(servers.consensusFallbackRpcs.length > 0 && { consensusFallbackRpcs: servers.consensusFallbackRpcs }),
       checkpoint: choice.checkpoint.root,
       ...(servers.localEndpoints.length > 0 && { localEndpoints: servers.localEndpoints }),
       ...(servers.own.execution || servers.own.consensus ? { ownServers: servers.own } : {})
