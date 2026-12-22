@@ -1,0 +1,78 @@
+// A network with only IPv6 reaches IPv4 servers through a translator (NAT64), and its DNS server gives each name an
+// address inside the translator's prefix (DNS64). An IPv4 address that arrives any other way (written in a peer's
+// record, or answered by another DNS server) has no route there. This finds such a network and its prefix
+// (RFC 7050), and writes an IPv4 address inside it. No Electron.
+
+import { lookup } from 'node:dns/promises'
+import { networkInterfaces } from 'node:os'
+import type { NetworkInterfaceInfo } from 'node:os'
+import { isIPv4 } from 'node:net'
+import { parseIpv6 } from '../policy/address-parse.js'
+
+/** The name whose only addresses are IPv4 ones, so an IPv6 address for it came from DNS64 (RFC 7050). */
+export const IPV4_ONLY_NAME = 'ipv4only.arpa'
+/** How long what was found is kept: a computer moves between networks while it runs. */
+export const NAT64_KEEP_MS = 30_000
+
+/** Whether this computer has an IPv4 address beyond itself: its own, or the one a translator on it (464XLAT) gives. */
+export function hasOwnIpv4 (interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): boolean {
+  return Object.values(interfaces).some((list) => (list ?? []).some((entry) => entry.family === 'IPv4' && !entry.internal && !entry.address.startsWith('169.254.')))
+}
+
+/**
+ * The first 96 bits of a translated `ipv4only.arpa`, as `aaaa:bbbb:cccc:dddd:eeee:ffff`; undefined for an address that
+ * is no translation of it. Only the 96-bit prefix, the one carriers and translators use, is known.
+ */
+export function prefixFrom (address: string): string | undefined {
+  const bytes = parseIpv6(address)
+  if (bytes === null || bytes[12] !== 192 || bytes[13] !== 0 || bytes[14] !== 0 || (bytes[15] !== 170 && bytes[15] !== 171)) return undefined
+  return Array.from({ length: 6 }, (_, at) => (((bytes[at * 2] ?? 0) << 8) | (bytes[at * 2 + 1] ?? 0)).toString(16)).join(':')
+}
+
+/** `address` as it is reached through `prefix`: an IPv4 address goes inside it, anything else stays. */
+export function translated (address: string, prefix: string | undefined): string {
+  return prefix !== undefined && isIPv4(address) ? `${prefix}:${address}` : address
+}
+
+/** The IPv4 address a translated one stands for, or `address` itself. */
+export function untranslated (address: string, prefix: string | undefined): string {
+  const bytes = prefix === undefined ? null : parseIpv6(address)
+  const start = prefix === undefined ? null : parseIpv6(`${prefix}:0.0.0.0`)
+  if (bytes === null || start === null || !start.subarray(0, 12).every((byte, at) => bytes[at] === byte)) return address
+  return bytes.subarray(12).join('.')
+}
+
+export interface Nat64Deps {
+  readonly interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>
+  /** The system resolver's IPv6 addresses for a name. */
+  readonly lookup6: (name: string) => Promise<readonly string[]>
+  readonly now: () => number
+}
+
+const REAL_DEPS: Nat64Deps = {
+  interfaces: networkInterfaces,
+  lookup6: async (name) => (await lookup(name, { all: true, family: 6 })).map((answer) => answer.address),
+  now: Date.now
+}
+
+/**
+ * The translator's prefix when IPv6 is all this computer has, and undefined everywhere else. A computer with an IPv4
+ * address is answered at once, with no lookup.
+ */
+export function createNat64 (deps: Nat64Deps = REAL_DEPS): () => Promise<string | undefined> {
+  let found: { readonly prefix: Promise<string | undefined>, readonly until: number } | undefined
+  return async () => {
+    if (hasOwnIpv4(deps.interfaces())) {
+      found = undefined
+      return undefined
+    }
+    if (found === undefined || found.until <= deps.now()) {
+      const prefix = deps.lookup6(IPV4_ONLY_NAME).then(
+        (addresses) => addresses.map(prefixFrom).find((one) => one !== undefined),
+        () => undefined
+      )
+      found = { prefix, until: deps.now() + NAT64_KEEP_MS }
+    }
+    return await found.prefix
+  }
+}

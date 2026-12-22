@@ -8,8 +8,8 @@ const SECURE = secureDnsOptions('quad9', 'linux')
 const FALLBACK = secureDnsOptions('quad9Fallback', 'linux')
 
 /** A fake machine: `answers` is whether Quad9 answers now, `ticks` the registered timers, `calls` what was done in order. */
-function harness (initial: { answers: boolean, online?: boolean }) {
-  const state = { answers: initial.answers, online: initial.online ?? true }
+function harness (initial: { answers: boolean, online?: boolean, translated?: boolean }) {
+  const state = { answers: initial.answers, online: initial.online ?? true, translated: initial.translated ?? false }
   const calls: string[] = []
   const logs: string[] = []
   const ticks: Array<{ task: () => void, ms: number, cancelled: boolean }> = []
@@ -17,12 +17,13 @@ function harness (initial: { answers: boolean, online?: boolean }) {
   let clock = 0
   const deps: { -readonly [K in keyof Quad9FallbackDeps]: Quad9FallbackDeps[K] } = {
     ask: async () => { calls.push('ask'); return state.answers },
+    translated: async () => state.translated,
     after: (task, ms) => {
       const timer = { task, at: clock + ms, cancelled: false }
       waiting.push(timer)
       return () => { timer.cancelled = true }
     },
-    configure: (options) => { calls.push(options.secureDnsMode === 'secure' ? 'secure' : 'fallback') },
+    configure: (options) => { calls.push(options.secureDnsMode === 'secure' ? 'secure' : options.secureDnsMode === 'off' ? 'system' : 'fallback') },
     probe: async () => { calls.push('probe'); return state.answers },
     clearCaches: async () => { calls.push('clear') },
     online: () => state.online,
@@ -53,6 +54,32 @@ function harness (initial: { answers: boolean, online?: boolean }) {
 }
 
 describe('createQuad9Fallback', () => {
+  it('leaves this computer\'s DNS to answer on a network that translates IPv4, and asks Quad9 nothing more there', async () => {
+    const h = harness({ answers: true, translated: true })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.settle()
+    await h.fire(QUAD9_CHECK_MS)
+    await h.fire(ONLINE_POLL_MS)
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'system', 'clear'])
+    expect(guard.mode()).toBe('translated')
+    expect(h.logs).toHaveLength(1)
+  })
+
+  it('takes up the translating network\'s rule when the computer moves to it, and Quad9 again when it leaves', async () => {
+    const h = harness({ answers: true })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.settle()
+    h.state.translated = true
+    await h.fire(ONLINE_POLL_MS)
+    expect(guard.mode()).toBe('translated')
+    h.state.translated = false
+    await h.fire(ONLINE_POLL_MS)
+    expect(guard.mode()).toBe('secure')
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'system', 'clear', 'secure', 'clear', 'probe'])
+  })
+
   it('starts in secure mode with Quad9, and stays there while Quad9 answers', async () => {
     const h = harness({ answers: true })
     createQuad9Fallback(h.deps).start()

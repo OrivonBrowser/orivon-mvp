@@ -16,6 +16,8 @@ import type { NodeNetDeps } from './node-net.js'
 import { createNodeLookup } from './node-dns.js'
 import { certifiesName } from './name-certificate.js'
 import { createRoutedNetDeps } from './node-route.js'
+import { bindThroughNat64, throughNat64 } from './node-nat64.js'
+import { bindUdp } from '../../broker/adapters/udp-adapter.js'
 import type { RouteSource } from './node-route.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
 import { resolveLookup } from '../../broker/adapters/node-adapters.js'
@@ -154,7 +156,8 @@ function netFor (config: LocalNodeConfig, deps: NodeServiceDeps, trace: ((line: 
     if (deps.route === undefined) throw new Error('the node must run through a tunnel, and this process has no way to reach one')
     return createRoutedNetDeps(deps.route, config.dohEndpoints ?? [], undefined, trace)
   }
-  return { ...REAL, lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) } }) }
+  const bind6: typeof bindUdp = async (ranges, signal, scope) => await bindUdp(ranges, signal, scope, undefined, 'udp6')
+  return { ...REAL, dial: throughNat64(REAL.dial), bind: bindThroughNat64(REAL.bind, bind6), lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) } }) }
 }
 
 /** A node that ended after its own API port was refused to it died of that, whatever it printed. */
