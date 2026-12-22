@@ -165,8 +165,7 @@ extraResources:
     to: .
     filter:
       - "*-node/**/*"
-      - "*-tunnel/**/*"
-# Every local node's and tunnel's files, in a folder named after it (src/main/verifier/local-node-artifact.ts checks
+# Every local node's files, in a folder named after it (src/main/verifier/local-node-artifact.ts checks
 # them against the hashes compiled into the app before every start). `package:*` fetches them first.
   - from: resources/bare-runtime/${platform}-${arch}
     to: bare-runtime/${platform}-${arch}

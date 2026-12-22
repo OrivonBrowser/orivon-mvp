@@ -15,6 +15,7 @@ export function carryInputsOf (ctx: Pick<SubsystemContext, 'privateSession' | 'i
     settings,
     folder: ctx.app.getPath('userData'),
     broker: () => ctx.broker,
+    registry: () => ctx.integrations,
     vault: () => vault,
     retireRows: (ids, replacement) => { retireRows(ctx.integrations, ids, replacement) },
     say: (line) => { console.log(line) },

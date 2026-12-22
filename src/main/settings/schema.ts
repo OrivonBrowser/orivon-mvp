@@ -75,13 +75,9 @@ const SPECS = {
     kind: 'enum',
     get options () { return [defaultTunnelOfBuild(), SOCKS5_KEY, SHARED_INSTALLED_KEY] },
     get default () { return defaultTunnelOfBuild() },
-    get labels () { return { [defaultTunnelOfBuild()]: 'Nym (built in)', [SOCKS5_KEY]: 'Your own SOCKS5 address', [SHARED_INSTALLED_KEY]: 'A tunnel you installed' } },
+    get labels () { return { [defaultTunnelOfBuild()]: 'Built in', [SOCKS5_KEY]: 'Your own SOCKS5 address', [SHARED_INSTALLED_KEY]: 'A tunnel you installed' } },
     open: isTunnelKind
   },
-  // How much decoy traffic Nym's tunnels send. Balanced is the default: it costs a fraction of the processor time per open tunnel that strongest does (the host's README.md has the figures), and shows an observer of the connection roughly when the person is active (docs/architecture/security-model.md T85). Applied to tunnels started after a change.
-  'network.nym.privacy': { kind: 'enum', options: ['balanced', 'strongest'], default: 'balanced', labels: { balanced: 'Balanced', strongest: 'Strongest' } },
-  // Whether the Nym tunnel built into Orivon may run. Off stops it and refuses every app, website and browser-wide route that uses it (they are stopped, never sent direct); it matters only while the tunnel kind above is Nym. Applied at once.
-  'network.nym.enabled': { kind: 'bool', default: true },
   // The one SOCKS5 proxy (host:port, such as Tor on 127.0.0.1:9050) an installed app can be routed through when the choice above is a SOCKS5 address; empty is none. Which apps use it is route-store's.
   'network.route.proxy': { kind: 'text', default: '', maxLength: 300, check: isEmptyOrProxyAddress },
   // Whether everything Orivon sends goes through that proxy unless a site or app is set to off: the state an origin with no entry of its own follows (route-store's `on` and `off` entries override it).

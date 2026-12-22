@@ -6,7 +6,8 @@ import type { Profile } from './site-partition.js'
 import type { RouteState } from './route-hub.js'
 import type { RouteService } from './route-service.js'
 import { entryFor } from './route-state.js'
-import type { BuiltInTunnel, TunnelEntry, TunnelKind } from './route-state.js'
+import { earlierTunnelKey } from './tunnel-keys.js'
+import type { TunnelEntry, TunnelKind } from './route-state.js'
 
 /** What decides whether an app can be routed: its files are held here, and its origin is written to disk. */
 export interface RouteSwitchWorld {
@@ -18,13 +19,6 @@ export interface RouteSwitchWorld {
   readonly forgetKeptFiles?: (origin: string, profile: Profile) => Promise<void>
   /** Unregisters the service workers of the website at `origin` in the session named `partition` (the shared session when undefined), so that a push or a sync wake cannot run it there. */
   readonly dropServiceWorkers?: (partition: string | undefined, origin: string) => Promise<void>
-}
-
-/** What a page reads of a tunnel that went and was replaced. Nothing replaces a tunnel: what chose one that is gone stops (`RouteService.unavailableTunnel`). */
-export interface TunnelFallback {
-  readonly name: string
-  readonly builtIn: BuiltInTunnel
-  readonly stillInstalled?: true
 }
 
 /** One origin that has a setting of its own, or storage of its own, for the Settings list. */
@@ -61,7 +55,6 @@ export interface RouteSwitch {
   /** Every origin with a setting of its own or storage in a profile. */
   rows: () => TunnelRow[]
   /** Always undefined: no tunnel stands in for another. */
-  fallback: () => TunnelFallback | undefined
   /** Clears what a website stored in the profiles, keeping its setting, and names anew the partition it kept files in under each. False for an origin that is not a website with storage there; throws, after clearing the rest, when a profile's partition could not be named anew, and that profile is still listed so the removal can be repeated. */
   removeSiteStorage: (origin: string) => Promise<boolean>
 }
@@ -72,10 +65,10 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
   /** Gives a website `entry` (undefined: none), keeps the record of the storage it now has, and resolves once the sessions follow. */
   const setWebsiteEntry = async (origin: string, entry: TunnelEntry | undefined, keepWorkers = false): Promise<void> => {
     const before = profileOf(store.stateOf(origin))
-    // Cookies the proxy's sites left in Nym's profile (a move that could not be made) are cleared before the website arrives, never reused there; a failure to clear stops the switch.
-    if (profileOf(entry) === 'nym' && store.isForeignToNym(origin) && world.removeSiteStorage !== undefined) {
-      await world.removeSiteStorage(profilePartitionFor('nym', origin), origin)
-      store.dropApart(origin, 'nym')
+    // Cookies the proxy's sites left in the tunnel profile (a move that could not be made) are cleared before the website arrives, never reused there; a failure to clear stops the switch.
+    if (profileOf(entry) === earlierTunnelKey() && store.isForeignToEarlier(origin) && world.removeSiteStorage !== undefined) {
+      await world.removeSiteStorage(profilePartitionFor(earlierTunnelKey(), origin), origin)
+      store.dropApart(origin, earlierTunnelKey())
     }
     store.setEntry(origin, entry)
     // The record that its storage is kept follows the entry: a failure to save it must not undo a switch already made.
@@ -98,7 +91,6 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
     }
   }
   return {
-    fallback: () => undefined,
     // An app whose files are not held here has a first visit to pause; an origin not written to disk would be routed until the next start and then go direct.
     blockedFor: (origin, kind) => {
       if (routes.targetOf(kind) === undefined) return kind === 'socks5' ? 'no-proxy' : 'no-integration'
@@ -108,8 +100,8 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
     noticeFor: (origin, kind) => {
       if (routes.hub.isApp(origin)) return undefined
       const profile = profileOf(entryOf(kind))
-      // Storage in Nym's profile that is really the proxy's is not the website's own there: the person is told as for a first move.
-      return profile !== undefined && (!store.isApart(origin, profile) || (profile === 'nym' && store.isForeignToNym(origin))) ? profile : undefined
+      // Storage in the tunnel profile that is really the proxy's is not the website's own there: the person is told as for a first move.
+      return profile !== undefined && (!store.isApart(origin, profile) || (profile === earlierTunnelKey() && store.isForeignToEarlier(origin))) ? profile : undefined
     },
     choose: async (origin, kind) => {
       if (routes.hub.isApp(origin)) {

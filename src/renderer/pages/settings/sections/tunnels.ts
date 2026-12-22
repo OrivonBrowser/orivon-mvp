@@ -17,8 +17,8 @@ const SITES = 'Sites'
 const held = (key: SettingKey) => (state: SettingsState): boolean => state.isHeld(key)
 
 /** The line under a row of a private window that always goes through Nym. */
-export const HELD_LINE = 'This private window always goes through Nym, so this is fixed here.'
-export const heldNote = (state: SettingsState): string | null => state.profiles?.tunnel === 'nym' ? HELD_LINE : null
+export const HELD_LINE = 'This private window always goes through one tunnel, so this is fixed here.'
+export const heldNote = (state: SettingsState): string | null => state.profiles?.tunnel !== undefined ? HELD_LINE : null
 const heldLine = (state: SettingsState): HTMLElement | null => {
   const note = heldNote(state)
   return note === null ? null : h('p', { className: 'muted', role: 'status', textContent: note })
@@ -116,7 +116,7 @@ const rows: readonly Row[] = [
     id: 'route-nodes',
     label: 'Use tunnel to run network nodes (such as IPFS and Swarm)',
     help: 'Off: the IPFS and Swarm nodes, and the Ethereum node that checks .eth names, connect directly, so pages load faster, but the networks they ask can see this computer\'s address and what is asked for: the content, the .eth names of the sites you open without a tunnel of their own, and the accounts and contracts a node reads for a page; the connections of the sites themselves still go through the tunnel. On: they go through the tunnel too, which is more private and much slower. This applies while Orivon\'s traffic goes through the tunnel. A website you tunnel by itself is never served from a node that connects directly: its content is read through gateways over its own tunnel, or refused, and its .eth names and the chains it reads are asked on its own tunnel, whatever this says; the nodes serve it only when they run through that same tunnel. A change applies at once.',
-    keywords: ['tunnel', 'nodes', 'node', 'ipfs', 'swarm', 'ethereum', 'light client', 'ens', 'network nodes', 'nym', 'tor', 'direct', 'private', 'faster', 'slower', 'peers'],
+    keywords: ['tunnel', 'nodes', 'node', 'ipfs', 'swarm', 'ethereum', 'light client', 'ens', 'network nodes', 'tor', 'direct', 'private', 'faster', 'slower', 'peers'],
     group: TUNNEL,
     control: { type: 'toggle', key: 'network.tunnel.nodes' }
   },

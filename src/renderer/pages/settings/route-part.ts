@@ -156,7 +156,7 @@ export class RoutePart implements SettingsPart {
 
   /** The test is answered to the press that asked; the list and the tunnels change as main pushes. A push that leaves what the page shows as it was (a health tick) draws nothing, so a row the person is using is not drawn again under them. */
   handle (topic: string, _payload?: unknown): boolean {
-    if (topic !== 'route.changed' && topic !== 'nym.changed') return false
+    if (topic !== 'route.changed') return false
     void this.load(true)
     return true
   }

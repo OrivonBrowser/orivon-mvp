@@ -84,7 +84,7 @@ export interface TabState {
   shared?: boolean
   /** The page is a blank one in a tab that is not the dashboard's, in whatever session: a popup a page opened with no address, or one whose first page has not committed (`popupWithOpener`), which the page writes into, or a tab whose address was refused. It is not the new tab the tunnel button is about, and it has no button. Absent reads as false. */
   blankPage?: boolean
-  /** The tunnel the tab was told to send every website it opens through (`nym`, `socks5`, the installed tunnel), or `direct`. Absent when it has none. */
+  /** The tunnel the tab was told to send every website it opens through (`socks5`, an installed tunnel's key), or `direct`. Absent when it has none. */
   tunnelChoice?: TabTunnelChoice
 }
 
@@ -141,7 +141,7 @@ export interface ShellState extends TabsSnapshot {
   /** Payments running or waiting for the person, for the badge on the wallet button. Absent reads as none. */
   paymentsInProgress?: number
   /** Which profile this window is, for the chip beside the menu. */
-  profile: { name: string, color: string, isPrivate: boolean, tunnel?: 'nym', shown: boolean }
+  profile: { name: string, color: string, isPrivate: boolean, tunnel?: string, shown: boolean }
   /** The extensions loaded now, and whether the toolbar shows the Extensions button (`toolbar.extensions`). */
   extensions: { enabled: number, shown: boolean }
   /** The downloads button: whether it shows, its ring and its dot (`toolbar.downloads`). */

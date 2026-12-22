@@ -13,10 +13,7 @@ import { createRouteHub, SHARED_ORIGIN } from './route-hub.js'
 import type { RouteHub } from './route-hub.js'
 import { createIntegrationTunnelProvider } from './integration-tunnel-server.js'
 import type { IntegrationTunnelEndpoint } from './integration-tunnel-server.js'
-import { createNymProvider, isNymTarget, NYM_TARGET } from './nym-provider.js'
-import type { NymEndpoint, NymSubsystem } from './nym-subsystem.js'
 import type { RouteEndpoint } from '../../protocols/local-node/protocol.js'
-import type { NymPrivacy } from '../../protocols/nym-tunnel/protocol.js'
 import type { SecureDnsValue } from '../privacy/secure-dns.js'
 import { createRouteSwitch } from './route-switch.js'
 import type { RouteSwitch, RouteSwitchWorld } from './route-switch.js'
@@ -33,7 +30,7 @@ export type HostsEnded = 'holding' | 'running'
 
 /** The part of the settings store the proxy, the choice of tunnel, the browser-wide setting and the name relay's switch and provider are read from. */
 export interface ProxySettings {
-  get: ((key: 'network.route.proxy') => string) & ((key: 'network.route.kind') => TunnelKind) & ((key: 'network.tunnel.everywhere') => boolean) & ((key: 'network.tunnel.nodes') => boolean) & ((key: 'network.nym.privacy') => NymPrivacy) & ((key: 'network.nym.enabled') => boolean) & ((key: 'privacy.resolveBehindProxy') => boolean) & ((key: 'privacy.secureDns') => SecureDnsValue)
+  get: ((key: 'network.route.proxy') => string) & ((key: 'network.route.kind') => TunnelKind) & ((key: 'network.tunnel.everywhere') => boolean) & ((key: 'network.tunnel.nodes') => boolean) & ((key: 'privacy.resolveBehindProxy') => boolean) & ((key: 'privacy.secureDns') => SecureDnsValue)
   onChange: (listener: (change: { readonly key: string }) => void) => () => void
 }
 
@@ -43,11 +40,11 @@ export interface RouteService {
   readonly store: RouteStore
   /** The one path that turns an app's or a website's tunnel on or off. */
   readonly routeSwitch: RouteSwitch
-  /** Where traffic of the default tunnel leaves now: Nym's target, the SOCKS5 address or the tunnel integration's server; undefined when that tunnel cannot carry it. Orivon's own requests and the local nodes leave here. */
+  /** Where traffic of the default tunnel leaves now: the SOCKS5 address or the tunnel integration's server; undefined when that tunnel cannot carry it. Orivon's own requests and the local nodes leave here. */
   proxy: () => RouteTarget | undefined
-  /** Where traffic of the tunnel `kind` leaves now: Nym's target, the SOCKS5 address saved, or that tunnel integration's server. Undefined, which refuses, for an address that is not set and for a tunnel that is gone, off or unknown. */
+  /** Where traffic of the tunnel `kind` leaves now: the SOCKS5 address saved, or that tunnel integration's server. Undefined, which refuses, for an address that is not set and for a tunnel that is gone, off or unknown. */
   targetOf: (kind: TunnelKind) => RouteTarget | undefined
-  /** The integration that supplies the tunnel `kind` while it is on; undefined for the built-in tunnels, the person's address and a tunnel that is gone. */
+  /** The integration that supplies the tunnel `kind` while it is on; undefined for the person's address and a tunnel that is gone. */
   tunnelSupplier: (kind: TunnelKind) => string | undefined
   /** The name of the tunnel `kind` when an integration supplies it and it cannot be used now, to say so to the person; undefined otherwise. */
   unavailableTunnel: (kind: TunnelKind) => string | undefined
@@ -55,11 +52,11 @@ export interface RouteService {
   everywhere: () => boolean
   /** The tunnel the person chose for everything that has no choice of its own: the setting as it stands now, or the build's default while none is set. It never stands in for another. */
   defaultKind: () => TunnelKind
-  /** The provider for a target that is not a SOCKS5 address (Nym), or undefined for one that is. */
+  /** The provider for a target that is not a SOCKS5 address (a tunnel integration's server), or undefined for one that is. */
   providerFor: (key: string, target: RouteTarget) => RouteProvider | undefined
   /** Where the local node named `key` leaves while the whole browser is on the tunnel: the tunnel's SOCKS5 address with a sign-in of its own. Rejects, in words, when the tunnel cannot carry it. */
   nodeEndpoint: (key: string) => Promise<RouteEndpoint>
-  /** Called when an address `nodeEndpoint` handed out stops being the tunnel's, Nym's or a tunnel integration's. Returns the unsubscribe. */
+  /** Called when an address `nodeEndpoint` handed out stops being the tunnel's or a tunnel integration's. Returns the unsubscribe. */
   onNodeRouteMoved: (listener: () => void) => () => void
   /**
    * Called when the route some hosts leave by moves (an entry, the tunnel the whole browser is on, the nodes setting, the answer about a proxy of the system's own): `match` says which principals it moved. A socket keeps the
@@ -68,8 +65,6 @@ export interface RouteService {
    * (`running`), since a call it began on the old route carries the tunnel it was handed then, which the move made untrue: none when the node left directly, so a read inside it would follow the profile of the node's site, or the tunnel the person left. Returns the removal.
    */
   onHostsMoved: (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>) => () => void
-  /** The Nym tunnel: asked for by every route that leaves through it. */
-  readonly nym: NymSubsystem
   /** An app was taken away: its route is cleared, and its front and sessions are let go. A route that cannot be cleared stays. */
   forget: (origin: string) => void
   /** Reads the proxy from the settings store from now on, and tells the hub when it changes. Call once the settings are read. */
@@ -89,8 +84,6 @@ const KEY = 'network.route.proxy'
 const KIND_KEY = 'network.route.kind'
 const EVERYWHERE_KEY = 'network.tunnel.everywhere'
 const NODES_KEY = 'network.tunnel.nodes'
-const PRIVACY_KEY = 'network.nym.privacy'
-const NYM_KEY = 'network.nym.enabled'
 
 export interface RouteServiceOptions {
   readonly store: RouteStore
@@ -98,7 +91,6 @@ export interface RouteServiceOptions {
   readonly savedProxy: string
   /** The saved choice of where routed traffic leaves, read the same way. */
   readonly savedKind: TunnelKind
-  readonly nym: NymSubsystem
   /** The secret of the profile the SOCKS5 user names are made under, kept across runs. */
   readonly isolationSecret?: Uint8Array
   /** The apps installed here, asked only while the store cannot say what was set. */
@@ -160,7 +152,6 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     if (sharedHolder !== undefined) options.store.recordShared(sharedHolder)
   }
   const targetOf = (which: TunnelKind): RouteTarget | undefined => {
-    if (which === 'nym') return NYM_TARGET
     if (which === 'socks5') return parseProxyAddress(current)
     // A tunnel's server has no address of its own to name: each use asks for it. Until the registry says which are on it waits, so the routes refuse and nothing falls back.
     return thirdParty === undefined || onTunnel(which) !== undefined ? tunnelTarget(which) : undefined
@@ -171,10 +162,10 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   /** Names kept from when each tunnel was on, so a tunnel that is gone can still be named. */
   const names = new Map<string, string>()
   const unavailableTunnel = (which: TunnelKind): string | undefined => {
-    if (which === 'nym' || which === 'socks5' || thirdParty === undefined || onTunnel(which) !== undefined) return undefined
+    if (which === 'socks5' || thirdParty === undefined || onTunnel(which) !== undefined) return undefined
     return names.get(principalFor(which) ?? which) ?? 'the tunnel chosen for it'
   }
-  // The user name is the same hash of the key the SOCKS5 provider sends, so Nym isolates by app as a SOCKS5 proxy would.
+  // The user name is the same hash of the key the SOCKS5 provider sends, so a tunnel isolates by app as a SOCKS5 proxy would.
   const isolation = isolationCredentials(undefined, options.isolationSecret)
   const endpointOf = async (which: TunnelKind): Promise<IntegrationTunnelEndpoint> => {
     const tunnel = onTunnel(which)
@@ -182,12 +173,10 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     return await thirdParty.endpoint(tunnel.principal)
   }
   const providerFor = (key: string, target: RouteTarget): RouteProvider | undefined => {
-    if (isNymTarget(target)) return createNymProvider(options.nym, isolation(key).userId)
     const tunnel = tunnelKeyOfTarget(target)
     if (tunnel !== undefined) return createIntegrationTunnelProvider({ endpoint: async () => await endpointOf(tunnel) }, isolation(key).userId)
     return undefined
   }
-  let handedOut: NymEndpoint | undefined
   /** The integrations a node was handed an address of. */
   const handedOutIntegrations = new Set<string>()
   const movedListeners = new Set<() => void>()
@@ -207,13 +196,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
       if (supplier !== undefined) handedOutIntegrations.add(supplier)
       return { host: '127.0.0.1', port: handed.port, userId: credentials.userId, password: handed.secret }
     }
-    if (!isNymTarget(target)) return { host: target.host, port: target.port, userId: credentials.userId, password: credentials.password }
-    try {
-      handedOut = await options.nym.ensure()
-    } catch (error) {
-      throw new Error(error instanceof Error ? error.message : 'Nym is not available')
-    }
-    return { host: '127.0.0.1', port: handedOut.port, userId: credentials.userId, password: handedOut.secret }
+    return { host: target.host, port: target.port, userId: credentials.userId, password: credentials.password }
   }
   const onNodeRouteMoved = (listener: () => void): (() => void) => {
     movedListeners.add(listener)
@@ -221,18 +204,6 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   }
   const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, tunnelPrincipal: principalFor, unavailableWords: (which) => unavailableTunnel(which), ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), lookupEndpoints: options.lookupEndpoints ?? DEFAULT_ENDPOINTS.dnsOverHttps, ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
-  // The one watch on the host that carries the tunnel, which listens at another port and secret at each start: a tunnel through it before is not the one after, so what answered through the tunnel is
-  // forgotten (`RouteHub.carrierMoved`), and an address a node was handed stops being the tunnel's.
-  let carrier = options.nym.endpoint()
-  options.nym.onChange(() => {
-    const next = options.nym.endpoint()
-    if (next === carrier) return
-    carrier = next
-    hub.carrierMoved('nym')
-    if (handedOut === undefined || next === handedOut) return
-    handedOut = undefined
-    for (const listener of [...movedListeners]) listener()
-  })
   const hostListeners = new Set<(match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>>()
   const onHostsMoved = (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>): (() => void) => {
     hostListeners.add(listener)
@@ -350,7 +321,6 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     nodeEndpoint,
     onNodeRouteMoved,
     onHostsMoved,
-    nym: options.nym,
     activeTunnel,
     onActiveTunnelChange: (listener) => { activeListeners.add(listener); return () => { activeListeners.delete(listener) } },
     followThirdPartyTunnels: (tunnels) => {
@@ -372,7 +342,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
       }
       // What chose a tunnel was waiting on the registry, and now goes where it says, or is refused.
       takeTunnels(tunnels.on())
-      for (const which of new Set([...up.map((tunnel) => tunnel.key), ...hub.kindsInUse()])) if (which !== 'nym' && which !== 'socks5') hub.tunnelChanged(which)
+      for (const which of new Set([...up.map((tunnel) => tunnel.key), ...hub.kindsInUse()])) if (which !== 'socks5') hub.tunnelChanged(which)
       tunnels.onChange(read)
       announceActive()
     },
@@ -414,28 +384,14 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         nodesNow = next
         nodesSettingMoved()
       }
-      const readNym = (): void => { options.nym.setEnabled(settings.get(NYM_KEY)) }
-      // The level the tunnel's connections are made at is part of what carries it: a change makes the next one as slow to open as a first.
-      let level = settings.get(PRIVACY_KEY)
-      const readPrivacy = (): void => {
-        const next = settings.get(PRIVACY_KEY)
-        const moved = next !== level
-        level = next
-        options.nym.setPrivacy(next)
-        if (moved) hub.carrierMoved('nym')
-      }
       read()
       readEverywhere()
       readNodes()
-      readNym()
-      readPrivacy()
       options.followRelay?.(settings)
       settings.onChange((change) => {
         if (change.key === KEY || change.key === KIND_KEY) read()
         else if (change.key === EVERYWHERE_KEY) readEverywhere()
         else if (change.key === NODES_KEY) readNodes()
-        else if (change.key === NYM_KEY) readNym()
-        else if (change.key === PRIVACY_KEY) readPrivacy()
       })
     }
   }

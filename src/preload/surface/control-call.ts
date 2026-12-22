@@ -21,7 +21,7 @@ export const TIMEOUT_MS = {
   /**
    * net.connect / net.close / net.setNoDelay / net.setKeepAlive. Must
    * exceed node-adapters.ts's own DIAL_TIMEOUT_MS (30_000) and the dial
-   * budget of a route that declares one (the Nym tunnel's 110_000, main/route/nym-provider.ts) -- otherwise a
+   * budget of a route that declares one (a tunnel's 110_000, main/route/integration-tunnel-server.ts) -- otherwise a
    * legitimately slow dial reports THIS timeout instead of the broker's
    * real 'timeout' answer, discarding the more specific error for a less
    * useful one.

@@ -38,8 +38,8 @@ export const useTunnelQuestion = (name: string): QuestionSpec => ({
   focus: CANCEL
 })
 
-/** What a private window says of its default tunnel, as Settings does (`HELD_LINE`, held equal by a test): it is held to Nym, so no press changes it. */
-export const HELD_WORDS = 'This private window always goes through Nym, so this is fixed here.'
+/** What a private window says of its default tunnel, as Settings does (`HELD_LINE`, held equal by a test): it is held to one tunnel, so no press changes it. */
+export const HELD_WORDS = 'This private window always goes through one tunnel, so this is fixed here.'
 
 export function createDefaultTunnel (deps: DefaultTunnelDeps): { readonly use: (ref: EntryRef, ask: (spec: QuestionSpec) => Promise<QuestionResult>) => Promise<DomainReply> } {
   const held: DomainReply = { ok: false, reason: 'failed', detail: HELD_WORDS }

@@ -19,6 +19,8 @@ import { lendModelCarry } from './models/main/index.js'
 import type { LendModelCarry } from './models/main/index.js'
 import { IPFS_PACKET } from './ipfs/listing.js'
 import { NODES_PACKET } from './nodes/main/index.js'
+import { NYM_PACKET, carryNym, installNymPackage } from './nym/main/index.js'
+import type { NymInputs } from './nym/main/index.js'
 import { OG_PACKET } from './og/main/index.js'
 import { SEARCH_PACKET } from './search/main/index.js'
 import { SWARM_PACKET } from './swarm/listing.js'
@@ -43,6 +45,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   OG_PACKET,
   SEARCH_PACKET,
   EXTENSIONS_PACKET,
+  NYM_PACKET,
   ATTILA_PACKET
 ]
 
@@ -50,7 +53,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
 export const FIXTURE_NODE_KINDS: readonly FixtureNodeKind[] = [HELIOS_FIXTURE_NODE]
 
 /** What an earlier version kept as settings for a service that now runs as a package: each package's door says what it takes. */
-export type CarryInputs = HeliosInputs & LendModelCarry
+export type CarryInputs = HeliosInputs & LendModelCarry & NymInputs
 
 /**
  * Lends each package's page what an earlier version kept as settings for it. Called once, before the standards install and so before anything can start a host: a host that started before
@@ -59,10 +62,12 @@ export type CarryInputs = HeliosInputs & LendModelCarry
  */
 export function lendEarlierSettings (inputs: CarryInputs): () => void {
   lendHeliosSettings(inputs)
+  installNymPackage(inputs)
   // A private session keeps and moves nothing.
   if (!inputs.isPrivate) lendModelCarry(inputs)
   return () => {
     noteHeliosServers(inputs)
     carryHeliosSwitch(inputs)
+    carryNym(inputs)
   }
 }

@@ -4,7 +4,6 @@
 import { tabVia } from './site-info-tab.js'
 import type { BrowserTunnel, BrowserTunnelTab, SiteRoute, SiteTunnel, SiteTunnelKind } from './site-info.js'
 import type { TunnelView } from '../route/tunnel-view.js'
-import type { NymState } from '../route/nym-status.js'
 
 /** What the tunnel popover asks of the browser's settings and tabs, injected so the controller never imports the settings store. */
 export interface BrowserTunnels {
@@ -37,7 +36,6 @@ export interface BrowserTunnelFacts {
   readonly tabs: readonly BrowserTunnelTab[]
   readonly tunnels: readonly TunnelView[]
   readonly route?: SiteRoute
-  readonly nym?: NymState
 }
 
 /**
@@ -56,6 +54,5 @@ export function browserTunnel (facts: BrowserTunnelFacts): BrowserTunnel {
     tabs: facts.tabs,
     tunnels: facts.tunnels,
     ...(facts.route === undefined ? {} : { route: facts.route }),
-    ...(facts.nym === undefined ? {} : { nym: facts.nym })
   }
 }

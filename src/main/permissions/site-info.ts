@@ -9,7 +9,6 @@
 // is ROW-PER-DECLARED-CAPABILITY instead -- the manifest is the source of
 // what to show a switch for; whether it is on comes from the live grants.
 
-import type { NymState } from '../route/nym-status.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { CapabilityKind, ConsentGranularity, Grant, Manifest, Pattern } from '../../contracts/index.js'
 import type { PickedPath } from '../../broker/broker-contracts.js'
@@ -18,7 +17,7 @@ import { capabilityDetail, offerCapability } from '../consent/capability-row.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeCapabilityGrant, formatOriginForDisplay } from '../consent/grant-prompt-render.js'
 import { integrationOf } from '../route/integration-identity.js'
-import type { BuiltInTunnel, TunnelKind } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { TunnelView } from '../route/tunnel-view.js'
 import { summaryAtLevel } from '../consent/grant-level.js'
 import { describePickedPath } from './permissions.js'
@@ -73,8 +72,6 @@ export interface SiteUpdate {
 /** What a routed app's route is doing, as the popover says it. An app that is not routed has none. `temporary` is a website opened through the proxy from a routed app: its session holds nothing past its last tab. */
 export type SiteRoute = 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary' | 'moving'
 
-/** A tunnel Orivon provides itself. */
-export type BuiltInTunnelKind = BuiltInTunnel
 
 /** The key of a tunnel a website or an installed app can be sent through. */
 export type SiteTunnelKind = TunnelKind
@@ -83,14 +80,6 @@ export type SiteTunnelKind = TunnelKind
 export interface ThirdPartyTunnelView {
   readonly name: string
   readonly origin: string
-}
-
-/** What the person is told when the tunnel integration they chose went away and what chose it moved to a built-in tunnel. */
-export interface TunnelRemoved {
-  readonly name: string
-  readonly builtIn: BuiltInTunnelKind
-  /** The integration is still installed, switched off or turned off by Orivon, so it was not removed. */
-  readonly stillInstalled?: true
 }
 
 /** The active tunnel integration (`integration:<origin>#<declarationId>`) as a page names it; undefined when none is active or the principal is not an integration's. */
@@ -169,8 +158,6 @@ export interface BrowserTunnel {
   readonly tunnels: readonly TunnelView[]
   /** What the shared route of the browser is doing; absent while it is not on a tunnel. */
   readonly route?: SiteRoute
-  /** What Nym is doing, while the browser goes through it. */
-  readonly nym?: NymState
 }
 
 export interface SiteInfo {
@@ -185,8 +172,6 @@ export interface SiteInfo {
   readonly update: SiteUpdate | undefined
   /** The state of the app's route when the person routed it through their proxy (`../route/`). */
   readonly route?: SiteRoute
-  /** What Nym is doing, when the app's route leaves through it. */
-  readonly nym?: NymState
   /** The tunnel the person's choice sends traffic through. Absent while routes are not running. */
   readonly tunnelKind?: SiteTunnelKind
   /** The whole browser goes through the tunnel unless a site is set to off. Absent while routes are not running. */
