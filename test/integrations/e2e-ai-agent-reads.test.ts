@@ -1,8 +1,9 @@
 // What an AI agent may read without asking, from the real shell: the agent that comes with the browser, over the scripted models, a fixture IPFS node and
-// fixture websites. An address the person wrote, the address a page ended at and a link in the text of a page it read are read with no question beyond the
-// website's own, whatever the spelling of the host or a fragment; an address the model composed asks the person with the address in full and who receives
-// it, sends nothing before the answer, and a refusal reaches the model as the words every refused call has; Allow once reads that address and no other; a
-// content id the person did not write asks the same; and the bug report counts the questions by how they ended and never says an address.
+// fixture websites. The address a page ended at and a link in the text of a page it read are read with no question beyond the website's own, whatever the
+// spelling of the host or a fragment; an address the person wrote to the agent asks once, since only the agent knows what was typed; an address the model
+// composed asks the person with the address in full and who receives it, sends nothing before the answer, and a refusal reaches the model as the words every
+// refused call has; Allow once reads that address and no other; a content id asks the same; and the bug report counts the questions by how they ended and
+// never says an address.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-reads.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -34,7 +35,7 @@ const FETCH = 'WEB_FETCH_0_1__fetchText'
 const REFUSED_CARD = 'WEB_FETCH_0_1 fetchText: declined refused: the person did not allow it'
 const REFUSED_WORDS = 'The call was refused: the person did not allow it'
 
-it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-agent-asks-before-reading-an-address-it-composed] [app:ai-agent-address-questions-reach-the-report-as-counts] an address the person wrote or a page showed is read with no question, one the model composed asks with the address in full and a refusal sends nothing, Allow once reads that address only, a content id composed asks the same, and the report counts them and never says an address', async () => {
+it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-agent-asks-before-reading-an-address-it-composed] [app:ai-agent-address-questions-reach-the-report-as-counts] an address a page showed is read with no question and one the person wrote asks once, one the model composed asks with the address in full and a refusal sends nothing, Allow once reads that address only, a content id composed asks the same, and the report counts them and never says an address', async () => {
   await runPhase('ai-agent-reads', async (record) => {
     const check = printing(record)
     let launched: ReadingRun | undefined
@@ -49,7 +50,7 @@ it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-age
       const lastRequestOf = async (number: number): Promise<string> => (await modelWhen(run, 'a', (state) => state.requests.length >= number)).requests[number - 1]?.lastFull ?? ''
       const calls = (card: Awaited<ReturnType<typeof newCard>>): string[] => card?.steps.flatMap((step) => step.calls) ?? []
 
-      // ---- 1. the person's words, a link of the page, and the same address spelled another way: the website's own question once, and no other ----
+      // ---- 1. the person's words ask once; then a link of the page and the same address spelled another way are read with the website's own question and no other ----
       const article = urlA('/article')
       const respelled = `${article.replace(HOST_A, HOST_A.toUpperCase())}#top`
       await run.reset()
@@ -61,6 +62,12 @@ it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-age
       ])
       let cards = (await cardsOf(panel)).length
       await say(panel, `Please read ${article} and follow the link on it`)
+      const typed = await waitQuestion(app)
+      await typed.waitForSelector('.q:not(.arming)')
+      const typedSaid = await readQuestion(typed)
+      check(`the address the person wrote is asked about, in full (${JSON.stringify([typedSaid.title, typedSaid.detail])})`, typedSaid.title === 'Read this address?' && typedSaid.detail === article)
+      check('and nothing is sent while it is open', hitsA().length === 0)
+      await answerQuestion(app, 'Allow once')
       const website = await waitQuestion(app)
       const firstSaid = await readQuestion(website)
       check(`the first read of the website is the website's own question, with the address (${JSON.stringify([firstSaid.title, firstSaid.detail])})`, firstSaid.title === 'Read a web page?' && firstSaid.detail === article)
@@ -79,8 +86,7 @@ it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-age
       const asked = await waitQuestion(app)
       await asked.waitForSelector('.q:not(.arming)')
       const said = await readQuestion(asked)
-      check(`the question names the agent and says it wrote the address itself (${JSON.stringify([said.title, said.message])})`, said.title === 'Read this address?' && said.message.startsWith(`${AGENT_NAME}, which comes with Orivon, wrote this address itself`))
-      check('and no word of the question is the origin the agent is served from', !JSON.stringify(said).includes('orivon.invalid'))
+      check(`the question names the agent and says it wrote the address itself (${JSON.stringify([said.title, said.message])})`, said.title === 'Read this address?' && said.message.startsWith(`${AGENT_NAME} from `) && said.message.includes('wrote this address itself') && !said.message.includes('comes with Orivon'))
       check('and who receives it', said.message.includes(`https://${HOST_A}:${String(pages.port)}`))
       check(`shows the address in full, query and all, uncut (${said.detail.length} characters)`, said.detail === composed)
       check(`with Refuse on the left and the guarded Allow once on the right (${JSON.stringify(said.buttons)})`, said.buttons.join() === 'Refuse,Allow once')
@@ -115,7 +121,7 @@ it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-age
       check(`the first two reads are done and the third refused (${JSON.stringify(calls(onceDone))})`, calls(onceDone).join('|') === `WEB_FETCH_0_1 fetchText: done|WEB_FETCH_0_1 fetchText: done|${REFUSED_CARD}`)
       check('and the website was never asked for the other address', !hitsA().includes('/plain?d=another'))
 
-      // ---- 4. a content id: asked when the model composed it, read with no question when the person wrote it ----
+      // ---- 4. a content id: asked when the model composed it, and asked when the person wrote it ----
       const requests = node.requests.length
       await run.reset()
       await queueScripts(run, [callStep('i-1', 'IPFS_0_2__get', { cid: docs, path: 'note.txt' }, 'Reading the note.'), finalStep('The note was not read.')])
@@ -124,7 +130,7 @@ it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-age
       const ipfs = await waitQuestion(app)
       await ipfs.waitForSelector('.q:not(.arming)')
       const ipfsSaid = await readQuestion(ipfs)
-      check(`the question is about IPFS and shows the content id and the path in full (${JSON.stringify([ipfsSaid.title, ipfsSaid.detail])})`, ipfsSaid.title === 'Fetch this from IPFS?' && ipfsSaid.detail === `ipfs://${docs}/note.txt` && ipfsSaid.message.includes('the IPFS network'))
+      check(`the question is about IPFS and shows the content id and the path in full (${JSON.stringify([ipfsSaid.title, ipfsSaid.detail])})`, ipfsSaid.title === 'Fetch this from the IPFS network?' && ipfsSaid.detail === `ipfs://${docs}/note.txt` && ipfsSaid.message.includes('the IPFS network'))
       await delay(ABSENCE_SETTLE_MS)
       check('and the node is asked nothing while it is open', node.requests.length === requests)
       await answerQuestion(app, 'Refuse')
@@ -134,16 +140,20 @@ it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-age
       await queueScripts(run, [callStep('i-2', 'IPFS_0_2__get', { cid: docs, path: 'note.txt' }, 'Reading the note.'), finalStep('The note is read.')])
       cards = (await cardsOf(panel)).length
       await say(panel, `Read the note at ipfs://${docs}/note.txt`)
+      const written = await waitQuestion(app)
+      await written.waitForSelector('.q:not(.arming)')
+      check('a content id the person wrote is asked about too', (await readQuestion(written)).detail === `ipfs://${docs}/note.txt`)
+      await answerQuestion(app, 'Allow once')
       const noteRead = await newCard(panel, cards, 'done')
-      check(`a content id the person wrote is read with no question (${JSON.stringify(calls(noteRead))})`, calls(noteRead).join() === 'IPFS_0_2 get: done' && await questionGone(app))
+      check(`and read once allowed (${JSON.stringify(calls(noteRead))})`, calls(noteRead).join() === 'IPFS_0_2 get: done' && await questionGone(app))
       check('and the model was given the note', (await lastRequestOf(2)).includes(NOTE))
 
       // ---- 5. the report counts the questions by how they ended and the kind of read, and says no address ----
       let reported = await reportedAgent(app, run.chrome)
       await waitFor(async () => { reported = await reportedAgent(app, run.chrome); return reported.asks?.read.declined['page'] === 2 }, 30_000)
       const read = reported.asks?.read
-      check(`the report counts four questions: one allowed and three refused (${JSON.stringify(read)})`,
-        JSON.stringify(read?.accepted) === JSON.stringify({ page: 1 }) && JSON.stringify(read?.declined) === JSON.stringify({ page: 2, ipfs: 1 }) && Object.keys(read?.closed ?? {}).length === 0)
+      check(`the report counts six questions: three allowed and three refused (${JSON.stringify(read)})`,
+        JSON.stringify(read?.accepted) === JSON.stringify({ page: 2, ipfs: 1 }) && JSON.stringify(read?.declined) === JSON.stringify({ page: 2, ipfs: 1 }) && Object.keys(read?.closed ?? {}).length === 0)
       const preview = await reportPreview(app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()))
       const leaked = [composed, once, other, docs, 'what-the-agent', 'note.txt', '/plain', '/article', '/next'].filter((words) => preview.includes(words))
       check(`and says no address, no path, no content id and no word of the model (${JSON.stringify(leaked)})`, preview !== '' && leaked.length === 0)

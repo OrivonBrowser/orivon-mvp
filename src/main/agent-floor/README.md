@@ -87,7 +87,7 @@ cannot read the request and rates it severe. It is never shown as if it were har
 `denied` with the same message. Only the end of the call itself (Stop, the host going, the grant taken back) is `closed`.
 
 **An address the browser showed is the agent's to read; every other asks, once.** What the browser showed is the address each of its answers
-ended at, the addresses and references in the text of what it answered, An answer of the model is never counted, whatever it holds. The addresses in
+ended at, the addresses and references in the text of what it answered. An answer of the model is never counted, whatever it holds. The addresses in
 the person's own messages are not believed from any agent: only the agent knows what was typed, so an address the person typed is asked about once.
 `believesWords` in `reads.ts` is the one predicate that says whose messages count. Allow once lets that read go on and is not an allowance: what the read answered names the address it ended at, so the same address read again
 goes on, and any other asks. A refusal is not kept, and a question that goes away with its call is counted `closed` and answers nothing.
