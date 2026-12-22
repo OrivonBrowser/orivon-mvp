@@ -66,6 +66,12 @@ describe('the order subsystems start in', () => {
     }
   })
 
+  it('lists the apps allowed before a restart, served again in the tail, below the loader\'s restore of the pinned apps, the route that settles the sessions and the extensions: afterWindow hooks run in list order', () => {
+    expect(at('appInstallSubsystem')).toBeGreaterThan(at('loaderSubsystem'))
+    expect(at('appInstallSubsystem')).toBeGreaterThan(at('routeSubsystem'))
+    expect(at('appInstallSubsystem')).toBeGreaterThan(at('extensionsSubsystem'))
+  })
+
   it('has the wallet below the broker, which the packages that sign through it read', () => {
     expect(at('walletSubsystem')).toBeGreaterThan(-1)
     expect(at('walletSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))

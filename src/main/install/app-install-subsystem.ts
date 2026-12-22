@@ -113,6 +113,9 @@ export async function fetchGrantManifest (url: string): Promise<{ ok: boolean, s
   return { ok: response.ok, status: response.status, text: await readCapped(response, MAX_MANIFEST_BYTES) }
 }
 
+/** What `afterReady` leaves for `afterWindow`: serving again every app that was allowed and whose pin never landed, and how many were. Undefined where `afterReady` did not get this far. */
+let resumeAllowed: (() => Promise<number>) | undefined
+
 export const appInstallSubsystem: Subsystem = {
   name: 'app-install',
   afterReady: (ctx: SubsystemContext): void | Promise<void> => {
@@ -244,7 +247,16 @@ export const appInstallSubsystem: Subsystem = {
       }
       return result
     })
-    // An app allowed and not yet pinned is served again, checked, before any tab can ask for it (a restored tab included).
-    return firstVisit.resume().catch((error: unknown) => { console.error('[app-install] apps allowed before a restart could not be served again', error) })
+    // An app allowed and not yet pinned is served again in the start's tail, once the loader has restored the pinned apps and the route has settled
+    // the sessions: the window needs none of it, and the gate on web pages opens only when it has ended.
+    resumeAllowed = async () => await firstVisit.resume()
+  },
+  afterWindow: async () => {
+    const started = performance.now()
+    const resumed = await resumeAllowed?.().catch((error: unknown) => {
+      console.error('[app-install] apps allowed before a restart could not be served again', error)
+      return 0
+    })
+    if (resumed !== undefined && resumed > 0) console.log(`[app-install] ${resumed} allowed apps resumed in ${Math.round(performance.now() - started)} ms`)
   }
 }
