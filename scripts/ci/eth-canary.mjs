@@ -156,6 +156,9 @@ function rightTime () {
   return () => startedAt + (performance.now() - started)
 }
 
+/** The system clock as a new process reads it: on Windows a running one keeps its own copy for up to a minute after the clock is set. */
+const systemNow = () => Number(spawnSync(process.execPath, ['-p', 'Date.now()'], { encoding: 'utf8' }).stdout)
+
 /** Whether the clock was as far off as the row asked when the spec began and when it ended. */
 export const clockHeld = (offByMs) => offByMs.every((ms) => Math.abs(ms) < CLOCK_TOLERANCE_MS)
 
@@ -165,7 +168,7 @@ function runSetting (setting, out, platform, onRunner, trueNow) {
   const env = { ORIVON_ETH_LIVE: '1', ORIVON_ETH_LIVE_SETTING: setting.id, ORIVON_ETH_LIVE_OUT: join(out, setting.id) }
   if (setting.profile !== undefined) env.ORIVON_ETH_LIVE_PROFILE_PARENT = profileParent(setting.profile, tmpdir())
   /** How far the clock is from the one the row asks for. */
-  const offBy = () => Math.round(Date.now() - trueNow() - setting.clockSeconds * 1000)
+  const offBy = () => Math.round(systemNow() - trueNow() - setting.clockSeconds * 1000)
   const undo = []
   rmSync(join(out, setting.id), { recursive: true, force: true })
   try {
