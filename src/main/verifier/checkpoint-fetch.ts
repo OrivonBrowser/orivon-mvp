@@ -1,79 +1,68 @@
 // Renews the light client's checkpoint at run time when the release's and the stored one have both aged past the
-// limit, or when the beacon server found the one in use unusable: the finalized head is asked of at least two independent
-// beacon servers, and the checkpoint is the block at the newest finalized epoch's first slot that the light client's own
-// consensus server can bootstrap from, used only if every server answers and they agree exactly (ADR-0092, ADR-0098).
+// limit, or when the beacon server found the one in use unusable. The checkpoint is the block at a finalized epoch's first
+// slot that at least two operators name, that no server which answered contradicts, that the finalized head of a beacon
+// server reaches, and that a server the light client bootstraps from serves a bootstrap for (ADR-0121). A server that
+// cannot be reached neither helps nor blocks, and one server alone is never enough.
 // Its date is judged by the servers' time when their `Date` headers agree that this computer's clock is off (ADR-0092).
 // No `electron` import: the request, the clock and the servers come in.
 
 import { clockLead, MAX_LEAD_MS } from '../../protocols/verifier-host/light-client/clock.js'
 import type { ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
-import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
+import { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, blockRootPath, bootstrapPath, collect, headerPath, patient, readBlockRoot, readHeader, silence } from './checkpoint-answers.js'
+import type { BeaconGet, Header, Silence, SilentServer } from './checkpoint-answers.js'
 
-export type FetchProblem = 'unreachable' | 'malformed' | 'not-finalized' | 'disagree' | 'future' | 'too-old' | 'clock-off' | 'too-few-servers' | 'no-bootstrap'
+export { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, RateLimited, blockRootPath, bootstrapPath, headerPath, BOOTSTRAP_SEGMENT } from './checkpoint-answers.js'
+export type { BeaconGet, SilentServer, ToldSilence } from './checkpoint-answers.js'
 
-/** A GET of a beacon server's answer; `heard` is told the server's `Date` and when the request left and the answer came. */
-export type BeaconGet = (url: string, heard?: (reading: ClockReading) => void) => Promise<unknown>
+/** Every way an attempt can fail. A bug report names one of these and nothing else (`diagnostics/eth-names-facts.ts`). */
+export const FETCH_PROBLEMS = ['unreachable', 'rate-limited', 'malformed', 'not-finalized', 'disagree', 'future', 'too-old', 'clock-off', 'too-few-servers', 'no-bootstrap'] as const
+export type FetchProblem = typeof FETCH_PROBLEMS[number]
 
 export interface FetchedCheckpoint {
   readonly root: string
   readonly slot: number
   /** Unix seconds of the slot. */
   readonly timestamp: number
-  /** The servers that gave this exact answer. */
+  /** The servers that named this root. */
   readonly servers: readonly string[]
 }
 
 export type FetchOutcome =
-  | { readonly ok: true, readonly checkpoint: FetchedCheckpoint }
+  /** `silent`: the servers that gave nothing to weigh, and why. */
+  | { readonly ok: true, readonly checkpoint: FetchedCheckpoint, readonly silent?: readonly SilentServer[] }
   /** `leadMs`, with `clock-off`: how far this computer's clock is behind the servers', negative when ahead. */
-  | { readonly ok: false, readonly problem: FetchProblem, readonly leadMs?: number }
-
-/** A server answered, but with a body that is not JSON or is too large to be a header. */
-export class MalformedAnswer extends Error {}
-
-/** A server answered 404: it has nothing at that path, which is an answer, unlike a server that cannot be reached. */
-export class NotFoundAnswer extends Error {}
-
-/** The path that names the finalized block: the server vouches for finality in answering it. */
-export const FINALIZED_HEADER_PATH = '/eth/v1/beacon/headers/finalized'
+  | { readonly ok: false, readonly problem: FetchProblem, readonly leadMs?: number, readonly silent?: readonly SilentServer[] }
 
 export const SLOTS_PER_EPOCH = 32
-/** How many finalized epochs back from the newest the search goes for a block the bootstrap is served for: about fifty minutes. */
+/** How many finalized epochs back the search goes for a block the bootstrap is served for: about fifty minutes. A head further behind the newest than this is a server that has stopped, not finality moving. */
 export const MAX_EPOCHS_BACK = 8
-/** The path that names the block root at a slot; a slot with no block has none. */
-export const blockRootPath = (slot: number): string => `/eth/v1/beacon/blocks/${String(slot)}/root`
-/** The path the light client fetches its starting point from. */
-export const BOOTSTRAP_SEGMENT = '/eth/v1/beacon/light_client/bootstrap/'
-export const bootstrapPath = (root: string): string => `${BOOTSTRAP_SEGMENT}${root}`
-
-type Answer = { readonly root: string, readonly slot: number, readonly finalized: boolean | undefined } | 'malformed' | 'not-finalized'
 
 /**
- * The root and slot a finalized-header answer names, or why it cannot be used. A server may leave out the flags; it may not
- * set `canonical` or `execution_optimistic` against the answer. Its `finalized` flag is passed on, not judged here: Lodestar
- * sets it false on the very block it names as finalized, so `fetchAgreedCheckpoint` weighs it against the other servers.
+ * The longest one attempt may take, however many servers and epochs it goes through: requests wait for it
+ * (`listeningGate.hold`). It leaves room on a link with 600 ms round trips and lost packets for the head, the root and the
+ * bootstrap, each on a new connection, and for one server's rate limit.
  */
-export function readFinalizedHeader (body: unknown): Answer {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return 'malformed'
-  const { data, finalized, execution_optimistic: optimistic } = body as { data?: unknown, finalized?: unknown, execution_optimistic?: unknown }
-  if (typeof data !== 'object' || data === null) return 'malformed'
-  const { root, canonical, header } = data as { root?: unknown, canonical?: unknown, header?: { message?: { slot?: unknown } } }
-  if (typeof root !== 'string' || !BLOCK_ROOT_PATTERN.test(root)) return 'malformed'
-  const rawSlot = header?.message?.slot
-  if (typeof rawSlot !== 'string' || !/^\d{1,12}$/.test(rawSlot)) return 'malformed'
-  const slot = Number(rawSlot)
-  if (!Number.isSafeInteger(slot) || slot <= 0) return 'malformed'
-  if (optimistic === true || canonical === false) return 'not-finalized'
-  return { root, slot, finalized: typeof finalized === 'boolean' ? finalized : undefined }
+export const ATTEMPT_DEADLINE_MS = 40_000
+
+export interface FetchOptions {
+  /** Checkpoint servers that answer a block root and nothing else: they can agree or contradict, and name no head. */
+  readonly rootOnly?: readonly string[]
+  /** Servers besides `consensusRpc` the light client can bootstrap from, asked in turn when the one before does not serve the root. */
+  readonly bootstrapFallbacks?: readonly string[]
+  /** Roots the consensus server was found to have no bootstrap for: none is taken, the walk goes on past it. */
+  readonly unserved?: ReadonlySet<string>
+  readonly deadlineMs?: number
+  /** Told how far the clock is behind the servers' (negative when ahead) each time their headers agree on it. */
+  readonly onLead?: (leadMs: number) => void
 }
 
-/** Why the answers cannot be used, the most basic reason first; undefined when every server gave a usable header. */
-function firstProblem (answers: readonly Answer[]): FetchProblem | undefined {
-  if (answers.includes('malformed')) return 'malformed'
-  if (answers.includes('not-finalized')) return 'not-finalized'
-  return undefined
+/** Two addresses of one host are one operator. */
+function operatorOf (server: string): string {
+  try { return new URL(server).origin } catch { return server }
 }
+
+const operators = (servers: Iterable<string>): number => new Set([...servers].map(operatorOf)).size
 
 /**
  * How far the clock is off when the servers agree on a distance past `MAX_LEAD_MS`, which `clockLead` will not call a lead:
@@ -87,127 +76,188 @@ function leadPastCap (readings: readonly ClockReading[], asked: number): number 
   return rest !== undefined && Math.abs(rough + rest) > MAX_LEAD_MS ? rough + rest : undefined
 }
 
-type RootAnswer = { readonly kind: 'root', readonly root: string } | { readonly kind: 'none' } | { readonly kind: 'malformed' } | { readonly kind: 'not-finalized' } | { readonly kind: 'unreachable' }
+/** What a server says about a slot: a header or a root, `none` for no block there, or why it says nothing to weigh. */
+type SlotAnswer = { readonly root: string, readonly finalized?: boolean | undefined } | 'none' | 'not-finalized' | SilentServer
 
-/** The block root a server names at a slot: `none` when it has no block there, which is its answer and not a failure. */
-async function rootAt (get: (url: string) => Promise<unknown>, server: string, slot: number): Promise<RootAnswer> {
-  try {
-    const body = await get(`${server}${blockRootPath(slot)}`) as { data?: { root?: unknown }, execution_optimistic?: unknown } | null
-    const root = body?.data?.root
-    if (typeof root !== 'string' || !BLOCK_ROOT_PATTERN.test(root)) return { kind: 'malformed' }
-    return body?.execution_optimistic === true ? { kind: 'not-finalized' } : { kind: 'root', root }
-  } catch (error) {
-    if (error instanceof NotFoundAnswer) return { kind: 'none' }
-    return error instanceof MalformedAnswer ? { kind: 'malformed' } : { kind: 'unreachable' }
-  }
-}
+const isSilent = (answer: unknown): answer is SilentServer => typeof answer === 'object' && answer !== null && 'problem' in answer
+const named = (answer: SlotAnswer | undefined): string | undefined => typeof answer === 'object' && 'root' in answer ? answer.root : undefined
 
-/** Whether the server serves the light client's bootstrap for the root, and from which slot; `missing` is its 404. */
-async function bootstrapSlot (get: (url: string) => Promise<unknown>, server: string, root: string): Promise<number | 'missing' | 'malformed' | 'unreachable'> {
-  try {
-    const body = await get(`${server}${bootstrapPath(root)}`) as { data?: { header?: { beacon?: { slot?: unknown } } } } | null
-    const slot = body?.data?.header?.beacon?.slot
-    return typeof slot === 'string' && /^\d{1,12}$/.test(slot) ? Number(slot) : 'malformed'
-  } catch (error) {
-    if (error instanceof NotFoundAnswer) return 'missing'
-    return error instanceof MalformedAnswer ? 'malformed' : 'unreachable'
-  }
-}
+const openOnly = (flags: ReadonlyArray<boolean | undefined>): boolean => flags.includes(false) && !flags.includes(true)
 
-/** The longest one attempt may take, however many servers and epochs it goes through: requests wait for it (`listeningGate.hold`). */
-export const ATTEMPT_DEADLINE_MS = 20_000
-
-export interface FetchOptions {
-  /** Roots the consensus server was found to have no bootstrap for: none is taken, the walk goes on past it. */
-  readonly unserved?: ReadonlySet<string>
-  readonly deadlineMs?: number
-  /** Told how far the clock is behind the servers' (negative when ahead) each time their headers agree on it. */
-  readonly onLead?: (leadMs: number) => void
+/** The reason an attempt with too few answers gives: the one most worth telling. */
+function shortfall (silent: readonly SilentServer[]): Silence {
+  return (['rate-limited', 'malformed'] as const).find((problem) => silent.some((s) => s.problem === problem)) ?? 'unreachable'
 }
 
 /**
- * The checkpoint is the block at the first slot of the newest finalized epoch whose block the consensus server will bootstrap
- * the light client from. Every server is asked for its finalized header at once and they must name the same one. From that
- * header's epoch, going back at most `MAX_EPOCHS_BACK` epochs, an epoch whose first slot holds no block is passed over, as is
- * one whose block the consensus server cannot bootstrap (it answers 404, or the bootstrap is for another slot) or is in
- * `unserved`: such a root would leave the light client failing at its first step. The consensus server is asked for the root
- * at the slot, then for its bootstrap while every other server is asked for the root at that slot, and they must name the same
- * one. Only the consensus server is asked for a bootstrap: it is the one server the light client bootstraps from, and the
- * others vouch for the root only, so requiring a bootstrap of them would refuse roots that serve the light client. One
- * server unreachable, or any two that differ, is a failure, and so is an attempt that outlasts `ATTEMPT_DEADLINE_MS`.
- * `get` rejects when a server cannot be reached or answers with an error status, with `NotFoundAnswer` on a 404, and with
- * `MalformedAnswer` when what came back is not JSON. The finalized-header answers also say what time the servers have: when
- * `clockLead` takes a lead from them, the header's age is judged by their time, and by this computer's otherwise.
+ * Every beacon server is asked for its finalized header at once, and from the oldest of the heads that are close together,
+ * going back at most `MAX_EPOCHS_BACK` epochs, every server is asked for the block at each epoch's first slot. A slot that
+ * fewer than two operators name, whose root is in `unserved`, or that no bootstrap server serves, is passed over: such a
+ * root would leave the light client failing at its first step. Any two roots for one slot, or an answer that says it is not
+ * finalized, ends the attempt. `get` rejects when a server cannot be reached or answers with an error status, with
+ * `NotFoundAnswer` on a 404, `RateLimited` on a 429 and `MalformedAnswer` when what came back is not JSON. The answers also
+ * say what time the servers have: when `clockLead` takes a lead from them, the checkpoint's age is judged by their time,
+ * and by this computer's otherwise.
  */
 export async function fetchAgreedCheckpoint (get: BeaconGet, servers: readonly string[], consensusRpc: string, nowSeconds: number, options: FetchOptions = {}): Promise<FetchOutcome> {
-  const distinct = [...new Set(servers)]
-  if (distinct.length < 2) return { ok: false, problem: 'too-few-servers' }
+  const full = [...new Set(servers)]
+  const rootOnly = [...new Set(options.rootOnly ?? [])].filter((server) => !full.includes(server))
+  if (full.length === 0 || operators([...full, ...rootOnly]) < 2) return { ok: false, problem: 'too-few-servers' }
   let expired = false
+  const deadlineMs = options.deadlineMs ?? ATTEMPT_DEADLINE_MS
+  const until = Date.now() + deadlineMs
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<FetchOutcome>((resolve) => {
-    timer = setTimeout(() => { expired = true; resolve({ ok: false, problem: 'unreachable' }) }, options.deadlineMs ?? ATTEMPT_DEADLINE_MS)
+    timer = setTimeout(() => { expired = true; resolve({ ok: false, problem: 'unreachable' }) }, deadlineMs)
   })
   try {
-    return await Promise.race([walk(get, distinct, consensusRpc, nowSeconds, options, () => expired), deadline])
+    return await Promise.race([walk(patient(get, () => until), full, rootOnly, consensusRpc, nowSeconds, options, () => expired), deadline])
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function walk (get: BeaconGet, distinct: readonly string[], consensusRpc: string, localNowSeconds: number, options: FetchOptions, expired: () => boolean): Promise<FetchOutcome> {
+async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly string[], consensusRpc: string, localNowSeconds: number, options: FetchOptions, expired: () => boolean): Promise<FetchOutcome> {
   const unserved = options.unserved ?? new Set<string>()
-  const readings: ClockReading[] = []
-  const settled = await Promise.all(distinct.map(async (server): Promise<Answer | 'unreachable'> => {
+  // The server the light client bootstraps from is asked about every slot, listed or not.
+  const beacons = [...new Set([consensusRpc, ...full])]
+  const asked = [...beacons, ...rootOnly.filter((server) => !beacons.includes(server))]
+  /** One reading of each server's clock: its first. */
+  const readings = new Map<string, ClockReading>()
+  const silent = new Map<string, SilentServer>()
+  const ask = async (server: string, path: string): Promise<unknown> => await get(`${server}${path}`, (reading) => { if (!readings.has(server)) readings.set(server, reading) })
+  const failed = (problem: FetchProblem, extra: { leadMs?: number } = {}): FetchOutcome => ({ ok: false, problem, ...extra, ...(silent.size > 0 && { silent: [...silent.values()] }) })
+
+  const heads = await collect<Header | 'not-finalized' | SilentServer>(full, async (server) => {
     try {
-      return readFinalizedHeader(await get(`${server}${FINALIZED_HEADER_PATH}`, (reading) => readings.push(reading)))
+      const header = readHeader(await ask(server, FINALIZED_HEADER_PATH))
+      return header === 'malformed' ? silence(server, new MalformedAnswer('not a finalized header')) : header
     } catch (error) {
-      return error instanceof MalformedAnswer ? 'malformed' : 'unreachable'
+      return silence(server, error)
     }
-  }))
-  if (settled.includes('unreachable')) return { ok: false, problem: 'unreachable' }
-  const answers = settled as Answer[]
-  const problem = firstProblem(answers)
-  if (problem !== undefined) return { ok: false, problem }
-  const [first] = answers as Array<Exclude<Answer, string>>
-  if (first === undefined || !answers.every((a) => typeof a !== 'string' && a.root === first.root && a.slot === first.slot)) return { ok: false, problem: 'disagree' }
-  const flags = (answers as Array<Exclude<Answer, string>>).map((a) => a.finalized)
-  if (flags.includes(false) && !flags.includes(true)) return { ok: false, problem: 'not-finalized' }
-  const leadMs = clockLead(readings, distinct.length)
-  if (leadMs !== undefined) options.onLead?.(leadMs)
-  const nowSeconds = localNowSeconds + Math.round((leadMs ?? 0) / 1000)
-  // A date the clock cannot explain is the servers' answer; one that a clock past the cap explains is reported as that.
-  const refusedByDate = (problem: 'future' | 'too-old'): FetchOutcome => {
-    const pastCap = leadMs === undefined ? leadPastCap(readings, distinct.length) : undefined
-    return pastCap === undefined ? { ok: false, problem } : { ok: false, problem: 'clock-off', leadMs: pastCap }
+  }, (answers) => [...answers.values()].some((a) => typeof a === 'object' && 'root' in a))
+  for (const server of full) {
+    const answer = heads.get(server)
+    if (answer === undefined) silent.set(server, { server, problem: 'unreachable', detail: 'no answer while the others gave theirs' })
+    else if (isSilent(answer)) silent.set(server, answer)
   }
-  if (slotTimestamp(first.slot) > nowSeconds + FUTURE_TOLERANCE_SECONDS) return refusedByDate('future')
-  if (nowSeconds - slotTimestamp(first.slot) > MAX_CHECKPOINT_AGE_SECONDS) return refusedByDate('too-old')
-  const ordered = [consensusRpc, ...distinct.filter((server) => server !== consensusRpc)]
-  const newestEpochStart = first.slot - first.slot % SLOTS_PER_EPOCH
+  if ([...heads.values()].includes('not-finalized')) return failed('not-finalized')
+  const usable = [...heads].filter((entry): entry is [string, Header] => typeof entry[1] === 'object' && 'root' in entry[1])
+  if (usable.length === 0) return failed(shortfall([...silent.values()]))
+  // A server has been seen to set `finalized` false on the block it names as finalized: that counts only when no other says true.
+  if (openOnly(usable.map(([, h]) => h.finalized))) return failed('not-finalized')
+  // One slot has one block and one block one slot.
+  if (usable.some(([, a]) => usable.some(([, b]) => (a.slot === b.slot) !== (a.root === b.root)))) return failed('disagree')
+  // Finality moves every few minutes, so two honest servers can name different heads: the older one's epoch is one both have finalized.
+  const newest = Math.max(...usable.map(([, head]) => head.slot))
+  const head = Math.min(...usable.map(([, h]) => h.slot).filter((slot) => newest - slot <= MAX_EPOCHS_BACK * SLOTS_PER_EPOCH))
+
+  let nowSeconds: number | undefined
+  let pastCap: number | undefined
+  const refusedByDate = (problem: 'future' | 'too-old'): FetchOutcome => pastCap === undefined ? failed(problem) : failed('clock-off', { leadMs: pastCap })
+  const laggards = new Set(silent.keys())
+  const newestEpochStart = head - head % SLOTS_PER_EPOCH
+
   for (let back = 0; back < MAX_EPOCHS_BACK && !expired(); back++) {
     const slot = newestEpochStart - back * SLOTS_PER_EPOCH
     if (slot <= 0) break
-    const chosen = await rootAt(get, consensusRpc, slot)
-    if (chosen.kind === 'none') continue
-    if (chosen.kind !== 'root') return { ok: false, problem: chosen.kind }
-    if (unserved.has(chosen.root)) continue
-    const [served, others] = await Promise.all([bootstrapSlot(get, consensusRpc, chosen.root), Promise.all(ordered.slice(1).map(async (server) => await rootAt(get, server, slot)))])
-    if (served === 'malformed' || served === 'unreachable') return { ok: false, problem: served }
-    if (served !== slot) continue
-    for (const kind of ['unreachable', 'malformed', 'not-finalized'] as const) {
-      if (others.some((a) => a.kind === kind)) return { ok: false, problem: kind }
+    const fromHeads = usable.filter(([, h]) => h.slot === slot)
+    const rootsIn = (answers: ReadonlyMap<string, SlotAnswer>): Map<string, string> => {
+      const roots = new Map<string, string>(fromHeads.map(([server, h]) => [server, h.root]))
+      for (const [server, answer] of answers) {
+        const root = named(answer)
+        if (root !== undefined) roots.set(server, root)
+      }
+      return roots
     }
-    if (!others.every((a) => a.kind === 'root' && a.root === chosen.root)) return { ok: false, problem: 'disagree' }
+    const agreed = (answers: ReadonlyMap<string, SlotAnswer>): boolean => {
+      const roots = rootsIn(answers)
+      return operators(roots.keys()) >= 2 && new Set(roots.values()).size === 1
+    }
+    const answers = await collect<SlotAnswer>(asked, async (server) => {
+      try {
+        if (rootOnly.includes(server)) {
+          const root = readBlockRoot(await ask(server, blockRootPath(slot)))
+          if (root === 'malformed') return silence(server, new MalformedAnswer('not a block root'))
+          return root === 'not-finalized' ? root : { root }
+        }
+        const header = readHeader(await ask(server, headerPath(slot)))
+        if (header === 'malformed' || (header !== 'not-finalized' && header.slot !== slot)) return silence(server, new MalformedAnswer('not the header at this slot'))
+        return header
+      } catch (error) {
+        return error instanceof NotFoundAnswer ? 'none' : silence(server, error)
+      }
+    }, agreed, laggards)
+
+    for (const server of asked) {
+      const answer = answers.get(server)
+      if (isSilent(answer)) silent.set(server, answer)
+      else if (answer !== undefined) silent.delete(server)
+      else if (!silent.has(server)) silent.set(server, { server, problem: 'unreachable', detail: 'no answer while the others gave theirs' })
+    }
+    if ([...answers.values()].includes('not-finalized')) return failed('not-finalized')
+    const roots = rootsIn(answers)
+    if (new Set(roots.values()).size > 1) return failed('disagree')
+
+    if (nowSeconds === undefined) {
+      const heard = [...readings.values()]
+      const leadMs = clockLead(heard, asked.length)
+      if (leadMs !== undefined) options.onLead?.(leadMs)
+      else pastCap = leadPastCap(heard, asked.length)
+      nowSeconds = localNowSeconds + Math.round((leadMs ?? 0) / 1000)
+      // A date the clock cannot explain is the servers' answer; one that a clock past the cap explains is reported as that.
+      if (slotTimestamp(head) > nowSeconds + FUTURE_TOLERANCE_SECONDS) return refusedByDate('future')
+      if (nowSeconds - slotTimestamp(head) > MAX_CHECKPOINT_AGE_SECONDS) return refusedByDate('too-old')
+    }
+
+    const [root] = roots.values()
+    if (root === undefined || operators(roots.keys()) < 2) {
+      // With fewer than two operators saying anything at all, an older slot would not be answered either.
+      const heard = [...answers].filter(([, a]) => !isSilent(a)).map(([server]) => server)
+      if (operators([...heard, ...fromHeads.map(([server]) => server)]) < 2) return failed(shortfall([...silent.values()]))
+      continue
+    }
+    if (openOnly([...answers.values()].map((a) => typeof a === 'object' && 'root' in a ? a.finalized : undefined))) return failed('not-finalized')
+    if (unserved.has(root)) continue
+    const served = await servesBootstrap(ask, [...new Set([consensusRpc, ...(options.bootstrapFallbacks ?? [])])], root, slot)
+    if (served === 'none') continue
+    if (served !== 'served') { silent.set(served.server, served); return failed(served.problem) }
     const timestamp = slotTimestamp(slot)
     if (nowSeconds - timestamp > MAX_CHECKPOINT_AGE_SECONDS) return refusedByDate('too-old')
-    return { ok: true, checkpoint: { root: chosen.root, slot, timestamp, servers: ordered } }
+    const servers = asked.filter((server) => roots.has(server))
+    return { ok: true, checkpoint: { root, slot, timestamp, servers }, ...(silent.size > 0 && { silent: [...silent.values()] }) }
   }
-  return { ok: false, problem: 'no-bootstrap' }
+  return failed('no-bootstrap')
 }
 
-/** The wait after a first failure, doubled with each one after it. */
-export const FIRST_BACKOFF_MS = 5 * 60_000
-export const MAX_BACKOFF_MS = 60 * 60_000
+/**
+ * Whether one of `servers` serves the light client's bootstrap for `root` from `slot`. `none`: one answered that it does
+ * not (a 404, or another slot). Otherwise, why the last of them said nothing.
+ */
+async function servesBootstrap (ask: (server: string, path: string) => Promise<unknown>, servers: readonly string[], root: string, slot: number): Promise<'served' | 'none' | SilentServer> {
+  let refused = false
+  let last: SilentServer | undefined
+  for (const server of servers) {
+    try {
+      const body = await ask(server, bootstrapPath(root)) as { data?: { header?: { beacon?: { slot?: unknown } } } } | null
+      const served = body?.data?.header?.beacon?.slot
+      if (typeof served !== 'string' || !/^\d{1,12}$/.test(served)) last = silence(server, new MalformedAnswer('a bootstrap with no slot'))
+      else if (Number(served) === slot) return 'served'
+      else refused = true
+    } catch (error) {
+      if (error instanceof NotFoundAnswer) refused = true
+      else last = silence(server, error)
+    }
+  }
+  return refused || last === undefined ? 'none' : last
+}
+
+/** The wait after each failure in a row, the last one repeated. */
+export const BACKOFF_STEPS_MS: readonly number[] = [10_000, 30_000, 60_000, 5 * 60_000, 15 * 60_000]
+export const FIRST_BACKOFF_MS = BACKOFF_STEPS_MS[0]!
+export const MAX_BACKOFF_MS = BACKOFF_STEPS_MS.at(-1)!
+/** A person asking again, or the network coming back, ends a wait, but no two attempts start closer together than this. */
+export const HURRY_FLOOR_MS = 10_000
 
 export interface FetcherDeps {
   /** One attempt, start to end. */
@@ -222,18 +272,31 @@ export class CheckpointFetcher {
   private generation = 0
   private failures = 0
   private retryAt = 0
+  private startedAt = Number.NEGATIVE_INFINITY
   private last: FetchOutcome | undefined
 
   constructor (private readonly deps: FetcherDeps) {}
 
-  /** Whether `renew` would reach the servers now. */
-  mayAttempt (): boolean {
-    return this.inFlight === undefined && !this.waiting()
+  /** Ends the wait after a failure, unless an attempt began within `HURRY_FLOOR_MS`. */
+  hurry (): void {
+    const since = this.deps.now() - this.startedAt
+    // A negative time since means the clock was set back.
+    if (since >= HURRY_FLOOR_MS || since < 0) this.retryAt = 0
+  }
+
+  /** The servers that gave nothing to weigh in the last attempt. */
+  lastSilent (): readonly SilentServer[] {
+    return this.last?.silent ?? []
   }
 
   /** The end of the wait after a failure, in epoch ms; 0 with none. */
   nextAttemptAt (): number {
-    return this.waiting() ? this.retryAt : 0
+    return this.retryAt
+  }
+
+  /** Whether `renew` would reach the servers now. */
+  mayAttempt (): boolean {
+    return this.inFlight === undefined && !this.waiting()
   }
 
   /** Whether an attempt is in flight. */
@@ -270,19 +333,19 @@ export class CheckpointFetcher {
     if (this.inFlight !== undefined) return await this.inFlight
     if (this.last?.ok === false && this.waiting()) return this.last
     const { generation } = this
+    this.startedAt = this.deps.now()
     const attempt = this.deps.run().catch((): FetchOutcome => ({ ok: false, problem: 'unreachable' }))
     this.inFlight = attempt
     try {
       const outcome = await attempt
       if (generation !== this.generation) return outcome
+      this.last = outcome
       if (outcome.ok) {
         this.failures = 0
         this.retryAt = 0
-        this.last = undefined
       } else {
+        this.retryAt = this.deps.now() + BACKOFF_STEPS_MS[Math.min(this.failures, BACKOFF_STEPS_MS.length - 1)]!
         this.failures += 1
-        this.retryAt = this.deps.now() + Math.min(FIRST_BACKOFF_MS * 2 ** (this.failures - 1), MAX_BACKOFF_MS)
-        this.last = outcome
       }
       return outcome
     } finally {

@@ -35,9 +35,11 @@ export function checkCertificates (target: Session, now: () => HostNow): void {
  * connect before the others (first-contact.ts). Default session only, like the
  * partition stamp: the other sessions that reach the verifier register their own handlers.
  */
-export function installListeningGate (target: Session, startHost: () => void, gate: ListeningGate): void {
+export function installListeningGate (target: Session, startHost: () => void, gate: ListeningGate, pageAsked: () => void): void {
   const firstContact = installFirstContact(target)
   webRequestOwnerFor(target).onBeforeRequest(0, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+    // A page asked for (typed, reloaded, Try again) ends the wait after a failed checkpoint fetch.
+    if (details.resourceType === 'mainFrame') pageAsked()
     startHost()
     await gate.whenSettled()
     await firstContact(details.url, details.id)
