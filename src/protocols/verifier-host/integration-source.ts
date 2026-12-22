@@ -199,7 +199,12 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       try {
         return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin }), ...(unspaced ? { unspaced: true as const } : {}), ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }), ...moving }, signal)
       } catch (error) {
-        if (error instanceof GatherCallFailed) throw unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
+        if (error instanceof GatherCallFailed) {
+          const failed = unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
+          // A mount that is refused is a source switched off or gone: no reload of the page would be answered differently.
+          if (error.code === 'denied' && call.fn === 'mount') failed.lasting = true
+          throw failed
+        }
         throw error
       }
     }, signal)
