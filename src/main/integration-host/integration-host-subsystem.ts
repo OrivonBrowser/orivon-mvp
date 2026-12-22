@@ -350,8 +350,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       integrations.grants.onChange(settleBackground)
       // An Account that loses its device grant keeps no device open, and one that loses its camera grant keeps no camera open: its panel is
       // closed and its host leaves (its session keeps what it stored). Both grants are the ledger's, read at each question as well; the ledger is
-      // the broker's, which is published after this starts, so a read before it is there says nothing is granted.
-      const ledger: LedgerReading = { grantedPatternsSync: (principal, kind) => ctx.broker?.app.grantedPatternsSync(principal, kind) }
+      // the broker's, which is published after this starts, so a read before it is there says nothing is granted and nothing is registered.
+      const ledger: LedgerReading = { grantedPatternsSync: (principal, kind) => ctx.broker?.app.grantedPatternsSync(principal, kind), isRegisteredSync: (principal) => ctx.broker?.app.isRegisteredSync(principal) === true }
       const endHolder = (what: string) => (principal: Principal): void => {
         closePanelsOf(principal)
         made.sleep(principal).catch((error: unknown) => { warn(`[integration-host] ${principal} lost its ${what} grant and its host did not leave: ${String(error)}`) })
