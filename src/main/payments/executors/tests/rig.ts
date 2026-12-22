@@ -8,6 +8,7 @@ import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import { createDirectTransferFacilitator } from '../../../../payments/facilitators/direct-transfer.js'
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
+import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
@@ -177,7 +178,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     coins: async () => world.coins,
     feeRate: async () => world.rate,
     build: async (outputs, rate, coins) => {
-      const paid = (outputs as readonly { readonly address: string, readonly amountSats: number }[]).reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
+      const paid = outputs.reduce((sum, output) => sum + ('amountSats' in output ? BigInt(output.amountSats) : 0n), 0n)
       const first = outputs[0]
       const destination = first === undefined ? other.script : world.payTo(other.script)
       const spent = world.pick(coins, paid)
@@ -193,6 +194,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
         tx.addInput({ txid: made.txid, index: 0, sequence: 0xfffffffd, witnessUtxo: { script: own.script, amount: BigInt(coin.sats) }, nonWitnessUtxo: made.raw })
       }
       tx.addOutput({ script: destination, amount: paid })
+      for (const output of outputs) if ('data' in output) tx.addOutput({ script: dataScriptOf(hexToBytes(output.data)), amount: 0n })
       if (funds - paid - fee > 0n) tx.addOutput({ script: own.script, amount: funds - paid - fee })
       const built = { bytes: tx.toPSBT(0) }
       return { psbt: built.bytes, changeAddress: world.changeAddress }
@@ -227,7 +229,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       if (world.declines) throw new LegError('declined', 'the person closed the sheet')
       const read = readPsbt(psbt)
       const spent = read === null ? [] : viewInputsForFee(read)
-      const tx = new Transaction()
+      const tx = new Transaction({ allowUnknownOutputs: true })
       const outpoints: Array<string | undefined> = spent.length === 0 ? [undefined] : world.signInputs(spent.map((view) => view.outpoint))
       for (const [at, outpoint] of outpoints.entries()) {
         const view = spent[at] ?? spent[0]
