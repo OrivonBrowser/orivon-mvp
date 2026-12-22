@@ -260,9 +260,9 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `protocol` per scheme, `ai-agent` (one for the browser) |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `protocol` per scheme, `ai-agent` (one for the browser) |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
-| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
+| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, `tunnel` (every row that is on can be picked, one of them the default), and a `dashboard` widget (`widget:<id>`) |
 
 An address list keeps one default per crypto code and search keeps one: the list a site gets unless
 the person picks another. Replacing the active row of an exclusive key leaves the old one installed
@@ -419,7 +419,7 @@ integration takes, so each is an installed row of its package's origin, removabl
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
-| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels and Make default on these rows both write, through the settings store |
+| `builtin:socks5` | Tunnel (additive), `browser` | none | `network.route.kind`, which holds the key of the default tunnel and which Settings under Tunnels and Make default on a tunnel's row both write, through the settings store |
 | `builtin:load-owner`, `builtin:load-https` and `builtin:load-http`, the three sources of 'Load sites from' that are no integration's | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view and the migration of `web3.loadOrder`; every other source is a row of the integration that brings it |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
@@ -997,7 +997,7 @@ section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/mo
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
-On the Tunnel type, Default is the default tunnel: `network.route.kind`, the setting Settings > Tunnels sets, so Make default on a row writes it through the settings store, the function Settings calls (`default-tunnel.ts`), and a choice made
+On the Tunnel type, Default is the default tunnel: `network.route.kind`, which holds a tunnel's key (empty means the build's default), the setting Settings > Tunnels sets, so Make default on a row writes it through the settings store, the function Settings calls (`default-tunnel.ts`), and a choice made
 in Settings shows on the rows at once. A built-in row is written and nothing else. An installed tunnel is asked about first, in the words Settings asks, and is switched on as well, so the tunnel button, the tunnel page of a site and Settings offer
 it. One that is switched on while Settings chose another tunnel reads Make default, keeps its own health, and is still offered. The default tunnel is what a request with no choice of its own goes through while `network.tunnel.everywhere` is on.
 The type's PATH draws that, and no more: no tunnel until a site is sent through one, then the default tunnel, and a tunnel that is failing is drawn as failing.

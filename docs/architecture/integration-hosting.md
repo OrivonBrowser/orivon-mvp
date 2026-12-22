@@ -321,14 +321,14 @@ returned as it is (`mapped`, `none`, `not-public`, or `off` when the integration
 the grant is withdrawn or the host ends. It opens no socket: the holder listens on the port under `listen.network`. The same grant lets the holder dial from those ports
 (`ConnectOptions.localPort`), so a peer that dials the same port back is let through a router that opened none. An integration that asks for neither opens no port and dials from none. The grant is an integration's alone: a site's manifest that declares `net.tcp.router` is refused when it is read, and a grant of it is made to no other principal.
 
-**Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open, datagrams?)` once. The browser calls
+**Tunnels.** Every tunnel integration that is on can be picked, each under a key of its own, beside the person's own SOCKS5 address; one of them is the default. An integration whose type is `tunnel` calls `provideTunnel(open, datagrams?)` once. The browser calls
 `open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
 `writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target and its isolation token are all the integration is told
 of a connection. The token is the same for every connection of one identity the browser keeps apart (a site, a profile, a temporary
 session, a node) and differs between identities, and it names no origin: a tunnel that isolates its circuits by it, as Tor does by a
 SOCKS sign-in, gives each identity circuits of its own. The browser cannot check that a tunnel does; a Web3 Score judges that. `open` carries the `tcp` kind, so an entry whose `kinds` lack `tcp` is not installed. An opener rejects with `notFound` when the tunnel's far end says the name does not exist, and with `reset` when the destination refused or never answered.
 
-`datagrams({ isolation })` carries the `udp` kind: it opens a channel of `TunnelDatagrams`, whose `readable` and `writable` carry `{ data, address, port }`, the far end as the asker gave it and never resolved on this computer. A datagram may be lost and is never split, and closing either side ends the channel. A second argument on an entry whose `kinds` lack `udp`, or one that is not a function, throws `'invalid'`. In this build the browser takes the second opener and calls it for nothing: a datagram routed through an installed tunnel is refused `'denied'`.
+`datagrams({ isolation })` carries the `udp` kind: it opens a channel of `TunnelDatagrams`, whose `readable` and `writable` carry `{ data, address, port }`, the far end as the asker gave it and never resolved on this computer. A datagram may be lost and is never split, and closing either side ends the channel. A second argument on an entry whose `kinds` lack `udp`, or one that is not a function, throws `'invalid'`. A tunnel that registers no second opener has its datagrams refused `'denied'`.
 
 The browser serves a tunnel integration on a SOCKS5 server of its own
 ([`src/main/route/integration-tunnel-server.ts`](../../src/main/route/integration-tunnel-server.ts)), one per integration, so the
@@ -336,15 +336,15 @@ route providers and fronts that carry a tunnel carry this one. It listens on loo
 each start, so another program on this computer is never carried. The user name a stream signs in with is the isolation name the
 route made for its identity; the server keys it again under a secret of the profile with the integration's principal, which is the
 token `open` receives. Two identities get different tokens, one identity the same token on every stream, and two tunnel integrations
-never see the same one. A relay reaches public addresses unless its granted patterns name another: its sockets are the integration's `orivonIntegration.net`, which the broker holds to those patterns, so a relay whose code
+never see the same one. The server takes 512 signed-in connections at once, the one bound on streams. A relay reaches public addresses unless its granted patterns name another: its sockets are the integration's `orivonIntegration.net`, which the broker holds to those patterns, so a relay whose code
 connects to this computer (a local Tor or SOCKS entry at `127.0.0.1`, or `0.0.0.0`) or to a local network address that no granted pattern names is refused as a site is, and the connection through the tunnel
 fails. A program on this computer that carries traffic, such as a local Tor, is the person's own proxy in Settings > Tunnels (a SOCKS5 address), not a tunnel integration.
 
 **What the person sees when connections through a tunnel fail.** The tab shows `ERR_TUNNEL_CONNECTION_FAILED` and sends the person to Settings > Tunnels. The tunnel's row in Integrations > Tunnel and
 its details page read `Failing: <reason>`, and Settings > Tunnels says `<name> is failing: <reason>.` under the default tunnel, from the same record. A tunnel is failing when three connections it was asked to open
 were refused by its code, or not answered before the browser's deadline, with none carried between them, inside ten minutes (the strikes of every other integration, `src/integrations/strikes.ts`);
-one connection that is carried clears them, so a tunnel that fails one connection in three is never marked failing. A connection that ended for another reason (the client left, too many streams, the host
-went away) counts for nothing. The reason is the latest refusal's:
+one connection that is carried clears them, so a tunnel that fails one connection in three is never marked failing. An opener that rejects with `notFound` or `reset` says the far end said no, which counts for nothing, as does a connection that ended for another reason (the client left, too many streams, the host
+went away). The reason is the latest refusal's:
 
 | What the relay's code did | The reason |
 |---|---|
@@ -365,8 +365,7 @@ port, with the stream code `net` uses; only bytes cross. A chunk the page writes
 and cut to frames before it is sent. The browser trusts nothing the document sends on that port
 ([`src/main/integration-host/tunnel-bridge.ts`](../../src/main/integration-host/tunnel-bridge.ts)): it counts each stream's bytes
 against the credit it gave and errors the stream on an overrun, an oversize frame or a frame that is not one a stream may send, and it
-gives credit back only once the client of the loopback server has taken what the document sent. A host carries 64 streams at once,
-apart from the 32 calls of its channel. An open the document does not answer ends after 50 s; a stream with bytes owed to it that the
+gives credit back only once the client of the loopback server has taken what the document sent. An open the document does not answer ends after 100 s, under the server's 105 s, the client's 107 s and the broker's 110 s; a stream with bytes owed to it that the
 document does not take ends after 120 s; a quiet stream with nothing owed never ends. When the host exits, is replaced or is removed,
 every stream ends and the client socket of each is destroyed in the same turn, and a stream the document opens after its client left is
 closed at once.
@@ -386,13 +385,13 @@ is dropped and its ports are closed. The types and their validators are in
 | `reply { id, ok, value \| code, refused? }` | from the document | The answer to a `call`, or the code the function threw. With `stream: true` and no value, the function returned an async iterable and the document holds it. `refused` marks a failure of `invalid` that the function declined the call with (`refusal`): the router's walk ends there. |
 | `condition { id, words? }` | from the document | What the integration says of how it stands: a report under `id` with `words`, or without them the clearing of `id`. A report counts for the integration as the rules of `condition` say, and the browser answers nothing. |
 | `pull { id }`, `step { id, ok, done, value \| code, refused? }` | to the document, from the document | The read of a stream the document answered a `call` with: the next item (`done` false), or with `done` the final value, or the code the stream failed with (`refused` as in `reply`, before the first item). One read at a time. |
-| `ready { provides, tunnel?, datagrams? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run, and `datagrams` that it was given a datagram opener; this build's preload never sends `datagrams`. |
+| `ready { provides, tunnel?, datagrams? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run, and `datagrams` that it was given a datagram opener. |
 | `progress { id, detail, fraction? }` | from the document | What the call `id` is doing now: plain text of at most 100 characters and how far along it is, 0 to 1. The document sends it for every call in flight, and the browser drops a line nobody listens to. |
 | `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving?, stream? }` | from the document | The integration's `use` and the calls of its handles. With `stream`, a call of a function that streams its result: no `answer` comes back, and the document reads the stream with `pull`. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
 | `pull { id }`, `cancel { id }`, `step { id, ok, done, value \| code }` | from the document, to the document | A stream the document opened with a `call-code` with `stream`: each `pull` is one read and its `step` the answer (a refusal of the call is the answer to the first `pull`); `cancel` ends the stream. |
 | `row-fetch { id, serving, path, method?, headers? }`, `row-fetched { id, ok, status, statusText, headers, body \| code }` | from the document, to the document | A read of the server of the "Load sites from" row the call `serving` carries, when another integration brought that row with an `endpoint` (the call's `row` then names that integration and its origin as data). The document says a path, a read and a few headers and never an address; the browser makes the request as the integration that declared the server, on the call's route, counted to it, and answers with the status, the headers that name the bytes and the body read to its end within `ROW_FETCH.bodyBytes`, or with a code. Answered only while that call is in flight. |
-| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok, failure?, detail? }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. When it did not, the code its opener refused with (one of the codes of `OrivonErrorCode`) and its words (cleaned, cut at 2,048 characters) may follow; neither is ever given to the client of the connection. The stream's bytes are on a port of their own. A datagram channel is asked for as `tunnel-open { id, kind: 'udp', isolation }`, which a document answers `denied`. |
+| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok, failure?, detail? }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. When it did not, the code its opener refused with (one of the codes of `OrivonErrorCode`) and its words (cleaned, cut at 2,048 characters) may follow; neither is ever given to the client of the connection. The stream's bytes are on a port of their own. A datagram channel is asked for as `tunnel-open { id, kind: 'udp', isolation }`, which a document with no datagram opener answers `denied`. |
 
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
   `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, what its caller asked of the proof when it asked, and no party.
