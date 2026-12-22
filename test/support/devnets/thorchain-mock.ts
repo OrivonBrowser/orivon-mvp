@@ -56,6 +56,8 @@ export interface ThorchainMock {
   down: boolean
   /** While on, both operators report the Bitcoin vault's chain halted. */
   haltBitcoin: boolean
+  /** The Ethereum transaction that paid out each deposit both operators know beside `KNOWN_DEPOSIT`, ids in capitals and without `0x`, as the node spells them. */
+  readonly paidOut: Map<string, string>
   close: () => Promise<void>
 }
 
@@ -77,7 +79,7 @@ const LIQUIFY_PREFIX = '/chain/thorchain_api'
 interface Tls { readonly cert: string, readonly key: string }
 interface Settings { down: boolean, haltBitcoin: boolean, btcVault: string | undefined, ethVault: string | undefined, router: string | undefined }
 
-async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, requests: ThorchainRequest[], where: { readonly tls?: Tls, readonly prefix?: string }): Promise<{ operator: ThorchainOperator, server: Server | SecureServer }> {
+async function startOperator (shared: { down: boolean, haltBitcoin: boolean, readonly paidOut: ReadonlyMap<string, string> }, requests: ThorchainRequest[], where: { readonly tls?: Tls, readonly prefix?: string }): Promise<{ operator: ThorchainOperator, server: Server | SecureServer }> {
   const mine: Settings = { down: false, haltBitcoin: false, btcVault: undefined, ethVault: undefined, router: undefined }
   const { tls, prefix = '' } = where
   const listener: RequestListener = (request, response) => {
@@ -125,6 +127,13 @@ async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, r
         vault('BTC', btcVault, { gas_rate: '3', gas_rate_units: 'satsperbyte', outbound_fee: '30000', dust_threshold: '10000' }, halt),
         vault('ETH', ethVault, { router, gas_rate: '12', gas_rate_units: 'gwei', outbound_fee: '51000', dust_threshold: '0' }, false)
       ])
+    } else if (shared.paidOut.has(parsed.pathname.replace('/thorchain/tx/status/', ''))) {
+      const deposit = parsed.pathname.replace('/thorchain/tx/status/', '')
+      send(200, {
+        tx: { id: deposit, chain: 'BTC', coins: [{ asset: 'BTC.BTC', amount: '100000' }] },
+        out_txs: [{ id: shared.paidOut.get(deposit), chain: 'ETH', to_address: '0x1111111111111111111111111111111111111111', coins: [{ asset: 'ETH.ETH', amount: '5100000' }], memo: `OUT:${deposit}` }],
+        stages: { inbound_observed: { completed: true }, inbound_finalised: { completed: true }, swap_status: { pending: false }, swap_finalised: { completed: true }, outbound_signed: { completed: true } }
+      })
     } else if (parsed.pathname === `/thorchain/tx/status/${KNOWN_DEPOSIT}`) {
       send(200, {
         tx: { id: KNOWN_DEPOSIT, chain: 'BTC', coins: [{ asset: 'BTC.BTC', amount: '100000' }] },
@@ -156,7 +165,7 @@ async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, r
 
 export async function startThorchainMock (options: { readonly tls?: Tls } = {}): Promise<ThorchainMock> {
   const requests: ThorchainRequest[] = []
-  const shared = { down: false, haltBitcoin: false }
+  const shared = { down: false, haltBitcoin: false, paidOut: new Map<string, string>() }
   const tls = options.tls === undefined ? {} : { tls: options.tls }
   const [first, second] = await Promise.all([startOperator(shared, requests, tls), startOperator(shared, requests, { ...tls, prefix: options.tls === undefined ? '' : LIQUIFY_PREFIX })])
   return {
@@ -164,6 +173,7 @@ export async function startThorchainMock (options: { readonly tls?: Tls } = {}):
     urls: [first.operator.url, second.operator.url],
     operators: [first.operator, second.operator],
     requests,
+    paidOut: shared.paidOut,
     get down () { return shared.down },
     set down (value: boolean) { shared.down = value },
     get haltBitcoin () { return shared.haltBitcoin },

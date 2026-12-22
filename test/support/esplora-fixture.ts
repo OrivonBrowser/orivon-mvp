@@ -40,6 +40,15 @@ export interface WalletCoin {
   readonly vout?: number
 }
 
+/** A confirmed transaction that spent a coin of an address: the explorer lists it in the address's history, and serves its bytes. */
+export interface SpentCoin {
+  readonly address: string
+  readonly txid: string
+  readonly hex: string
+  /** Satoshis of the coin it spent. */
+  readonly sats: number
+}
+
 export interface EsploraRequest {
   readonly method: string
   readonly url: string
@@ -60,8 +69,9 @@ export interface EsploraFixture {
   close: () => Promise<void>
 }
 
-export async function startEsploraFixture (options: { readonly coins?: readonly WalletCoin[], readonly tls?: { readonly cert: string, readonly key: string }, readonly mines?: boolean } = {}): Promise<EsploraFixture> {
+export async function startEsploraFixture (options: { readonly coins?: readonly WalletCoin[], readonly spent?: readonly SpentCoin[], readonly tip?: number, readonly tls?: { readonly cert: string, readonly key: string }, readonly mines?: boolean } = {}): Promise<EsploraFixture> {
   const coins = options.coins ?? []
+  const spent = options.spent ?? []
   const coinStatus = { confirmed: true, block_height: 849_995, block_hash: 'b'.repeat(64), block_time: 1_700_000_000 }
   const requests: EsploraRequest[] = []
   /** With `mines`: every transaction that was broadcast, by its id, as a block at the tip has it. */
@@ -97,8 +107,11 @@ export async function startEsploraFixture (options: { readonly coins?: readonly 
       else if (coins.some((coin) => url === `/address/${coin.address}/utxo`)) asJson(coins.filter((coin) => url === `/address/${coin.address}/utxo`).map((coin) => ({ txid: coin.txid, vout: coin.vout ?? 0, status: coinStatus, value: coin.sats })))
       else if (coins.some((coin) => url === `/tx/${coin.txid}/hex`)) send(200, 'text/plain', coins.find((coin) => url === `/tx/${coin.txid}/hex`)?.hex ?? '')
       else if (coins.some((coin) => url === `/tx/${coin.txid}/status`)) asJson(coinStatus)
+      else if (spent.some((spend) => url === `/address/${spend.address}/txs`)) asJson(spent.filter((spend) => url === `/address/${spend.address}/txs`).map((spend) => ({ txid: spend.txid, vin: [{ prevout: { scriptpubkey_address: spend.address, value: spend.sats } }], vout: [], status: coinStatus })))
+      else if (spent.some((spend) => url === `/tx/${spend.txid}/hex`)) send(200, 'text/plain', spent.find((spend) => url === `/tx/${spend.txid}/hex`)?.hex ?? '')
+      else if (spent.some((spend) => url === `/tx/${spend.txid}/status`)) asJson(coinStatus)
       else if (/^\/address\/[A-Za-z0-9]+\/(?:utxo|txs)$/.test(url)) send(200, 'application/json', '[]')
-      else if (url === '/blocks/tip/height') send(200, 'text/plain', String(TIP_HEIGHT))
+      else if (url === '/blocks/tip/height') send(200, 'text/plain', String(options.tip ?? TIP_HEIGHT))
       // mempool.space answers this route with 203 and a deprecation header.
       else if (url === '/fee-estimates') { response.setHeader('x-warning-from-mempool', 'deprecated'); asJson(FEE_ESTIMATES, 203) }
       else if (url === `/tx/${CONFIRMED_COIN.txid}/outspend/0`) asJson({ spent: true, txid: SPENDING_TX.txid, vin: 0, status: { confirmed: true, block_height: SPENDING_TX.block_height, block_hash: 'b'.repeat(64), block_time: 1_700_000_600 } })
@@ -143,11 +156,12 @@ export interface EsploraNames {
  * the explorer and the second name is only the fallback it would have been; with it, each name has a fixture of its own. Given an `identity` made for these names and others, the caller owns
  * it and closes it.
  */
-export async function startEsploraNames (options: { readonly coins?: readonly WalletCoin[], readonly separate?: boolean, readonly identity?: ServerIdentity, readonly mines?: boolean } = {}): Promise<EsploraNames> {
+export async function startEsploraNames (options: { readonly coins?: readonly WalletCoin[], readonly spent?: readonly SpentCoin[], readonly tip?: number, readonly separate?: boolean, readonly identity?: ServerIdentity, readonly mines?: boolean } = {}): Promise<EsploraNames> {
   const identity = options.identity ?? serverIdentity([...ESPLORA_NAMES])
   const tls = { cert: identity.cert, key: identity.key }
-  const first = await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls, ...(options.mines === true ? { mines: true } : {}) })
-  const second = options.separate === true ? await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls, ...(options.mines === true ? { mines: true } : {}) }) : first
+  const { separate, identity: _given, ...chain } = options
+  const first = await startEsploraFixture({ ...chain, tls })
+  const second = separate === true ? await startEsploraFixture({ ...chain, tls }) : first
   const servers = { [`${ESPLORA_NAMES[0]}:443`]: first.port, [`${ESPLORA_NAMES[1]}:443`]: second.port }
   return {
     first,
