@@ -83,6 +83,8 @@ export interface WalletConnect {
 
 export interface WalletConnectDeps extends ChoiceDeps {
   readonly connections: Connections
+  /** The network codes a coin may be asked for with at a silent connect, from what the active Cryptos use; the fixed list of `connect-policy.ts` when left out. */
+  readonly readOnlyNetworks?: () => ReadonlyMap<string, string>
   /** What a shim noted for the question it asks; left out, every question names one address per code. */
   readonly notes?: ConnectNotes
   /** What a page door's `ask` step adds to the question, under its Crypto's name. */
@@ -130,7 +132,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         views.push(view)
       }
       const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
-      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
+      const silent = onlyWalletRows(rows, deps.readOnlyNetworks?.()) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
       const [only] = views
       const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
       const selectedView = accountViews.find((view) => view.selected) ?? accountViews[0]

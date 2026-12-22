@@ -17,8 +17,19 @@ import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.j
 import { balancesOverStandards } from './balances-source.js'
 import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
 import type { WalletProvidersDeps } from './code-providers.js'
+import { createDeclarations } from './crypto-told.js'
+import { copyBy, stepReader } from './crypto-reading.js'
+import type { ReadingSources } from './crypto-reading.js'
 import { createNameCalls } from './name-call-context.js'
+import { ONE_CRYPTO_PATH } from './one-path.js'
+import { rateSubjects } from './operation-rating.js'
+import { manyCall, recordCall } from './series-call.js'
+import { activeFor } from '../../integrations/registry-model.js'
+import { readOnlyNetworksOf } from '../../wallet/policy/connect-policy.js'
 import { seatedPublishedAddresses } from './published-seat.js'
+import type { PublishedAddresses } from './published-seat.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { originOf } from './asking-place.js'
 import { createSendBook } from './send-book.js'
 import { seatSendBook } from './send-book-seat.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
@@ -31,7 +42,7 @@ import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
 import { nameChangeForgetter } from './name-change-forget.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
-import { addressChecker } from './crypto-address-check.js'
+import { addressChecker, addressKeeper } from './crypto-address-check.js'
 import { createCryptoReplace } from './crypto-replace.js'
 import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
@@ -108,11 +119,18 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   })
   const notes = createConnectNotes()
   const also = createDoorAlso()
+  /** The network reads the active Cryptos declare they use, which a site may be given with a coin's address at a silent connect. */
+  const readOnlyNetworks = (): ReadonlyMap<string, string> => {
+    const rows = cryptos.effective(integrations.entries())
+    return readOnlyNetworksOf(rows.flatMap((row) => row.type === 'crypto' && activeFor(rows, 'crypto', row.key) === row && row.declaration !== undefined && 'uses' in row.declaration ? row.declaration.uses ?? [] : []))
+  }
   const connecting = { service, triage: wallet.triage, connections: wallet.connections, notes, also }
-  publishWallet({ connect: createWalletConnect({ ...connecting, accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
+  publishWallet({ connect: createWalletConnect({ ...connecting, ...(ONE_CRYPTO_PATH ? { readOnlyNetworks } : {}), accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
+  const { scoreOf, scoreSubject } = createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: createRoutedProvenRead(standards.router), caller: WALLET_PRINCIPAL }) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
-    scoreOf: createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: createRoutedProvenRead(standards.router), caller: WALLET_PRINCIPAL }) }).scoreOf,
+    scoreOf,
+    scoreSubject,
     places: deps.places,
     openForContents: openConfirmationForContents,
     askAnchored: askConfirmationAnchored,
@@ -136,19 +154,27 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   const sends = createSendBook()
   seatSendBook(sends)
-  const nameCalls = createNameCalls({
+  const declaring = {
     entries: () => integrations.entries(),
-    revoked: (entry) => integrations.revocationOf(entry) !== undefined,
-    answerer: (namespace, caller) => standards.providers.providersFor(NAMES_CODE, caller).find((provider) => provider.codes.includes(NAMES_CODE) && (provider.keys === undefined || provider.keys.some((key) => key.toLowerCase() === namespace.toLowerCase())))?.id,
-    chain: { provenRead: createRoutedProvenRead(standards.router) },
-    // Read at each call, as the services that publish start apart from the wallet.
-    published: async (call) => await seatedPublishedAddresses()?.(call) ?? []
-  })
+    revoked: (entry: IntegrationEntry) => integrations.revocationOf(entry) !== undefined,
+    answerer: (namespace: string, caller: string) => standards.providers.providersFor(NAMES_CODE, caller).find((provider) => provider.codes.includes(NAMES_CODE) && (provider.keys === undefined || provider.keys.some((key) => key.toLowerCase() === namespace.toLowerCase())))?.id
+  }
+  // Read at each call, as the services that publish start apart from the wallet.
+  const published: PublishedAddresses = async (call) => await seatedPublishedAddresses()?.(call) ?? []
+  const nameCalls = createNameCalls({ ...declaring, chain: { provenRead: createRoutedProvenRead(standards.router) }, published })
+  /** What the browser knows beside a request's bytes, for the Crypto's second reading of it. */
+  const sources: ReadingSources = { declared: createDeclarations(declaring), published }
   // The grant of the series group a series was confirmed under is watched from the broker's own grants: one the person removes stops the series at the next step, and one that
   // ended with the site's last page does not (`series-grant.ts`). The shell's count of open pages tells the two apart: it is already zero when the broker is told the visit ended.
   const seriesGrants = (principal: string, root: string, group?: string) => watchSeriesGrant(seriesGrantPorts(ctx.broker, hasOpenDocument, group), principal, root)
-  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameCalls, sends, series: wallet.series, seriesGrants }
-  const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
+  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameCalls, sends, series: wallet.series, seriesGrants, ...sources }
+  const several = { ...providerDeps, flow, readStep: stepReader(flow, sources) }
+  const answering: WalletProvidersDeps = {
+    ...providerDeps,
+    many: async (job) => await manyCall({ ...several, rate: async (subjects) => (await rateSubjects(subjects, async (id) => await scoreSubject(id, originOf(job.session.root), async () => await copyBy(job.crypto, id)))).score }, job),
+    record: async (job) => recordCall(providerDeps, job)
+  }
+  const providers = [...createWalletProviders(answering).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(answering).map((provider) => ({ provider, core: true }))]
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, now) })
 
@@ -197,6 +223,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   seatWalletService(service)
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,
+    onePath: ONE_CRYPTO_PATH,
     running: (principal) => ctx.onTheFly?.runningOf(principal as never),
     service,
     flow,
@@ -206,10 +233,18 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     confirmUse: confirmAccountUse({ onPlainHttp, source: uncheckedSourceNow }),
     strike: (principal, reason) => { strikeIntegration(ctx, principal, reason) }
   }))
+  const addresses = {
+    service,
+    connections: wallet.connections,
+    callersOf: (code: string) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal),
+    speller: (row: IntegrationEntry) => cryptos.clientCandidate(row)
+  }
   seatCryptoReplace(createCryptoReplace({
     service: integrations,
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
-    changesAddressOf: addressChecker({ service, connections: wallet.connections, callersOf: (code) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal), cryptos })
+    onePath: ONE_CRYPTO_PATH,
+    changesAddressOf: addressChecker({ ...addresses, cryptos, ...(ONE_CRYPTO_PATH ? { onePath: { activeRow: (code) => activeFor(cryptos.effective(integrations.entries()), 'crypto', code), speller: addresses.speller } } : {}) }),
+    addressesKept: addressKeeper(addresses)
   }))
   return { service }
 }

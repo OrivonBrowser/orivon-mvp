@@ -43,7 +43,8 @@ export interface DoorStepEnv {
   /** The rows the page's origin holds now among the Crypto's codes. */
   readonly held: () => readonly Row[]
   readonly revoke: (rows: readonly Row[]) => boolean
-  readonly keys: (asks: ReadonlyArray<{ readonly scheme: string, readonly path: string }>) => Promise<PlainValue>
+  /** The keys named, or undefined for a path no key of the code is under. */
+  readonly keys: (asks: ReadonlyArray<{ readonly scheme: string, readonly path: string }>) => Promise<PlainValue | undefined>
   readonly pay: (order: PlainValue) => Promise<PlainValue>
   readonly nonces: Pick<SiteNonces, 'sent'>
 }
@@ -211,7 +212,13 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
       case 'keys': {
         const asks = step['keys']
         if (!Array.isArray(asks) || !asks.every((each) => typeof record(each)?.['scheme'] === 'string' && typeof record(each)?.['path'] === 'string')) return { do: 'broke', reason: 'asked for keys that name no path' }
-        event = await attempt(async () => await env.keys(asks as Array<{ scheme: string, path: string }>))
+        let outside = false
+        event = await attempt(async () => {
+          const keys = await env.keys(asks as Array<{ scheme: string, path: string }>)
+          outside = keys === undefined
+          return keys
+        })
+        if (outside) return { do: 'broke', reason: 'asked for a key outside the key lists of the code' }
         break
       }
       case 'pay': {

@@ -75,6 +75,7 @@ import { installIntegrationInstallTestHook } from './integration-install-test-ho
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
+import { ONE_CRYPTO_PATH } from '../wallet/one-path.js'
 import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
 // What the rest of the browser takes from `../preinstalled/`, which only this file imports: how long web pages wait for the packets, the origins the build lists and the names of the preference files its packets list, which only read,
@@ -139,6 +140,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // Where the capability kinds an integration declares are granted, under its principal, as a site's are.
       broker,
       provider: { fetchJson: netFetchJson },
+      onePath: ONE_CRYPTO_PATH,
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
@@ -240,7 +242,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, updateExtras, moves: { hosts: updateExtras.hosts, relaunch: updateExtras.relaunch, addressProblem: async (row) => await seatedCryptoReplace()?.addressProblem(row) } })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, updateExtras, moves: { hosts: updateExtras.hosts, relaunch: updateExtras.relaunch, addressesKept: async (row) => await seatedCryptoReplace()?.addressesKept(row) } })
     // Only the two starts that add what the build carries ask for the way that starts no test host for a package it carries (`testHosts`): the pass of this start and its background rounds. Any other start, a person's Try again among them, makes every check.
     const notForCarried = (sites: typeof listed.packets): StartPreinstallsDeps => ({ ...preinstallOf(sites), testHosts: 'not-for-carried' })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,

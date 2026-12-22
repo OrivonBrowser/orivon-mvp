@@ -202,7 +202,7 @@ const MAX_ADDRESS = 128
 const MAX_NOTICE = 200
 const MAX_AGENT_WORDS = 160
 const MAX_ROUTE_ID = 32
-const MAX_CHECK = 240
+export const MAX_CHECK = 240
 const MAX_GAS = 60
 
 /** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */

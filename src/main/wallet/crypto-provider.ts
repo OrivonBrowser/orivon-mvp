@@ -21,36 +21,19 @@ import type { About, Asked, CryptoClient, KeyAsk } from './crypto-client.js'
 import { readCryptoRequest } from './crypto-reading.js'
 import type { ReadingSources } from './crypto-reading.js'
 import { tellNamesChanged } from './name-change-forget.js'
+import type { ManyJob } from './sign-many.js'
 import { ownSendOf, sendChecks } from './own-send-check.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
 import { placeTransaction, placingOf } from './site-transaction.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
-/** Whether the crypto codes are answered by this provider. Off: the providers of `code-providers.ts` answer them. */
-export const ONE_CRYPTO_PATH: boolean = false
-
 /** How many times `prepare` may be asked again for keys. */
 const MAX_KEY_ROUNDS = 2
+/** The name of the provider while no Crypto answers its code. */
+const UNNAMED_PROVIDER = 'Orivon wallet'
 const UNNAMED_VERB = 'sign something with your account'
 const REFUSED_LINE = 'wallet: a Crypto refused a request before any sheet, in words of its own'
-
-/** Several signatures one confirmation covers, as `prepare` answered them. What it resolves to is what the page's call resolves to. */
-export interface ManyJob {
-  readonly session: Session
-  readonly context: ProviderContext
-  readonly parties: ServedParties
-  readonly crypto: CryptoClient
-  /** The group of the code the site's function is in, whose grant the sending is held under. */
-  readonly group: string
-  /** The operations, as the Crypto wrote each. */
-  readonly many: readonly string[]
-  readonly checks: readonly string[]
-  readonly about: About
-  /** What the person is asked to do, and the button, in the Crypto's words. */
-  readonly asks: string
-  readonly confirm: string | undefined
-}
 
 export interface RecordJob {
   readonly context: ProviderContext
@@ -60,7 +43,7 @@ export interface RecordJob {
 }
 
 export interface OnePathDeps extends ReadingSources {
-  /** Chooses this provider over `ONE_CRYPTO_PATH`. */
+  /** Chooses the provider in place of `ONE_CRYPTO_PATH`. */
   readonly onePath?: boolean
   /** Signs and sends several requests after one confirmation; left out, such a call is unavailable. */
   readonly many?: (job: ManyJob) => Promise<unknown>
@@ -92,12 +75,13 @@ function placeInCode (code: string, fn: string): { readonly group: string, reado
   return { group: spec.group, section: module.groups[spec.group]?.section }
 }
 
-async function aboutOf (deps: WalletProvidersDeps, call: Call, principal: string): Promise<About> {
+/** What the Crypto is told of the call. `lists` are read of the Accounts, so a call asked before any Account is goes without them. */
+async function aboutOf (deps: WalletProvidersDeps, call: Call, principal: string, withLists: boolean): Promise<About> {
   const { code, parties, section } = call
   const origin = originOf(principal)
   const internal = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
   // The default list first: a Crypto marks the first one.
-  const lists = section === 'addresses' ? [...await deps.service.usableLists(code)].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).slice(0, 64) : []
+  const lists = withLists && section === 'addresses' ? [...await deps.service.usableLists(code)].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).slice(0, 64) : []
   const own = internal ? deps.service.ownIndexes(code).slice(0, 256) : []
   return {
     ...(origin === undefined ? {} : { origin }),
@@ -219,13 +203,27 @@ async function cipher (deps: WalletProvidersDeps, call: Call, session: Session, 
   })
 }
 
-/** A caller with no address: a record the browser keeps is still answered and stopped, since neither needs a key. */
-async function withoutAddress (deps: WalletProvidersDeps, call: Call, operation: CryptoOperation, cause: unknown): Promise<unknown> {
-  if (call.section !== 'write' || deps.record === undefined) throw cause
-  const nobody: SigningSource = { accountId: '', path: '', scheme: '', address: '' }
-  const asked = await call.crypto.prepare(operation, nobody, null, {})
-  if (!asked.ok || asked.kind !== 'record') throw cause
-  return await deps.record({ context: call.context, parties: call.parties, do: asked.do, id: asked.id })
+/** The `from` of a call asked before any address was read. */
+const NOBODY: SigningSource = { accountId: '', path: '', scheme: '', address: '' }
+
+/**
+ * The answer of a call that needs no key, asked of the Crypto before any address is read: the network, a series the browser keeps. No Account is asked anything for one, so
+ * a caller with no address, or whose Account needs setup, is answered all the same and shown nothing. Undefined when the Crypto cannot answer it so: the call then goes on with
+ * the caller's address. A call that uses a key is never asked this way.
+ */
+async function answeredWithoutKey (deps: WalletProvidersDeps, call: Call, operation: CryptoOperation): Promise<{ readonly value: unknown } | undefined> {
+  if (call.section !== 'addresses' && call.section !== 'write') return undefined
+  const asked = await call.crypto.prepare(operation, NOBODY, null, await aboutOf(deps, call, call.parties.caller, false))
+  mustBeWanted(call.context)
+  if (asked.ok && asked.kind === 'answer') return { value: asked.value }
+  if (asked.ok && asked.kind === 'record') return { value: await kept(deps, call, asked) }
+  return undefined
+}
+
+/** A record the browser keeps, for the one it is kept for: a call of the code's `write` section alone may ask for one. */
+async function kept (deps: WalletProvidersDeps, call: Call, asked: Extract<Asked, { readonly kind: 'record' }>): Promise<unknown> {
+  allowed(call, 'write')
+  return deps.record === undefined ? unavailable() : await deps.record({ context: call.context, parties: call.parties, do: asked.do, id: asked.id })
 }
 
 async function answer (deps: WalletProvidersDeps, code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown> {
@@ -236,14 +234,11 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
   if (crypto === undefined) return unavailable()
   const call: Call = { code, ...inCode, context, parties, crypto }
   const operation: CryptoOperation = { name: fn, args: args as readonly PlainValue[] }
-  let session: Session
-  try {
-    // A plan of storage pays from the site's address, not from that of the integration asking for it.
-    session = await openSession(deps, crypto, code, context, call.section === 'addresses' ? 'address' : 'key', call.group === 'plan' ? { forSite: true } : {})
-  } catch (error) {
-    return await withoutAddress(deps, call, operation, error)
-  }
-  const about = await aboutOf(deps, call, session.principal)
+  const early = await answeredWithoutKey(deps, call, operation)
+  if (early !== undefined) return early.value
+  // A plan of storage pays from the site's address, not from that of the integration asking for it.
+  const session = await openSession(deps, crypto, code, context, call.section === 'addresses' ? 'address' : 'key', call.group === 'plan' ? { forSite: true } : {})
+  const about = await aboutOf(deps, call, session.principal, true)
   mustBeWanted(context)
   // A site's own transaction takes its nonce among the payments of its address before the Crypto prepares it.
   const placed = code === 'ETH_0_1' && fn === 'signTransaction'
@@ -263,10 +258,7 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
     }
     placed?.unsigned()
     if (asked.kind === 'answer') return asked.value
-    if (asked.kind === 'record') {
-      allowed(call, 'write')
-      return deps.record === undefined ? unavailable() : await deps.record({ context, parties, do: asked.do, id: asked.id })
-    }
+    if (asked.kind === 'record') return await kept(deps, call, asked)
     // Neither is a signature the wallet page's own send could be matched to.
     if (isOwnSend(parties)) throw fail('denied', 'this call is not allowed')
     if (asked.kind === 'cipher') {
@@ -275,16 +267,17 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
     }
     allowed(call, 'write')
     if (deps.many === undefined) return unavailable()
-    return await deps.many({ session, context, parties, crypto, group: call.group, many: asked.many, checks: asked.checks ?? [], about, asks: asked.asks ?? UNNAMED_VERB, confirm: asked.confirm })
+    return await deps.many({ session, context, parties, crypto, group: call.group, many: asked.many, checks: asked.checks ?? [], about, ...(asked.asks === undefined ? {} : { asks: asked.asks }), ...(asked.confirm === undefined ? {} : { confirm: asked.confirm }) })
   } catch (error) {
     placed?.unsigned()
     throw error
   }
 }
 
-const providerOf = (deps: WalletProvidersDeps, code: string): CodeProvider => ({
-  id: walletProviderIdOf(code),
-  name: 'Orivon wallet',
+const providerOf = (deps: WalletProvidersDeps, code: string, id: string = walletProviderIdOf(code)): CodeProvider => ({
+  id,
+  // Whoever answers the coin now, by its own name: a Replace changes it with no provider added or taken away.
+  get name () { return providerNameShown(deps.cryptos?.nameOf?.(code as StandardCode) ?? UNNAMED_PROVIDER, []) },
   where: 'this computer',
   codes: [code as StandardCode],
   call: async (_code, fn, args, context) => await answer(deps, code, fn, args, context)
@@ -294,4 +287,4 @@ const providerOf = (deps: WalletProvidersDeps, code: string): CodeProvider => ({
 export const createCryptoProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => Object.keys(CRYPTO_REQUIRES).map((code) => providerOf(deps, code))
 
 /** The `series` and `plan` groups of ETH_0_1, which the router asks of the core's providers alone. */
-export const createCryptoCoreProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => [{ ...providerOf(deps, 'ETH_0_1'), id: ETH_SERIES_WALLET_PROVIDER_ID, groups: { ETH_0_1: ['series', 'plan'] } }]
+export const createCryptoCoreProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => [Object.defineProperty(providerOf(deps, 'ETH_0_1', ETH_SERIES_WALLET_PROVIDER_ID), 'groups', { value: { ETH_0_1: ['series', 'plan'] }, enumerable: true })]

@@ -49,7 +49,7 @@ export function depsOf (fixture: WalletFixture, asked: Asked, parties: ServedPar
     asked.alone.push(request.payload.slice())
     const reading = await crypto.read(request, keys, about, null)
     if (reading === null) throw new Error('unread')
-    return { reading: { facts: { headline: reading.facts.headline, rows: reading.facts.rows, chips: [] }, risk: riskLevelOf(reading.risk ?? 8), score: 'not rated' } }
+    return { reading: { facts: { headline: reading.facts.headline, rows: reading.facts.rows, chips: [] }, risk: riskLevelOf(reading.risk ?? 8), score: 'not rated', conditions: reading.conditions } }
   }
   return {
     ...fixture.providerDeps,

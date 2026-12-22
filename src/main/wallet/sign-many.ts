@@ -13,9 +13,10 @@ import type { ConfirmFacts, ConfirmSpec, OperationScore, ReadBy } from '../shell
 import { panelOf } from '../shell/confirm-sheet/panel-body.js'
 import { MAX_SERIES_STEPS, MAX_STEP_CHECKS } from '../shell/confirm-sheet/series-body.js'
 import type { SeriesBody, SeriesStepView } from '../shell/confirm-sheet/series-body.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
+import { failedSaying } from '../standards/failure-words.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { chunksOf } from './batch-chunks.js'
-import { UNREADABLE_FACTS } from './confirm-facts.js'
 import type { About, CryptoClient, Reading, Subject } from './crypto-client.js'
 import { MAX_RULES_TEXT } from './integration-crypto.js'
 import type { SeriesCheck } from './series-checks.js'
@@ -55,7 +56,12 @@ export interface ManyJob {
 
 /** One step of a series as the sheet draws it alone: its reading, and what is told once every signature was made (names whose records it changes). */
 export interface StepReading {
-  readonly reading: RequestReading
+  readonly reading: RequestReading & {
+    /** The words of the conditions the step is sent under, as the Crypto read them. */
+    readonly conditions: readonly string[]
+    /** The Crypto could not read the step. */
+    readonly unread?: true
+  }
   readonly signed?: () => void
 }
 
@@ -135,7 +141,8 @@ const NO_CHECKS = encodePlain({ conditions: [], pointer: null }, MAX_RULES_TEXT)
 /** The steps the Crypto's texts spell. Core reads of each only what it adds or keeps: the number it signs at is core's, so a text that names one is refused. */
 function stepsOf (job: ManyJob): readonly Step[] {
   const { many, checks, group } = job
-  const most = group === SERIES_GROUP ? MAX_SERIES_STEPS : MAX_PLAN_STEPS
+  const series = group === SERIES_GROUP
+  const most = series ? MAX_SERIES_STEPS : MAX_PLAN_STEPS
   if (many.length === 0 || many.length > most || (checks.length !== 0 && checks.length !== many.length)) return broke(job, 'answered a number of transactions the browser does not ask a person about')
   return many.map((text, at): Step => {
     const read = decodePlain(text, MAX_RULES_TEXT)
@@ -144,6 +151,8 @@ function stepsOf (job: ManyJob): readonly Step[] {
     const checksText = checks[at] ?? NO_CHECKS
     const kept = keptOf(checksText)
     if (!isRecord(read) || read['name'] !== 'signTransaction' || args.length !== 1 || !isRecord(transaction) || 'nonce' in transaction || kept === null) return broke(job, 'answered a transaction of a series in a shape the browser does not place')
+    // Only a series is sent under conditions: one named for a plan would be kept by nobody.
+    if (!series && kept.checks.length > 0) return broke(job, 'answered a condition for transactions that are sent under none')
     const { label, title, estimated } = read
     if ([label, title].some((words) => words !== undefined && typeof words !== 'string') || (estimated !== undefined && typeof estimated !== 'boolean')) return broke(job, 'answered words for a step that are not text')
     return {
@@ -236,8 +245,17 @@ const readByOf = (deps: ManyDeps, crypto: CryptoClient): ReadBy => ({ name: prov
 const RISKS: readonly ConfirmSpec['risk'][] = ['low', 'medium', 'high', 'severe']
 const worstRisk = (risks: readonly ConfirmSpec['risk'][]): ConfirmSpec['risk'] => risks.reduce((worst, risk) => RISKS.indexOf(risk) > RISKS.indexOf(worst) ? risk : worst, 'low' as ConfirmSpec['risk'])
 
-/** A Crypto that says no risk is asked at High, and a reading nothing could be made of at Severe. */
-const riskOf = (reading: Reading | null): ConfirmSpec['risk'] => reading === null ? 'severe' : riskLevelOf(reading.risk ?? 8)
+/** A Crypto that says no risk is asked at High. */
+const riskOf = (reading: Reading): ConfirmSpec['risk'] => riskLevelOf(reading.risk ?? 8)
+
+const UNREAD_WORDS = 'Your browser could not read every transaction, so you were not asked and none was signed.'
+const UNSHOWN_WORDS = 'Your browser could not show every condition of a step, so you were not asked and none was signed.'
+
+/** Several transactions are never put to a person who cannot be shown each of them: the call ends in plain words, before any sheet. */
+function unshown (words: string, code: string): never {
+  noteProblem({ area: 'wallet', summary: 'A site asked you to confirm several transactions at once, and was refused because they could not all be shown to you.', code, detail: words })
+  throw failedSaying(words)
+}
 
 /** The lowest score of the steps, and none when any step has none. */
 function lowestScore (scores: readonly OperationScore[]): OperationScore {
@@ -266,12 +284,15 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
     : []
   // A series is read with its conditions, a plan without: that is how the Crypto tells a plan of storage from a series.
   const whole = await readTogether(job, members, keys, series ? { ...about, checks: (steps[0] as Step).checksText } : about)
-  const facts = whole === null ? UNREADABLE_FACTS : drawnFacts(whole.facts)
+  if (whole === null || readings.some((each) => each.reading.unread === true)) return unshown(UNREAD_WORDS, 'series-not-read')
+  // The sender holds each step to its conditions, so the person is shown the words of every one.
+  if (readings.some((each, at) => each.reading.conditions.length !== (steps[at] as Step).checks.length)) return unshown(UNSHOWN_WORDS, 'series-condition-not-shown')
+  const facts = drawnFacts(whole.facts)
   const risk = worstRisk([riskOf(whole), ...readings.map((each) => each.reading.risk)])
-  const score = series ? lowestScore(readings.map((each) => each.reading.score)) : whole === null || whole.subjects.length === 0 ? 'not rated' : await deps.rate(whole.subjects)
+  const score = series ? lowestScore(readings.map((each) => each.reading.score)) : whole.subjects.length === 0 ? 'not rated' : await deps.rate(whole.subjects)
   mustBeWanted(context)
   const verb = job.asks ?? (members.length === 1 ? 'send 1 transaction' : `send ${String(members.length)} transactions, one after another`)
-  const framed = await frame(deps.flow, { session, context, code: crypto.code, verb, confirmLabel: job.confirm ?? 'Sign and send' }, facts, risk, score, undefined, whole === null ? undefined : readByOf(deps, crypto))
+  const framed = await frame(deps.flow, { session, context, code: crypto.code, verb, confirmLabel: job.confirm ?? 'Sign and send' }, facts, risk, score, undefined, readByOf(deps, crypto))
 
   let spec = framed.spec
   if (series) {
@@ -284,7 +305,7 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
         score: reading.score,
         ...(reading.explained === undefined ? {} : { explained: reading.explained }),
         ...(step.label === undefined ? {} : { label: step.label }),
-        checks: [],
+        checks: reading.conditions,
         gas: gasWords(step)
       }
     })

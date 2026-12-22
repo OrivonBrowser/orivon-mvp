@@ -448,6 +448,27 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   return signed
 }
 
+/**
+ * A signature for a coin a site defines itself: the request is shown as the bytes it is and asked at Severe, since nothing in the browser reads that coin, and the Account's answer goes to
+ * the site's own code, which alone can judge it, so an answer counts against nobody.
+ */
+export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: Common & Pick<SignJob, 'request' | 'notes'> & { readonly facts: ConfirmFacts }): Promise<Uint8Array> {
+  const { session, context, request } = job
+  const { spec, place } = await frame(deps, job, withNotes(job.facts, job.notes ?? []), 'severe', 'not rated')
+  return await confirmed(deps, {
+    session,
+    context,
+    spec,
+    place,
+    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: job.facts.headline },
+    act: async (signal) => {
+      const result = await session.account.accountOperate(session.address.accountId, request, { serving: context, signal })
+      if (!result.ok) return result
+      return signal.aborted ? CUT_SHORT : { ok: true, value: result.signature }
+    }
+  })
+}
+
 /** The result of a prepared private-message call, once the person confirmed it. The log line holds neither text. */
 export async function confirmAndCipher (deps: SignFlowDeps, job: CipherJob): Promise<Extract<CipherResult, { ok: true }>> {
   const { session, context, request } = job

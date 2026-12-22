@@ -120,7 +120,7 @@ function readPageDoor (value: unknown, path: string): Fields {
     events,
     failure,
     announce: readAnnounce(door, path),
-    asks: stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
+    asks: door['asks'] !== undefined && Array.isArray(door['asks']) && door['asks'].length === 0 ? [] : stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
     declined: readError(door, path, 'declined'),
     absent: readError(door, path, 'absent')
   })

@@ -97,6 +97,8 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
   /** The call as something other than a signature: an address, the chain, a batch or a record. Undefined for a call that signs, or one this code has not. */
   async function prepareOther (operation: CryptoOperation, source: SigningSource, internal: boolean, net: () => EthNetCall): Promise<Record<string, unknown> | undefined> {
     const { name, args } = operation
+    // Asked before the browser read any address, which is how it finds the calls that need none.
+    if (source.address === '' && (name === 'getAddresses' || name === 'sendSeries' || name === 'sendPlan')) return refused('unavailable')
     if (name === 'getAddresses') return answer([source.address])
     if (name === 'chainId') return answer(Number(await chainOf(limited(net()))))
     const kept = Object.hasOwn(RECORD_CALLS, name) ? RECORD_CALLS[name] : undefined
@@ -156,14 +158,15 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
       const screening = screenEth(asked.payloadType, asked.payload, origin)
       if (screening === null) return refused('bad-arguments')
       const signer = signerOf(keys, asked) ?? ''
-      const conditions = conditionsOf(asking?.['checks']).map((check) => ({ label: 'Condition', value: checkWords(check, signer) }))
-      facts = withDangers({ ...facts, rows: [...facts.rows, ...conditions] }, screening.warnings)
+      const conditions = conditionsOf(asking?.['checks']).map((check) => checkWords(check, signer))
+      facts = withDangers(facts, screening.warnings)
       const subjects = subjectsOf(screening)
       const reading = {
         ok: true,
         facts,
         risk: RISK_NUMBER[screening.risk],
         ...(subjects.length === 0 ? {} : { subjects }),
+        ...(conditions.length === 0 ? {} : { conditions }),
         ...(screening.call !== undefined && record(told) === undefined ? { more: true } : {})
       }
       return deps.told !== undefined && record(told) !== undefined ? await deps.told({ request: asked, keys, about, told, reading, use: context.use }) : reading

@@ -40,7 +40,7 @@ import type { StagedPage } from './page-stage.js'
 import { pinEarly } from './early-pin.js'
 import type { EarlyPin } from './early-pin.js'
 import { checkAll } from './item-run-checks.js'
-import type { Checked } from './item-run-checks.js'
+import type { CheckDeps, Checked } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
 import { ownRowsOf } from './listed-origins.js'
 import { liveOriginsOf } from './package-names.js'
@@ -75,6 +75,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
   readonly broker: PrincipalBroker
   readonly provider: ProviderCheckDeps
+  /** See `ConformanceDeps.onePath`. */
+  readonly onePath?: CheckDeps['onePath']
   readonly decoders?: ConformanceDeps['decoders']
   /** Where a library's module is kept for the next site that carries it. Absent in a run with no store. */
   readonly libraries?: Pick<LibraryStore, 'keep'>

@@ -72,6 +72,8 @@ export interface InstalledCryptos {
   readonly candidate: (row: IntegrationEntry, builtin: Pick<CoreCrypto, 'addressFromKey'>) => CryptoProvider | undefined
   /** The installed Crypto that answers `code` for the call `serving`, as the one provider of the crypto codes asks it (`crypto-client.ts`), or undefined when none is active. */
   readonly clientFor: (code: StandardCode, serving: ProviderContext) => CryptoClient | undefined
+  /** The name of the installed Crypto that answers `code` now, or undefined when none is active. */
+  readonly nameOf: (code: StandardCode) => string | undefined
   /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
   readonly clientCandidate: (row: IntegrationEntry) => CryptoClient | undefined
   /** Calls `listener` when a list's description changes after the wallet read it. Returns the removal. */
@@ -103,7 +105,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     }
     return held
   }
-  const clientOf = (row: IntegrationEntry, serving: ProviderContext | undefined): CryptoClient | undefined => {
+  const clientOf = (row: IntegrationEntry, serving: ProviderContext | undefined, remembers = true): CryptoClient | undefined => {
     const { principal } = row
     if (principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, row.key)) return undefined
     const call = deps.call(principal, CRYPTO_RULES_CODE)
@@ -111,7 +113,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       code: row.key,
       by: { id: row.id, name: row.name },
       requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'],
-      spelled: spelledBy(`${principal}\n${row.declarationHash ?? ''}`),
+      ...(remembers ? { spelled: spelledBy(`${principal}\n${row.declarationHash ?? ''}`) } : {}),
       call: async (fn, args) => await call(fn, args, serving),
       callAfter: async (fn, args) => await call(fn, args, undefined),
       strike: (reason) => { deps.strike(principal, reason) }
@@ -243,8 +245,13 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       const row = activeFor(effective(deps.entries()), 'crypto', code)
       return row === undefined || row.builtIn ? undefined : clientOf(row, serving)
     },
+    nameOf (code) {
+      const row = activeFor(effective(deps.entries()), 'crypto', code)
+      return row === undefined || row.builtIn ? undefined : row.name
+    },
     clientCandidate (row) {
-      return isInstalled(row, 'crypto') ? clientOf(row, undefined) : undefined
+      // With no address remembered: this is asked to compare spellings, and what was spelled before an update is not what the files in place spell.
+      return isInstalled(row, 'crypto') ? clientOf(row, undefined, false) : undefined
     },
     onChange (listener) {
       listeners.add(listener)

@@ -7,6 +7,7 @@ import type { CryptoProvider } from '../../wallet/crypto.js'
 import { builtinCryptoFor } from './builtin-cryptos.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
 import type { WalletService } from './wallet-service.js'
+import type { AddressRequest } from '../../wallet/crypto.js'
 
 /** Most sites checked. A person with more connected is refused, as no site can go unchecked. */
 const MAX_SITES = 500
@@ -42,6 +43,43 @@ const hostOf = (principal: string): string => {
   return URL.canParse(origin) ? new URL(origin).host : origin
 }
 
+/** Every caller that has an address of the coin: the connected ones, and those that hold a choice. */
+const callersOf = (deps: Pick<AddressCheckDeps, 'connections' | 'callersOf'>, code: string): string[] =>
+  [...new Set([...deps.connections.list().filter((record) => record.code === code).map((record) => record.principal), ...deps.callersOf(code)])]
+
+/**
+ * Whether every connected site keeps its address through a change of the files behind `row`: the addresses are spelled by the Crypto in place before the change, and the function answered
+ * spells them again after it. A site whose key an Account does not give now is `unchecked`, and so is one the Crypto in place spelled nothing for.
+ */
+export function addressKeeper (deps: Pick<AddressCheckDeps, 'service' | 'connections' | 'callersOf'> & Pick<AgainstActive, 'speller'>): (row: IntegrationEntry) => Promise<(moved: IntegrationEntry) => Promise<AddressProblem | undefined>> {
+  return async (row) => {
+    const code = row.key
+    const speller = deps.speller(row)
+    const callers = callersOf(deps, code)
+    const spelled: Array<{ readonly principal: string, readonly key: Uint8Array, readonly request: AddressRequest, readonly text: string }> = []
+    let unchecked: string | undefined = callers.length > MAX_SITES ? `${String(callers.length)} sites` : undefined
+    for (const principal of callers.slice(0, MAX_SITES)) {
+      const found = await deps.service.siteAddress(principal, code)
+      if (!found.ok) continue
+      const { address } = found
+      const key = await deps.service.accountOf(address.accountEntryId)?.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path })
+      const request = { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }
+      const text = key?.ok === true && speller !== undefined ? await speller.addressFromKey(key.publicKey, request) : null
+      if (key?.ok !== true || text === null) unchecked ??= hostOf(principal)
+      else spelled.push({ principal, key: key.publicKey, request, text })
+    }
+    return async (moved) => {
+      const after = deps.speller(moved)
+      for (const { principal, key, request, text } of spelled) {
+        const now = after === undefined ? null : await after.addressFromKey(key, request)
+        if (now !== null && now !== text) return { site: hostOf(principal), kind: 'moved' }
+        if (now === null) unchecked ??= hostOf(principal)
+      }
+      return unchecked === undefined ? undefined : { site: unchecked, kind: 'unchecked' }
+    }
+  }
+}
+
 /** The site whose address `row`'s Crypto would spell differently or that could not be checked, or undefined when every connected site keeps its address. */
 export function addressChecker (deps: AddressCheckDeps): (row: IntegrationEntry) => Promise<AddressProblem | undefined> {
   return async (row) => {
@@ -58,7 +96,7 @@ export function addressChecker (deps: AddressCheckDeps): (row: IntegrationEntry)
       candidate = builtin === undefined ? undefined : deps.cryptos.candidate(row, builtin)
     }
     if (candidate === undefined || (reference === undefined && deps.onePath === undefined)) return { site: row.name, kind: 'moved' }
-    const callers = [...new Set([...deps.connections.list().filter((record) => record.code === code).map((record) => record.principal), ...deps.callersOf(code)])]
+    const callers = callersOf(deps, code)
     if (callers.length > MAX_SITES) return { site: `${callers.length} sites`, kind: 'unchecked' }
     for (const principal of callers) {
       const found = await deps.service.siteAddress(principal, code)

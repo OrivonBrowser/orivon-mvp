@@ -161,17 +161,25 @@ describe('a copy that provides the Crypto a coin uses', () => {
 
   it('is put back when a connected site\'s address would change under the new one', async () => {
     const { made, held, listed } = await activeCoin()
-    const addressProblem = vi.fn(async () => ({ site: 'dapp.example', kind: 'moved' as const }))
-    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
-    await laterStart(made, listed, extras({ addressProblem }))
-    expect(addressProblem).toHaveBeenCalledWith(expect.objectContaining({ type: 'crypto', key: 'ETH_0_1' }))
+    // The addresses are read of the copy in place, and compared once the new one is.
+    const pinned: Array<string | undefined> = []
+    const addressesKept = vi.fn(async () => {
+      pinned.push(await made.bundles.pinnedHash(ORIGIN))
+      return async () => {
+        pinned.push(await made.bundles.pinnedHash(ORIGIN))
+        return { site: 'dapp.example', kind: 'moved' as const }
+      }
+    })
+    await laterStart(made, listed, extras({ addressesKept }))
+    expect(addressesKept).toHaveBeenCalledWith(expect.objectContaining({ type: 'crypto', key: 'ETH_0_1' }))
+    expect(pinned).toEqual([held, listed.site.bundleHash])
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
     expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
   })
 
   it('stays moved when every connected site keeps its address', async () => {
     const { made, listed } = await activeCoin()
-    expect(await laterStart(made, listed, extras({ addressProblem: async () => undefined }))).toBe(true)
+    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => undefined }))).toBe(true)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
   })
 

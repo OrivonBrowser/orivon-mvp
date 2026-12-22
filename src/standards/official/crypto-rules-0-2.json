@@ -907,6 +907,14 @@
             },
             "maxItems": 64
           },
+          "conditions": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 240
+            },
+            "maxItems": 4
+          },
           "note": {
             "kind": "string",
             "maxLength": 80
@@ -928,6 +936,7 @@
           "more",
           "explained",
           "names",
+          "conditions",
           "note",
           "reason"
         ]

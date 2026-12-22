@@ -3,7 +3,7 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
-import { ONE_CRYPTO_PATH } from '../crypto-provider.js'
+import { ONE_CRYPTO_PATH } from '../one-path.js'
 import { createDeclarations } from '../crypto-told.js'
 import { FIXTURE_CRYPTO_NAME, fixtureCrypto } from './one-path-support.js'
 import type { Replaced } from './one-path-support.js'
@@ -33,8 +33,8 @@ const changed = (change: (reply: Reply) => Reply): Replaced => async (_args, own
 const also = (more: Reply): Replaced => changed((reply) => ({ ...reply, ...more }))
 
 describe('the one path', () => {
-  it('is off until it is switched to', () => {
-    expect(ONE_CRYPTO_PATH).toBe(false)
+  it('is the way every coin is answered', () => {
+    expect(ONE_CRYPTO_PATH).toBe(true)
   })
 
   it('shows the Crypto\'s reading under its name and has the Account sign the very bytes that reading was of', async () => {

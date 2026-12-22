@@ -8,7 +8,9 @@ import { keyListMatches, parsePath } from '../../wallet/key-list.js'
 import { decodePlain, encodePlain, encodePlainParts } from '../../wallet/plain-wire.js'
 import { payloadTypeFits } from '../../wallet/sign-payloads/by-code.js'
 import { cleanLine } from '../shell/confirm-sheet/clean-line.js'
+import { MAX_CHECK } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ConfirmExplained, ConfirmSentencePart } from '../shell/confirm-sheet/confirm-spec.js'
+import { MAX_STEP_CHECKS } from '../shell/confirm-sheet/series-body.js'
 import { isSubjectId } from '../../trust/operation-subject.js'
 import { factsOf, MAX_RULES_TEXT } from './integration-crypto.js'
 import type { CryptoCall } from './integration-crypto.js'
@@ -52,6 +54,8 @@ export interface Reading {
   readonly more: boolean
   readonly explained?: ConfirmExplained
   readonly names: readonly string[]
+  /** The words of each condition `about.checks` holds, in their order: the browser draws every one apart from the rows, and asks nobody about a step that has fewer words than conditions. */
+  readonly conditions: readonly string[]
   readonly note?: string
   readonly soFar?: string
 }
@@ -121,6 +125,9 @@ const line = (value: unknown, max: number): string | undefined => typeof value =
 const optional = <K extends string, V> (key: K, value: V | undefined): { [P in K]?: V } => (value === undefined ? {} : { [key]: value }) as { [P in K]?: V }
 
 const MAX_PARTS = 256
+/** The first byte of the request of a private message, by direction. */
+const ENCRYPT = 0x01
+const DECRYPT = 0x02
 
 const wireOf = (operation: CryptoOperation): { readonly name: string, readonly args: CryptoOperation['args'] } => ({ name: operation.name, args: operation.args })
 
@@ -140,6 +147,10 @@ function requestOf (value: unknown, payloadFits: (payloadType: string) => boolea
   if (ownIndexes !== undefined && !(list(ownIndexes, 256) && ownIndexes.every((index) => Number.isSafeInteger(index)))) return undefined
   return { scheme, path, payloadType, payload: payload.slice(), context: { ...asked } as SignRequest['context'], ...(ownIndexes === undefined ? {} : { ownIndexes: [...ownIndexes as number[]] }) }
 }
+
+/** Whether the request a private message is read from says what the Account is asked to do: one byte for the direction, the peer's key, then exactly the bytes handed to the Account. */
+const readsAs = (read: Uint8Array, encrypt: boolean, peer: Uint8Array, payload: Uint8Array): boolean =>
+  read.length === 1 + peer.length + payload.length && read[0] === (encrypt ? ENCRYPT : DECRYPT) && peer.every((byte, at) => read[1 + at] === byte) && payload.every((byte, at) => read[1 + peer.length + at] === byte)
 
 function keyAsksOf (value: unknown): KeyAsk[] | undefined {
   if (value === undefined) return []
@@ -192,9 +203,9 @@ function explainedOf (value: unknown): ConfirmExplained | undefined {
 /** A reading of `read` or `readMany`, or undefined for an answer that is not one. */
 export function readingOf (value: unknown): Reading | undefined {
   const reply = record(value)
-  if (reply === undefined || reply['ok'] !== true || !onlyKeys(reply, ['ok', 'facts', 'risk', 'subjects', 'more', 'explained', 'names', 'note', 'soFar'])) return undefined
+  if (reply === undefined || reply['ok'] !== true || !onlyKeys(reply, ['ok', 'facts', 'risk', 'subjects', 'more', 'explained', 'names', 'conditions', 'note', 'soFar'])) return undefined
   const facts = factsOf(reply['facts'])
-  const { risk, subjects = [], more, names = [], note, soFar } = reply
+  const { risk, subjects = [], more, names = [], conditions = [], note, soFar } = reply
   if (facts === undefined || (risk !== undefined && !(Number.isInteger(risk) && (risk as number) >= 1 && (risk as number) <= 10))) return undefined
   if (!list(subjects, MAX_SUBJECTS) || (more !== undefined && typeof more !== 'boolean')) return undefined
   const rated: Subject[] = []
@@ -204,10 +215,12 @@ export function readingOf (value: unknown): Reading | undefined {
     rated.push({ role: subject['role'], id: subject['id'] })
   }
   if (!list(names, MAX_NAMES) || !names.every((name): name is string => text(name, MAX_NAME))) return undefined
+  // Words the sheet would cut are no words of a condition: each fits its line whole.
+  if (!list(conditions, MAX_STEP_CHECKS) || !conditions.every((each): each is string => text(each, MAX_CHECK) && cleanLine(each, MAX_CHECK) !== '')) return undefined
   if ((note !== undefined && !text(note, 80)) || (soFar !== undefined && !text(soFar, MAX_RULES_TEXT))) return undefined
   const explained = reply['explained'] === undefined ? undefined : explainedOf(reply['explained'])
   if (reply['explained'] !== undefined && explained === undefined) return undefined
-  return { ok: true, facts, ...optional('risk', risk as number | undefined), subjects: rated, more: more === true, ...optional('explained', explained), names, ...optional('note', note as string | undefined), ...optional('soFar', soFar as string | undefined) }
+  return { ok: true, facts, ...optional('risk', risk as number | undefined), subjects: rated, more: more === true, ...optional('explained', explained), names, conditions, ...optional('note', note as string | undefined), ...optional('soFar', soFar as string | undefined) }
 }
 
 export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
@@ -285,6 +298,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
         const { direction, path, peer, payload } = cipher
         if ((direction !== 'encrypt' && direction !== 'decrypt') || !(peer instanceof Uint8Array) || peer.length !== 32 || !(payload instanceof Uint8Array) || payload.length === 0 || payload.length > MAX_SIGN_PAYLOAD_BYTES) return malformed()
         if (request.scheme !== CIPHER_SCHEME || request.path !== from.path || path !== from.path) return broke('answered a cipher call for a key other than the caller\'s')
+        if (!readsAs(request.payload, direction === 'encrypt', peer, payload)) return broke('answered a cipher call for something other than what it gives to read')
         return { ok: true, kind, request, cipher: { scheme: CIPHER_SCHEME, direction, path: from.path, peerPublicKey: peer.slice(), payload: payload.slice() }, ...words }
       }
       default: {

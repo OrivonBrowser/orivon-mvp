@@ -7,7 +7,7 @@ import { decodeAddress, scriptKind, xOnlyOf } from '../../../../wallet/btc/btc-a
 import { messageHash } from '../../../../wallet/btc/bip322.js'
 import { BTC_CODE, btcAddressFromKey } from '../../../../wallet/btc/btc-code.js'
 import { parseFormat } from '../../../../wallet/btc/btc-format.js'
-import { ECDSA_SCHEME } from '../../../../wallet/btc/btc-paths.js'
+import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../../../../wallet/btc/btc-paths.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../../../wallet/btc/psbt-inspect.js'
 import { screenPsbt } from '../../../../wallet/btc/psbt-screen.js'
 import type { GivenScript, ScreenRefusal } from '../../../../wallet/btc/psbt-screen.js'
@@ -98,9 +98,15 @@ const givenAddress = (entry: Spelled): GivenAddress => ({
 
 /** The keys of the addresses the site is given, asked of the browser and spelled; null when there is no payment key. */
 async function spelled (steps: Steps): Promise<{ readonly payment: Spelled, readonly ordinals: Spelled | null } | null> {
-  const keys = answeredOf(await steps.keys([role('payment'), role('ordinals')]))
-  const payment = spell('payment', keys)
-  return payment === null ? null : { payment, ordinals: spell('ordinals', keys) }
+  const payment = spell('payment', answeredOf(await steps.keys([role('payment')])))
+  if (payment === null) return null
+  if (payment.kind === 'p2tr') return { payment, ordinals: { ...payment, purpose: 'ordinals' } }
+  // A collectible's address is the Taproot one (BIP-86) at the account and index of the BIP-84 address the site was given.
+  const path = payment.path.replace(/^m\/84'/, "m/86'")
+  if (path === payment.path) return { payment, ordinals: null }
+  const beside = answeredOf(await steps.keys([{ scheme: SCHNORR_SCHEME, path }])).filter((key) => key.path === path)
+  const ordinals = spell('ordinals', beside.map((key) => ({ ...key, role: 'ordinals' })))
+  return { payment, ordinals: ordinals?.kind === 'p2tr' && ordinals.network === payment.network ? ordinals : null }
 }
 
 /** What the site was given, read after the wallet's own `getAddresses` answered for it, and only when the two agree. */
