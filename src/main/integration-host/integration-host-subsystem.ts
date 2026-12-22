@@ -232,14 +232,17 @@ export function createIntegrationHostSubsystem (): Subsystem {
               views.add(host.view)
               host.webContents.once('destroyed', () => {
                 views.delete(host.view)
-                netAtFork.delete(hostIdOf(spec.principal, spec.route))
-                if (spec.route === undefined) backgroundAtFork.delete(spec.principal)
               })
               return openedHostOf(host)
             },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
             // A host that does not open is told by the pool, once and counted, with this `hide` applied to its reason.
             hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)
+          })
+          // Every kind of host leaves by its exit, a Worker of a shared page too, so what was noted at its start is dropped here.
+          adapter.on('exit', () => {
+            netAtFork.delete(hostIdOf(spec.principal, spec.route))
+            if (spec.route === undefined) backgroundAtFork.delete(spec.principal)
           })
           if (spec.tunnel) {
             const bridge = createTunnelBridge({

@@ -16,7 +16,12 @@ export function electronSharedHosts (controller: Pick<RouteController, 'tunnelOf
   let bootstrap: Promise<string> | undefined
   return createSharedHosts({
     openPage: async (group, answer) => await openSharedPage({ group, answer, preload: built('integration-shared-host.js'), tunnelOf: (target) => controller.tunnelOf(target) }),
-    bootstrap: async () => await (bootstrap ??= readFile(built('integration-worker.js'), 'utf8')),
+    bootstrap: async () => {
+      const read = bootstrap ??= readFile(built('integration-worker.js'), 'utf8')
+      // A read that failed is made again by the next Worker, or one bad moment would stop them all until the browser restarts.
+      read.catch(() => { if (bootstrap === read) bootstrap = undefined })
+      return await read
+    },
     carried,
     randomKey: randomUUID,
     now: () => Date.now(),

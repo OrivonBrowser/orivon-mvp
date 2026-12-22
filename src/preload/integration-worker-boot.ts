@@ -1,6 +1,7 @@
 // What a Worker that hosts an integration does before the integration's script runs, over a scope handed in (so it runs under vitest). In one turn: the
 // runtime of a page host (`integration-host-surface.ts`) takes the channel, `self.orivonIntegration` is stood as a page's `window.orivonIntegration` is,
 // what the platform would let the script reach is taken off the scope, and the script runs. No Electron, directly or through an import.
+import { createHostConsoleLimit } from '../main/integration-host/host-console.js'
 import { SHARED_TEXT_LIMIT } from '../main/integration-host/shared-wire.js'
 import type { WorkerSays } from '../main/integration-host/shared-wire.js'
 import type { HostSecretsBridge } from './integration-host-secrets.js'
@@ -23,13 +24,16 @@ export interface WorkerScope {
   onmessage: ((event: { readonly data: unknown, readonly ports: readonly unknown[] }) => void) | null
   postMessage: (message: WorkerSays) => void
   importScripts: (url: string) => void
-  addEventListener: (type: string, listener: (event: { readonly message?: unknown, readonly reason?: unknown }) => void) => void
+  addEventListener: (type: string, listener: (event: { readonly message?: unknown, readonly reason?: unknown, readonly preventDefault?: () => void }) => void) => void
   readonly console: { warn: (...args: unknown[]) => void, error: (...args: unknown[]) => void }
   readonly navigator: object
 }
 
-/** What no hosted script may reach: the network, storage, another Worker, a way to a sibling of this process, a device, and its own end. */
-export const BARRED_GLOBALS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker', 'RTCPeerConnection', 'webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL', 'Notification', 'close'] as const
+/**
+ * What no hosted script may reach: the network, storage, another Worker, a way to a sibling of this process, a device, its own end, and the page: every Worker of
+ * the page shares its event loop, so a script that could post to it without bound would hold up the start and the end of the others.
+ */
+export const BARRED_GLOBALS = ['postMessage', 'fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker', 'RTCPeerConnection', 'webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL', 'Notification', 'close'] as const
 export const BARRED_NAVIGATOR = ['storage', 'storageBuckets', 'locks', 'serviceWorker', 'gpu', 'usb', 'hid', 'serial'] as const
 
 /** Takes `name` off `target` and every prototype of it. False when something still answers to it, so nothing is run beside what could not be taken. */
@@ -68,14 +72,17 @@ function run (scope: WorkerScope, start: WorkerStart, port: ChannelEnd): void {
   const post = scope.postMessage.bind(scope)
   const importScripts = scope.importScripts.bind(scope)
   const say = (message: WorkerSays): void => { post(message) }
-  const line = (level: 'warn' | 'error', args: readonly unknown[]): void => {
-    say({ kind: 'console', level, message: args.map(textOf).join(' ').slice(0, SHARED_TEXT_LIMIT + 3) })
-  }
+  // Bounded here, before a line costs the page anything; the page bounds what it passes on again.
+  const lines = createHostConsoleLimit((message, level) => { say({ kind: 'console', level, message }) }, undefined, { messageLimit: SHARED_TEXT_LIMIT })
+  const line = (level: 'warn' | 'error', args: readonly unknown[]): void => { lines(args.map(textOf).join(' '), level) }
   try {
+    // The engine passes every line of a Worker's own console to its page: only the two levels that are written are kept, and through the bound.
+    const console = scope.console as unknown as Record<string, unknown>
+    for (const name of Object.keys(console)) if (typeof console[name] === 'function') console[name] = () => {}
     scope.console.warn = (...args) => { line('warn', args) }
     scope.console.error = (...args) => { line('error', args) }
-    scope.addEventListener('error', (failure) => { line('error', [failure.message]) })
-    scope.addEventListener('unhandledrejection', (failure) => { line('error', ['unhandled rejection:', failure.reason]) })
+    scope.addEventListener('error', (failure) => { line('error', [failure.message]); failure.preventDefault?.() })
+    scope.addEventListener('unhandledrejection', (failure) => { line('error', ['unhandled rejection:', failure.reason]); failure.preventDefault?.() })
     const runtime = createHostRuntime(start.provides)
     runtime.accept(port)
     installHostSecrets(NO_SECRETS, scope)

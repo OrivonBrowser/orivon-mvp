@@ -65,6 +65,9 @@ it('integrations hosted as Workers share a renderer with their own site alone, f
       const reach = await ask(running, first, 'getBalance', [WORKER_NODE_ADDRESSES.reach, 'latest'])
       record(`fetch, IndexedDB and a nested Worker fail inside (${JSON.stringify(reach)})`, toldBy(reach.value) === 'nothing')
 
+      const named = await ask(running, first, 'getBalance', [WORKER_NODE_ADDRESSES.left, 'latest'])
+      record(`nothing of the platform is left inside but what is expected (${JSON.stringify(toldBy(named.value))})`, toldBy(named.value) === 'nothing')
+
       const spun = await ask(running, first, 'getBalance', [WORKER_NODE_ADDRESSES.spin, 'latest'], 5_000)
       record(`the one that loops fails (${JSON.stringify(spun)})`, !spun.ok)
       record('its sibling in the same process goes on answering', (await ask(running, second, 'chainId')).ok)

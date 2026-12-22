@@ -2,10 +2,11 @@
 // `window` standing for the Worker's own scope, which is all the page script asks of a page.
 import { ethNodePageFiles } from '../node-pages/eth-site.mjs'
 
-/** The addresses the script of a Worker is asked about to watch it: one whose reading never ends, and one that answers what it could reach. */
+/** The addresses the script of a Worker is asked about to watch it: one whose reading never ends, one that answers what it could reach, and one that answers what of the platform it still names. */
 export const WORKER_NODE_ADDRESSES = Object.freeze({
   spin: '0x00000000000000000000000000000000000000e3',
-  reach: '0x00000000000000000000000000000000000000e4'
+  reach: '0x00000000000000000000000000000000000000e4',
+  left: '0x00000000000000000000000000000000000000e5'
 })
 
 export const WORKER_NODE_IDS = Object.freeze(['node', 'node-second'])

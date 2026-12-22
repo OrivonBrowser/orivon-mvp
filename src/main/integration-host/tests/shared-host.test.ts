@@ -2,10 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../../../broker/policy/principal.js'
-import { DEATH_WINDOW_MS, WORKER_UP_TIMEOUT_MS, createSharedHosts } from '../shared-host.js'
+import { DEATH_WINDOW_MS, PAGE_ANSWER_TIMEOUT_MS, WORKER_UP_TIMEOUT_MS, createSharedHosts } from '../shared-host.js'
 import type { SharedMemberSpec, SharedPageHandle } from '../shared-host.js'
 import { SHARED_CSP } from '../shared-host-handler.js'
-import { SHARED_HOST_ORIGIN } from '../shared-wire.js'
+import { SHARED_HOST_ORIGIN, SHARED_TEXT_LIMIT } from '../shared-wire.js'
 import type { PageSays, SharedStart } from '../shared-wire.js'
 import type { AppRequestHandler } from '../../../loader/serve/serve.js'
 
@@ -15,6 +15,8 @@ interface FakePage extends SharedPageHandle {
   readonly started: SharedStart[]
   readonly ended: number[]
   closed: boolean
+  /** The page is stuck: it answers none of main's words. */
+  stuck: boolean
   die: (code: number) => void
   say: (says: PageSays) => void
 }
@@ -37,8 +39,15 @@ function setup () {
         started: [],
         ended: [],
         closed: false,
-        start: (start) => { page.started.push(start) },
-        end: (id) => { page.ended.push(id) },
+        stuck: false,
+        start: (start) => {
+          page.started.push(start)
+          if (!page.stuck) says({ kind: 'started', id: start.id })
+        },
+        end: (id) => {
+          page.ended.push(id)
+          if (!page.stuck) says({ kind: 'ended', id })
+        },
         close: () => { page.closed = true },
         onGone: (listener) => { gone = listener },
         onSays: (listener) => { says = listener },
@@ -166,6 +175,59 @@ describe('a member that fails', () => {
     made.pages[0]?.say({ kind: 'console', level: 'warn', message: 'nobody', id: 999 })
     expect(made.lines).toEqual(['[orivon][integration-host one] a ***'])
   })
+
+  it('leaves no half of a hidden address, wherever a cut falls: at the length that is written, or where the page cut it', async () => {
+    const made = setup()
+    const site = 'https://secret-site.example'
+    await running(made, spec('one', 'a', { hide: (text) => text.replaceAll(site, 'a site') }))
+    const id = made.pages[0]!.started[0]!.id
+    made.pages[0]?.say({ kind: 'console', level: 'warn', message: `${'x'.repeat(485)} ${site} said no`, id })
+    const cut = `${`${site} `.repeat(80)}`.slice(0, SHARED_TEXT_LIMIT)
+    made.pages[0]?.say({ kind: 'console', level: 'warn', message: cut, id })
+    made.pages[0]?.say({ kind: 'failed', reason: `${'y'.repeat(470)} ${site}`, id })
+    expect(made.lines).toHaveLength(3)
+    for (const line of made.lines) {
+      expect(line).not.toContain('secret')
+      expect(line.length).toBeLessThan(560)
+    }
+  })
+})
+
+describe('a page that no longer answers', () => {
+  it('is ended whole when it does not say a Worker ended, so nothing goes on running that was told to stop', async () => {
+    vi.useFakeTimers()
+    const made = setup()
+    const one = await running(made, spec('one'))
+    const two = await running(made, spec('two'))
+    for (const start of made.pages[0]!.started) made.pages[0]?.say({ kind: 'up', id: start.id })
+    made.pages[0]!.stuck = true
+    one.host.close()
+    await vi.advanceTimersByTimeAsync(PAGE_ANSWER_TIMEOUT_MS)
+    expect([one.codes, two.codes, made.pages[0]?.closed]).toEqual([[0], [1], true])
+  })
+
+  it('is not taken for a fault of the Worker it was asked to start', async () => {
+    vi.useFakeTimers()
+    const made = setup()
+    await running(made, spec('one'))
+    made.pages[0]?.say({ kind: 'up', id: made.pages[0].started[0]!.id })
+    made.pages[0]!.stuck = true
+    await running(made, spec('two'))
+    await vi.advanceTimersByTimeAsync(PAGE_ANSWER_TIMEOUT_MS)
+    expect(made.pages[0]?.closed).toBe(true)
+    expect(made.lines.join(' ')).not.toContain('never came up')
+  })
+
+  it('is left alone while it answers, however many Workers come and go', async () => {
+    vi.useFakeTimers()
+    const made = setup()
+    await running(made, spec('one'))
+    made.pages[0]?.say({ kind: 'up', id: made.pages[0].started[0]!.id })
+    for (let turn = 0; turn < 3; turn++) (await running(made, spec('two'))).host.close()
+    await vi.advanceTimersByTimeAsync(PAGE_ANSWER_TIMEOUT_MS * 3)
+    expect(made.pages).toHaveLength(1)
+    expect(made.pages[0]?.closed).toBe(false)
+  })
 })
 
 describe('a process that dies', () => {
@@ -232,5 +294,16 @@ describe('what a page of Workers is served', () => {
     const made = setup()
     await made.hosts.open(spec('one'))
     expect((await made.pages[0]!.answer(new Request('https://a.example/worker.js'))).status).toBe(404)
+  })
+
+  it('hands a member\'s own handler the headers of the request, and answers nothing to a service worker\'s', async () => {
+    const made = setup()
+    const heard: Array<string | null> = []
+    await running(made, spec('one', 'a', { files: async () => async (request) => { heard.push(request.headers.get('x-probe')); return new Response('ok') } }))
+    const path = made.pages[0]!.started[0]!.script
+    await made.pages[0]?.answer(new Request(`${SHARED_HOST_ORIGIN}${path}`, { headers: { 'x-probe': 'seen' } }))
+    expect(heard).toEqual(['seen'])
+    const refused = await made.pages[0]?.answer(new Request(`${SHARED_HOST_ORIGIN}${path}`, { headers: { 'service-worker': 'script' } }))
+    expect([refused?.status, heard.length]).toEqual([404, 1])
   })
 })

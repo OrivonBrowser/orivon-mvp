@@ -23,7 +23,7 @@ const notFound = (): Response => answered('Orivon: nothing is served here', 'tex
 export function createSharedHostHandler (bootstrap: () => Promise<string>): SharedHostHandler {
   const members = new Map<string, { readonly origin: string, readonly files: AppRequestHandler }>()
 
-  const memberFile = async (path: string, search: string): Promise<Response> => {
+  const memberFile = async (request: Request, path: string, search: string): Promise<Response> => {
     const slash = path.indexOf('/', SHARED_MEMBER_PATH.length)
     const member = slash === -1 ? undefined : members.get(path.slice(SHARED_MEMBER_PATH.length, slash))
     if (member === undefined) return notFound()
@@ -31,7 +31,8 @@ export function createSharedHostHandler (bootstrap: () => Promise<string>): Shar
     const url = new URL(member.origin)
     url.pathname = path.slice(slash)
     url.search = search
-    const found = await member.files(new Request(url))
+    // With the headers the engine sent, which the member's own handler judges a request by.
+    const found = await member.files(new Request(url, { headers: request.headers }))
     if (found.status !== 200) return notFound()
     return answered(found.body, found.headers.get('content-type') ?? 'application/octet-stream')
   }
@@ -41,10 +42,10 @@ export function createSharedHostHandler (bootstrap: () => Promise<string>): Shar
     remove: (key) => { members.delete(key) },
     answer: async (request) => {
       const url = new URL(request.url)
-      if (url.origin !== SHARED_HOST_ORIGIN || request.method !== 'GET') return notFound()
+      if (url.origin !== SHARED_HOST_ORIGIN || request.method !== 'GET' || request.headers.get('service-worker') !== null) return notFound()
       if (url.pathname === '/' && url.search === '') return answered(BLANK, 'text/html; charset=utf-8')
       if (url.pathname === SHARED_WORKER_PATH) return answered(await bootstrap(), 'text/javascript; charset=utf-8')
-      return url.pathname.startsWith(SHARED_MEMBER_PATH) ? await memberFile(url.pathname, url.search) : notFound()
+      return url.pathname.startsWith(SHARED_MEMBER_PATH) ? await memberFile(request, url.pathname, url.search) : notFound()
     }
   }
 }

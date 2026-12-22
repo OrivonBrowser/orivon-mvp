@@ -119,14 +119,17 @@ each member of it runs in a process of its own, so the one at fault fails alone.
 `https://shared.integrations.invalid`, which the session answers itself: a blank document, the bootstrap `/worker.js`, and each
 member's pinned files under `/m/<key>/`, where the key is random and the files are gone when the member leaves. Everything else is
 `404`. The document and every Worker carry `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`. The page runs
-no script of anybody's; its preload starts and ends Workers on main's word and passes on whether each came up, why it failed and the
-warnings it wrote, bounded as a page host's console is.
+no script of anybody's; its preload starts and ends Workers on main's word, answers each word once it is done, and passes on whether
+each Worker came up, why it failed and the warnings it wrote, bounded as a page host's console is. A page that leaves a word unanswered
+for ten seconds is ended whole, so an integration that was switched off is known to have stopped, and a stuck page is never taken for a
+fault of the member it was asked to start. The session is in memory until the browser quits; no script of a member reaches its storage.
 
 **Inside the Worker.** Before the script runs, the bootstrap takes the host's channel, stands `self.orivonIntegration` and takes off
 the global scope and its prototypes the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`,
 `EventSource`, `RTCPeerConnection`), storage (`indexedDB`, `caches`, `cookieStore`, `navigator.storage`, `.storageBuckets`, the file
 system entries), the ways to another member (`BroadcastChannel`, `Worker`, `SharedWorker`, `navigator.locks`, `.serviceWorker`), devices
-(`navigator.gpu`, `.usb`, `.hid`, `.serial`), `Notification` and `close`. If any of them cannot be taken, the script is not run. It runs
+(`navigator.gpu`, `.usb`, `.hid`, `.serial`), `Notification`, `close` and `postMessage`: every member starts and ends through the event loop of
+the one page, so none may fill it, and what a script writes to its console is bounded inside its Worker. If any of them cannot be taken, the script is not run. It runs
 with `importScripts`, which is taken off afterwards. A script that throws is logged and the host is up, as a page's is. `provide`, `use`,
 `refusal`, `limit`, `unavailable`, `condition` and `onForget` are a page's. There is no `net`, `router`, `provideTunnel` or `agent`, and
 `secrets` answers `unavailable`.

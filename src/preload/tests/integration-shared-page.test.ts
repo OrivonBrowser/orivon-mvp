@@ -35,24 +35,25 @@ describe('the page of Workers', () => {
   it('reports each under its own id, once up, and drops what is no known shape', () => {
     const { page, workers, reports } = setup()
     page.start(start(1), 'p')
-    for (const data of [null, 'up', { kind: 'other' }, { kind: 'console', level: 'log', message: 'x' }, { kind: 'up', id: 99 }, { kind: 'up' }]) workers[0]?.onmessage?.({ data })
-    expect(reports).toEqual([{ kind: 'up', id: 1 }])
+    for (const data of [null, 'up', { kind: 'other' }, { kind: 'console', level: 'log', message: 'x' }, { kind: 'ended' }, { kind: 'started' }, { kind: 'up', id: 99 }, { kind: 'up' }]) workers[0]?.onmessage?.({ data })
+    expect(reports).toEqual([{ kind: 'started', id: 1 }, { kind: 'up', id: 1 }])
   })
 
   it('bounds what one Worker writes', () => {
     const { page, workers, reports } = setup()
     page.start(start(1), 'p')
     for (let index = 0; index < 100; index++) workers[0]?.onmessage?.({ data: { kind: 'console', level: 'error', message: 'x'.repeat(5_000) } })
-    expect(reports.length).toBeLessThanOrEqual(21)
-    expect((reports[0] as { message: string }).message.length).toBeLessThanOrEqual(503)
+    expect(reports.length).toBeLessThanOrEqual(22)
+    expect((reports[1] as { message: string }).message.length).toBeLessThanOrEqual(2_003)
   })
 
   it('ends the one main names, and leaves the other', () => {
-    const { page, workers } = setup()
+    const { page, workers, reports } = setup()
     page.start(start(1), 'p')
     page.start(start(2), 'p')
     page.end(1)
     expect([workers[0]?.ended, workers[1]?.ended]).toEqual([true, false])
+    expect(reports.at(-1)).toEqual({ kind: 'ended', id: 1 })
   })
 
   it('says a Worker that never came up failed, and ends it; an error after it is up is the script\'s own', () => {
@@ -62,7 +63,7 @@ describe('the page of Workers', () => {
     workers[1]?.onmessage?.({ data: { kind: 'up' } })
     workers[0]?.onerror?.({ message: 'no script' })
     workers[1]?.onerror?.({ message: 'later' })
-    expect(reports).toEqual([{ kind: 'up', id: 2 }, { kind: 'failed', reason: 'no script', id: 1 }])
+    expect(reports.filter((said) => said.kind !== 'started')).toEqual([{ kind: 'up', id: 2 }, { kind: 'failed', reason: 'no script', id: 1 }])
     expect([workers[0]?.ended, workers[1]?.ended]).toEqual([true, false])
   })
 })

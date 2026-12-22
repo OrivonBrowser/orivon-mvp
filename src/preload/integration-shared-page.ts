@@ -1,7 +1,7 @@
 // The half of the preload of a page that runs hosts as Workers, with no Electron in it: it starts a Worker on main's word, ends it on main's word, and
 // passes on what the Worker says of itself. It never reads a member's channel: the port goes from main to the Worker whole.
 import { createHostConsoleLimit } from '../main/integration-host/host-console.js'
-import { SHARED_WORKER_PATH, readWorkerSays } from '../main/integration-host/shared-wire.js'
+import { SHARED_TEXT_LIMIT, SHARED_WORKER_PATH, readWorkerSays } from '../main/integration-host/shared-wire.js'
 import type { PageSays, SharedStart, WorkerSays } from '../main/integration-host/shared-wire.js'
 import type { WorkerStart } from './integration-worker-boot.js'
 
@@ -31,12 +31,17 @@ export function createSharedPage (deps: SharedPageDeps): SharedPage {
     workers.delete(id)
   }
   return {
-    end,
+    // Main counts a Worker as gone only at this answer, so an integration that was switched off is known to have stopped.
+    end: (id) => {
+      end(id)
+      deps.report({ kind: 'ended', id })
+    },
     start: ({ id, script, provides, packageName }, port) => {
       if (workers.has(id)) return
+      deps.report({ kind: 'started', id })
       let up = false
       const say = (message: WorkerSays): void => { deps.report({ ...message, id }) }
-      const lines = createHostConsoleLimit((message, level) => { say({ kind: 'console', level, message }) })
+      const lines = createHostConsoleLimit((message, level) => { say({ kind: 'console', level, message }) }, undefined, { messageLimit: SHARED_TEXT_LIMIT })
       const fail = (reason: string): void => {
         end(id)
         say({ kind: 'failed', reason })

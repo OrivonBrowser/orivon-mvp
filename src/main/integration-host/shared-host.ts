@@ -3,14 +3,17 @@
 // itself is injected, so everything here runs under plain vitest.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
+import { HOST_CONSOLE_MESSAGE_LIMIT } from './host-console.js'
 import type { OpenedHost } from './host-process.js'
 import { shareGroup } from './share-group.js'
 import type { IsCarried, ShareSubject } from './share-group.js'
 import { createSharedHostHandler } from './shared-host-handler.js'
-import { SHARED_MEMBER_PATH } from './shared-wire.js'
-import type { PageSays, SharedStart } from './shared-wire.js'
+import { SHARED_MEMBER_PATH, SHARED_TEXT_LIMIT } from './shared-wire.js'
+import type { PageAnswer, PageSays, SharedStart } from './shared-wire.js'
 
-/** How long a Worker may take to say it is up, after it is given its channel. */
+/** How long the page may take to answer that it started or ended a Worker. It runs no script of anybody's, so one that does not answer is stuck, and its process is ended. */
+export const PAGE_ANSWER_TIMEOUT_MS = 10_000
+/** How long a Worker may take to say it is up, after the page started it. */
 export const WORKER_UP_TIMEOUT_MS = 10_000
 /** A second death of one group within this long sets its members apart for the rest of the run. */
 export const DEATH_WINDOW_MS = 10 * 60_000
@@ -57,7 +60,9 @@ export interface SharedHosts {
 }
 
 interface Member {
-  readonly says: (says: PageSays) => void
+  /** The page has made the Worker: the time it has to come up counts from now. */
+  readonly started: () => void
+  readonly says: (says: Exclude<PageSays, { readonly kind: PageAnswer['kind'] }>) => void
   /** The page is gone: the member ends with its exit code. */
   readonly lost: (code: number) => void
 }
@@ -67,6 +72,8 @@ interface Page {
   readonly handler: ReturnType<typeof createSharedHostHandler>
   readonly opened: Promise<SharedPageHandle>
   readonly members: Map<number, Member>
+  /** The answers the page owes, by word and id, each with the timer that ends the page when it does not come. */
+  readonly owed: Map<string, ReturnType<typeof setTimeout>>
   /** Members that are opening or open. The page is closed when the last of them has gone. */
   count: number
   over: boolean
@@ -80,6 +87,8 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
 
   const drop = (page: Page): void => {
     page.over = true
+    for (const timer of page.owed.values()) clearTimeout(timer)
+    page.owed.clear()
     if (pages.get(page.name) === page) pages.delete(page.name)
   }
 
@@ -109,15 +118,30 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
     for (const member of [...page.members.values()]) member.lost(code)
   }
 
+  /** Waits for the page to answer `kind` for `id`; a page that does not is ended whole, so no integration goes on running that was told to stop. */
+  const owe = (page: Page, kind: PageAnswer['kind'], id: number): void => {
+    page.owed.set(`${kind} ${String(id)}`, setTimeout(() => {
+      if (page.over) return
+      deps.write('error', '[orivon][integration-host] a process of several integrations no longer answers, and is ended')
+      gone(page, FAILED_EXIT_CODE)
+    }, PAGE_ANSWER_TIMEOUT_MS))
+  }
+
   const pageNamed = (name: string): Page => {
     const found = pages.get(name)
     if (found !== undefined) return found
     const handler = createSharedHostHandler(deps.bootstrap)
     const opened = deps.openPage(name, handler.answer)
-    const page: Page = { name, handler, opened, members: new Map(), count: 0, over: false }
+    const page: Page = { name, handler, opened, members: new Map(), owed: new Map(), count: 0, over: false }
     pages.set(name, page)
     opened.then((handle) => {
-      handle.onSays((says) => { page.members.get(says.id)?.says(says) })
+      handle.onSays((says) => {
+        const member = page.members.get(says.id)
+        if (says.kind !== 'started' && says.kind !== 'ended') { member?.says(says); return }
+        const answer = `${says.kind} ${String(says.id)}`
+        clearTimeout(page.owed.get(answer))
+        if (page.owed.delete(answer) && says.kind === 'started') member?.started()
+      })
       handle.onGone((code) => { gone(page, code) })
     }, () => { drop(page) })
     return page
@@ -152,16 +176,25 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
       clearTimeout(upTimer)
       page.members.delete(id)
       page.handler.remove(key)
-      if (started && !page.over) handle.end(id)
+      if (started && !page.over) {
+        owe(page, 'ended', id)
+        handle.end(id)
+      }
       release(page)
       // As a view's `destroyed`: after the call that closed it has returned.
       queueMicrotask(() => { for (const listener of listeners) listener(code) })
     }
+    // Hidden in the whole text and cut after, so an address the cut falls in is not left half-written; of a text that came cut, the last word goes.
+    const written = (text: string): string => {
+      const hidden = spec.hide(text.length < SHARED_TEXT_LIMIT ? text : text.replace(/\S*$/u, ''))
+      return hidden.length > HOST_CONSOLE_MESSAGE_LIMIT ? `${hidden.slice(0, HOST_CONSOLE_MESSAGE_LIMIT)}...` : hidden
+    }
     const failed = (reason: string): void => {
-      deps.write('error', `${label} ${spec.hide(reason)}`)
+      deps.write('error', `${label} ${written(reason)}`)
       leave(FAILED_EXIT_CODE)
     }
     page.members.set(id, {
+      started: () => { upTimer = setTimeout(() => { failed('its Worker never came up') }, WORKER_UP_TIMEOUT_MS) },
       lost: (code) => {
         deps.write('error', `${label} its process ended (exit ${String(code)})`)
         leave(code)
@@ -169,7 +202,7 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
       says: (says) => {
         if (says.kind === 'up') clearTimeout(upTimer)
         else if (says.kind === 'failed') failed(`its Worker failed: ${says.reason}`)
-        else deps.write(says.level, `${label} ${spec.hide(says.message)}`)
+        else deps.write(says.level, `${label} ${written(says.message)}`)
       }
     })
 
@@ -178,7 +211,7 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
       deliverPort: (port) => {
         if (endedWith !== undefined || started) return
         started = true
-        upTimer = setTimeout(() => { failed('its Worker never came up') }, WORKER_UP_TIMEOUT_MS)
+        owe(page, 'started', id)
         handle.start({ id, script: `${SHARED_MEMBER_PATH}${key}${spec.script}`, provides: spec.provides, ...(spec.packageName === undefined ? {} : { packageName: spec.packageName }) }, port)
       },
       close: () => { leave(0) },

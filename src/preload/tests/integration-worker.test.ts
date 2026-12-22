@@ -37,7 +37,7 @@ function fakeScope (script: Script, stuck?: string) {
     onmessage: null,
     postMessage: (message: WorkerSays) => { said.push(message) },
     addEventListener: () => {},
-    console: { warn: () => {}, error: () => {} },
+    console: { warn: () => {}, error: () => {}, log: () => { said.push({ kind: 'console', level: 'warn', message: 'the engine passed a line on' }) } },
     navigator: Object.create(navigatorProto) as object,
     fetch: () => 'own fetch'
   })
@@ -96,10 +96,22 @@ describe('a Worker before its script runs', () => {
   })
 
   it('writes what its script warns of, cut short', () => {
-    const run = boot((self) => { self.console.warn('a', { b: 1 }, 'x'.repeat(2_000)) })
+    const run = boot((self) => { self.console.warn('a', { b: 1 }, 'x'.repeat(5_000)) })
     const written = run.said[0] as { message: string }
     expect(written.message.startsWith('a {"b":1} xxx')).toBe(true)
-    expect(written.message.length).toBeLessThanOrEqual(503)
+    expect(written.message.length).toBeLessThanOrEqual(2_003)
+  })
+
+  it('cannot fill the queue of the page its siblings start and end through: no way to post, and a bounded console', () => {
+    const run = boot((self) => {
+      expect(self.postMessage).toBeUndefined()
+      for (let index = 0; index < 1_000; index++) {
+        self.console.warn('again')
+        self.console.log('again')
+      }
+    })
+    expect(run.said.length).toBeLessThanOrEqual(22)
+    expect(run.said.at(-1)).toEqual({ kind: 'up' })
   })
 })
 
