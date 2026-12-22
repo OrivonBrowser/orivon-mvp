@@ -10,7 +10,7 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { MainWorldDatagram, MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge, OrivonLimits } from './main-world-bridges.js'
+import type { MainWorldBareWorkerBridge, MainWorldDatagram, MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge, OrivonLimits } from './main-world-bridges.js'
 
 /** What `makeStreamBuilders` needs from `installOrivon`: its error construction and its rejection revival. */
 export interface StreamHelpers {
@@ -64,6 +64,8 @@ export interface StreamBuilders {
   buildSocket: (s: MainWorldSocketBridge) => unknown
   buildServer: (s: MainWorldServerBridge) => unknown
   buildUdpSocket: (u: MainWorldUdpBridge) => UdpSocket
+  /** `orivon.bare.run`'s `BareWorker` (provisional) over a worker's four ports. */
+  buildBareWorker: (w: MainWorldBareWorkerBridge) => unknown
   /** A frozen `IdentityHandle` over the functions of `NOSTR_0_1` the question granted: README.md's Design notes say what its calls and `closed` mean when the grant goes. */
   buildIdentity: (granted: { getPublicKey: boolean, signEvent: boolean }, helpers: IdentityHelpers) => object
 }
@@ -125,6 +127,8 @@ export function installStreamBuilders (
         },
         cancel () {
           readCancelled = true
+          // The bytes still queued are dropped too: uncredited, a full window stalls the sender.
+          if (totalEnqueued > consumedTotal) port.reportConsumed(totalEnqueued - consumedTotal)
           hooks.onCancel?.()
           settle()
         },
@@ -392,7 +396,25 @@ export function installStreamBuilders (
         })
       })
     }
-    return { creditedReadable, buildSocket, buildServer, buildUdpSocket, buildIdentity }
+    /** Each of the worker's four ports is `buildSocket`'s own stream building, the half of each that is never used simply idle; `closed`, `kill` and `exit` are the isolated world's own. */
+    function buildBareWorker (w: MainWorldBareWorkerBridge): unknown {
+      const streams = (s: MainWorldSocketBridge): { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array> } => buildSocket(s) as { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array> }
+      const ipc = streams(w.ipc)
+      return Object.freeze({
+        id: w.id,
+        readable: ipc.readable,
+        writable: ipc.writable,
+        stdin: streams(w.stdin).writable,
+        stdout: streams(w.stdout).readable,
+        stderr: streams(w.stderr).readable,
+        closed: pageClosed(w.closed),
+        close: async () => { await callRevived(w.close()) },
+        kill: async (signal?: string) => await callRevived(w.kill(signal)),
+        exit: async () => await callRevived(w.exit())
+      })
+    }
+
+    return { creditedReadable, buildSocket, buildServer, buildUdpSocket, buildBareWorker, buildIdentity }
   }
   if (!Reflect.defineProperty(target, Symbol.for('orivon.stream-builders'), { value: makeStreamBuilders, writable: false, configurable: true, enumerable: false })) {
     throw new Error('orivon: the stream-builders slot is taken')

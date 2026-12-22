@@ -15,6 +15,7 @@ import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
 import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteUpdate } from './site-info.js'
+import type { ScoreLevel } from '../../trust/website-level.js'
 import { nymSwitchedOff, proxyUsers, tunnelFor } from './site-info-tunnel.js'
 import { rowSourcesOf } from '../verifier/scheme-claims.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
@@ -36,6 +37,8 @@ import { accountLabelOf, chooseWalletAddress, revokeAccountSpecific, walletRowsF
 import type { AddressPick } from '../wallet/site-choice.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { CodeUseRow } from './site-uses.js'
+import { withBareWorkerIn } from './bare-worker-row.js'
+import type { BareWorkerSwitchesFor } from './bare-worker-row.js'
 import type { TurnOnResult } from './site-switches.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { createSiteTrustReader } from './site-trust-reader.js'
@@ -173,7 +176,7 @@ export interface SiteInfoController {
   afterLoadChoice: (origin: string, front: object | undefined) => Promise<void>
 }
 
-export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS, browser: BrowserTunnels = NO_BROWSER): SiteInfoController {
+export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS, browser: BrowserTunnels = NO_BROWSER, bareWorker: BareWorkerSwitchesFor = () => undefined): SiteInfoController {
   /** `stored`, after telling the person why the store did not keep a choice it refused for a reason of its own: the switch goes back, and without words it would look like nothing happened. */
   function keptOrTold (origin: string, stored: boolean): boolean {
     if (stored) return true
@@ -320,11 +323,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         broker.app.grants(origin),
         broker.app.pickedPaths(origin)
       ])
-      const forced = buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
+      const build = (level?: ScoreLevel): SiteInfo =>
+        withBareWorkerIn(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level, extensionsOnSite), origin, manifest, grants, bareWorker(), level)
+      const forced = build(trustSources.levelOverrideFor(origin))
       // The score is asked only for a page with a warned row: the toolbar asks for every page it shows.
       const warned = forced.capabilityRows.some((row) => row.warning) || forced.pickedPathRows.some((row) => row.warning)
       if (!warned || trustSources.softeningFor === undefined) return withBrings(forced, manifest)
-      return withBrings(buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite), manifest)
+      return withBrings(build(await trustSources.softeningFor(origin)), manifest)
     } catch {
       // A registered origin whose manifest read transiently fails -- the
       // same "drop the row rather than throw into a renderer" stance
@@ -442,7 +447,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async turnOn (origin, capability, shownPatterns) {
       const broker = ctx.broker
       if (broker === undefined) return 'not-registered'
-      const result = await turnOnCapability(broker, origin, capability, shownPatterns)
+      const result = await turnOnCapability(broker, origin, capability, shownPatterns, bareWorker())
       entry.changed()
       return result
     },
@@ -450,7 +455,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async turnOff (origin, capability) {
       const broker = ctx.broker
       if (broker === undefined) return
-      if (await turnOffCapability(broker, origin, capability) === 'ok') entry.changed()
+      if (await turnOffCapability(broker, origin, capability, bareWorker()) === 'ok') entry.changed()
     },
 
     async revokePickedPath (origin, pickId) {

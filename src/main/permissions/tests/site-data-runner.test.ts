@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { directorySizeBytes } from '../site-data-runner.js'
+import { appDataRoot } from '../../../broker/grants/origin-hash.js'
+import { directorySizeBytes, orivonStorageFor } from '../site-data-runner.js'
 
 // The Cookies and site data page's disk-size figures -- Orivon's own
 // storage (private files, pinned code), never a site's browser storage
@@ -38,5 +39,15 @@ describe('directorySizeBytes', () => {
     await writeFile(join(root, 'nested', 'deeper', 'bottom.txt'), 'z'.repeat(3))
 
     expect(await directorySizeBytes(root)).toBe(15)
+  })
+})
+
+describe('orivonStorageFor', () => {
+  it('counts a Bare worker\'s pack under native/ as code', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-site-data-'))
+    const native = join(appDataRoot(userData, 'http://127.0.0.1:5173'), 'native', 'abc')
+    await mkdir(native, { recursive: true })
+    await writeFile(join(native, 'main.js'), 'x'.repeat(11))
+    expect(await orivonStorageFor(userData, 'http://127.0.0.1:5173', undefined, undefined)).toMatchObject({ codeBytes: 11, filesBytes: 0 })
   })
 })

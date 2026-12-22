@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { dispatchApp } from '../app.js'
 import type { AppControlMethod } from '../app.js'
+import { dispatchBare } from '../bare.js'
+import type { BareControlMethod } from '../../bare-params.js'
 import { dispatchFetch } from '../fetch.js'
 import type { FetchControlMethod } from '../fetch.js'
 import { dispatchFs } from '../fs.js'
@@ -90,6 +92,15 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
     const event = frameFor(APP)
 
     await expect(dispatchPay(broker, APP, UNROUTED as unknown as PayControlMethod, {}, undefined, event, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'internal' })
+  })
+
+  it('dispatchBare throws internal rather than resolving undefined', async () => {
+    const broker = stubBroker([])
+    const event = { senderFrame: null, sender: { mainFrame: null, session: undefined, reload: () => {}, isDestroyed: () => false } }
+    const caller = { window: () => undefined, stillOn: () => true }
+
+    await expect(dispatchBare(broker, APP, UNROUTED as unknown as BareControlMethod, {}, event, undefined, caller, new AbortController().signal))
       .rejects.toMatchObject({ code: 'internal' })
   })
 })

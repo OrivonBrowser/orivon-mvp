@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayOrder, isPageQuestion, isQuestionView, isRoom, primaryIndex } from '../view.js'
+import { displayOrder, filledIndex, isPageQuestion, isQuestionView, isRoom, primaryIndex } from '../view.js'
 
 const view = {
   id: 'abc', kind: 'consent', title: undefined, message: 'Allow?', detail: undefined, warning: false, origin: undefined,
@@ -10,6 +10,8 @@ describe('isQuestionView', () => {
   it('accepts what main sends', () => {
     expect(isQuestionView(view)).toBe(true)
     expect(isQuestionView({ ...view, doublePress: [0] })).toBe(true)
+    expect(isQuestionView({ ...view, warning: true })).toBe(true)
+    expect(isQuestionView({ ...view, warning: 'highest', doublePress: [0] })).toBe(true)
     expect(isQuestionView({ ...view, choices: [{ id: 'fs', icon: 'fs', message: 'Store files' }, { id: 'id', icon: 'id', message: 'm', detail: 'reach', warning: true, on: false }], choicesNote: 'together' })).toBe(true)
     expect(isQuestionView({ ...view, doublePress: [1], doublePressWhenRisky: [1], doubleNote: 'Press Allow twice: a high-risk row is on.' })).toBe(true)
     expect(isQuestionView({ ...view, risk: 'severe', facts: ['What it learns: addresses'], badge: { level: 4, by: 'Attila' } })).toBe(true)
@@ -27,7 +29,7 @@ describe('isQuestionView', () => {
     ['nothing', undefined], ['a string', 'ask'], ['no id', { ...view, id: undefined }], ['a kind it does not know', { ...view, kind: 'grant' }],
     ['no buttons', { ...view, buttons: [] }], ['a button that is not text', { ...view, buttons: ['a', 1] }], ['no guard length', { ...view, guardMs: undefined }],
     ['a guarded list of text', { ...view, guarded: ['0'] }], ['a focus it does not know', { ...view, focus: 'button' }], ['an input without its initial text', { ...view, input: {} }],
-    ['a warning that is not a boolean', { ...view, warning: 'yes' }],
+    ['a warning that is neither a boolean nor the highest level', { ...view, warning: 'yes' }],
     ['rows that are not a list', { ...view, choices: 'fs' }], ['a row with no id', { ...view, choices: [{ icon: 'fs', message: 'm' }] }], ['a row whose switch is not a boolean', { ...view, choices: [{ id: 'a', icon: 'fs', message: 'm', on: 'yes' }] }],
     ['a row whose detail is not text', { ...view, choices: [{ id: 'a', icon: 'fs', message: 'm', detail: 3 }] }],
     ['a note that is not text', { ...view, choices: [], choicesNote: 3 }],
@@ -66,5 +68,15 @@ describe('isPageQuestion', () => {
     expect(isPageQuestion('page-alert')).toBe(true)
     expect(isPageQuestion('consent')).toBe(false)
     expect(isPageQuestion('notice')).toBe(false)
+  })
+})
+
+describe('filledIndex', () => {
+  const view = { buttons: ['Allow', "Don't allow"], cancelId: 1 }
+
+  it('is the accepting button, and at the highest level the way out', () => {
+    expect(filledIndex({ ...view, warning: false })).toBe(0)
+    expect(filledIndex({ ...view, warning: true })).toBe(0)
+    expect(filledIndex({ ...view, warning: 'highest' })).toBe(1)
   })
 })
