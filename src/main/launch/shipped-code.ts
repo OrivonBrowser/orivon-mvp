@@ -26,33 +26,34 @@ const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).dig
 // The maker and the loader compile through here, so the source V8 sees and the options it is given are the same.
 // The first line is the wrapper's alone and `lineOffset` takes it back: a stack trace names the file's own lines and columns.
 function compile (source: string, filename: string, cachedData?: Buffer): vm.Script {
+  return new vm.Script(`(function (exports, require, module, __filename, __dirname) {\n${source}\n})`, {
+    filename,
+    lineOffset: -1,
+    importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+    ...(cachedData === undefined ? {} : { cachedData })
+  })
+}
+
+// Node calls that loader experimental at the first `import()` such a script makes, once in a process: not a line for
+// every start. This drops that one warning and then steps out of the way; every other one passes.
+function dropLoaderWarning (): void {
   const emitWarning = process.emitWarning
-  // Node calls the default loader of `import()` experimental, once, when a script first asks for it: not a line for every start.
-  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+  const filtered = ((warning: string | Error, ...rest: unknown[]) => {
     if (!String(warning).includes('USE_MAIN_CONTEXT_DEFAULT_LOADER')) Reflect.apply(emitWarning, process, [warning, ...rest])
+    else if (process.emitWarning === filtered) process.emitWarning = emitWarning
   }) as typeof process.emitWarning
-  try {
-    return new vm.Script(`(function (exports, require, module, __filename, __dirname) {\n${source}\n})`, {
-      filename,
-      lineOffset: -1,
-      importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
-      ...(cachedData === undefined ? {} : { cachedData })
-    })
-  } finally {
-    process.emitWarning = emitWarning
-  }
+  process.emitWarning = filtered
 }
 
 /**
  * Writes the two files for `filename` and returns the size of the data. Only the Electron binary that will load the
- * bundle can make data V8 accepts. Throws when V8 does not take its own data back.
+ * bundle can make data V8 accepts.
  */
 export function makeShippedCode (filename: string): number {
   const bytes = readFileSync(filename)
   const source = bytes.toString('utf8')
   // Taken before the script runs: the outer code alone, which loads as fast as data made after a run.
   const data = compile(source, filename).createCachedData()
-  if (compile(source, filename, data).cachedDataRejected === true) throw new Error(`V8 refused the data it had just made for ${filename}`)
   const paths = shippedCodePaths(filename)
   writeFileSync(paths.data, data)
   writeFileSync(paths.hashes, JSON.stringify({ source: sha256(bytes), data: sha256(data) } satisfies Hashes))
@@ -107,6 +108,7 @@ export function loadShippedCode (filename: string, warn: (line: string) => void 
     return undefined
   }
   bundleRequire.cache[filename] = module
+  dropLoaderWarning()
   try {
     Reflect.apply(wrapper, module.exports, [module.exports, bundleRequire, module, filename, dirname(filename)])
   } catch (error) {

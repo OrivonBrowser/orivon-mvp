@@ -71,11 +71,11 @@ describe('loadShippedCode', () => {
     const count = 'globalThis.shippedRuns = (globalThis.shippedRuns ?? 0) + 1\n'
     const path = shipped(count)
     const paths = shippedCodePaths(path)
-    const data = readFileSync(paths.data)
-    data[0] = (data[0] as number) ^ 0xff
-    writeFileSync(paths.data, data)
-    const hashes = JSON.parse(readFileSync(paths.hashes, 'utf8')) as { source: string }
-    writeFileSync(paths.hashes, JSON.stringify({ ...hashes, data: createHash('sha256').update(data).digest('hex') }))
+    // A source of another length, with a hash that vouches for it: what V8 itself refuses. (Its own compilation
+    // cache answers for a source this process has already compiled, so the source has to be a new one.)
+    writeFileSync(path, `${count}\n`)
+    const hashes = JSON.parse(readFileSync(paths.hashes, 'utf8')) as { data: string }
+    writeFileSync(paths.hashes, JSON.stringify({ ...hashes, source: createHash('sha256').update(readFileSync(path)).digest('hex') }))
     expect(load(path)).toBeUndefined()
     expect((globalThis as { shippedRuns?: number }).shippedRuns).toBeUndefined()
     expect(warn.mock.calls).toEqual([[notUsed('V8 refused its data')]])
@@ -115,7 +115,10 @@ describe('loadShippedCode', () => {
     file('beside.mjs', 'export default "imported"\n')
     file('beside.js', 'module.exports = "required"\n')
     const path = shipped('exports.both = async () => [(await import("./beside.mjs")).default, require("./beside.js")]\n')
+    const emitted = vi.spyOn(process, 'emitWarning')
     await expect(load(path).both()).resolves.toEqual(['imported', 'required'])
+    // Node's warning that the default loader is experimental is not printed: a package would print it at every start.
+    expect(emitted.mock.calls.filter(([warning]) => String(warning).includes('USE_MAIN_CONTEXT_DEFAULT_LOADER'))).toEqual([])
   })
 
   it.each([
