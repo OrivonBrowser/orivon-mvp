@@ -28,7 +28,8 @@ const KINDS: Record<CapabilityKind, true> = {
   fetch: true,
   'integrations.list': true,
   'install.id': true,
-  'devices.hid': true
+  'devices.hid': true,
+  'native.run': true
 }
 const ALL_KINDS = Object.keys(KINDS) as CapabilityKind[]
 const CONNECT_KINDS: CapabilityKind[] = ['tcp.connect', 'https.connect', 'udp.send']

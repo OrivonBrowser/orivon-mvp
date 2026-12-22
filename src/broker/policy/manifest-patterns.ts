@@ -52,6 +52,9 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   // the manifest named one. Found while wiring app.requestGrant, which is
   // the first caller that actually exercises this capability through this
   // function.
+  // `native.run`: one pattern for each program the declaration names.
+  const native = capabilities.native
+  if (native !== undefined) set['native.run'] = native.programs.map((program) => program.name)
   const secureConnect = capabilities.net?.https?.connect
   if (secureConnect !== undefined) set['https.connect'] = secureConnect
 

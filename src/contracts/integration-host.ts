@@ -9,6 +9,7 @@
 // resources/wit/orivon-integration.wit.
 
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { OrivonNative } from './integration-host-native.js'
 import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
 
@@ -283,6 +284,9 @@ export interface OrivonRouterPort {
   close(port: number): Promise<void>
 }
 
+/** One fact of a report: a count or a measure, a switch, or one word of letters, digits, `.`, `_` and `-` (at most 48). */
+export type ReportFact = number | boolean | string
+
 /**
  * `window.orivonIntegration`: how a page-hosted integration answers the
  * browser. It holds no caller, no site and no one on whose behalf a call
@@ -344,6 +348,16 @@ export interface OrivonIntegrationHost {
    * - At most 4 ids hold reports at once, for the whole integration; a report under a fifth is dropped until one is cleared or forgotten.
    */
   condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
+
+  /**
+   * Says what a bug report states of this integration, under its name. Each call replaces the facts of the one before; the browser keeps the last ones while it runs, also while the host sleeps. At most 128 facts; a key
+   * is a lower-case letter, then lower-case letters, digits, `.` and `-`, at most 48 characters. `detail` is plain text of at most 4096 bytes that joins a report only when the person ticks this integration's
+   * box, which is off for each report. Facts that break a rule are dropped whole and the log says so. Never throws, returns nothing, tells no site anything.
+   */
+  report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void
+
+  /** Runs a program the person installed and exchanges lines of text with it. Present only on the page host of a declaration that names `capabilities.native`. */
+  readonly native?: OrivonNative
 
   /**
    * Makes the error for a function of a provided code to throw when it declines the call on purpose, as when the service it stands for will

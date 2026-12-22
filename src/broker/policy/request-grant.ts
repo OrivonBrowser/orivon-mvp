@@ -16,7 +16,7 @@ import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js
 const CAPABILITY_KINDS: readonly CapabilityKind[] = [
   'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'tcp.router', 'udp.bind.local', 'udp.bind.network',
   'udp.send', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
-  'fetch', 'integrations.list', 'install.id', 'media.camera', 'media.microphone', 'media.screen', 'devices.hid'
+  'fetch', 'integrations.list', 'install.id', 'media.camera', 'media.microphone', 'media.screen', 'devices.hid', 'native.run'
   // clipboard.read (ADR-0032) has no app door, so it is not one of these.
 ]
 
@@ -46,9 +46,9 @@ export function isCapabilityKind (value: string): value is CapabilityKind {
 
 /**
  * The kinds only an integration's own principal may hold. `tcp.router` names the ports its holder may ask the person's router to open and dial from: an integration's host has the
- * `router` door that opens them, and a site has none, so a site granted it would gain only a source port for its connections under a question that promises a port on the router.
+ * `router` door that opens them, and a site has none, so a site granted it would gain only a source port for its connections under a question that promises a port on the router. `native.run` starts a program that acts as the person, which no site may.
  */
-const INTEGRATION_ONLY: ReadonlySet<CapabilityKind> = new Set(['tcp.router'])
+const INTEGRATION_ONLY: ReadonlySet<CapabilityKind> = new Set(['tcp.router', 'native.run'])
 
 export interface GrantRequestDecision {
   readonly allowed: boolean

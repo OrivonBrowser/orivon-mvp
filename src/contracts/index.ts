@@ -59,6 +59,8 @@ export type {
   Grant,
   GrantId,
   CapabilityKind,
+  NativeCapability,
+  NativeProgram,
   ConsentGranularity,
   PackageInfo,
   Pattern
@@ -188,8 +190,11 @@ export type {
   IntegrationImplementation,
   TunnelTarget,
   TunnelStream,
-  TunnelOpener
+  TunnelOpener,
+  ReportFact
 } from './integration-host.js'
+
+export type { OrivonNative, NativeConnection, OrivonAgentPanel } from './integration-host-native.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 

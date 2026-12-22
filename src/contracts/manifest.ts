@@ -229,6 +229,11 @@ export interface Capabilities {
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
   /**
+   * Programs the person installed that the browser starts and exchanges lines of text with (`OrivonNative`, `integration-host-native.ts`). An INTEGRATION's only, and only a `network-node`
+   * whose every code is an AI model's (`nodeKind` `model`): a site's manifest that declares it is refused, and no site is ever granted it.
+   */
+  readonly native?: NativeCapability
+  /**
    * Schemes the shell may route to this app, e.g. `["magnet"]`, delivered to
    * `orivon.app.onOpenUrl`. Declaration alone never wins the default: the
    * person chooses, per scheme, which app a link opens in. `http`, `https`,
@@ -313,6 +318,31 @@ export interface ClipboardCapability {
 export interface SecretsCapability {}
 
 export interface TrustCapability { readonly score?: true }
+
+/** `Capabilities.native`: 1 to 4 programs, each named once. */
+export interface NativeCapability { readonly programs: readonly NativeProgram[] }
+
+/** One program an integration may run, described whole, so that the browser starts nothing the manifest does not state. */
+export interface NativeProgram {
+  /** `'claude-code'`: the grant's pattern, the grammar of `IntegrationBase.id`. */
+  readonly name: string
+  /** `'Claude Code'`: what the person reads. Plain text of at most 60 characters. */
+  readonly title: string
+  /** `'claude'`: a file name, never a path; `.exe` is added on Windows. */
+  readonly file: string
+  /** At most 8 folders looked in before the search path, each absolute or starting with `~/`, the person's home folder. */
+  readonly places?: readonly string[]
+  /** Whole command lines, 1 to 8, by name. An argument that is exactly `{slot}` is filled at the connect. */
+  readonly commands: Readonly<Record<string, readonly string[]>>
+  /**
+   * What a `{slot}` argument takes. `word`: 1 to 128 of `A-Za-z0-9._:/@[]-` that does not start with `-`. `file`: text the browser writes to a private file, whose path is the argument.
+   */
+  readonly slots?: Readonly<Record<string, 'word' | 'file'>>
+  /** Names of environment variables passed on beside the browser's own short list. */
+  readonly env?: readonly string[]
+  /** Files, folders or Windows registry keys whose presence refuses the start. It can only narrow. */
+  readonly refuseWhile?: readonly string[]
+}
 export interface IntegrationsCapability { readonly list?: true }
 export interface InstallCapability { readonly id?: true }
 
@@ -375,3 +405,5 @@ export type CapabilityKind =
   | 'install.id'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'
+  /** Run the programs `Capabilities.native` names, one program name per pattern. An integration's only. */
+  | 'native.run'

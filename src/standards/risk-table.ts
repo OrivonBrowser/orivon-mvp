@@ -15,6 +15,9 @@ import type { Section } from './floors.js'
 /** The risk from which a grant is broad: it reaches what a person keeps, is or runs, or reaches without a limit. */
 export const BROAD_RISK = 8
 
+/** The top of the scale: the grant acts as the person. */
+export const SEVERE_RISK = 10
+
 /** Hosts a connect grant may name before the list is too long to weigh one by one: half of what a manifest may declare. */
 const MANY_HOSTS = MAX_PATTERNS / 2
 /** Hosts from which a list of named hosts stops reading as a short, curated one. */
@@ -106,6 +109,8 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
       return 4
     case 'fs':
       return 3
+    case 'native.run':
+      return SEVERE_RISK
     case 'trust.score':
       return 2
     default: {
