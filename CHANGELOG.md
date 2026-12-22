@@ -17,6 +17,7 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`eth-page-opens-by-itself`**: reworded to add that a `.eth` page also opens by itself with no checkpoint yet, or after Orivon restarts its verifier under its load (never for a POST). Apps change nothing. Recheck: none.
 - **`contracts/capability-api.ts`**, **`contracts/index.ts`**, **`contracts/ipc.ts`**, **`contracts/limits.ts`**, **`contracts/net-options.ts`** and **`contracts/secure-listen.ts`**: new `orivon.net.listenSecure`, which serves TLS on a listener under the app's own certificate and key, with `SecureListenOptions`, `SecureTcpServer`, `AcceptedSecureSocket`, `AcceptedHandshake` and `LIMITS.secureHandshakeMs`. No app needs to change.
 
 - **`tls-listener-serves-plaintext-to-the-app`**, **`tls-listener-reports-the-client-certificate`**, **`tls-listener-never-delivers-a-failed-handshake`**, **`tls-listener-refuses-unusable-credentials`**, **`tls-listener-needs-the-listen-grant`**, **`tls-listener-appears-in-the-report-without-its-key`**: new rows. `orivon.net.listenSecure` is callable: an app that serves TLS to other programs passes its own certificate and key, and reads plaintext. No app needs to change. Recheck: none; the Node shim's `tls.createServer` and `https.createServer` still throw until a later shim release uses it.
@@ -40,6 +41,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- A `.eth` page opened before the network answers, or while Orivon restarts its verifier, now opens by itself instead of being left on a connection-refused page.
 - **A `.eth` page with slow content opens by itself**: the 45 s a load has is now for silence, up to 135 s while bytes arrive; the wait for a starting Swarm or IPFS node is not counted, and the loading screen says Orivon is connecting; a page whose content did not arrive loads again three times before it stops. Content nobody gives fails when it did before.
 - The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.
 - **A name that points at one picture or video opens**: an IPFS root that is a single file is typed from its first bytes (images, audio, video, PDF), where it was saved as an unnamed download.

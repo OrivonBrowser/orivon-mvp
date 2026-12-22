@@ -95,7 +95,7 @@ describe('CheckpointRenewal', () => {
     expect(asked).toEqual([])
   })
 
-  it('asks again at once when the computer is back online, by restarting a running host that had no checkpoint', async () => {
+  it('asks again at once when the computer is back online, and restarts a running host that had no checkpoint only once it has one', async () => {
     vi.setSystemTime(NOW_MS + 60 * 24 * 3600 * 1000)
     const { renewal, restarts, host } = harness()
     renewal.chooseForStart()
@@ -113,6 +113,14 @@ describe('CheckpointRenewal', () => {
     expect(renewal.due()).toBe(true)
     host.running = true
     renewal.networkReturned()
+    await settle()
+    // Asked, and nothing came of it: the host has nothing new to start with.
+    expect(restarts()).toBe(0)
+    const slot = Math.floor((Date.now() / 1000 - 1800 - MAINNET_GENESIS_SECONDS) / SECONDS_PER_SLOT / 32) * 32
+    serve(FRESH, slot, slot + 31)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    renewal.networkReturned()
+    await settle()
     expect(restarts()).toBe(1)
   })
 
