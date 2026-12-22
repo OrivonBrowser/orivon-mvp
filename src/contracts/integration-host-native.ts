@@ -4,9 +4,9 @@
 export interface OrivonNative {
   /**
    * Starts `command` of the declared `program`. Rejects `'denied'` without the grant; `'unavailable'` when the program cannot be started, with `platformCode` one of `not-found`, `not-native`, `not-runnable`,
-   * `not-yours`, `writable-by-others`, `refused-here`; `'invalid'` for a command, slot or value the declaration does not allow.
+   * `not-yours`, `writable-by-others`, `refused-here`; `'invalid'` for a program or command the declaration does not name.
    */
-  connect(options: { readonly program: string, readonly command: string, readonly slots?: Readonly<Record<string, string>>, readonly signal?: AbortSignal }): Promise<NativeConnection>
+  connect(options: { readonly program: string, readonly command: string, readonly signal?: AbortSignal }): Promise<NativeConnection>
 }
 
 export interface NativeConnection {

@@ -199,7 +199,7 @@
     "src/main/route/nym-supervisor.ts": 17,
     "src/main/route/nym-test-seam.ts": 7,
     "src/main/route/proxy-mirror/early-read.ts": 4,
-    "src/main/route/route-domain.ts": 28,
+    "src/main/route/route-domain.ts": 27,
     "src/main/route/route-hub.ts": 17,
     "src/main/route/route-service.ts": 55,
     "src/main/route/route-state.ts": 2,

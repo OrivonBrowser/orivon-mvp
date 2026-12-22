@@ -75,12 +75,10 @@ it('[app:integration-native-program] a node the person added runs its declared p
       }
       const said = await call('say', 'hello')
       check(`a site's call is answered through the program (${said})`, said === 'hello|null')
-      const shown = await call('ask', 'show', 'a:b', 'one $(two)')
-      check(`slots are whole arguments and only the listed environment reaches it (${shown})`, shown === 'a:b/one $(two)/kept||0')
-      const unknown = await call('ask', 'nope', '', '')
+      const shown = await call('ask', 'show')
+      check(`a declared argument reaches it whole, in an empty folder, with only the listed environment (${shown})`, shown === 'one $(two) {word}/0/kept||0')
+      const unknown = await call('ask', 'nope')
       check(`a command the declaration does not name is refused (${unknown})`, unknown === 'refused: invalid')
-      const optionWord = await call('ask', 'show', '-c', 'x')
-      check(`a word that would be an option is refused (${optionWord})`, optionWord === 'refused: invalid')
 
       const running = async (): Promise<number> => {
         const pid = Number(await call('start'))

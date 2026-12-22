@@ -1,5 +1,5 @@
 // A network node that answers NATIVE_CHAT_0_1@native.eth through a program on this computer, `orivonIntegration.native`. `say` sends one line and
-// answers what came back; `ask` fills a command's slots; `start` leaves a program running whose first line is the id of a process it started, and
+// answers what came back; `ask` runs one declared command; `start` leaves a program running whose first line is the id of a process it started, and
 // `stop` closes it. Each answers `refused: <code> <platformCode>` when the browser refuses.
 const native = window.orivonIntegration.native
 let held
@@ -26,10 +26,9 @@ window.orivonIntegration.provide('NATIVE_CHAT_0_1@native.eth', {
       return refused(error)
     }
   },
-  ask: async (context, command, word, file) => {
+  ask: async (context, command) => {
     try {
-      const slots = command === 'show' ? { word, file } : undefined
-      const connection = await native.connect({ program: 'shell', command, ...(slots === undefined ? {} : { slots }) })
+      const connection = await native.connect({ program: 'shell', command })
       const lines = await readAll(connection)
       return { text: `${lines.join('/')}|${(await connection.closed).code}` }
     } catch (error) {

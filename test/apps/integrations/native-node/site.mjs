@@ -13,7 +13,7 @@ export const PROGRAM_FILE = 'orivon-e2e-node'
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 // The program is a copy of the runtime the spec runs on, a native file on every system.
-const SHOW = 'const fs = require("node:fs"); const [word, file] = process.argv.slice(1); console.log(word); console.log(fs.readFileSync(file, "utf8")); console.log(`${process.env.ORIVON_KEPT ?? ""}|${process.env.ORIVON_DROPPED ?? ""}`)'
+const SHOW = 'console.log(process.argv[1]); console.log(require("node:fs").readdirSync(process.cwd()).length); console.log(`${process.env.ORIVON_KEPT ?? ""}|${process.env.ORIVON_DROPPED ?? ""}`)'
 // Starts a child that outlives nothing by itself, says its id, and waits.
 const TREE = 'const child = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); console.log(child.pid); setInterval(() => {}, 1000)'
 
@@ -27,10 +27,9 @@ export function nativeCapability (dir) {
       places: [dir],
       commands: {
         echo: ['-e', 'process.stdin.pipe(process.stdout)'],
-        show: ['-e', SHOW, '{word}', '{file}'],
+        show: ['-e', SHOW, 'one $(two) {word}'],
         tree: ['-e', TREE]
       },
-      slots: { word: 'word', file: 'file' },
       env: ['ORIVON_KEPT']
     }]
   }

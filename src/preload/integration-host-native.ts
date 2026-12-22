@@ -5,7 +5,7 @@ import { INTEGRATION_HOST_NATIVE_CHANNEL, NO_BUDGET } from '../main/channels.js'
 import { callOn, TIMEOUT_MS } from './surface/control-call.js'
 
 export interface HostNativeBridge {
-  readonly connect: (options: { program: unknown, command: unknown, slots?: unknown }) => Promise<{ readonly id: string }>
+  readonly connect: (options: { program: unknown, command: unknown }) => Promise<{ readonly id: string }>
   readonly read: (id: string) => Promise<{ readonly lines?: readonly string[], readonly end?: { readonly code: number | null, readonly errors: string } }>
   readonly wait: (id: string) => Promise<{ readonly code: number | null, readonly errors: string }>
   readonly send: (id: string, line: string) => Promise<void>

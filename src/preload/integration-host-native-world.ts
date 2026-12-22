@@ -61,13 +61,11 @@ export function installHostNative (bridge: HostNativeBridge, target: object = ty
 
   const native = Object.freeze({
     connect: async (options: unknown): Promise<object> => {
-      const given = (typeof options === 'object' && options !== null ? options : {}) as { program?: unknown, command?: unknown, slots?: unknown, signal?: AbortSignal }
+      const given = (typeof options === 'object' && options !== null ? options : {}) as { program?: unknown, command?: unknown, signal?: AbortSignal }
       const signal = given.signal
       if (signal?.aborted === true) throw closedError()
       // Read here as data: the browser checks every part of it.
-      let slots: unknown
-      if (given.slots !== undefined) slots = typeof given.slots === 'object' && given.slots !== null ? Object.fromEntries(Object.entries(given.slots as Record<string, unknown>)) : given.slots
-      const opening = bridge.connect({ program: given.program, command: given.command, ...(slots === undefined ? {} : { slots }) }).then((made) => made.id, (error: unknown) => { throw revived(error) })
+      const opening = bridge.connect({ program: given.program, command: given.command }).then((made) => made.id, (error: unknown) => { throw revived(error) })
       if (signal === undefined) return connectionOver(await opening)
       const id = await new Promise<string>((resolve, reject) => {
         const stop = (): void => {
