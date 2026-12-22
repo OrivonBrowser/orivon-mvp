@@ -32,7 +32,7 @@ async function startServer (address: string): Promise<Fixture> {
   const first = head - 31
   const answers = new Map<string, unknown>([
     ['/eth/v1/beacon/headers/finalized', { execution_optimistic: false, finalized: true, data: { root: `0x${'e'.repeat(64)}`, canonical: true, header: { message: { slot: String(head) } } } }],
-    [`/eth/v1/beacon/blocks/${String(first)}/root`, { execution_optimistic: false, finalized: true, data: { root: ROOT } }],
+    [`/eth/v1/beacon/headers/${String(first)}`, { execution_optimistic: false, finalized: true, data: { root: ROOT, canonical: true, header: { message: { slot: String(first) } } } }],
     [`/eth/v1/beacon/light_client/bootstrap/${ROOT}`, { version: 'fulu', data: { header: { beacon: { slot: String(first) } } } }]
   ])
   const server = createServer((request, response) => {
