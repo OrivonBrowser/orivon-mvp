@@ -125,8 +125,7 @@ export const TIMEOUT_MS = {
    * compat.awaitEvent: ../ethereum.ts's long poll. Main ends each wait after 25 s by its own clock (`EVENT_WAIT_MS`), so this
    * budget is always the later of the two and the answer is main's own, null for "none yet", as for `openUrl`.
    */
-  compatEvents: 30_000
-  trust: 60_000,
+  compatEvents: 30_000,
   /**
    * bare.run and bare.paths (provisional): a page on this computer is asked first, under the highest warning (a person's
    * own time, as `grant`'s), and a worker's pack is then written to disk, up to LIMITS.barePackMaxBytes.
