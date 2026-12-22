@@ -214,6 +214,22 @@ describe('fs.open -- the write quota applies to positional write(), exactly like
     await broker.fs.writeFile(APP, 'c.bin', new Uint8Array(2 * 1024))
   })
 
+  // The position a handle opened to append names is not where the bytes go,
+  // so it cannot be what they are charged by.
+  it('a handle opened to append is charged every byte it writes, whatever position it names', async () => {
+    const broker = createBroker(baseDeps({ fs: stubFs() }))
+    broker.registerApp(APP, manifestWith({ fs: { quotaBytes: 10 } }))
+    await broker.grant(APP, 'fs', [])
+    const file = await broker.fs.open(APP, 'log.txt', 'a')
+
+    await file.write({ position: 0, data: new Uint8Array(8) })
+    const error = await rejection(file.write({ position: 0, data: new Uint8Array(8) }))
+
+    expect(error.code).toBe('limit')
+    expect((await file.stat()).size).toBe(8)
+    await file.close()
+  })
+
   it('exceeding the declared quota yields limit and reserves nothing', async () => {
     const broker = createBroker(baseDeps({ fs: stubFs() }))
     broker.registerApp(APP, manifestWith({ fs: { quotaBytes: 10 } }))

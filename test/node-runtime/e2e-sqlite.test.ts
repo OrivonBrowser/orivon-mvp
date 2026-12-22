@@ -82,10 +82,7 @@ it('[app:node-sqlite-in-worker] [app:node-fs-writes-land-at-app-root] [app:sqlit
       check('location() is the path given', reply.value?.location === '/orivon/app/data/scrollback.sqlite3', detail)
       check('an in-memory database works beside it', JSON.stringify(reply.value?.inMemory) === JSON.stringify({ v: 2 }), detail)
       check('a unique violation carries Node\'s error shape', reply.value?.duplicate?.error?.code === 'ERR_SQLITE_ERROR' && reply.value.duplicate.error.errcode === 2067, detail)
-      // `node:sqlite`'s own `backup` with no database: a shim that does not build it refuses it by name; one that does
-      // answers as Node does, ERR_INVALID_ARG_TYPE for the missing database.
-      const backupError = reply.value?.backup?.error
-      check('node:sqlite backup with no database fails: refused by name, or with Node\'s ERR_INVALID_ARG_TYPE where it is built', backupError?.name === 'OrivonShimError' || (backupError?.name === 'TypeError' && backupError.code === 'ERR_INVALID_ARG_TYPE'), detail)
+      check('backup() with no database throws Node\'s TypeError', reply.value?.backup?.error?.name === 'TypeError' && reply.value.backup.error.code === 'ERR_INVALID_ARG_TYPE', detail)
       check('the page reads a real SQLite file from the app\'s files', results.fileStart === 'SQLite format 3' && (results.fileBytes ?? 0) > 60_000, detail)
       check('no journal is left beside it', results.journalLeft === false, detail)
 

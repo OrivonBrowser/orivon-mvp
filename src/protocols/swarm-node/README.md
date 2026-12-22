@@ -31,10 +31,10 @@ resolver's address is not matched to a query by the host; the node checks its ow
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
 connected peers.
 
-**It keeps 250 peers.** A Bee peer serves a light node a few chunks a second on credit, so the number of peers
-bounds how fast a file arrives, and `config.ts` asks for 250 where the node keeps 100 by itself. A start from a
-saved peer list reaches them in about two seconds; the mount that starts meanwhile waits two or three seconds longer for
-its first chunks, which the faster file more than repays. A first start finds its bootnodes over UDP DNS, which
+**It keeps 100 peers**, the node's own default, which `config.ts` pins. The WebAssembly node has one thread: asked
+for 250, it spends that thread on connections that peers reset, and a first visit fails or takes minutes. Asked for 40,
+small sites open a few seconds sooner and an 8.9 MB file takes more than twice as long, since a Bee peer serves a light
+node only a few chunks a second on credit. A first start finds its bootnodes over UDP DNS, which
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
 ([`src/shim/wasi-p2/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/README.md) of `@orivon/shim`) and its first peer arrives three to eight seconds
 after the start.

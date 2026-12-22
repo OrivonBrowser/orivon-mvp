@@ -4,14 +4,15 @@
 // A name that does not show is tried once more on another fresh profile, and both tries are reported. The result,
 // a screenshot and the words of the page go to ORIVON_ETH_LIVE_OUT. It needs the network, the e2e build and the
 // local nodes' files (scripts/build/fetch-local-nodes.mjs); .github/workflows/eth-canary.yml runs it every night
-// under a wrong clock, another time zone or language, and awkward profile paths (scripts/ci/eth-canary.mjs).
+// under a wrong clock, another time zone or language, and awkward profile paths (scripts/ci/eth-canary.mjs), and on
+// bad networks, one named site and one try (scripts/ci/eth-canary-network.mjs).
 //
 //   node scripts/build/build-e2e.mjs && ORIVON_ETH_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-live.test.ts
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
-import type { ElectronApplication, Page } from 'playwright'
-import { SITES } from '../../scripts/ci/eth-canary-sites.mjs'
+import type { ElectronApplication, Page, Request, Response } from 'playwright'
+import { OTHER_SITES, SITES } from '../../scripts/ci/eth-canary-sites.mjs'
 import { DEFAULT_SCORE_PROVIDER } from '../../src/main/settings/schema.js'
 import { renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
 import type { ErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
@@ -25,11 +26,13 @@ const PROFILE_PARENT = process.env['ORIVON_ETH_LIVE_PROFILE_PARENT']
 const LANG = process.env['ORIVON_ETH_LIVE_LANG']
 const OUT = resolve(process.env['ORIVON_ETH_LIVE_OUT'] ?? join('qa-artifacts', 'eth-canary', SETTING))
 
-/** The longest one try waits for a site. A first visit syncs the light client and reads the site from IPFS. */
-const WATCH_MS = 120_000
-/** An error page unchanged this long is what the person is left with: the try ends. */
-const ERROR_SETTLED_MS = 30_000
-const ATTEMPTS = 2
+/** The longest one try waits for a site. A first visit syncs the light client and reads the site from IPFS; a row on a slow line sets it longer. */
+const WATCH_MS = Number(process.env['ORIVON_ETH_LIVE_WATCH_MS'] ?? 120_000)
+/** An error page unchanged this long is what the person is left with: the try ends. A network that is away for a while sets it past its return. */
+const ERROR_SETTLED_MS = Number(process.env['ORIVON_ETH_LIVE_ERROR_SETTLED_MS'] ?? 30_000)
+/** Read Settings' light client rows after every try, not only a failed or slow one. */
+const ALWAYS_SETTINGS = process.env['ORIVON_ETH_LIVE_SETTINGS'] === '1'
+const ATTEMPTS = Number(process.env['ORIVON_ETH_LIVE_ATTEMPTS'] ?? 2)
 /** A site that took longer than this keeps its log lines and its slowest files, although it opened. */
 const SLOW_MS = 30_000
 const POLL_MS = 250
@@ -37,19 +40,54 @@ const POLL_MS = 250
 const FAILURE_TITLES = new Set((['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
   .map((failure) => /<title>(.*?)<\/title>/.exec(renderErrorPage(failure, '', '').html)?.[1] ?? ''))
 
-type Site = typeof SITES[number]
+type Site = (typeof SITES | typeof OTHER_SITES)[number]
+
+const NAMED = process.env['ORIVON_ETH_LIVE_SITES']?.split(',')
+const CHOSEN: readonly Site[] = NAMED === undefined
+  ? SITES
+  : NAMED.map((name) => {
+    const found = [...SITES, ...OTHER_SITES].find((site) => site.name === name)
+    if (found === undefined) throw new Error(`no site ${name} in scripts/ci/eth-canary-sites.mjs`)
+    return found
+  })
 
 interface Attempt {
   readonly ok: boolean
   readonly ms: number
   /** Milliseconds from Enter to each step, when it was seen. */
-  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, shownMs?: number }
+  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, readableMs?: number, shownMs?: number }
+  /** The page's own files: what was asked for and what had arrived when the try ended. */
+  readonly files: Files
   /** The site's files that took longest, when it opened slowly. */
   readonly slowest?: readonly string[]
   readonly title: string
   /** What the page said, when the site did not show. */
   readonly words: string
   readonly screenshot?: string
+  /** What a try that did not open left behind. */
+  readonly evidence?: Evidence
+}
+
+interface Evidence {
+  /** What the address bar says. */
+  readonly address: string
+  /** Every page but the shell's own: during a load that hangs, the tab may still show the page before. */
+  readonly pages: ReadonlyArray<{ url: string, title: string, loading: boolean, words: string }>
+  readonly screenshots: readonly string[]
+  /** The last lines of the main process's log. */
+  readonly log: readonly string[]
+}
+
+interface Files {
+  readonly asked: number
+  readonly arrived: number
+  /** Bytes of the files that arrived. */
+  readonly arrivedBytes: number
+  /** Bytes of every file that said its size, arrived or not. */
+  readonly neededBytes: number
+  /** Files that never said a size, so `neededBytes` leaves them out. */
+  readonly unsized: number
+  readonly missing: readonly string[]
 }
 
 interface Result {
@@ -60,7 +98,7 @@ interface Result {
   readonly log: string[]
 }
 
-const result: Result = { setting: SETTING, sites: SITES.map(({ name }) => ({ name, attempts: [] })), settings: [], log: [] }
+const result: Result = { setting: SETTING, sites: CHOSEN.map(({ name }) => ({ name, attempts: [] })), settings: [], log: [] }
 
 async function save (): Promise<void> {
   await mkdir(OUT, { recursive: true })
@@ -112,6 +150,78 @@ async function tabAt (app: ElectronApplication, host: string): Promise<{ title: 
   }, host)
 }
 
+/** Whether a picture or a video on the site's page has loaded: such a page has no title, and a video never stops loading. */
+async function mediaShown (app: ElectronApplication, host: string): Promise<boolean> {
+  return await app.evaluate(async ({ webContents }, wanted) => {
+    for (const contents of webContents.getAllWebContents()) {
+      if (contents.isDestroyed()) continue
+      let hostname = ''
+      try { hostname = new URL(contents.getURL()).hostname } catch { continue }
+      if (hostname === wanted) return await contents.executeJavaScript('[...document.images].some((i) => i.complete && i.naturalWidth > 0) || [...document.querySelectorAll("video")].some((v) => v.readyState >= 2)') as boolean
+    }
+    return false
+  }, host).catch(() => false)
+}
+
+/** Follows every file the site's pages ask for; `end` says what had arrived, and `onFile` hears the first one beyond the page itself. */
+function followFiles (app: ElectronApplication, host: string, onFile: () => void): { end: () => Promise<Files> } {
+  const files = new Map<Request, { size?: number, arrived?: number }>()
+  const sizes: Array<Promise<void>> = []
+  let asked = false
+  const own = (request: Request): boolean => request.url().startsWith(`https://${host}/`)
+  const onRequest = (request: Request): void => {
+    if (!own(request)) return
+    files.set(request, {})
+    if (asked || request.resourceType() === 'document') return
+    asked = true
+    onFile()
+  }
+  const onResponse = (response: Response): void => {
+    const length = Number(response.headers()['content-length'])
+    const file = files.get(response.request())
+    if (file !== undefined && Number.isFinite(length)) file.size = length
+  }
+  const onFinished = (request: Request): void => {
+    const file = files.get(request)
+    if (file === undefined) return
+    file.arrived = file.size ?? 0
+    sizes.push(request.sizes().then(({ responseBodySize }) => { file.arrived = responseBodySize }, () => {}))
+  }
+  const context = app.context()
+  context.on('request', onRequest)
+  context.on('response', onResponse)
+  context.on('requestfinished', onFinished)
+  return {
+    end: async () => {
+      context.off('request', onRequest)
+      context.off('response', onResponse)
+      context.off('requestfinished', onFinished)
+      await Promise.race([Promise.all(sizes), new Promise((done) => setTimeout(done, 5_000))])
+      const all = [...files]
+      const arrived = all.filter(([, file]) => file.arrived !== undefined)
+      return {
+        asked: all.length,
+        arrived: arrived.length,
+        arrivedBytes: arrived.reduce((sum, [, file]) => sum + (file.arrived ?? 0), 0),
+        neededBytes: all.reduce((sum, [, file]) => sum + (file.arrived ?? file.size ?? 0), 0),
+        unsized: all.filter(([, file]) => file.arrived === undefined && file.size === undefined).length,
+        missing: all.filter(([, file]) => file.arrived === undefined)
+          .map(([request, file]) => `${request.url().slice(0, 160)}${file.size === undefined ? '' : ` (${String(file.size)} bytes)`}`).slice(0, 20)
+      }
+    }
+  }
+}
+
+/** Whether the page has its title and some text to read, asked in a way that answers while files are still coming. */
+async function readable (app: ElectronApplication, host: string): Promise<boolean> {
+  const page = app.windows().find((candidate) => {
+    try { return new URL(candidate.url()).hostname === host } catch { return false }
+  })
+  if (page === undefined) return false
+  const asked = page.evaluate(() => (document.body?.innerText.trim().length ?? 0) > 0).catch(() => false)
+  return await Promise.race([asked, new Promise<boolean>((done) => setTimeout(done, 1_000, false))])
+}
+
 async function pageWords (app: ElectronApplication, host: string): Promise<string> {
   const text = await app.evaluate(async ({ webContents }, wanted) => {
     for (const contents of webContents.getAllWebContents()) {
@@ -160,6 +270,8 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
   let title = ''
   let errorSince: { title: string, at: number } | undefined
   let ok = false
+  // Said once, for whoever is watching from outside: a row takes the network away at this moment.
+  const followed = followFiles(app, site.name, () => { process.stderr.write(`[eth live] ${site.name}: the page's files are being asked for\n`) })
   while (since() < WATCH_MS) {
     const view = await tabAt(app, site.name)
     title = view?.title ?? title
@@ -171,19 +283,47 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
     } else {
       errorSince = undefined
       if (steps.titleMs === undefined && view !== undefined && site.title.test(view.title)) steps.titleMs = since()
-      if (view !== undefined && !view.loading && site.title.test(view.title) && ((await activeTabInfo(chrome)).address ?? '').startsWith(`ipfs://${site.name}`)) {
+      if (steps.readableMs === undefined && steps.titleMs !== undefined && !('media' in site) && await readable(app, site.name)) steps.readableMs = since()
+      const done = view !== undefined && ('media' in site ? await mediaShown(app, site.name) : !view.loading)
+      const address = done ? (await activeTabInfo(chrome)).address ?? '' : ''
+      if (view !== undefined && done && site.title.test(view.title) && [`ipfs://${site.name}`, `bzz://${site.name}`].some((start) => address.startsWith(start))) {
         ok = true
         steps.shownMs = since()
+        steps.readableMs ??= steps.shownMs
         break
       }
     }
     await new Promise((done) => setTimeout(done, POLL_MS))
   }
   const ms = since()
+  // The last file's end is reported a moment after the page stops loading.
+  if (ok) await new Promise((done) => setTimeout(done, 1_000))
+  const files = await followed.end()
   const words = ok ? '' : await pageWords(app, site.name)
   const shot = await screenshot(app, site.name, `${site.name}-${String(attempt)}${ok ? '' : '-failed'}.png`)
+  const evidence = ok ? undefined : await keepEvidence(app, `${site.name}-${String(attempt)}-failed`)
   const slowest = ok && ms > SLOW_MS ? await slowestFiles(app, site.name) : undefined
-  return { ok, ms, steps, title, words, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }) }
+  return { ok, ms, steps, title, words, files, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }), ...(evidence === undefined ? {} : { evidence }) }
+}
+
+/** Everything that says why a try did not open, each part bounded in time: a hung page must not take the rest with it. */
+async function keepEvidence (app: ElectronApplication, name: string): Promise<Evidence> {
+  const within = async <T>(work: Promise<T>, otherwise: T): Promise<T> => await Promise.race([work.catch(() => otherwise), new Promise<T>((done) => setTimeout(done, 10_000, otherwise))])
+  const address = await within(activeTabInfo(findChrome(app)).then((tab) => tab.address ?? ''), '')
+  const pages = await within(app.evaluate(async ({ webContents }) => await Promise.all(webContents.getAllWebContents()
+    .filter((contents) => !contents.isDestroyed() && !contents.getURL().startsWith('orivon-shell:'))
+    .map(async (contents) => {
+      const read = contents.executeJavaScript('document.body === null ? "" : document.body.innerText') as Promise<string>
+      const words = await Promise.race([read.catch(() => ''), new Promise<string>((done) => setTimeout(done, 3_000, 'the page did not answer'))])
+      return { url: contents.getURL(), title: contents.getTitle(), loading: contents.isLoading(), words: words.replace(/\s+/g, ' ').trim().slice(0, 600) }
+    }))), [])
+  const screenshots: string[] = []
+  await mkdir(OUT, { recursive: true })
+  for (const [index, page] of app.windows().filter((candidate) => !candidate.url().startsWith('orivon-shell:')).entries()) {
+    const file = `${name}-page-${String(index + 1)}.png`
+    if (await page.screenshot({ path: join(OUT, file), timeout: 10_000 }).then(() => true, () => false)) screenshots.push(file)
+  }
+  return { address, pages, screenshots, log: mainOutput(app).split('\n').slice(-200) }
 }
 
 /** The light client's state and checkpoint, as Settings > Web3 says them. */
@@ -196,7 +336,7 @@ async function settingsRows (app: ElectronApplication): Promise<{ state: string,
 }
 
 it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, async () => {
-  let waiting: readonly Site[] = SITES
+  let waiting: readonly Site[] = CHOSEN
   for (let attempt = 1; attempt <= ATTEMPTS && waiting.length > 0; attempt++) {
     const app = await launch()
     try {
@@ -204,12 +344,13 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
       for (const site of waiting) {
         const tried = await visit(app, site, attempt)
         result.sites.find((entry) => entry.name === site.name)?.attempts.push(tried)
-        console.log(`[eth live] ${SETTING} ${site.name} try ${String(attempt)}: ${JSON.stringify(tried)}`)
+        // The evidence's log lines were printed as they came.
+        console.log(`[eth live] ${SETTING} ${site.name} try ${String(attempt)}: ${JSON.stringify({ ...tried, evidence: tried.evidence && { ...tried.evidence, log: undefined } })}`)
         if (!tried.ok) failed.push(site)
         await save()
       }
       waiting = failed
-      if (failed.length > 0 || result.sites.some((entry) => entry.attempts.some((tried) => tried.slowest !== undefined))) {
+      if (ALWAYS_SETTINGS || failed.length > 0 || result.sites.some((entry) => entry.attempts.some((tried) => tried.slowest !== undefined))) {
         const rows = await settingsRows(app).catch((error: unknown) => ({ state: `unreadable: ${String(error)}`, checkpoint: '' }))
         const lines = mainOutput(app).split('\n').filter((line) => /\[verifier\]|\[ipfs-node\]|\[privacy\]|light client|checkpoint|secure dns|clock/i.test(line)).slice(-60)
         result.settings.push(rows)
@@ -223,4 +364,4 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
   }
   console.log(`[eth live] seen: ${JSON.stringify(result.seen)}`)
   expect(waiting.map((site) => site.name), `${SETTING}: sites that did not show; ${join(OUT, 'result.json')} says what did`).toEqual([])
-}, ATTEMPTS * (SITES.length * WATCH_MS + 120_000))
+}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 120_000))
