@@ -15,4 +15,6 @@ after a crash holds them too, for as long as the bound.
 
 **A load the host's going away cut is made again** (`cut-loads.ts`). A tab left on Chromium's own error page, because
 the host was put to sleep, restarted or crashed under its load, reloads once for that, and three times in a row at most
-until a page commits. Only a `GET` is sent again. A subresource that was cut stays failed, as with any server.
+until a page loads. It acts only on a load that got no answer. A page of Orivon's own is an answer, and reloads by
+its own meta refresh (`serve/reload-schedule.ts` bounds that for content that does not arrive), so one failure is never
+reloaded by both; neither count restarts the other while one host stands. Only a `GET` is sent again. A subresource that was cut stays failed, as with any server.

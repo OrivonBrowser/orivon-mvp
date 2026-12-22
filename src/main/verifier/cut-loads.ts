@@ -1,7 +1,7 @@
 // A page whose load the verifier host's going away refused or cut is loaded again, once the host that replaces it can
 // answer: the tab's own error page is Chromium's, which nothing reloads. A reload adds no history entry, and a request
 // that was not a GET is never sent again. Bounded twice: once for each time the host goes away, and a few in a row for a
-// tab until one of its loads commits, so a host that keeps crashing ends at the ordinary error. The rule is pure;
+// tab until one of its pages loads, so a host that keeps crashing ends at the ordinary error. The rule is pure;
 // `watchCutLoads` ties it to Electron's web contents.
 
 import type { App, WebContents } from 'electron'
@@ -81,8 +81,9 @@ export function watchCutLoads (app: Pick<App, 'on'>, loads: CutLoads): void {
     contents.on('did-fail-load', (_failure, code: number, _description: string, url: string, isMainFrame: boolean) => {
       if (isMainFrame) loads.failed(contents, code, url)
     })
-    // Never emitted for Chromium's own error page.
-    contents.on('did-navigate', () => { loads.committed(id) })
+    // Never emitted for Chromium's own error page. One of Orivon's own (a status of 400 and up) is not a page that loaded:
+    // it reloads by itself (`serve/reload-schedule.ts`), and a host lost between those must still count toward the bound.
+    contents.on('did-navigate', (_navigation, _url: string, status: number) => { if (status < 400) loads.committed(id) })
     contents.once('destroyed', () => { loads.committed(id) })
   })
 }

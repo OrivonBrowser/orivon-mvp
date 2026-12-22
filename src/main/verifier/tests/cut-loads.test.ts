@@ -1,5 +1,6 @@
+import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { CutLoads, MAX_RELOADS } from '../cut-loads.js'
+import { CutLoads, MAX_RELOADS, watchCutLoads } from '../cut-loads.js'
 
 const URL = 'https://vitalik.eth/'
 const REFUSED = -102
@@ -100,5 +101,40 @@ describe('CutLoads', () => {
     lost++
     fail(cut)
     expect(reloads).toBe(MAX_RELOADS + 1)
+  })
+})
+
+describe('watchCutLoads', () => {
+  /** A tab's web contents, watched; `emit` plays Electron's events on it. */
+  function watched (cut: CutLoads): EventEmitter {
+    const app = new EventEmitter()
+    const tab = Object.assign(new EventEmitter(), contents)
+    watchCutLoads(app as never, cut)
+    app.emit('web-contents-created', {}, tab)
+    return tab
+  }
+
+  /** One of Orivon's own error pages commits after each reload, then the host is lost under the page's own refresh. */
+  function cycles (status: number): void {
+    const cut = loads()
+    const tab = watched(cut)
+    for (let i = 0; i < MAX_RELOADS + 2; i++) {
+      ask(cut)
+      tab.emit('did-navigate', {}, URL, status)
+      ask(cut)
+      lost++
+      tab.emit('did-fail-load', {}, REFUSED, '', URL, true)
+      for (const run of due.splice(0)) run()
+    }
+  }
+
+  it('keeps the bound across Orivon\'s own error pages, which reload by themselves', () => {
+    cycles(502)
+    expect(reloads).toBe(MAX_RELOADS)
+  })
+
+  it('starts the count again at a page that loaded', () => {
+    cycles(200)
+    expect(reloads).toBe(MAX_RELOADS + 2)
   })
 })
