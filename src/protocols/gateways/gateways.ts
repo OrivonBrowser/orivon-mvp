@@ -15,6 +15,13 @@ import type { StallReason } from './stall.js'
 
 export type Fetch = (url: string, init: { readonly headers: Readonly<Record<string, string>>, readonly signal: AbortSignal }) => Promise<Response>
 
+let received: () => void = () => {}
+
+/** `listener` hears of each arrival of body bytes from a request a source answered with success, in the context of the request that reads them. */
+export function hearReceived (listener: () => void): void {
+  received = listener
+}
+
 /** A hedge waits this many times a gateway's typical answer before asking another. */
 const HEDGE_LATENCY_FACTOR = 3
 /** The shortest hedge delay: below it, ordinary jitter would double every request. */
@@ -288,7 +295,7 @@ export async function askGateway<T> (
       }
       if (req.unnoted !== true) route.observeFirstByte(pool.now() - startedAt)
       try {
-        const value = await read(response, () => { clock.progress() })
+        const value = await read(response, () => { clock.progress(); received() })
         note({ kind: 'ok', latencyMs: pool.now() - startedAt })
         return value
       } catch (error) {

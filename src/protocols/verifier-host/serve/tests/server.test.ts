@@ -101,6 +101,8 @@ const site: MountedSite = {
     opened.push(p)
     openedBehind.push(behind === true)
     if (p === '/file-root') return fileRoot(r)
+    if (p === '/slow.html') throw new ResolutionError('unavailable', 'no answer in time')
+    if (p === '/off.html') throw Object.assign(new ResolutionError('unavailable', 'the node is off'), { lasting: true })
     if (p === '/sub' || p === '/sub/') return await openPath(folderSource, folder.root, p, r, signal ?? new AbortController().signal, () => {})
     return p === '/stream.bin' ? streamed(signal) : open(p, r)
   },
@@ -368,6 +370,15 @@ describe('the .eth loopback server', () => {
     expect((await get('/app.js', { host, headers: SUBRESOURCE })).status).toBe(502)
     expect((await get('/', { host, headers: { ...NAV, 'sec-fetch-dest': 'iframe' } })).status).toBe(200)
     expect(flakyResolves.get(host)).toBe(2)
+  })
+
+  it('loads a page again by itself when its content did not arrive, a few times further apart, and never a failure that will not pass', async () => {
+    const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+    const refresh = async (path: string, headers: Record<string, string> = DOCUMENT): Promise<string | undefined> => /http-equiv="refresh" content="(\d+)"/.exec((await get(path, { headers })).body.toString())?.[1]
+    expect([await refresh('/slow.html'), await refresh('/slow.html'), await refresh('/slow.html'), await refresh('/slow.html')]).toEqual(['5', '20', '60', undefined])
+    expect(await refresh('/off.html')).toBeUndefined()
+    expect(await refresh('/missing.html')).toBeUndefined()
+    expect(await refresh('/slow.html?frame', { ...DOCUMENT, 'sec-fetch-dest': 'iframe' })).toBeUndefined()
   })
 
   it('sends none of a small file that fails verification part-way: the error page instead', async () => {

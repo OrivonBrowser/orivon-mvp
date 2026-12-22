@@ -31,10 +31,9 @@ describe('an error page for a failure that passes by itself', () => {
     expect(html).not.toContain('<script')
   })
 
-  it('never loads again when no time was given, when the failure will not pass, or while it offers the gateways', () => {
+  it('never loads again when no time was given, or when the failure will not pass', () => {
     expect(renderErrorPage('not-synced', 'x', 'd').html).not.toContain('refresh')
     expect(renderErrorPage('unverifiable', 'x', 'd', undefined, 4).html).not.toContain('refresh')
-    expect(renderErrorPage('unavailable', 'x', 'd', { href: '/y', tunnelled: false }, 4).html).not.toContain('refresh')
   })
 
   it('waits until just past the next attempt, and never less than a floor', () => {

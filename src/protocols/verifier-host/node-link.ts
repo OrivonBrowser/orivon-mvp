@@ -6,6 +6,7 @@
 
 import { ResolutionError } from '../resolution/records.js'
 import type { Fetch } from '../gateways/gateways.js'
+import { whileNodeStarts } from './mount-progress.js'
 import type { NodeIdentity } from '../local-node/kind.js'
 import type { FromHost, NodeNotice } from './protocol.js'
 import { createNodeTraffic } from './node-traffic.js'
@@ -38,16 +39,17 @@ export interface NodeLink {
 
 /** A node that will not serve this mount. `why` is the reason alone, for a reader that has another source to use instead. */
 export class NodeUnavailable extends ResolutionError {
-  constructor (message: string, readonly why: string) {
+  constructor (message: string, readonly why: string, lasting = false) {
     super('unavailable', message)
+    if (lasting) this.lasting = true
   }
 }
 
 function unavailable (identity: NodeIdentity, words: NodeWords, answer: NodeNotice | undefined): NodeUnavailable {
   const reason = answer?.reason === undefined || answer.reason === '' ? undefined : answer.reason
   const why = reason === undefined ? '' : `: ${reason}`
-  if (answer?.state === 'off') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is off${why}`, reason ?? `the ${identity.noun} is off`)
-  if (answer?.state === 'failed') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is not running${why}`, reason ?? `the ${identity.noun} is not running`)
+  if (answer?.state === 'off') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is off${why}`, reason ?? `the ${identity.noun} is off`, true)
+  if (answer?.state === 'failed') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is not running${why}`, reason ?? `the ${identity.noun} is not running`, true)
   return new NodeUnavailable(words.starting, `the ${identity.noun} is still starting`)
 }
 
@@ -91,7 +93,7 @@ export function createNodeLink (post: (message: FromHost) => void, identity: Nod
     ask()
     if (!fresh && current?.state === 'ready') return
     const finished = (): boolean => notices > seen && current !== undefined && current.state !== 'starting'
-    await new Promise<void>((resolve) => {
+    await whileNodeStarts(new Promise<void>((resolve) => {
       const done = (): void => {
         clearTimeout(timer)
         signal.removeEventListener('abort', done)
@@ -102,7 +104,7 @@ export function createNodeLink (post: (message: FromHost) => void, identity: Nod
       const timer = setTimeout(done, waitMs)
       signal.addEventListener('abort', done, { once: true })
       waiting.add(check)
-    })
+    }))
     signal.throwIfAborted()
     // The notice each waiter reads is the one in `current`, which a later ask does not clear for it.
     if (notices > seen && current?.state === 'ready') return
