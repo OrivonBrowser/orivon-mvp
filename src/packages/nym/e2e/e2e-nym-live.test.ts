@@ -143,7 +143,7 @@ describe.skipIf(!LIVE)('the mixnet client in the page of an installed tunnel', (
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
-      integrations: [{ type: 'tunnel', id: 'nym', name: 'Nym', kinds: ['tcp'], entry: 'index.html', capabilities: { net: { https: { connect: ['*:*'] } } } }]
+      integrations: [{ type: 'tunnel', id: 'nym', name: 'Nym', kinds: ['tcp', 'udp'], entry: 'index.html', capabilities: { net: { https: { connect: ['*:*'] } } } }]
     })
     rig = await startRig({ v1: await withDeclaredTree(files) }, {})
     // The launch's rule that no name resolves is lifted by a later one: the client's directory and gateways are on the real network.

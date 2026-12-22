@@ -3,9 +3,13 @@
 // Worker reached, and what the page's storage holds. No probe tells a token.
 import type { OrivonIntegrationHost, TunnelTarget, TunnelStream } from '../../../contracts/index.js'
 import { serveRelay } from '../integration/relay-page.js'
-import type { Datagram, FromTunnel, MixOptions, ToTunnel } from '../integration/tunnel-worker.js'
+import { pageNetwork } from '../integration/page-network.js'
+import type { Datagram } from '../integration/streams.js'
+import type { FromTunnel, ToTunnel } from '../integration/tunnel-worker.js'
+import type { MixPrivacyOptions as MixOptions } from '../settings.js'
 
 const host = (window as unknown as { orivonIntegration: OrivonIntegrationHost }).orivonIntegration
+const network = pageNetwork(async (options) => await host.net!.connectSecure(options))
 const START_ATTEMPTS = 3
 const START_TIMEOUT_MS = 30_000
 
@@ -43,9 +47,9 @@ async function attempt (facts: Facts): Promise<Running> {
   const relay = serveRelay(port1, {
     fetch: async (input, init) => {
       facts.fetched.push(new URL(String(input)).host)
-      return await window.fetch(input, init)
+      return await network.fetch(input, init)
     },
-    WebSocket: new Proxy(window.WebSocket, {
+    WebSocket: new Proxy(network.WebSocket, {
       construct: (target, args: [string, string[]]) => {
         facts.gateways.push(new URL(args[0]).host)
         return new target(...args)
