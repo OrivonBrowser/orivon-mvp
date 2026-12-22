@@ -18,6 +18,7 @@ import type { ErrorPage } from '../../../protocols/verifier-host/serve/error-pag
 import { launchElectron, mainOutput } from '../../../../test/support/launch-electron.mjs'
 import { activeTabInfo, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
+import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
 import { reportStatingTheClock } from './helios-page-support.js'
 
 const LIVE = process.env['ORIVON_ETH_LIVE'] === '1'
@@ -55,7 +56,7 @@ interface Attempt {
   readonly ok: boolean
   readonly ms: number
   /** Milliseconds from Enter to each step, when it was seen. */
-  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, readableMs?: number, shownMs?: number }
+  readonly steps: { errorPageMs?: number, titleMs?: number, readableMs?: number, shownMs?: number }
   /** The page's own files: what was asked for and what had arrived when the try ended. */
   readonly files: Files
   /** The site's files that took longest, when it opened slowly. */
@@ -110,8 +111,8 @@ async function launch (): Promise<ElectronApplication> {
   if (PROFILE_PARENT !== undefined) await mkdir(PROFILE_PARENT, { recursive: true })
   const app = await launchElectron({
     appPath: '.',
-    // Every value but `off` leaves the product's default in place.
-    env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_DEFAULT_PROFILE: 'on' },
+    // Every value but `off` leaves the product's default in place. The answers are off because they stand a fixture in for the public gateways, which no real site opens through.
+    env: { ...REAL_IPFS_NODE, ORIVON_TEST_PROVIDER_ANSWERS: 'off', ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_DEFAULT_PROFILE: 'on' },
     ...(LANG === undefined ? {} : { args: [`--lang=${LANG}`] }),
     ...(PROFILE_PARENT === undefined ? {} : { profileParent: PROFILE_PARENT })
   })
@@ -255,7 +256,6 @@ async function screenshot (app: ElectronApplication, host: string, file: string)
 
 async function visit (app: ElectronApplication, site: Site, attempt: number): Promise<Attempt> {
   const chrome = findChrome(app)
-  const logFrom = mainOutput(app).length
   const steps: Attempt['steps'] = {}
   const started = performance.now()
   const since = (): number => Math.round(performance.now() - started)
@@ -268,7 +268,6 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
   while (since() < WATCH_MS) {
     const view = await tabAt(app, site.name)
     title = view?.title ?? title
-    if (steps.syncedMs === undefined && /light client synced at block \d+/.test(mainOutput(app).slice(logFrom))) steps.syncedMs = since()
     if (FAILURE_TITLES.has(title)) {
       steps.errorPageMs ??= since()
       if (errorSince?.title !== title) errorSince = { title, at: since() }
