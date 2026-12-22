@@ -22,6 +22,7 @@ each endpoint, paused or not, and gives no address when that fails too. A name w
 system resolver gave it. This adds one TLS handshake per name, only while DoH does not answer. A tunnelled node has no
 system resolver and none of this.
 
-**One address is tried for 2.5 s, not Node's 250 ms.** The DNS-over-HTTPS queries use the process's `fetch`, whose
+**One address is tried for 2.5 s, not Node's 250 ms** (`../slow-connects.ts`, which main, the verifier host and the
+Nym tunnel's host call too). The DNS-over-HTTPS queries use the process's `fetch`, whose
 connections give up on an address after that long when a name has another. On a line 600 ms away every IPv4 address was
 given up in turn and every IPv6 one was unreachable, so no query ever succeeded and the system resolver answered alone.

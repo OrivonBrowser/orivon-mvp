@@ -19,6 +19,10 @@ export const QUAD9_PROBE_TIMEOUT_MS = 3000
 export const QUAD9_PATIENT_TIMEOUT_MS = 10_000
 /** The waits before each try in the fallback, counted from the end of the one before; after the last, `QUAD9_CHECK_MS`. */
 export const QUAD9_RETRY_MS: readonly number[] = [0, 5_000, 15_000, 45_000, 120_000]
+/** A timer this much later than asked says the event loop was held up, and an answer may be waiting behind it. */
+export const PROBE_HELD_MS = 100
+/** How long such an answer then has to be delivered. */
+export const PROBE_HELD_GRACE_MS = 1_000
 /** A stable name whose address is not what is being asked: only whether an answer arrives. */
 export const PROBE_NAME = 'example.com'
 
@@ -27,7 +31,14 @@ type ResolveHost = (host: string, options: { readonly cacheUsage: 'disallowed' }
 /** Whether `resolveHost` answers `name` with an address within `timeoutMs`, bypassing the host cache. */
 export async function probeWithin (resolveHost: ResolveHost, name: string, timeoutMs: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const silent = new Promise<false>((resolve) => { timer = setTimeout(() => { resolve(false) }, timeoutMs) })
+  const due = Date.now() + timeoutMs
+  // A start keeps the computer busy, and a timer that is run late runs before the answer that came in meanwhile.
+  const silent = new Promise<false>((resolve) => {
+    timer = setTimeout(() => {
+      if (Date.now() - due <= PROBE_HELD_MS) resolve(false)
+      else timer = setTimeout(() => { resolve(false) }, PROBE_HELD_GRACE_MS)
+    }, timeoutMs)
+  })
   try {
     const answered = resolveHost(name, { cacheUsage: 'disallowed' }).then((resolved) => resolved.endpoints.length > 0, () => false)
     return await Promise.race([answered, silent])

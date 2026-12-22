@@ -15,3 +15,8 @@ sessions dropped. In `secure` mode the same 3 s check runs every five minutes. A
 only by a local node, which looks names up itself: Chromium's resolver cannot be told to ask elsewhere for one name, so
 in the fallback a page gets this computer's answers. The other values keep their meaning, and a forced-off run never
 starts the check.
+
+**The 3 s wait does not win over an answer that already came.** A start keeps the computer busy, and a timer run late
+runs before the I/O behind it, so a probe whose timer is late gives the answer 1 s more. Chromium's own messages are
+read by its loop, so this covers a held-up loop and not a main thread that stays busy: there the retry at once puts
+`secure` mode back within seconds.

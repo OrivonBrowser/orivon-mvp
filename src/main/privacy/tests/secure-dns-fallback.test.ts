@@ -1,3 +1,4 @@
+import { stat } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQuad9Fallback, ONLINE_POLL_MS, probeWithin, QUAD9_CHECK_MS, QUAD9_PATIENT_TIMEOUT_MS, QUAD9_PROBE_TIMEOUT_MS, QUAD9_RETRY_MS } from '../secure-dns-fallback.js'
 import type { Quad9FallbackDeps } from '../secure-dns-fallback.js'
@@ -211,5 +212,16 @@ describe('probeWithin', () => {
     const outcome = probeWithin(async () => await new Promise<never>(() => {}), 'example.com', 3000)
     await vi.advanceTimersByTimeAsync(3000)
     expect(await outcome).toBe(false)
+  })
+})
+
+describe('probeWithin, while the event loop is held up', () => {
+  it('takes an answer that was there in time although the wait ran out before it could be read', async () => {
+    // The answer arrives as I/O does, which a late timer runs ahead of.
+    const resolveHost = async (): Promise<{ endpoints: unknown[] }> => await new Promise((resolve) => { stat('.', () => { resolve({ endpoints: [{}] }) }) })
+    const outcome = probeWithin(resolveHost, 'example.com', 20)
+    const until = Date.now() + 300
+    while (Date.now() < until) { /* the start's own work */ }
+    expect(await outcome).toBe(true)
   })
 })
