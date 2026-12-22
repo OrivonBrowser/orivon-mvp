@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SETTINGS, UTC, busyShare, changesSystem, chosenSettings, clockCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, waitForQuiet, zoneCommands } from '../eth-canary.mjs'
+import { SETTINGS, UTC, busyShare, changesSystem, chosenSettings, clockCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, waitForQuiet, wakesOnRestore, wakesOnSet, zoneCommands } from '../eth-canary.mjs'
 import { siteTarget } from '../eth-canary-packaged.mjs'
 
 const AT = Date.UTC(2027, 0, 2, 3, 4, 5)
@@ -52,6 +52,12 @@ describe('the wait for a quiet machine after the clock is set', () => {
   it('waits the least time, then for quiet in a row', () => {
     expect(waitForQuiet(readings([]), limits)).toMatchObject({ waitedMs: 60, quiet: true })
     expect(waitForQuiet(readings([0, 0, 0, 1, 1, 0]), limits)).toMatchObject({ waitedMs: 80, quiet: true })
+  })
+
+  it('waits only for a jump of hours forward, on the way in or back, and runs those rows last', () => {
+    expect(SETTINGS.filter(wakesOnSet).map((setting) => setting.id)).toEqual(['clock-2d-ahead'])
+    expect(SETTINGS.filter(wakesOnRestore).map((setting) => setting.id)).toEqual(['clock-1h-behind', 'clock-2d-behind'])
+    expect(SETTINGS.slice(-3).map((setting) => setting.id)).toEqual(['clock-1h-behind', 'clock-2d-ahead', 'clock-2d-behind'])
   })
 
   it('gives up at the limit and says so', () => {
