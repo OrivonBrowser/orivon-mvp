@@ -11,6 +11,8 @@ carry a copy of none. So every path from an address to a web page, [`../shell/ta
 `navigateTab` first, calls `deferUntilWebReady`, and `makeTabView` in [`../shell/tab-view.ts`](../shell/tab-view.ts)
 logs a tripwire line for a web view made while the gate is shut, which names a path the list missed.
 
+**Work that web pages need and the window does not is a hold on the gate, not a step of the start.** `holdWebContent` takes a promise and a bound: `openWebContent` lets pages in once every hold has settled or reached its bound, never rejects, and logs one line for each hold that made pages wait. The packages the build carries are one hold (`../preinstalled/DESIGN.md`), so the pass that adds them runs beside the first window and a slow or stuck one cannot keep pages out for longer than the bound. A typed address, a search typed before an engine's package has landed among them, is read only once the gate opens (`navigateTab` defers before it classifies).
+
 **A caller that needs the opened tab's id waits before it opens, not inside the opener.** `createTab` answers the
 active tab's id when it defers, as it does at the tab limit, so a restored tab's pin, title and history would go to the
 wrong tab. The reopen key and the restore bar wait first for that reason; any new caller of `openSnapshot` must too.
@@ -20,10 +22,11 @@ system's settings and the loading of the extensions can take a good part of a se
 are the shell's own, served by Orivon.
 [`window-first.ts`](window-first.ts) is the order: the boot starts the tail (`startTail`) the moment `afterReady` has ended,
 where it always ran, and does not await it; the shell's services, its stores and the first window are made while it runs; the
-tail ends by opening the gate (a critical failure of it ends the start with the error dialog and the gate never opens); and
+tail ends by opening the gate, which then waits for its holds (a critical failure of it ends the start with the error dialog and the gate never opens); and
 `endStart` fills the first window once both the tail and the window exist, and only then answers a second launch, so it
 never meets a window with no tabs or opens a second one. The gate therefore opens when the tail ends, not when the boot
-reaches the window, and on a next start that can be before the window is made.
+reaches the window, and on a next start, where the pass that adds the packages has nothing to add and begins at once, that
+can be before the window is made.
 
 **`startTail` never rejects.** The end of the start awaits the tail some hundreds of milliseconds after the boot makes it, so
 a rejection in between would be unhandled, and the process ends on one (`start.ts`). A throw no subsystem caught is therefore

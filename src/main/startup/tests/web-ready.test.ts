@@ -133,3 +133,63 @@ describe('the test seam', () => {
     expect(isWebContentReady()).toBe(true)
   })
 })
+
+describe('web content gate: holds', () => {
+  const later = <T,>(): { promise: Promise<T>, resolve: (value: T) => void, reject: (error: unknown) => void } => {
+    let resolve: (value: T) => void = () => {}
+    let reject: (error: unknown) => void = () => {}
+    const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
+    return { promise, resolve, reject }
+  }
+
+  it('opens only once every hold has settled, a failed one too, and logs one line for each', async () => {
+    const { holdWebContent, isWebContentReady, openWebContent, webContentReady } = await load()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const [first, second] = [later<void>(), later<void>()]
+    holdWebContent('the first', first.promise, 10_000)
+    holdWebContent('the second', second.promise, 10_000)
+    openWebContent()
+    first.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(isWebContentReady()).toBe(false)
+    second.reject(new Error('broke'))
+    await webContentReady()
+    expect(log.mock.calls.map(([line]) => String(line))).toEqual([expect.stringMatching(/^\[startup\] web pages waited \d+ ms for the first$/), expect.stringMatching(/^\[startup\] web pages waited \d+ ms for the second$/)])
+    log.mockRestore()
+  })
+
+  it('gives a hold up at its bound, and says so', async () => {
+    const { holdWebContent, isWebContentReady, openWebContent, webContentReady } = await load()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    holdWebContent('a pass that never ends', new Promise<never>(() => {}), 1_000)
+    openWebContent()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(isWebContentReady()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await webContentReady()
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[startup\] web pages gave up waiting after \d+ ms for a pass that never ends$/))
+    log.mockRestore()
+  })
+
+  it('opens at once and says nothing when every hold has settled before the opening', async () => {
+    const { holdWebContent, isWebContentReady, openWebContent } = await load()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    holdWebContent('done already', Promise.resolve(), 1_000)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    openWebContent()
+    expect(isWebContentReady()).toBe(true)
+    expect(log).not.toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  it('says which hold was asked for after web pages were let in, and holds nothing for it', async () => {
+    const { holdWebContent, isWebContentReady, openWebContent } = await load()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    openWebContent()
+    holdWebContent('a late one', new Promise<never>(() => {}), 10_000)
+    expect(isWebContentReady()).toBe(true)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('holds nothing: a late one'))
+    warn.mockRestore()
+  })
+})

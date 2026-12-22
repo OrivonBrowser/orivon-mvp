@@ -22,7 +22,7 @@ export function carryInputsOf (ctx: Pick<SubsystemContext, 'privateSession' | 'i
 
 const afterPass = new Set<() => void>()
 
-/** Runs `step` each time a pass that adds the packets ends, whether it ended within the start's wait or after it. Returns the removal. */
+/** Runs `step` each time a pass that adds the packets ends, the first and each round that tries again. Returns the removal. */
 export function afterPreinstallPass (step: () => void): () => void {
   afterPass.add(step)
   return () => { afterPass.delete(step) }

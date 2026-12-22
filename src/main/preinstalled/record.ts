@@ -10,6 +10,7 @@ import type { OwedList, OwedWords } from '../integrations/releases-owed.js'
 import { recordSetAsideCount } from '../integrations/set-aside-list.js'
 import { INTEGRATIONS_DIR, PREINSTALLED_FILE } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
+import { originOf } from '../integrations/install-entry-points.js'
 
 export { PREINSTALLED_FILE }
 
@@ -115,4 +116,16 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
       return write(origin, last.outcome === 'cancelled' || last.outcome.startsWith('refused-') ? last.outcome as PreinstallOutcome : 'refused-interrupted', 0)
     }
   }
+}
+
+/** Whether the profile's record lets one of `sites` be tried: a start with none has nothing to add. A site whose address is none a site can have adds nothing. */
+export function anyMayBeTried (userData: string, sites: ReadonlyArray<{ readonly site: { readonly address: string } }>): boolean {
+  const record = createPreinstallRecord({ userData, log: () => {} })
+  return sites.some(({ site }) => {
+    try {
+      return record.mayTry(originOf(site))
+    } catch {
+      return false
+    }
+  })
 }

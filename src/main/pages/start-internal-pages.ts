@@ -314,7 +314,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       carriedOrigin: carriedOriginsOf(ctx),
       marks: integrationMarks,
       found: foundDomains,
-      // Read at each ask: the install publishes it once the packets are tried.
+      // Read at each ask: the install publishes it after these pages start, where the loader, the broker, the standards and the registry did.
       resolverRows: () => ctx.integrationInstall?.resolverRows,
       ...librariesFacts(ctx),
       ...detailDeps(ctx),

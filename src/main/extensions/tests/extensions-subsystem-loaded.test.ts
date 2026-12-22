@@ -19,6 +19,8 @@ const store = {
 const startWebStore = vi.fn(async (..._args: unknown[]) => { order.push('store:started'); return store })
 const installFromFolder = vi.fn(async () => { order.push('installFromFolder'); return { installed: true as const } })
 const installFromFile = vi.fn(async () => { order.push('installFromFile'); return { installed: true as const } })
+const installFromSite = vi.fn(async (..._args: unknown[]) => { order.push('installFromSite'); return { outcome: 'installed' } })
+const updateFromSite = vi.fn(async (..._args: unknown[]) => { order.push('updateFromSite'); return { outcome: 'updated' } })
 const uninstall = vi.fn(async () => { order.push('uninstall') })
 const setEnabled = vi.fn(async () => { order.push('setEnabled') })
 const applyManifest = vi.fn(async () => { order.push('applyManifest'); return { applied: true } })
@@ -43,6 +45,7 @@ vi.mock('../../default-profile/profile-start.js', () => ({ startsFromDefaultProf
 vi.mock('../package-extensions.js', () => ({ refreshBundledExtensions: vi.fn() }))
 vi.mock('../../default-profile/default-profile-dir.js', () => ({ currentDefaultProfileDir: () => '/default-profile' }))
 vi.mock('../install-runner.js', () => ({ installFromFolder, installFromFile }))
+vi.mock('../install-site-runner.js', () => ({ installFromSite, updateFromSite, recordSiteCheck: vi.fn() }))
 vi.mock('../install-lifecycle.js', () => ({ uninstall, setEnabled }))
 vi.mock('../effective-manifest-runner.js', () => ({ createManifestApplier: () => ({ applyAtBoot: vi.fn(), applyManifest }) }))
 vi.mock('../../registry.js', () => ({ publishExtensions: (_ctx: unknown, api: unknown) => { published = api } }))
@@ -61,7 +64,7 @@ beforeEach(() => {
   order.length = 0
   published = undefined
   storeHook = undefined
-  for (const spy of [loadExtension, startWebStore, installFromFolder, installFromFile, uninstall, setEnabled, applyManifest, ...Object.values(store)]) spy.mockClear()
+  for (const spy of [loadExtension, startWebStore, installFromFolder, installFromFile, installFromSite, updateFromSite, uninstall, setEnabled, applyManifest, ...Object.values(store)]) spy.mockClear()
 })
 
 describe('ctx.extensions before the extensions are loaded', () => {
@@ -73,6 +76,8 @@ describe('ctx.extensions before the extensions are loaded', () => {
     const calls = [
       published.installFromFolder('/dir'),
       published.installFromFile('/file.crx'),
+      published.installFromSite({ preinstall: true }),
+      published.updateFromSite({}),
       published.uninstall(ID),
       published.setEnabled(ID, false),
       published.applyManifest(ID, 'now'),
@@ -82,7 +87,7 @@ describe('ctx.extensions before the extensions are loaded', () => {
     ]
     await flush()
     expect(order).toEqual([])
-    for (const spy of [installFromFolder, installFromFile, uninstall, setEnabled, applyManifest, ...Object.values(store)]) expect(spy).not.toHaveBeenCalled()
+    for (const spy of [installFromFolder, installFromFile, installFromSite, updateFromSite, uninstall, setEnabled, applyManifest, ...Object.values(store)]) expect(spy).not.toHaveBeenCalled()
 
     const tail = extensionsSubsystem.afterWindow!(runtime)
     await flush()
@@ -93,7 +98,7 @@ describe('ctx.extensions before the extensions are loaded', () => {
     await Promise.all(calls)
 
     expect(order.slice(0, 3)).toEqual(['load:start', 'load:end', 'store:started'])
-    expect(order.slice(3).sort()).toEqual(['applyManifest', 'installFromFile', 'installFromFolder', 'setEnabled', 'uninstall'])
+    expect(order.slice(3).sort()).toEqual(['applyManifest', 'installFromFile', 'installFromFolder', 'installFromSite', 'setEnabled', 'uninstall', 'updateFromSite'])
     expect(installFromFolder).toHaveBeenCalledWith(expect.objectContaining({ userDataPath: '/profile' }), '/dir', undefined)
     expect(uninstall).toHaveBeenCalledWith(expect.objectContaining({ userDataPath: '/profile' }), ID)
     expect(setEnabled).toHaveBeenCalledWith(expect.objectContaining({ userDataPath: '/profile' }), ID, false)

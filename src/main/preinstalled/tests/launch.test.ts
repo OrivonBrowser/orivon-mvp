@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstallRunner } from '../../integrations/install-runner.js'
-import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin, sleep } from '../launch.js'
+import { PACKETS_WINDOW_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin, sleep } from '../launch.js'
 import { MAX_CUT_SHORT, createPreinstallRecord } from '../record.js'
 import { createPreinstaller } from '../run.js'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
@@ -20,32 +20,32 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-describe('what the launch waits for of the pre-install', () => {
+describe('a bounded wait for the pre-install', () => {
   it('waits for a pass that finishes in time, and leaves no timer running', async () => {
     let finish: (value: string) => void = () => {}
     const pass = new Promise<string>((resolve) => { finish = resolve })
-    const waited = settledWithin(pass, PACKETS_LAUNCH_WAIT_MS)
-    await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS - 1)
+    const waited = settledWithin(pass, PACKETS_WINDOW_WAIT_MS)
+    await vi.advanceTimersByTimeAsync(PACKETS_WINDOW_WAIT_MS - 1)
     finish('done')
     expect(await waited).toBe(true)
     expect(vi.getTimerCount()).toBe(0)
   })
 
   it('counts a pass that failed as settled: the launch has nothing more to wait for', async () => {
-    expect(await settledWithin(Promise.reject(new Error('broken')), PACKETS_LAUNCH_WAIT_MS)).toBe(true)
+    expect(await settledWithin(Promise.reject(new Error('broken')), PACKETS_WINDOW_WAIT_MS)).toBe(true)
   })
 
   it('stops waiting at the bound for a pass that never finishes, and says so', async () => {
-    const waited = settledWithin(new Promise<never>(() => {}), PACKETS_LAUNCH_WAIT_MS)
+    const waited = settledWithin(new Promise<never>(() => {}), PACKETS_WINDOW_WAIT_MS)
     let result: boolean | undefined
     waited.then((value) => { result = value }, () => undefined)
-    await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS - 1)
+    await vi.advanceTimersByTimeAsync(PACKETS_WINDOW_WAIT_MS - 1)
     expect(result).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1)
     expect(result).toBe(false)
   })
 
-  it('does not hold the launch for a host that never starts, and the next start tries the site again, uncounted', async () => {
+  it('stops waiting for a host that never starts, and the next start tries the site again, uncounted', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'orivon-launch-'))
     dirs.push(userData)
     const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })
@@ -56,8 +56,8 @@ describe('what the launch waits for of the pre-install', () => {
     const record = createPreinstallRecord({ userData, log: () => {} })
     const pass = createPreinstaller({ sites: [listed], record, privateSession: false, runnerFor: () => hung, log: () => {} }).run()
     let launched = false
-    settledWithin(pass, PACKETS_LAUNCH_WAIT_MS).then(() => { launched = true }, () => undefined)
-    await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS)
+    settledWithin(pass, PACKETS_WINDOW_WAIT_MS).then(() => { launched = true }, () => undefined)
+    await vi.advanceTimersByTimeAsync(PACKETS_WINDOW_WAIT_MS)
     expect(launched).toBe(true)
 
     // The browser quits with the pass still hanging: the try was cut short and counted for nothing.

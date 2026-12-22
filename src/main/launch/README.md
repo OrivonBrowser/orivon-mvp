@@ -2,7 +2,7 @@
 
 **What lives here.** How a process finds out whether it is the default profile, another profile or a
 private session (`ADR-0042`), and what follows from that. `launch-context.ts` reads the command line;
-`launch-request.ts` is what a start asks for (open the addresses, a new window, a new private window) and the check
+`launch-queue.ts` holds what is asked of a starting browser; `launch-request.ts` is what a start asks for (open the addresses, a new window, a new private window) and the check
 on a request that arrives from another process; `local-operand.ts` reads an operand that names a file on this computer (a
 `file:` URI, or an existing path read against the directory the start was made in); `start-launch.ts` runs first of all, gives a run from source a name and data directory of its own (ADR-0057; the names are in `program-names.ts`), points the data directory at the
 right place and steps aside if that profile is already open; `profile-store.ts` is the profiles (one directory each, with a `profile.json`);
@@ -58,7 +58,7 @@ loaded, and a check would fail the build that started to.
 an address, a `file:` URI or a path that exists opens in the open window, and an operand that is none of those (a `mailto:`,
 a path that is not there) only brings it forward. The request travels as the single-instance lock's additional data, and the running profile checks it as it
 would any input from another process, reading anything malformed as a plain open of the addresses on the command
-line. A request that reaches a browser still starting waits until its first window is filled (its tabs open once web pages may load); a new window with no address then
+line. A request that reaches a browser still starting waits until its first window is filled (its tabs open once web pages may load) and is read then; a new window with no address then
 only brings that window forward, so one launch never shows two. The second exits with status 0. A first start of a profile with `--new-private-window` has nothing to hand
 over to: it releases the lock and runs as a private session, leaving the profile free for the next start. A
 private session that made its own directory has a small program of its own remove it once the process has ended (on

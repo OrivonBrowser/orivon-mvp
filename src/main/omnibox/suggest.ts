@@ -13,6 +13,8 @@ export interface SuggestionRow {
   /** Where choosing the row goes. Main holds it; the page is never told. */
   url?: string
   tabId?: string
+  /** `url` is typed text no search engine could read yet, to be read once web pages may load. */
+  unread?: boolean
   /** A `data:` image, or null for the generic icon. */
   favicon?: string | null
   /** The right-hand text: "Go to address", "Search <engine>", "Switch to this tab". */

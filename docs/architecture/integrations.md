@@ -504,8 +504,10 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
   by refusal code and never by site) and a cancel count for nothing, so a start offline never uses the tries up; a run of five starts the
   browser stopped in the middle of, with no answer between them, gives the site up as well. A record that cannot be read tries no site, and the
   file is kept as it is.
-- **The first window waits for the packets' first pass, up to a minute.** A pass that has not finished by then goes on in the background and
-  the launch does not wait for it. After the packets and the vendored sites, each site a pass left refused for a passing reason is tried again in
+- **The first window waits for no packet; web pages wait for the first pass.** The pass begins when the window is shown, or after 5 seconds when
+  none is (at once when the record lets no packet be tried), and web pages wait for it, at most 20 seconds; a pass that has not finished by then goes on in the background,
+  and the payments left in flight resume then. A new profile's content blocker comes from a package, and
+  the `ipfs`, `bzz` and `web3` schemes have no "being added" state, so a page loaded before the pass could miss them (names say they are being added, and wait). After the packets and the vendored sites, each site a pass left refused for a passing reason is tried again in
   the background, after 15 seconds, a minute and five minutes; what is still refused is tried at the next start (`src/main/preinstalled/launch.ts`).
 - **A try that does not add the site is reported.** Its files not matching the list, a refusal of the install, a row of the same id held as
   another version of it, a cancel and an error are each noted through diagnostics with the site and the reason, so `orivon://report`

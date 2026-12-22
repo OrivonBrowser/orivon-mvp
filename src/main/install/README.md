@@ -16,11 +16,11 @@ presses records the file (`../local-files/`) and grants all it declares (`ADR-00
 applies the offered root on Yes or a confirmed Trust & Force, and reloads every tab on the origin. From the yes, every open tab on it is covered at once
 (`update-cover.ts`, over `../app-setup/tab-screens.ts`) with "Updating <app>" and both versions, until the new page is ready or the update fails (Design notes).
 `update-watch.ts` looks again at each origin it is given: every 5 minutes at each origin with an open app tab, and, for the integrations a site offered, every 30 minutes at each origin one was added from whether or not a tab is open (`../integrations/integration-updates.ts`), leaving out what `watch-paused.ts` names (a tunnel-routed origin, an unpacked folder); and
-`dialog-caller.ts` is how a question finds the tab that raised it.
+`dialog-caller.ts` finds the tab that raised a question.
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
 runner, the question and the broker's doors for an integration's principal. It publishes `ctx.integrationInstall` and reads the standards of the
-installed integrations back into the live registry at each start, and adds the packages the build carries (`../preinstalled/`) before the first window. `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and record. Its removal forgets the principal's grants, files folder (`forgetPrincipalFiles`) and node pins. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
+installed integrations back into the live registry at each start, and adds the build's packages (`../preinstalled/`) after the first window, or at once when there is nothing to add (`firstPass`). `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and record. Its removal forgets the principal's grants, files folder (`forgetPrincipalFiles`) and node pins. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
 drive it through.
 
 **Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the

@@ -8,6 +8,7 @@ import { isDevEthName } from '../dev/eth-resolver.js'
 import { isNameOutsideDns } from '../route/outside-dns.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
+import { isWebContentReady } from '../startup/web-ready.js'
 import type { WindowContext } from '../shell/window-context.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { OMNIBOX_OVERLAY } from './omnibox-names.js'
@@ -71,6 +72,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
     verbatim: (text) => verbatimRow(text, {
       classify,
       isInternal,
+      awaitingEngines: () => !isWebContentReady(),
       engineName: currentDefault(shell)?.name ?? '',
       keyword: (query) => {
         const resolved = resolveCurrent(shell, query)

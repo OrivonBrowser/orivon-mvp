@@ -170,7 +170,7 @@ its own host reaches only what its grants allow, so a fault in it stays there.
   and checks.
 - A built-in is judged and removable like any integration, so a profile can run without one, and what reads its
   codes names a missing provider in words, as for an added one.
-- More processes run, and the first start does more: each packet is added before the first window. Each package's first
+- More processes run, and the first start does more: each packet is added before the first web page loads. Each package's first
   start, page loads and memory are measured against the build before it, on Linux; Windows and macOS runs follow.
 - This amends [ADR-0031](ADR-0031-helios-is-the-light-client.md) (the light client runs in its package's host, with
   the same pin and server fence),

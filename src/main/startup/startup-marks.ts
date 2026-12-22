@@ -14,7 +14,7 @@ export const STARTUP_LINE_PREFIX = '[orivon][startup] '
 
 /**
  * The moments recorded, in the order a first start reaches them. The tail runs beside the stores and the first window, so on a
- * next start with few installed apps `afterWindowDone` and `webContentReady` can come before `storesLoaded` and `firstWindowCreated`; a first tab
+ * next start with few installed apps `afterWindowDone`, `packetsStart`, `packetsAdded` and `webContentReady` can come before `storesLoaded` and `windowShown`; a first tab
  * that is a restored session loads after the gate opens, so `firstTabLoaded` comes after `webContentReady` there.
  */
 export const STARTUP_MARKS = [
@@ -23,8 +23,6 @@ export const STARTUP_MARKS = [
   'bootStart', // index.js and everything it imports were evaluated: boot() began
   'beforeReadyDone', // every subsystem's beforeReady hook ran
   'appReady', // Electron's app is ready
-  'packetsStart', // the packages the build carries are about to be added to the profile (a first start adds them; a later one finds them recorded)
-  'packetsAdded', // the start has them
   'afterReadyDone', // every subsystem's afterReady hook ran
   'storesLoaded', // settings, bookmarks, session and the other shell stores were read
   'firstWindowStart', // the first window's options were chosen and createShellWindow is called
@@ -32,6 +30,8 @@ export const STARTUP_MARKS = [
   'chromeLoaded', // the first window's chrome page finished loading
   'chromeReadyToShow', // the first window's chrome page painted (ready-to-show)
   'windowShown', // the first window was shown
+  'packetsStart', // the packages the build carries are about to be added to the profile (a first start adds them; a later one finds them recorded)
+  'packetsAdded', // the start has them: web pages waited for this
   'firstTabLoaded', // the first window's front tab stopped loading
   'afterWindowDone', // every subsystem's afterWindow hook ran: the extensions are loaded and the installed apps served
   'webContentReady' // web pages may load: the gate (web-ready.ts) opened

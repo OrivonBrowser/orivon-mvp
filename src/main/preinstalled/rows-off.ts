@@ -1,5 +1,5 @@
 // Packet rows that a test build adds switched off: `ORIVON_TEST_ROWS_OFF` names the packages (`orivon.<name>`, separated by commas), and a start that adds one of their packets
-// turns its rows off before the first window, so a spec starts a profile without that package answering (a spec that must not reach the network names the package whose
+// turns its rows off before the first web page, so a spec starts a profile without that package answering (a spec that must not reach the network names the package whose
 // node would). A name may carry a row type after a slash (`orivon.<name>/<type>`): only that package's rows of that type go off, and the rest of the package stays as it was added. A type may
 // carry the id a declaration gave one of its load rows after a colon (`orivon.<name>/<type>:<row>`), for the row of "Load sites from" that reads through a program the package's other row runs, and
 // for any other type the id of the declaration itself, for one of several declarations of a type that a package holds (a node of its own and a page that only reads for a website, both `network-node`).

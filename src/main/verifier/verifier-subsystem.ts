@@ -148,7 +148,7 @@ export function configureVerifier (options: { windows: () => readonly TabsOfWind
   if (providerOf !== undefined) hostAsks.protocolRowsFrom((handle, scheme, scope, key) => providerOf(handle, scheme, scope, chosenFor(key)), rowOf === undefined ? undefined : (handle, scheme, key, call) => rowOf(handle, scheme, chosenFor(key), call))
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   configureLocalNodes({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.portHolder !== undefined && { holder: options.portHolder.of }) })
-  // A node seeded its last choice when it was lent, before the carries wrote the person's earlier choices into its rows: read every node's choice again here, so the first change of the order flips only what the person changes after.
+  // A node seeded its last choice when it was lent: read every node's choice again here, so a choice written into a row since then is not taken for a change at the first change of the order. One written later arrives as such a change (`loadOrderChanged`).
   localNodeChoicesFlipped()
   options.portHolder?.onChange(() => { if (refreshLocalNodes()) changed() })
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
