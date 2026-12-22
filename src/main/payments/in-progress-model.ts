@@ -362,6 +362,8 @@ export interface ReadFile {
   readonly layout: KeptLayout
   /** The whole file could not be read: not JSON, not this version's shape, or past the size bound. */
   readonly whole: boolean
+  /** Whether a record was rewritten by `carry`, so the file is to be written. */
+  readonly carried?: boolean
 }
 
 export const EMPTY_FILE: ReadFile = { payments: [], layout: NO_KEPT, whole: false }
@@ -431,7 +433,8 @@ function repeatsInside (item: Written): boolean {
   return item.text === undefined || repeatsAnywhere(item.text)
 }
 
-export function readFile (text: string, knownExecutors: ReadonlySet<string>): ReadFile {
+/** `carry`: what a record of an earlier version reads as now (`carried-legs.ts`); the value given when nothing is to change. */
+export function readFile (text: string, knownExecutors: ReadonlySet<string>, carry?: (value: unknown) => unknown): ReadFile {
   if (text.length > MAX_FILE_BYTES) return { ...EMPTY_FILE, whole: true }
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { return { ...EMPTY_FILE, whole: true } }
@@ -440,11 +443,18 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>): Re
   if (repeatsMember(text)) return { ...EMPTY_FILE, whole: true }
   // The records an earlier version kept as text join the list they stood beside, so a record is read, or kept, whichever list held it.
   const older = Array.isArray(parsed['unreadable'])
-  const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])]
+  let carried = false
+  const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])].map((item) => {
+    // A record that writes a member twice is kept as written, whatever a carry would read in it.
+    const value = carry === undefined || repeatsInside(item) ? item.value : carry(item.value)
+    if (value === item.value) return item
+    carried = true
+    return { value, text: JSON.stringify(value) }
+  })
   // A record that writes a member twice at any depth is read as the last, and the earlier copy would be gone at the next save: it is kept as written, unread.
   const doubled = new Set(items.filter(repeatsInside).map((item) => item.value))
   const { records, layout } = scanKept(paymentShape(knownExecutors, roomFor(items, knownExecutors), doubled), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
-  return { payments: records, layout, whole: false }
+  return { payments: records, layout, whole: false, ...(carried ? { carried } : {}) }
 }
 
 /** The text of the file for `payments` and the records `kept` holds, and the layout that text has. */

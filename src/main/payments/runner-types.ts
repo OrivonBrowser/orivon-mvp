@@ -1,4 +1,5 @@
 // What the runner is given and what it offers: the contract of `createPaymentRunner`.
+import type { LegCarry } from './carried-legs.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -26,6 +27,8 @@ export interface RunnerDeps {
   readonly privateSession: boolean
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
   readonly knownExecutors: ReadonlySet<string>
+  /** The payment services of earlier versions that packets took over (`InProgressStoreOptions.carries`). */
+  readonly carries?: readonly LegCarry[]
   readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
   /** The integration a facilitator's row came from, when that integration is off or gone; undefined while its page can be asked, and for a row of the browser's own. */
   readonly awayOf?: (facilitatorId: string) => AwayIntegration | undefined

@@ -50,7 +50,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const inert = deps.privateSession
   const log = deps.log ?? ((message: string) => { console.warn(message) })
   const pollMs = deps.pollMs ?? 15_000
-  const store = openInProgressStore({ ...(inert || deps.dir === undefined ? {} : { dir: deps.dir }), knownExecutors: deps.knownExecutors, now: deps.now, log, ...(deps.noteProblem === undefined ? {} : { noteProblem: deps.noteProblem }) })
+  const store = openInProgressStore({ ...(inert || deps.dir === undefined ? {} : { dir: deps.dir }), knownExecutors: deps.knownExecutors, ...(deps.carries === undefined ? {} : { carries: deps.carries }), now: deps.now, log, ...(deps.noteProblem === undefined ? {} : { noteProblem: deps.noteProblem }) })
   let payments: StoredPayment[] = inert ? [] : [...store.loaded.payments]
   const parked = new Map<string, ParkReason>()
   /** The payments whose current leg waits for an earlier payment from its address to go through, with the transaction that holds the address when the ledger said. */

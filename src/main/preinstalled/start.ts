@@ -98,11 +98,11 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
   // What the build vouches for about each packet it embedded: only a site read from its own packet store has it, and only the origins of the packages it carries are asked.
   const vouched = new Map(deps.sites.flatMap((listed) => listed.fromBuild === undefined ? [] : [[listed.site, listed.fromBuild] as const]))
   const carriedBy = (site: PreinstalledSite, origin: string): BuildFacts | undefined => deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true ? undefined : vouched.get(site)
-  const heldGrants = (origin: string): ReadonlyArray<{ readonly version: string }> => base.integrations.grants.list().filter((grant) => grant.origin === origin)
+  const heldGrants = (origin: string): ReadonlyArray<{ readonly version?: string }> => base.integrations.grants.list().filter((grant) => grant.origin === origin)
   /** The update a reload makes, from the packet's files: declarations as accepted move over other files, and one that would ask anything moves nothing, since the question is never shown. */
   const bringToBuild = async (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>): Promise<'ready' | 'newer'> => {
     const read = manifestOf(files)
-    if (read.ok && heldGrants(origin).some((grant) => (compareVersions(grant.version, read.manifest.version) ?? 0) > 0)) return 'newer'
+    if (read.ok && heldGrants(origin).some((grant) => grant.version !== undefined && (compareVersions(grant.version, read.manifest.version) ?? 0) > 0)) return 'newer'
     if (deps.updateExtras === undefined || heldGrants(origin).length === 0) return 'ready'
     const updates = createIntegrationUpdates({
       ...base,

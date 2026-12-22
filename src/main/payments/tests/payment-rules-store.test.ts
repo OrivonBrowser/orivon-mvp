@@ -227,3 +227,18 @@ describe('the file', () => {
     expect(logged.join('\n')).toContain('4 records')
   })
 })
+
+describe('a facilitator that has another id than the rule names', () => {
+  const renamed = new Map([['builtin:swapper', 'https://swapper.orivon.eth#swap']])
+
+  it('is read under the new one, once, and written so at the next change', () => {
+    const userData = profile()
+    open(userData).set('lightning', 'only-facilitators', { kind: 'only-facilitators', ids: ['builtin:swapper', 'https://swapper.orivon.eth#swap', 'other'] })
+    const before = readFileSync(paymentRulesPath(userData), 'utf8')
+    const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet, renamed })
+    expect(store.rules().lightning).toEqual([{ kind: 'only-facilitators', ids: ['https://swapper.orivon.eth#swap', 'other'] }])
+    expect(readFileSync(paymentRulesPath(userData), 'utf8')).toBe(before)
+    expect(store.set('lightning', 'never-custodial', never)).toBe('saved')
+    expect(readFileSync(paymentRulesPath(userData), 'utf8')).not.toContain('builtin:swapper')
+  })
+})

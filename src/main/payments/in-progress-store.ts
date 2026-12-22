@@ -7,12 +7,14 @@
 // blocked, begins nothing and writes nothing, until the file is mended or the person sets it aside. Bytes that are no JSON at all are copied, the
 // copy read back, and the store goes on with none. A file that cannot be read or copied is left as it is.
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { copyBeside } from '../integrations/stored-file.js'
 import { dropKept, NO_KEPT } from '../integrations/kept-list.js'
 import type { KeptLayout } from '../integrations/kept-list.js'
-import { composeFile, EMPTY_FILE, MAX_FILE_BYTES, readFile, readsBack } from './in-progress-model.js'
+import { carryPayment } from './carried-legs.js'
+import type { LegCarry } from './carried-legs.js'
+import { composeFile, readPayment, EMPTY_FILE, MAX_FILE_BYTES, readFile, readsBack } from './in-progress-model.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, moveAsideKeeping, putBackWords } from './kept-file.js'
 import type { SetAsideResult, StoreProblem } from './kept-file.js'
@@ -36,6 +38,8 @@ export interface InProgressStoreOptions {
   readonly dir?: string
   /** The executors a stored leg may name; a record naming another is unreadable. */
   readonly knownExecutors: ReadonlySet<string>
+  /** The payment services of earlier versions that packets took over, from the build's own list. */
+  readonly carries?: readonly LegCarry[]
   readonly now?: () => number
   readonly log?: (message: string) => void
   /** Told what a report is to say: that the file is left as it is, that it is full, and how many records it keeps as it has them. */
@@ -72,6 +76,11 @@ export interface InProgressStore {
   setAside: () => SetAsideResult
 }
 
+/** The words of a report when a payment of an earlier version waits for a file it needs to be read. */
+export const IN_PROGRESS_WAITING_WORDS = 'A payment an earlier version of Orivon began waits for a file of this profile that cannot be read, so it is kept as written and tried again at each start. Keep both files.'
+/** The most a file a carry reads is read at: the size the earlier swaps file is read at. */
+const MAX_BESIDE_BYTES = 2_097_152
+
 export function openInProgressStore (options: InProgressStoreOptions): InProgressStore {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const { dir } = options
@@ -80,12 +89,32 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
   let layout: KeptLayout = NO_KEPT
   let blocked: { readonly why: string, readonly foreign: boolean } | undefined
   let aside: string | undefined
+  let carried = false
 
   const note = (summary: string, code: string, detail: string): void => { options.noteProblem?.({ summary, code, detail }) }
   const block = (why: string, code: string, foreign: boolean): void => {
     blocked = { why, foreign }
     log(`[payments] ${why}`)
     note(foreign ? IN_PROGRESS_FOREIGN_WORDS : IN_PROGRESS_BLOCKED_WORDS, code, why)
+  }
+  /** A record of an earlier version's payment, handed to the carry of its service; every carry has run before anything is written. */
+  function carryOf (folder: string, waiting: Set<string>): ((value: unknown) => unknown) | undefined {
+    const carries = options.carries ?? []
+    if (carries.length === 0) return undefined
+    const files = new Map<string, string | undefined>()
+    const beside = (path: string): string | undefined => {
+      if (!files.has(path)) {
+        // The profile's folder holds the payments folder.
+        const found = findFile(join(dirname(folder), path), MAX_BESIDE_BYTES, 'a file of an earlier version')
+        files.set(path, found.kind === 'text' ? found.text : undefined)
+      }
+      return files.get(path)
+    }
+    return (value) => {
+      const result = carryPayment(value, carries, beside, (payment) => readPayment(payment, options.knownExecutors) !== undefined, log)
+      for (const path of result.waiting) waiting.add(path)
+      return result.value
+    }
   }
   const copies = (): string[] => asideCopiesOf(dir, IN_PROGRESS_ASIDE_PREFIX)
   const pathOf = (): string => join(dir ?? '', IN_PROGRESS_FILE)
@@ -96,7 +125,8 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
     if (found.kind === 'unusable' && found.code === 'unreadable') block(`${found.why}, so it is left as it is`, 'in-progress-unreadable', false)
     else if (found.kind === 'unusable') foreign('the payments in progress file is past the size it is read at, so it is left as it is')
     else if (found.kind === 'text') {
-      const read = readFile(found.text, options.knownExecutors)
+      const waiting = new Set<string>()
+      const read = readFile(found.text, options.knownExecutors, carryOf(dir, waiting))
       if (read.whole && !isJson(found.text)) {
         try {
           aside = copyVerified(pathOf(), IN_PROGRESS_ASIDE_PREFIX, now())
@@ -111,6 +141,8 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
       } else {
         loaded = { payments: read.payments, whole: false }
         layout = read.layout
+        carried = read.carried === true
+        if (waiting.size > 0) note(IN_PROGRESS_WAITING_WORDS, 'in-progress-carry-waiting', [IN_PROGRESS_FILE, ...waiting].join(', '))
         if (layout.kept.length > 0) {
           log(`[payments] ${String(layout.kept.length)} records of the payments in progress file cannot be read by this version and are kept as the file has them`)
           note(keptWords('Orivon\'s file of payments in progress', layout.kept.length), 'kept-records', IN_PROGRESS_FILE)
@@ -165,6 +197,9 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
       return false
     }
   }
+
+  // Written once, after every record was carried: a write that fails leaves the earlier file, which the next start carries again.
+  if (carried) save(loaded.payments, layout)
 
   return {
     loaded,

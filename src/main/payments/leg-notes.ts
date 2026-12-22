@@ -2,6 +2,7 @@
 // terms and a later step. Each is read against the shape that is written, and a member of any other shape makes the record unreadable,
 // so that it is kept as it is and never acted on without it.
 
+import { readText } from '../../payments/check-quote.js'
 import type { LegKey, PreparedDeposit, PreparedLeg } from '../../payments/facilitator.js'
 import type { LegState } from './executors/executor.js'
 import { LEG_PUBLIC_KEY } from './leg-key.js'
@@ -17,7 +18,8 @@ const TXID = /^[0-9a-f]{64}$/
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 const natural = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max
 const matches = (value: unknown, shape: RegExp): value is string => typeof value === 'string' && shape.test(value)
-const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max
+/** Plain text of at most `max` characters, as it was checked when the facilitator said it. */
+const text = (value: unknown, max: number): value is string => readText(value, max) !== undefined
 
 function readKey (value: unknown): LegKey | undefined {
   if (!isObject(value)) return undefined
