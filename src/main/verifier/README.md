@@ -184,7 +184,7 @@ Swarm node and the IPFS node: [`local-node-controller.ts`](local-node-controller
 for it (`node-wanted`, by the node's name; [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared
 asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) and
 [`ipfs-node-subsystem.ts`](ipfs-node-subsystem.ts) say which kind each is and when a test build serves its content
-otherwise; [`node-clock.ts`](node-clock.ts) holds the clock lead the nodes' wall clocks carry, set only from three operators' word; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
+otherwise; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready. It does
