@@ -26,7 +26,8 @@ export interface PlanAdapterDeps {
   readonly now: () => number
 }
 
-const nameOf = (id: string): string => `plan:${id}`
+/** The name the sealed sign-in record of `id` is kept under. */
+export const planName = (id: string): string => `plan:${id}`
 
 /** The answer ended at the request's own output limit, as `length`, with `stop` ending the request upstream. */
 export async function * limited (answer: AsyncGenerator<EngineItem, EngineFinal>, request: EngineRequest, stop: () => void): AsyncGenerator<EngineItem, EngineFinal> {
@@ -50,9 +51,9 @@ export async function * limited (answer: AsyncGenerator<EngineItem, EngineFinal>
 
 export function createPlan (deps: PlanAdapterDeps): PlanPort<PlanTokens> {
   const vault = createPlanVault(deps.secrets, {
-    get: async (id) => deps.kept.get(nameOf(id)) ?? undefined,
-    set: async (id, ciphertext) => { deps.kept.set(nameOf(id), ciphertext) },
-    delete: async (id) => { deps.kept.remove(nameOf(id)) }
+    get: async (id) => deps.kept.get(planName(id)) ?? undefined,
+    set: async (id, ciphertext) => { deps.kept.set(planName(id), ciphertext) },
+    delete: async (id) => { deps.kept.remove(planName(id)) }
   })
   // The sign-in service is asked at its own origin alone.
   const fetch = guardedFetch(deps.fetch, OPENAI_ISSUER).fetch

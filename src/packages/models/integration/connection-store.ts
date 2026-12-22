@@ -5,9 +5,10 @@ import type { StoredChoice } from './model-choice.js'
 import type { EngineModel } from '../engine-port.js'
 import type { KeptText } from './storage.js'
 
-const FILE_VERSION = 1
-const NAME = 'connections'
-const PAID = 'paid'
+export const CONNECTIONS_VERSION = 1
+/** The names the list and the paid switch are kept under. */
+export const CONNECTIONS_NAME = 'connections'
+export const PAID_NAME = 'paid'
 
 export interface ConnectionStore {
   list: () => readonly ModelConnection[]
@@ -31,8 +32,8 @@ export interface ConnectionStore {
 export function createConnectionStore ({ kinds, kept, now }: { readonly kinds: Kinds, readonly kept: KeptText, readonly now: () => number }): ConnectionStore {
   function readAll (): ModelConnection[] {
     try {
-      const parsed = JSON.parse(kept.get(NAME) ?? 'null') as { version?: unknown, connections?: unknown } | null
-      if (parsed?.version !== FILE_VERSION || !Array.isArray(parsed.connections)) return []
+      const parsed = JSON.parse(kept.get(CONNECTIONS_NAME) ?? 'null') as { version?: unknown, connections?: unknown } | null
+      if (parsed?.version !== CONNECTIONS_VERSION || !Array.isArray(parsed.connections)) return []
       const seen = new Set<string>()
       return parsed.connections.map((entry) => connectionOf(kinds, entry)).filter((connection): connection is ModelConnection => {
         if (connection === undefined || seen.has(connection.id)) return false
@@ -49,7 +50,7 @@ export function createConnectionStore ({ kinds, kept, now }: { readonly kinds: K
   const changed = (): void => { for (const listener of [...listeners]) listener() }
   /** Writes first: a list that could not be written is not the list. */
   function save (next: ModelConnection[]): void {
-    kept.set(NAME, JSON.stringify({ version: FILE_VERSION, connections: next }))
+    kept.set(CONNECTIONS_NAME, JSON.stringify({ version: CONNECTIONS_VERSION, connections: next }))
     connections = next
     changed()
   }
@@ -93,10 +94,10 @@ export function createConnectionStore ({ kinds, kept, now }: { readonly kinds: K
       save(connections.filter((connection) => connection.id !== id))
       return true
     },
-    paid: () => kept.get(PAID) === 'on',
+    paid: () => kept.get(PAID_NAME) === 'on',
     setPaid (on) {
-      if (on) kept.set(PAID, 'on')
-      else kept.remove(PAID)
+      if (on) kept.set(PAID_NAME, 'on')
+      else kept.remove(PAID_NAME)
       changed()
     },
     onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
