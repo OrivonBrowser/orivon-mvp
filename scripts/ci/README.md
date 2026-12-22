@@ -15,6 +15,8 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `live-session.mjs` | Starts `.github/workflows/live-session.yml` and drives Orivon on one runner step by step from a terminal (section Live sessions) |
 | `eth-canary.mjs` | Runs the live `.eth` spec once per setting a computer can have (clock, time zone, language, profile path) and writes the table of what opened; `eth-canary-packaged.mjs` opens one `.eth` site in an installed package over Chromium's DevTools port; `eth-canary-sites.mjs` is the list of sites (section The eth canary) |
 | `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost), each in a network namespace of its own, and writes the table (section The eth canary) |
+| `eth-canary-network-table.mjs` | The words of that table |
+| `eth-canary-sleep.mjs` | The bad-network rows where the computer sleeps and wakes |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
 ## The rules
@@ -194,6 +196,16 @@ what opening means), how much of the page's files had arrived, and how old the b
 A row on a slowed line waits 300 s for the whole page. A `known` mark is removed only once its row opens repeatedly.
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
+
+A `sleep-` row (`eth-canary-sleep.mjs`) puts the computer to sleep with the first page open, or while it loads: every
+process of the browser is stopped, the namespace's link goes down, and on waking every connection from before has its
+packets dropped for good. Then a second name opens in a new tab and the first is reloaded, each to show within 20 s
+of what the first load took. Both clocks move during the sleep, as on Windows: no runner can be made to stand its
+monotonic clock still, as a suspended Linux or macOS machine does. The 40 minute and 5 hour rows run only when named:
+
+```bash
+gh workflow run eth-canary.yml --ref <branch> -f rows=sleep-40m,sleep-40m-late,sleep-5h
+```
 
 A `filtered` row gives the namespace a provider of its own, `eth-canary-filter.mjs`: its DNS server at 10.213.0.1 answers
 the names in `FILTERED` wrongly and passes the rest to the runner's upstream, and the names it takes to its own server
