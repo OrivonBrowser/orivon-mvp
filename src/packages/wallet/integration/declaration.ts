@@ -46,18 +46,18 @@ export const ACCOUNT_DECLARATION: AccountIntegration = {
 /** The declaration id of the Ethereum Crypto, and what the person reads of it. */
 export const ETH_CRYPTO_DECLARATION_ID = 'crypto-eth'
 export const ETH_CRYPTO_NAME = 'Orivon Ethereum'
-export const ETH_HOST_ENTRY = 'eth.html'
 export const ETH_HOST_SCRIPT_PATH = '/eth-host.js'
+export const ETH_HOST_ENTRY = 'eth-host.js'
 /** The code the Ethereum Crypto reads the chain through: the read functions alone, so it can move no coin. */
 export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
 
-/** The Ethereum Crypto: a page host that builds the requests an Account signs for ETH_0_1 and reads them for the person. It declares no network and no grant but the reads of the chain. */
+/** The Ethereum Crypto: a Worker that builds the requests an Account signs for ETH_0_1 and reads them for the person. It declares no network and no grant but the reads of the chain. */
 export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   type: 'crypto',
   id: ETH_CRYPTO_DECLARATION_ID,
   name: ETH_CRYPTO_NAME,
   icon: ETHEREUM_MARK,
-  hosting: 'page',
+  hosting: 'worker',
   entry: ETH_HOST_ENTRY,
   codes: ['ETH_0_1'],
   uses: [{ code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' }]
@@ -66,18 +66,18 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
 /** The declaration id of the Bitcoin Crypto, and what the person reads of it. */
 export const BTC_CRYPTO_DECLARATION_ID = 'crypto-btc'
 export const BTC_CRYPTO_NAME = 'Orivon Bitcoin'
-export const BTC_HOST_ENTRY = 'btc.html'
 export const BTC_HOST_SCRIPT_PATH = '/btc-host.js'
+export const BTC_HOST_ENTRY = 'btc-host.js'
 /** The code the Bitcoin Crypto reads the chain through: the read functions alone, so it can move no coin. */
 export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
 
-/** The Bitcoin Crypto: a page host that builds the requests an Account signs for BTC_0_1 and reads them for the person. It declares no network and no grant but the read of the funding transactions, which it does without. */
+/** The Bitcoin Crypto: a Worker that builds the requests an Account signs for BTC_0_1 and reads them for the person. It declares no network and no grant but the read of the funding transactions, which it does without. */
 export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   type: 'crypto',
   id: BTC_CRYPTO_DECLARATION_ID,
   name: BTC_CRYPTO_NAME,
   icon: BITCOIN_MARK,
-  hosting: 'page',
+  hosting: 'worker',
   entry: BTC_HOST_ENTRY,
   codes: ['BTC_0_1'],
   uses: [{ code: BTC_READ_CODE, optional: true, why: 'Reads the transactions a payment you are asked to sign spends from, so the fee is known, from your Bitcoin nodes.' }]
@@ -86,27 +86,27 @@ export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
 /** The declaration id of the Nostr Crypto, and what the person reads of it. */
 export const NOSTR_CRYPTO_DECLARATION_ID = 'crypto-nostr'
 export const NOSTR_CRYPTO_NAME = 'Orivon Nostr'
-export const NOSTR_HOST_ENTRY = 'nostr.html'
 export const NOSTR_HOST_SCRIPT_PATH = '/nostr-host.js'
+export const NOSTR_HOST_ENTRY = 'nostr-host.js'
 
-/** The Nostr Crypto: a page host that builds the requests an Account signs for NOSTR_0_1 and reads them for the person. It declares no network and no grant: it reads nothing but the request it is given. */
+/** The Nostr Crypto: a Worker that builds the requests an Account signs for NOSTR_0_1 and reads them for the person. It declares no network and no grant: it reads nothing but the request it is given. */
 export const NOSTR_CRYPTO_DECLARATION: CryptoIntegration = {
   type: 'crypto',
   id: NOSTR_CRYPTO_DECLARATION_ID,
   name: NOSTR_CRYPTO_NAME,
   icon: NOSTR_MARK,
-  hosting: 'page',
+  hosting: 'worker',
   entry: NOSTR_HOST_ENTRY,
   codes: ['NOSTR_0_1']
 }
 
-/** The declaration id of the row that reads `bitcoin:` links as payments, its page and the script of its page. */
+/** The declaration id of the row that reads `bitcoin:` links as payments, and its script. */
 export const LINKS_DECLARATION_ID = 'bitcoin-links'
 export const LINKS_NAME = 'Orivon Bitcoin payment links'
-export const LINKS_ENTRY = 'links.html'
 export const LINKS_SCRIPT_PATH = '/links.js'
+export const LINKS_ENTRY = 'links.js'
 
-/** The links row: a hidden page that reads the links of its scheme as the person follows them. It asks nothing of the person but the grant its type carries, holds no key and signs nothing: the browser opens the payment sheet. */
+/** The links row: a Worker that reads the links of its scheme as the person follows them. It asks nothing of the person but the grant its type carries, holds no key and signs nothing: the browser opens the payment sheet. */
 export const LINKS_DECLARATION: LinkSchemeIntegration = {
   type: 'link-scheme',
   id: LINKS_DECLARATION_ID,
@@ -114,7 +114,7 @@ export const LINKS_DECLARATION: LinkSchemeIntegration = {
   icon: ORIVON_MARK,
   schemes: ['bitcoin'],
   opens: 'payment',
-  hosting: 'page',
+  hosting: 'worker',
   entry: LINKS_ENTRY
 }
 
