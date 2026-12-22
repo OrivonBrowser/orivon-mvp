@@ -17,6 +17,8 @@ export const NOT_AVAILABLE_WORDS = 'Not available in a private window'
 export const NOT_AVAILABLE_HOW = 'To use it here, turn on Allow in private windows for it in a normal window, under Integrations.'
 /** What a Crypto or an Address list earns when every test at install passed and one of them expected an answer. */
 export const VERIFIED_WORDS = 'Verified implementation'
+/** What one of the build's own packages says in place of that: its vectors ran in the build's tests (the page of the integration says the same, from main). */
+export const CAME_WITH_BROWSER_WORDS = 'Came with this browser'
 
 /** Where `orivon://wallet` shows each built-in Account: the saved logins are one card. */
 const WALLET_PLACE: Readonly<Record<string, string>> = {

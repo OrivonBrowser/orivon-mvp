@@ -1,6 +1,8 @@
-// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with four things changed.
+// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with six things changed.
 // The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; the publisher
-// recorded is the one the build read; and a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`).
+// recorded is the one the build read; a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`);
+// the question's rating of a node (`connectionOf`) is left out, since the question is never shown; and, only where the caller asks (`testHosts`), a package the build
+// carries starts no test host: its files are held to the hash the build embedded, and the build's tests run the vectors (`carriedByBuild`, `../integrations/carried-checks.ts`).
 // Every site the build adds is scored as an install scores it, and a carried extension keeps the judgement that score gives it.
 // Every other check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
@@ -12,6 +14,7 @@ import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.
 import { originOf } from '../integrations/install-entry-points.js'
 import { ownRowsOf } from '../integrations/listed-origins.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
+import { cameWithBuildOf } from '../integrations/carried-checks.js'
 import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
@@ -19,7 +22,7 @@ import type { Turns } from '../integrations/turns.js'
 import { answerAsDrawn } from './as-drawn.js'
 import { landClaimsOnce } from './claims-landed.js'
 import type { Holds } from './holds.js'
-import type { ListedSite } from './listed.js'
+import type { BuildFacts, ListedSite } from './listed.js'
 import { sleep } from './launch.js'
 import type { QuitNotice } from './launch.js'
 import { overFiles } from './over-files.js'
@@ -30,7 +33,7 @@ import type { PreinstallResult, Preinstaller } from './run.js'
 import type { PreinstalledSite } from './sites.js'
 
 export interface StartPreinstallsDeps {
-  /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, updates) are left out here; the extensions a site carries are added as a first start adds them. */
+  /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, updates, the rating of a node) are left out here; the extensions a site carries are added as a first start adds them. */
   readonly install: InstallRunDeps
   /** The turns the install and the removals share, so a pre-install never overlaps either. */
   readonly turns: Turns
@@ -42,6 +45,8 @@ export interface StartPreinstallsDeps {
   readonly sites: readonly ListedSite[]
   /** The origins of the packages the build carries: the protocol rows this pre-install adds from one of them, for the schemes its checked manifest declares, serve those schemes whatever program the system hands the links to. A vendored site is none of them. Absent, no row is the build's. */
   readonly packageOrigins?: ReadonlySet<string>
+  /** Absent, every package is held to every check a person's install makes, test hosts included. `not-for-carried`: a package the build carries starts no test host (`carriedByBuild`). Only the two starts of the install subsystem ask for it (the first pass of a start and its background rounds); a person's Try again never does. */
+  readonly testHosts?: 'not-for-carried'
   /** The quit's notice (`launch.ts`): a try under way is ended by it and nothing is begun after it. */
   readonly quit?: QuitNotice
   /** Whether a site given up is tried again at each start (`PreinstallDeps.retriedAtStart`). */
@@ -78,12 +83,16 @@ function ownOf (deps: StartPreinstallsDeps): IsOwn {
 
 /** The pre-installer of `deps.sites`, over a record read afresh from the profile's file. */
 function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
-  const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, siteExtensions, ...base } = deps.install
+  // The question's rating of a node is read for a question that a first start never shows, and waits for a provider's answer.
+  const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, connectionOf: _connectionOf, siteExtensions, ...base } = deps.install
   // An extension a packet carries is added without a question and pinned, and one the browser carried unpacked under the package the build pairs with the packet's site is taken over by it.
   const carried: SiteExtensions | undefined = siteExtensions === undefined
     ? undefined
     : { ...siteExtensions, install: async (file, caller) => await siteExtensions.install({ ...file, preinstall: { holds: base.packageNames.paired } }, caller) }
   const own = ownOf(deps)
+  // What the build vouches for about each packet it embedded: only a site read from its own packet store has it, and only the origins of the packages it carries are asked.
+  const vouched = new Map(deps.sites.flatMap((listed) => listed.fromBuild === undefined ? [] : [[listed.site, listed.fromBuild] as const]))
+  const carriedBy = (site: PreinstalledSite, origin: string): BuildFacts | undefined => deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true ? undefined : vouched.get(site)
   return createPreinstaller({
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
@@ -93,6 +102,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ...(deps.holds === undefined ? {} : { holds: deps.holds }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
+    checkedByBuild: (site, origin) => carriedBy(site, origin) !== undefined,
     settle: (site, origin) => {
       // The protocol rows the build adds are the browser's own: among the schemes that share an identity they stand after every earlier own row and ahead of any a person added.
       base.integrations.change((entries) => ({ ok: true, entries: landOwnClaims(entries, own, origin) }))
@@ -106,11 +116,13 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     },
     runnerFor: (site, origin, files, notices) => {
       const declared = declaredBy(site, files)
+      const carriedFacts = carriedBy(site, origin)
       return createInstallRunner({
         ...base,
         ...overFiles(base, deps.userData, origin, files),
         ...(carried === undefined ? {} : { siteExtensions: carried }),
         ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
+        ...(carriedFacts === undefined ? {} : { carriedByBuild: cameWithBuildOf(origin, declared, carriedFacts.describe) }),
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)
           return answerAsDrawn(spec)

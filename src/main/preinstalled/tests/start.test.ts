@@ -376,3 +376,63 @@ describe('an extension a packet carries', () => {
     expect(installs[0]?.preinstall).toBeUndefined()
   })
 })
+
+describe('a package the build carries starts no test host', () => {
+  const chat = { type: 'protocol', id: 'chat', name: 'Chat', schemes: ['tg', 'chatnet'], entry: 'protocol.html' } as Integration
+  const chatted = { integrations: [chat], files: { 'protocol.html': '<!doctype html><title>protocol</title>' }, manifest: { id: 'orivon.fixture', name: 'Fixture' } }
+  const serving: ConformanceInvoke = async (fn, args) => {
+    if (fn === 'read' || !['tg', 'chatnet'].includes(String(args[0]))) throw Object.assign(new Error('invalid'), { code: 'invalid' })
+    return fn === 'canonical' ? { name: String(args[1]).toLowerCase(), refusal: null } : { mountId: 'm1', identity: null, problem: null, detail: null }
+  }
+  const started = vi.fn()
+  const nodes: NodeHosting = { start: async () => { started(); return { ok: true, invokeFor: (): ConformanceInvoke => serving, end: async () => {} } } }
+  const PAIRED_ORIGIN: PairedNames = (name, origin) => name === 'orivon.fixture' && origin === ORIGIN
+  const connectionOf = vi.fn(async () => 'not rated' as const)
+  const attempt = async (over: { readonly fromBuild?: boolean, readonly origins?: ReadonlySet<string>, readonly testHosts?: 'unasked' } = {}) => {
+    started.mockClear()
+    connectionOf.mockClear()
+    const listed = await listedFrom(rig({ site: chatted, paired: PAIRED_ORIGIN }), ['chat'])
+    const made = rig({ paired: PAIRED_ORIGIN })
+    const lines: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { lines.push(String(line)) })
+    try {
+      const results = await startPreinstalls({
+        install: { ...made.deps, nodes, connectionOf },
+        turns: createTurns(),
+        userData: made.userData,
+        privateSession: false,
+        sites: [over.fromBuild === false ? listed : { ...listed, fromBuild: {} }],
+        packageOrigins: over.origins ?? new Set([ORIGIN]),
+        ...(over.testHosts === 'unasked' ? {} : { testHosts: 'not-for-carried' as const })
+      })
+      return { results, made, line: lines.find((each) => each.startsWith('[preinstalled] the pass took')) }
+    } finally {
+      warn.mockRestore()
+    }
+  }
+
+  it('starts none for a packet read from the packet store the build embedded, records no test count for it and says so in the pass\'s line', async () => {
+    const { results, made, line } = await attempt()
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(started).not.toHaveBeenCalled()
+    expect(made.integrations.grants.get(integrationPrincipal(ORIGIN, 'chat') ?? '')?.conformance).toBeUndefined()
+    expect(line).toMatch(/ \(installed; checked by the build\)$/)
+  })
+
+  it('never asks a Web3 Score provider how a node is rated, since a first start shows no question', async () => {
+    await attempt()
+    expect(connectionOf).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a packet a test hands in by folder, which is not the build\'s', { fromBuild: false }],
+    ['a site whose origin is none of the packages the build carries', { origins: new Set(['https://elsewhere.example']) }],
+    ['a start that does not ask for the build\'s path, as a person\'s Try again does not', { testHosts: 'unasked' as const }]
+  ])('starts the host and counts the tests for %s', async (_what, over) => {
+    const { results, made, line } = await attempt(over)
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(started).toHaveBeenCalled()
+    expect(made.integrations.grants.get(integrationPrincipal(ORIGIN, 'chat') ?? '')?.conformance).toBeDefined()
+    expect(line).toMatch(/ \(installed\)$/)
+  })
+})

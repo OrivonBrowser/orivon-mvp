@@ -184,3 +184,24 @@ describe('the host of a list', () => {
     expect(await checked(ledger, { offeredLists: () => [] })).not.toHaveProperty('refusal')
   })
 })
+
+describe('what the packet\'s listing declares of each list, which the first start pins it under', () => {
+  it('is what the page of the list answers to describe, for its own coin and for any other', () => {
+    for (const list of WALLET_LISTS) {
+      const page = answersOf(list)['describe']
+      for (const coin of ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']) expect(WALLET_PACKET.describes?.(list.id, coin as never), `${list.id} for ${coin}`).toEqual(page?.(undefined, coin))
+    }
+  })
+
+  it('names no description for an id the packet has no list of', () => {
+    expect(WALLET_PACKET.describes?.('no-such-list', 'ETH_0_1')).toBeUndefined()
+  })
+
+  it('pins every list under a description that fits its coin\'s keys', () => {
+    for (const list of WALLET_LISTS) {
+      const answer = WALLET_PACKET.describes?.(list.id, list.code as never)
+      if (answer?.kind !== 'derivation') throw new Error(`${list.id} has no derivation`)
+      expect(pinOfList({ id: list.id, code: list.code as never, label: list.name, ...answer })).toBe(pinOfList(info(list)))
+    }
+  })
+})

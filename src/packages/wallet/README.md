@@ -16,7 +16,7 @@ accounts. What this package holds is what an installed Account, Crypto or Addres
 | `nostr/` | The Crypto of `NOSTR_0_1` (`CRYPTO_RULES_0_2`): `crypto.ts` prepares the request of `signEvent` and verifies the signed event, `facts.ts` reads an event with the browser's decoder into the sheet's facts, `provider.ts` is the four functions, `host.ts` the page script. It holds no network and no key, and answers `unsupported-operation` to the cipher calls, which the Account does | No: plain TypeScript for a Chromium page |
 | `links/` | The links row: the `bitcoin:` reader (`bip321.ts`, `bech32.ts`), what a link asks as a payment request and every sentence the person is told (`plan.ts`), the answer in the module's shape (`row.ts`) and its hidden page's script (`host.ts`, answering `LINK_PAYMENT_0_1`) | No: plain TypeScript for a Chromium page |
 | `lists/` | What runs in a list's page: the `ADDRESS_LIST_0_1` answers (`answers.ts`) and the host that finds its list from the path it is served at (`host.ts`) | No: plain TypeScript for a Chromium page |
-| `main/index.ts` | The door: `WALLET_PACKET`, the listing core's list of packets takes | No |
+| `main/index.ts` | The door: `WALLET_PACKET`, the listing core's list of packets takes, with `describes`, the description each Address list answers (read from `integration/lists.ts`'s `describeList`, the table the list's page answers from) | No |
 | `tests/` | The no-privilege test, the import-graph test over the page scripts, the packet's assembly | Plain vitest |
 
 **How a phrase rests.** The host makes a random data key, seals only that key through `orivonIntegration.secrets` (the browser's main process sees the key, never the phrase) and seals the phrase under it with AES-GCM

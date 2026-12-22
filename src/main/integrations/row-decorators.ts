@@ -1,6 +1,8 @@
 // What the domain adds to the list `pageList` built, once it knows more than the registry holds: a Web3 Score provider's block list, a Crypto's
 // verified mark, the folder an unpacked integration was loaded from, and the order a fresh profile holds the browser's own rows in.
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
+import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
@@ -30,12 +32,35 @@ export function withBlockLists (list: PageList, facts: BlockListFacts): PageList
   }
 }
 
-/** `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it. */
-export function withVerified (list: PageList, isVerified: (id: string) => boolean): PageList {
+/**
+ * The ids of the rows whose record earned the mark (`verified`), and of the rows of a package the build carries whose record holds no count of tests (`carried`): the build's own tests ran their vectors.
+ * `isCarried` says whether the build's list pairs an origin with a package; absent, no row is.
+ */
+export function checkedRows (entries: readonly IntegrationEntry[], grantOf: (principal: NonNullable<IntegrationEntry['principal']>) => IntegrationGrant | undefined, isCarried: ((origin: string) => boolean) | undefined): { readonly verified: ReadonlySet<string>, readonly carried: ReadonlySet<string> } {
+  const verified = new Set<string>()
+  const carried = new Set<string>()
+  for (const row of entries) {
+    const grant = row.principal === undefined ? undefined : grantOf(row.principal)
+    if (grant === undefined) continue
+    if (isVerifiedImplementation(grant.conformance)) verified.add(row.id)
+    else if (grant.conformance === undefined && row.origin !== undefined && isCarried?.(row.origin) === true) carried.add(row.id)
+  }
+  return { verified, carried }
+}
+
+/**
+ * `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it, and 'cameWithBrowser' on each such row that `isCarried` says
+ * came with the build and records no count of tests: the row says that in place of the mark it cannot earn.
+ */
+export function withVerified (list: PageList, isVerified: (id: string) => boolean, isCarried: (id: string) => boolean = () => false): PageList {
   const asked = (row: PageRow): boolean => row.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.includes(row.key) : row.type === 'address-list' && LISTABLE_CODES.includes(row.key)
   return {
     ...list,
-    rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
+    rows: list.rows.map((row) => {
+      if (row.builtIn || !asked(row)) return row
+      if (isVerified(row.id)) return { ...row, verified: true as const }
+      return isCarried(row.id) ? { ...row, cameWithBrowser: true as const } : row
+    })
   }
 }
 

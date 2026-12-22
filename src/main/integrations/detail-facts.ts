@@ -39,6 +39,8 @@ export interface DetailFactsSources {
   readonly keyChanged?: DetailFacts['keyChanged']
   /** Why the newer version of a site is not applied; read at each ask, since the updates start after the pages. */
   readonly updateHeldBack?: DetailFacts['updateHeldBack']
+  /** Whether the site is one of the packages the build carries; read at each ask, so its page says it came with the browser in place of a count of tests. */
+  readonly carried?: DetailFacts['carried']
   /** Whether a record this version cannot read holds the files of a site. */
   readonly keptFiles?: DetailFacts['keptFiles']
   /** Whether the person switched off the standard that defines a code; read at each ask. */
@@ -98,6 +100,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
+    ...(sources.carried === undefined ? {} : { carried: sources.carried }),
     ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles }),
     ...(sources.standardOff === undefined ? {} : { standardOff: sources.standardOff }),
     ...(sources.folderName === undefined ? {} : { folderName: sources.folderName })

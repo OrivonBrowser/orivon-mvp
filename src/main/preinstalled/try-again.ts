@@ -1,5 +1,5 @@
-// The person's Try again on a name resolver the build lists that is not added: it gives the packet a fresh run of tries and runs the pre-install of that one packet, the
-// pre-install a start runs, so every check of the install stands and nothing is added that a start would refuse. One try at a packet at a time. No Electron.
+// The person's Try again on a name resolver the build lists that is not added: it gives the packet a fresh run of tries and runs the pre-install of that one packet with every check an
+// install makes, test hosts included: more than a start's own passes make of a package the build carries, which start none. One try at a packet at a time. No Electron.
 import type { Holds } from './holds.js'
 import type { ListedSite } from './listed.js'
 import type { ResolverPackets } from './pending.js'
@@ -9,7 +9,7 @@ export interface TryAgainDeps {
   readonly packets: ResolverPackets
   /** The packets the build lists. */
   readonly sites: readonly ListedSite[]
-  /** The ordinary pre-install of the sites it is given: the one a start runs, whatever it says of each. */
+  /** The pre-install of the sites it is given, held to every check an install makes, test hosts included (the way that starts none for a package the build carries is asked only by a start's own passes). */
   readonly run: (sites: readonly ListedSite[]) => Promise<unknown>
   /** Told after every try that ran, whether it added the packet or not, so what the router and the page read is the record's. */
   readonly ended: () => Promise<void>

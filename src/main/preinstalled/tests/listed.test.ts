@@ -51,6 +51,17 @@ describe('the sites a run lists', () => {
     await expect(listed?.read?.()).rejects.toThrow(/ENOENT/)
   })
 
+  it('vouch for a packet read from the packet store the build embedded, with the descriptions its listing declares, and for none the build embedded no folder for', () => {
+    const describes = (): undefined => undefined
+    const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER, describes }
+    const embedded = `sha256:${'c'.repeat(64)}`
+    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded, namespaces: [], look: NO_LOOK, declarations: [] }], storeDir()).packets
+    expect(listed?.fromBuild).toEqual({ describe: describes })
+    const { describes: _declared, ...undescribed } = packet
+    expect(listSites([undescribed], [], [{ store: 'fixture', bundleHash: embedded, namespaces: [], look: NO_LOOK, declarations: [] }], storeDir()).packets[0]?.fromBuild).toEqual({})
+    expect(listSites([packet], [], [], storeDir()).packets[0]?.fromBuild).toBeUndefined()
+  })
+
   it('have no way to read a site the build embedded no folder for', () => {
     const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
     const listed = listSites([packet], [vendored], [], storeDir())
@@ -144,6 +155,22 @@ describe('the list a spec hands a test build', () => {
     expect(all.packets.map((each) => each.site.folder)).toEqual(['compiled'])
     expect(all.sites.map((each) => each.site.folder)).toEqual(PREINSTALLED_SITES.map((site) => site.folder))
     vi.doUnmock('../../../packages/preinstalled.js')
+  })
+
+  it('vouches for the build\'s packets, unless the test build asks for every check', async () => {
+    const packet: PacketListing = { name: 'compiled', address: 'compiled.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
+    vi.resetModules()
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.doMock('../embedded.js', () => ({ embeddedPackets: () => [{ store: 'compiled', bundleHash: `sha256:${'c'.repeat(64)}`, namespaces: [], look: NO_LOOK }, { store, bundleHash: `sha256:${'d'.repeat(64)}`, namespaces: [], look: NO_LOOK, declarations: [] }] }))
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    expect(seamed.listedSites({}).packets.map((each) => each.fromBuild)).toEqual([{}])
+    expect(seamed.listedSites({ ORIVON_TEST_PACKET_CHECKS: ' full ' }).packets.map((each) => each.fromBuild)).toEqual([undefined])
+    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: 'list' }).sites.map((each) => each.fromBuild)).toEqual(PREINSTALLED_SITES.map(() => undefined))
+    expect(seamed.listedSites({ ORIVON_TEST_PACKET_CHECKS: 'full', ORIVON_TEST_PREINSTALLED_SITES: 'list' }).sites.map((each) => each.fromBuild)).toEqual(PREINSTALLED_SITES.map(() => undefined))
+    expect(seamed.listedSites({ ORIVON_TEST_PACKET_CHECKS: 'other' }).packets.map((each) => each.fromBuild)).toEqual([{}])
+    vi.doUnmock('../../../packages/preinstalled.js')
+    vi.doUnmock('../embedded.js')
   })
 
   it('keeps the packets of the build when a file lists only sites, and adds none when its packets are empty', async () => {

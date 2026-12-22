@@ -50,6 +50,8 @@ export interface PreinstallDeps {
   readonly holds?: Holds
   /** The clock the pass times each site with, in milliseconds; absent, the real one. */
   readonly now?: () => number
+  /** Whether `site`'s try starts no test host because the build carries its files (`carriedByBuild`): the pass's line says so beside the try, so a start that held on to a host is told from one that ran none. Said only of a try that added the site or found it held. Absent, no try is. */
+  readonly checkedByBuild?: (site: PreinstalledSite, origin: string) => boolean
 }
 
 export interface Preinstaller {
@@ -229,7 +231,7 @@ async function tryEach (deps: PreinstallDeps, again: boolean, results: Preinstal
     const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
     const tried = (deps.now ?? Date.now)()
     const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
-    timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome})`)
+    timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome}${(outcome === 'installed' || outcome === 'present') && deps.checkedByBuild?.(listed.site, origin) === true ? '; checked by the build' : ''})`)
     leave?.()
     // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
     if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
