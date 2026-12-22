@@ -60,6 +60,23 @@ describe('the protocols a light client proves names for', () => {
   })
 })
 
+describe('what a load waits for before its own deadline', () => {
+  it('is the light client, for the names it proves and no fixture name', async () => {
+    let synced = (): void => {}
+    const sync = new Promise<void>((resolve) => { synced = resolve })
+    const registry = new ProtocolRegistry(ethereumNames(config({ 'fixture.eth': `ipfs://${CID}` }), deps(true), { provider, ccipRequest, ready: () => sync }))
+    for (const host of ['a.eth', 'a.og']) expect(registry.ready(host), host).toBeInstanceOf(Promise)
+    expect(registry.ready('fixture.eth')).toBeUndefined()
+    let over = false
+    const wait = registry.ready('a.eth')?.then(() => { over = true })
+    await Promise.resolve()
+    expect(over).toBe(false)
+    synced()
+    await wait
+    expect(over).toBe(true)
+  })
+})
+
 describe('a `.og` name whose history the light client cannot prove', () => {
   const PASSING = VECTORS.find((one) => one.id === 'unwrapped-passes') as (typeof VECTORS)[number]
   const HEAD = bundledCensus.block + 60_000

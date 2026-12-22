@@ -123,9 +123,11 @@ export function ethereumNames (config: HostConfig, deps: HostDeps, state: LightC
     return [...(fixtures === undefined || namespace === undefined ? [] : [createFixtureResolver(fixtures, namespace, config.fixturesNotSyncedMs)]), real]
   }
   const off = 'off' in state
+  // A load of a name the client proves waits for the client before its own deadline starts.
+  const waiting = (resolver: NameResolver): NameResolver => off || state.ready === undefined ? resolver : { ...resolver, ready: state.ready }
   return [
-    defineProtocol(ENS, { resolvers: resolversOf(ENS, off ? offResolver(state.off, ENS, config.lightClientOffRetryAt) : createEnsResolver({ provider: state.provider, ccipRequest: state.ccipRequest })) }),
-    defineProtocol(OG, { resolvers: resolversOf(OG, off ? offResolver(state.off, OG, config.lightClientOffRetryAt) : createOgResolver({ provider: state.provider, servers: state.servers })) })
+    defineProtocol(ENS, { resolvers: resolversOf(ENS, off ? offResolver(state.off, ENS, config.lightClientOffRetryAt) : waiting(createEnsResolver({ provider: state.provider, ccipRequest: state.ccipRequest }))) }),
+    defineProtocol(OG, { resolvers: resolversOf(OG, off ? offResolver(state.off, OG, config.lightClientOffRetryAt) : waiting(createOgResolver({ provider: state.provider, servers: state.servers }))) })
   ]
 }
 
