@@ -4,15 +4,13 @@
 // sleep at a time. No Electron: what makes a host and what reads the machine's memory are injected, so the pressure rule, the private-window rule
 // and the end of a host run under plain vitest.
 import { TEST_HOST_MARK, parsePrincipal, parseTestPrincipal } from '../../broker/policy/principal.js'
-import type { IntegrationType } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { createStartHold } from './start-hold.js'
-import { HostSupervisor } from './host-process.js'
-import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
+import { HostSupervisor, type HostMessage, type HostPort, type HostProcessAdapter } from './host-process.js'
 import { hostLabel } from './host-label.js'
 import { createRefusalLog } from './host-refusal-log.js'
 import { MEMORY_CHECK_MS, isLow } from './memory-pressure.js'
@@ -62,8 +60,7 @@ export interface HostSpec {
   readonly source: HostSource
   /** Set for a component integration: what its host document runs and answers. */
   readonly component?: ComponentLaunch
-  /** Set for a host that runs as a Worker of a shared page (`shared-host.ts`): the path of its script in the bundle, and the declaration's type, which says who may share the page with it. */
-  readonly worker?: { readonly script: string, readonly type: IntegrationType }
+  readonly worker?: import('./share-group.js').WorkerScript
 }
 
 /** What happened to a host, for whoever keeps its health: its document came up, it stopped when nobody asked it to, or it is gone. */

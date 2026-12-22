@@ -13,6 +13,12 @@ const PAYMENT_TYPES: readonly IntegrationType[] = ['crypto', 'link-scheme', 'pay
 
 export const familyOf = (type: IntegrationType): ShareFamily => PAYMENT_TYPES.includes(type) ? 'payments' : 'reads'
 
+/** What a host that runs as a Worker is started from (`HostSpec.worker`): the path of its script in the bundle, and the declaration's type, which says who may share its page. */
+export interface WorkerScript {
+  readonly script: string
+  readonly type: IntegrationType
+}
+
 /** Whether `bundleHash` is the hash of a packet this build carries for `origin`. */
 export type IsCarried = (origin: string, bundleHash: string) => boolean
 
