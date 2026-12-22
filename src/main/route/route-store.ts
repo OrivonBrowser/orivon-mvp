@@ -9,12 +9,12 @@
 // (absent: the build's own, which is also what an older build reads a key it does not know as). `tunnels` records, once, which
 // installed integration the shared key `integration` stands for, read from the registry's list beside the file.
 import { copyFileSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelEntry, TunnelKind } from './route-state.js'
 import { allProfiles, profileOf } from './site-partition.js'
+import { NO_TUNNEL, tunnelsBeside } from './tunnels-beside.js'
 import { SHARED_INSTALLED_KEY, SOCKS5_KEY, defaultTunnelOfBuild, followRecordedTunnels, keepTunnelKey } from './tunnel-keys.js'
 import type { Profile } from './site-partition.js'
 
@@ -73,28 +73,6 @@ function apartOfFile (file: Record<string, unknown>): Record<Profile, Set<string
     kept[profile] = listed
   }
   return kept
-}
-
-/** Recorded as the shared key's integration when it could stand for any of several tunnels: no tunnel answers to it, so what is kept under it is refused. */
-const NO_TUNNEL = 'integration:none'
-
-/** What the registry's list beside `path` says of installed tunnels: the active one (null for none) and whether it lists any; undefined when the list cannot be read now. */
-function tunnelsBeside (path: string): { readonly active: string | null, readonly any: boolean } | undefined {
-  let raw: string
-  try {
-    raw = readFileSync(join(dirname(path), 'integrations', 'installed.json'), 'utf8')
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? { active: null, any: false } : undefined
-  }
-  try {
-    const listed = recordOf(JSON.parse(raw))?.entries
-    if (!Array.isArray(listed)) return undefined
-    const tunnels = listed.map(recordOf).filter((entry) => entry?.type === 'tunnel' && typeof entry.principal === 'string')
-    const principal = tunnels.find((entry) => entry?.state === 'on')?.principal
-    return { active: typeof principal === 'string' ? principal : null, any: tunnels.length > 0 }
-  } catch {
-    return undefined
-  }
 }
 
 /** The origins of `listed` that are exactly the origin the broker would derive; undefined when `listed` is present but not a list. */
