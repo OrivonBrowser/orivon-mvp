@@ -9,7 +9,7 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 `private-session.ts` makes, marks, removes and sweeps the directories of private sessions, and
 `private-extensions.ts` gives a new one the extensions its opener allows in private windows, with a copy of their data;
 `partition-folders.ts` renames, before any session is made, each `Partitions/<kind>-<64 hex>` folder to the 32-digit name its session opens (ADR-0110), never copying or deleting;
-`shipped-code.ts` loads the compiled form of the bundle a package carries (ADR-0121), and where there is none
+`shipped-code.ts` loads the compiled form of the bundle a package carries (ADR-0123), and where there is none
 `compile-cache.ts` turns on Node's compile cache, in a folder every profile shares (`docs/development/packaging.md` section Compiled code cache);
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;

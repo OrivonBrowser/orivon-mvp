@@ -1023,7 +1023,7 @@ form, and every other build keeps one of its own.
 Electron as Node over `out/main/index.js` and writes `index.js.v8-data` (V8's cached data of the outer code) and
 `index.js.v8-data.json` (the SHA-256 of the source and of the data) beside it, inside `app.asar`.
 `src/main/launch/shipped-code.ts` compiles with that data only after both hashes match, since V8 checks no more than the
-source's length and the data carries no checksum (ADR-0121).
+source's length and the data carries no checksum (ADR-0123).
 
 - **Only for the packing machine's own system and processor.** V8's data is made by the Electron that will load it, so
   a package for another one gets none, and the build says so. A macOS release packs Apple silicon and Intel on one

@@ -1,4 +1,4 @@
-// The start of a build that carries the main bundle's compiled form, as a package does (ADR-0121): the data is made
+// The start of a build that carries the main bundle's compiled form, as a package does (ADR-0123): the data is made
 // over this build's out/ by the hook's own step, so Electron's real V8 takes it, and removed again afterwards.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

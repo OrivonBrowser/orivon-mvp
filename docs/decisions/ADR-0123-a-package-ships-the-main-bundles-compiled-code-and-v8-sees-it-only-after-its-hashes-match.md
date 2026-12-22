@@ -1,4 +1,4 @@
-# ADR-0121: A package ships the main bundle's compiled code, and V8 sees it only after its hashes match
+# ADR-0123: A package ships the main bundle's compiled code, and V8 sees it only after its hashes match
 
 - **Status:** accepted, provisional
 - **Date:** 2026-12-22
