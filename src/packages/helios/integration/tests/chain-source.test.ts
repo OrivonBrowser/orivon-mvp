@@ -365,6 +365,25 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
     expect(servers.asked).toEqual([])
   })
 
+  it('gives a light client started with a clock two days off the lead, from its first request', async () => {
+    const real = (SHIPPED.timestamp + 40 * DAY) * 1000
+    const local = real - 2 * DAY * 1000
+    vi.setSystemTime(local)
+    const standing = standIn()
+    const servers = beacon()
+    servers.serve(ROOT, real, 600)
+    // Every server tells the time, one that has nothing for the URL included.
+    const fetch = async (url: string): Promise<Response> => {
+      const answer = await servers.fetch(url).catch(() => new Response('', { status: 404 }))
+      answer.headers.set('date', new Date(real).toUTCString())
+      return answer
+    }
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => Date.now(), start: standing.start })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    expect(standing.started[0]?.config.checkpoint).toBe(ROOT)
+    expect(Math.abs((standing.started[0]?.config.clockLeadMs ?? 0) - 2 * DAY * 1000)).toBeLessThan(2000)
+  })
+
   it('says why no checkpoint is usable when the servers a test build lends disagree', async () => {
     const standing = standIn()
     const beacons = beacon()
