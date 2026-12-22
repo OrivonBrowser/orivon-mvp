@@ -55,10 +55,10 @@ describe('the sites a run lists', () => {
     const describes = (): undefined => undefined
     const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER, describes }
     const embedded = `sha256:${'c'.repeat(64)}`
-    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded, namespaces: [], look: NO_LOOK }], storeDir()).packets
+    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded, namespaces: [], look: NO_LOOK, declarations: [] }], storeDir()).packets
     expect(listed?.fromBuild).toEqual({ describe: describes })
     const { describes: _declared, ...undescribed } = packet
-    expect(listSites([undescribed], [], [{ store: 'fixture', bundleHash: embedded, namespaces: [], look: NO_LOOK }], storeDir()).packets[0]?.fromBuild).toEqual({})
+    expect(listSites([undescribed], [], [{ store: 'fixture', bundleHash: embedded, namespaces: [], look: NO_LOOK, declarations: [] }], storeDir()).packets[0]?.fromBuild).toEqual({})
     expect(listSites([packet], [], [], storeDir()).packets[0]?.fromBuild).toBeUndefined()
   })
 
