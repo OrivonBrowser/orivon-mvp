@@ -1,19 +1,29 @@
-// What the Ethereum Crypto answers to `CRYPTO_RULES_0_2` in its host: the address of a public key, the request an Account is to sign for one call of ETH_0_1, the facts the person reads
-// of that request, and the answer built from the signature. Only the browser's wallet calls these, and it asks the person before any signature; the Crypto holds no key and keeps nothing between
-// calls but what `prepare` hands back to `finish`. A refusal is one of the fixed words of the standard.
+// What the Ethereum Crypto answers to `CRYPTO_RULES_0_2` in its host: the address of a public key, what each call of ETH_0_1 is (an answer, a request an Account signs, several
+// confirmed once, or a series the browser keeps), the facts, the risk and who to rate of a request, and the answer built from the signature. Only the browser's wallet calls these,
+// and it asks the person before any signature; the Crypto holds no key and keeps nothing between calls but what `prepare` hands back to `finish`. A refusal is one of the fixed
+// words of the standard. A caller that hands no `about` is answered the request, its carry and its facts alone.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
-import type { CryptoOperation, CryptoRefusal, PlainValue } from '../../../wallet/crypto.js'
+import type { CryptoOperation, CryptoRefusal, PlainValue, SigningSource } from '../../../wallet/crypto.js'
 import { ETH_CODE, ethAddressFromKey } from '../../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../../wallet/eth/eth-code.js'
+import { checkWords } from '../../../wallet/eth/series-reading.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
-import { createEthCrypto } from './crypto.js'
-import { ethFacts } from './facts.js'
+import { conditionOf, MAX_PLAN_STEPS, MAX_STEP_CHECKS } from './asks.js'
+import type { Condition } from './asks.js'
+import { chainOf, createEthCrypto, limited, Refusal } from './crypto.js'
+import { ethFacts, withDangers } from './facts.js'
+import { preparePlan, prepareSeries } from './many.js'
 import { createChainReader } from './net.js'
+import { addSteps, decodeSoFar, EMPTY, factsSoFar, MAX_SO_FAR } from './read-many.js'
+import { RISK_NUMBER, screenEth, subjectsOf } from './risk.js'
 
 /** The longest text a call or an answer carries: the standard's own bound. */
 const MAX_TEXT = 262_144
 const MAX_PAYLOAD = 262_144
+const MAX_RECORD_ID = 128
+const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
 
-const refused = (reason: CryptoRefusal): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
+const refused = (reason: CryptoRefusal, words?: string): { readonly ok: false, readonly reason: CryptoRefusal, readonly words?: string } => ({ ok: false, reason, ...(words === undefined ? {} : { words }) })
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Uint8Array) ? value as Record<string, unknown> : undefined
 
 /** The call of ETH_0_1 as the wallet wrote it, or undefined for text that is not a name and its arguments. */
@@ -23,35 +33,156 @@ function operationOf (text: unknown): CryptoOperation | undefined {
   return read !== undefined && typeof read['name'] === 'string' && Array.isArray(read['args']) ? { name: read['name'], args: read['args'] as readonly PlainValue[] } : undefined
 }
 
+/** What the person is asked to do, finishing 'asks you to'. */
+const ASKS: Readonly<Record<string, string>> = { signMessage: 'sign a message', signTypedData: 'sign typed data', signTransaction: 'sign a transaction' }
+
+/** The calls about a series or a plan the browser keeps, and the answer each gives an id it could not have kept. */
+const RECORD_CALLS: Readonly<Record<string, { readonly do: 'status' | 'cancel', readonly none: null | false }>> = {
+  seriesStatus: { do: 'status', none: null },
+  seriesCancel: { do: 'cancel', none: false },
+  planStatus: { do: 'status', none: null },
+  planCancel: { do: 'cancel', none: false }
+}
+
+const answer = (value: PlainValue): Record<string, unknown> => ({ ok: true, kind: 'answer', value: encodePlain(value, MAX_TEXT) as string })
+
+/** A request a Crypto was asked about, or undefined for one that is not a request of an Account. */
+function requestOf (value: unknown): { readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array } | undefined {
+  const asked = record(value)
+  const payload = asked?.['payload']
+  if (asked === undefined || !(payload instanceof Uint8Array) || payload.length === 0 || payload.length > MAX_PAYLOAD) return undefined
+  const { scheme, path, payloadType } = asked
+  return { scheme: String(scheme), path: String(path), payloadType: String(payloadType), payload }
+}
+
+/** The address of the key the browser asked the Account for the request, at the request's own scheme and path; null when it gave none. */
+function signerOf (keys: unknown, request: { readonly scheme: string, readonly path: string }): string | null {
+  for (const each of Array.isArray(keys) ? keys as unknown[] : []) {
+    const key = record(each)
+    if (key?.['scheme'] === request.scheme && key['path'] === request.path && key['publicKey'] instanceof Uint8Array) return ethAddressFromKey(key['publicKey'])
+  }
+  return null
+}
+
+/** The conditions `checks` of one step carries, as `prepare` wrote them. */
+function conditionsOf (checks: unknown): readonly Condition[] {
+  const read = typeof checks === 'string' ? record(decodePlain(checks, MAX_TEXT)) : undefined
+  const list = Array.isArray(read?.['conditions']) ? read['conditions'] as unknown[] : []
+  return list.slice(0, MAX_STEP_CHECKS).flatMap((each) => conditionOf(each) ?? [])
+}
+
+export interface ToldJob {
+  readonly request: { readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array }
+  readonly keys: unknown
+  readonly about: unknown
+  readonly told: unknown
+  /** The reading the bytes alone give, which what the browser was told adds to. */
+  readonly reading: Record<string, unknown>
+  readonly use: IntegrationCallContext['use']
+}
+
 export interface EthRulesDeps {
   /** The reads of the chain, as `createChainReader` makes them; a test hands its own. */
   readonly reader?: ReturnType<typeof createChainReader>
+  /** Reads a request again with what score providers and name systems say of it; left out, the reading of the bytes stands. */
+  readonly told?: (job: ToldJob) => Promise<Record<string, unknown>> | Record<string, unknown>
 }
 
 /** The functions of `CRYPTO_RULES_0_2` for ETH_0_1, as `OrivonIntegrationHost.provide` takes them. */
 export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementation {
   const reader = deps.reader ?? createChainReader()
+
+  /** The call as something other than a signature: an address, the chain, a batch or a record. Undefined for a call that signs, or one this code has not. */
+  async function prepareOther (operation: CryptoOperation, source: SigningSource, internal: boolean, net: () => EthNetCall): Promise<Record<string, unknown> | undefined> {
+    const { name, args } = operation
+    if (name === 'getAddresses') return answer([source.address])
+    if (name === 'chainId') return answer(Number(await chainOf(limited(net()))))
+    const kept = Object.hasOwn(RECORD_CALLS, name) ? RECORD_CALLS[name] : undefined
+    if (kept === undefined && name !== 'sendSeries' && name !== 'sendPlan') return undefined
+    // A series or a plan is a site's to ask, or an integration's for its site: the browser's own callers never ask one.
+    if (internal) return refused('unsupported-operation')
+    if (kept !== undefined) {
+      const [id] = args
+      return typeof id === 'string' && id.length <= MAX_RECORD_ID ? { ok: true, kind: 'record', record: { do: kept.do, id } } : answer(kept.none)
+    }
+    const prepare = name === 'sendSeries' ? prepareSeries : preparePlan
+    return { ...await prepare(args[0], source, net()) }
+  }
+
   return {
     addressFromKey: (_context: IntegrationCallContext, coin: unknown, publicKey: unknown) => coin === ETH_CODE && publicKey instanceof Uint8Array ? ethAddressFromKey(publicKey) : null,
 
-    prepare: async (context: IntegrationCallContext, coin: unknown, text: unknown, from: unknown) => {
+    prepare: async (context: IntegrationCallContext, coin: unknown, text: unknown, from: unknown, _keys?: unknown, about?: unknown) => {
       const operation = operationOf(text)
-      const source = record(from)
-      if (coin !== ETH_CODE || operation === undefined || source === undefined || typeof source['path'] !== 'string' || typeof source['scheme'] !== 'string' || typeof source['address'] !== 'string') return refused('bad-arguments')
-      const crypto = createEthCrypto({ net: reader(context.use) })
-      const prepared = await crypto.prepare(operation, { accountId: 'host', path: source['path'], scheme: source['scheme'], address: source['address'] })
-      if (!prepared.ok) return refused(prepared.reason)
-      const carry = prepared.carry === undefined ? undefined : encodePlain(prepared.carry, MAX_TEXT)
-      if (carry === null) return refused('failed')
-      return { ok: true, request: { ...prepared.request }, ...(carry === undefined ? {} : { carry }) }
+      const given = record(from)
+      if (coin !== ETH_CODE || operation === undefined || given === undefined || typeof given['path'] !== 'string' || typeof given['scheme'] !== 'string' || typeof given['address'] !== 'string') return refused('bad-arguments')
+      const source: SigningSource = { accountId: 'host', path: given['path'], scheme: given['scheme'], address: given['address'] }
+      const asking = record(about)
+      try {
+        if (asking !== undefined) {
+          const other = await prepareOther(operation, source, asking['internal'] === true, () => reader(context.use))
+          if (other !== undefined) return other
+        }
+        const prepared = await createEthCrypto({ net: reader(context.use) }).prepare(operation, source)
+        if (!prepared.ok) return refused(prepared.reason)
+        const carry = prepared.carry === undefined ? undefined : encodePlain(prepared.carry, MAX_TEXT)
+        if (carry === null) return refused('failed')
+        return {
+          ok: true,
+          request: { ...prepared.request },
+          ...(carry === undefined ? {} : { carry }),
+          ...(asking === undefined ? {} : { asks: ASKS[operation.name] as string }),
+          // A transaction's key is asked for so a reading of several can say who sends them.
+          ...(asking !== undefined && operation.name === 'signTransaction' ? { keys: [{ scheme: source.scheme, path: source.path }] } : {})
+        }
+      } catch (error) {
+        return error instanceof Refusal ? refused(error.reason, error.words) : refused('failed')
+      }
     },
 
-    read: (_context: IntegrationCallContext, coin: unknown, request: unknown) => {
-      const asked = record(request)
-      const payload = asked?.['payload']
-      if (coin !== ETH_CODE || !(payload instanceof Uint8Array) || payload.length === 0 || payload.length > MAX_PAYLOAD) return refused('bad-arguments')
-      const facts = ethFacts(payload)
-      return facts === null ? refused('bad-arguments') : { ok: true, facts }
+    read: async (context: IntegrationCallContext, coin: unknown, request: unknown, keys?: unknown, about?: unknown, told?: unknown) => {
+      const asked = requestOf(request)
+      if (coin !== ETH_CODE || asked === undefined) return refused('bad-arguments')
+      let facts = ethFacts(asked.payload)
+      if (facts === null) return refused('bad-arguments')
+      const asking = record(about)
+      if (asking === undefined && record(told) === undefined) return { ok: true, facts }
+      const origin = typeof asking?.['origin'] === 'string' ? asking['origin'] : undefined
+      const screening = screenEth(asked.payloadType, asked.payload, origin)
+      if (screening === null) return refused('bad-arguments')
+      const signer = signerOf(keys, asked) ?? ''
+      const conditions = conditionsOf(asking?.['checks']).map((check) => ({ label: 'Condition', value: checkWords(check, signer) }))
+      facts = withDangers({ ...facts, rows: [...facts.rows, ...conditions] }, screening.warnings)
+      const subjects = subjectsOf(screening)
+      const reading = {
+        ok: true,
+        facts,
+        risk: RISK_NUMBER[screening.risk],
+        ...(subjects.length === 0 ? {} : { subjects }),
+        ...(screening.call !== undefined && record(told) === undefined ? { more: true } : {})
+      }
+      return deps.told !== undefined && record(told) !== undefined ? await deps.told({ request: asked, keys, about, told, reading, use: context.use }) : reading
+    },
+
+    readMany: async (context: IntegrationCallContext, coin: unknown, requests: unknown, keys: unknown, about: unknown, soFar: unknown) => {
+      const list = Array.isArray(requests) && requests.length <= MAX_PLAN_STEPS ? (requests as unknown[]).map(requestOf) : []
+      const [first] = list
+      if (coin !== ETH_CODE || first === undefined || list.some((each) => each === undefined || each.payloadType !== 'eth-transaction' || each.scheme !== first.scheme || each.path !== first.path)) return refused('bad-arguments')
+      const before = soFar === null || soFar === undefined ? EMPTY : typeof soFar === 'string' ? decodeSoFar(soFar) : null
+      if (before === null) return refused('bad-arguments')
+      const from = signerOf(keys, first)
+      if (from === null) return refused('failed')
+      if (before.from !== '' && before.from !== from) return refused('bad-arguments')
+      const asking = record(about)
+      const state = addSteps({ ...before, from }, list.map((each) => (each as { readonly payload: Uint8Array }).payload), typeof asking?.['origin'] === 'string' ? asking['origin'] : undefined)
+      if (state === null) return refused('bad-arguments')
+      const carried = JSON.stringify(state)
+      if (carried.length > MAX_SO_FAR) return refused('bad-arguments')
+      const facts = await factsSoFar(state, asking?.['checks'] !== undefined, async () => {
+        const held = await reader(context.use)('getBalance', [from, 'latest']).catch((): null => null)
+        return typeof held === 'string' && QUANTITY.test(held) ? BigInt(held) : null
+      })
+      return { ok: true, facts, risk: RISK_NUMBER[state.risk], ...(state.subjects === null || state.subjects.length === 0 ? {} : { subjects: state.subjects }), soFar: carried }
     },
 
     finish: async (_context: IntegrationCallContext, coin: unknown, text: unknown, carry: unknown, signature: unknown) => {

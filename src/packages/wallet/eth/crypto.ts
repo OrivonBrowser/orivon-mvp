@@ -27,11 +27,12 @@ const UINT256_MAX = (1n << 256n) - 1n
 const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
 const FIELDS = new Set(['from', 'to', 'gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value', 'data', 'nonce', 'chainId'])
 
-class Refusal extends Error {
-  constructor (readonly reason: CryptoRefusal) { super(reason) }
+/** A refusal of a call: the standard's fixed word, and the words the asker is given when the word says too little. */
+export class Refusal extends Error {
+  constructor (readonly reason: CryptoRefusal, readonly words?: string) { super(reason) }
 }
 
-const refuse = (reason: CryptoRefusal): never => { throw new Refusal(reason) }
+const refuse = (reason: CryptoRefusal, words?: string): never => { throw new Refusal(reason, words) }
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Uint8Array)
 
 function quantity (value: unknown): bigint | undefined {
@@ -47,12 +48,12 @@ function whole (value: unknown, max: number): number | undefined {
 
 const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 
-/** A bounded count of reads of the network, so a call can never cost the person's node more than `MAX_NET_READS`. */
-function limited (net: EthNetCall): EthNetCall {
+/** A bounded count of reads of the network, so a call can never cost the person's node more than `most` (`MAX_NET_READS` unless the call reads more by its nature). */
+export function limited (net: EthNetCall, most: number = MAX_NET_READS): EthNetCall {
   let reads = 0
   return async (fn, args) => {
     reads += 1
-    if (reads > MAX_NET_READS) return refuse('failed')
+    if (reads > most) return refuse('failed')
     try {
       return await net(fn, args)
     } catch {
@@ -61,7 +62,7 @@ function limited (net: EthNetCall): EthNetCall {
   }
 }
 
-async function chainOf (net: EthNetCall): Promise<bigint> {
+export async function chainOf (net: EthNetCall): Promise<bigint> {
   const chain = await net('chainId', [])
   return typeof chain === 'number' && Number.isSafeInteger(chain) && chain > 0 ? BigInt(chain) : refuse('unavailable')
 }
