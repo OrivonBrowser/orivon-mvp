@@ -78,19 +78,24 @@ The screen's visible frame is in `cross-os/screen.txt` of the evidence.
 ### Timing a start
 
 `--packaged` also times how long each package takes to show the browser. After its smoke, each leg runs
-[`scripts/qa/first-start-probe.mjs`](../qa/first-start-probe.mjs) with three launches per series on the package it
-installed: the deb on Linux, the installed program on Windows and the copy the one-line installer made on macOS
+[`scripts/qa/first-start-probe.mjs`](../qa/first-start-probe.mjs) on the package it installed, three launches per series
+(five for the Linux deb): the deb on Linux, the installed program on Windows and the copy the one-line installer made on macOS
 (Apple silicon). The Linux leg also times what the one-line installer makes, through its launcher
 (`linux-oneline.json`: the AppImage unpacked once at install time and started from disk with no FUSE, which is what a person
 who pastes the install command runs), and for comparison the plain AppImage as it is without the install: unpacked at every
 start (`APPIMAGE_EXTRACT_AND_RUN`, which is what a person does where it cannot mount:
 `linux-appimage-extract-and-run.json`), then mounted (`linux-appimage-mounted.json`). Read the three
 beside the deb's `linux-current.json` from the same run: the install should cost what the deb does. A first start
-is a new profile, as a first click gets; a next start is three launches on one profile after one that is not counted.
+is a new profile, as a first click gets; a next start is that many launches on one profile after one that is not counted.
 The leg uploads `start-probe/<system>-current.json` as the artifact
 `start-probe-<linux|win|mac>`, and `cross-os.mjs --packaged` downloads them to
-`qa-artifacts/cross-os/<run id>/start-probe/` and prints a table (median, minimum and maximum, in ms) per file. The
-steps cannot fail the job: a launch that fails is named in the table.
+`qa-artifacts/cross-os/<run id>/start-probe/` and prints a table (median, minimum and maximum, in ms) per file. A
+launch that fails is named in the table.
+
+One of these steps is a gate, the Linux deb's: it runs with `--bare` (the Electron of `node_modules`) and `--budget`,
+and fails the job when the first window is over `max(1000 ms, bare median x BUDGET_FACTOR_PACKAGE)` in two runs of a
+series ([`testing.md`](../../docs/development/testing.md) section A slow start). The others (AppImage, one-line install,
+Windows, macOS, baselines, profiles) are evidence and cannot fail the job.
 
 With `--baseline <release tag>` the run also gets the input `baseline_release`: each leg downloads that release's package
 for its system with `fetch-release-package.mjs` (SHA-256 checked), puts it where it cannot touch the branch's
@@ -147,7 +152,7 @@ changes the live session's files starts one on each system and drives it once th
 
 ## The eth canary
 
-[`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night, on demand, and on a pull request that changes
+[`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night (in the official repository only), on demand, and on a pull request that changes
 the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Three kinds of job:
 
 - **default servers**: `src/main/verifier/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server

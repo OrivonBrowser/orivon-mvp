@@ -3,14 +3,15 @@ import { stopStartupProfile } from './startup/startup-profile-runner.js'
 import { app } from 'electron'
 import { createRequire } from 'node:module'
 import { settleCompileCacheLater, startCompileCache } from './launch/compile-cache.js'
+import { loadShippedCode } from './launch/shipped-code.js'
 import { startLaunch } from './launch/start-launch.js'
-import { markStartup, onStartupLine } from './startup/startup-marks-runner.js'
+import { markStartup, noteStartupCompiled, onStartupLine } from './startup/startup-marks-runner.js'
 
 // The process entry. It reads nothing but the launch code, so a second start of a profile that is already open asks
 // for the single-instance lock and exits before the rest of the browser (index.ts, most of this build) is loaded:
 // loading it is about half of what such a start costs. Imports here stay within electron, node:module,
-// launch/start-launch.js, launch/compile-cache.js, the start-up marks and the start-up profile, which load nothing
-// unless asked (tests/start.test.ts holds that).
+// launch/start-launch.js, launch/compile-cache.js, launch/shipped-code.js, the start-up marks and the start-up
+// profile, which load nothing unless asked (tests/start.test.ts holds that).
 
 // The browser's crash recorder, handed over once index.js is loaded; an error before that has no record.
 let onFatal: ((kind: string, error: unknown) => void) | undefined
@@ -39,10 +40,15 @@ markStartup('entry')
 const runtime = startLaunch(app, process.argv)
 if (runtime !== null) {
   markStartup('launched')
-  // Only a start that goes on gets the cache: the one that handed over to a running profile above never compiles the bundle.
-  const compiledCache = startCompileCache(runtime.launch.home, app.getAppPath())
-  // A require at this point, not an import at the top: the bundle's static imports would all be evaluated first.
-  const browser = createRequire(import.meta.url)('./index.js') as typeof import('./index.js')
+  // Loaded at this point, not by an import at the top: the bundle's static imports would all be evaluated first.
+  const fromHere = createRequire(import.meta.url)
+  const bundle = fromHere.resolve('./index.js')
+  // A package ships the bundle's compiled form. Every other build keeps it in Node's compile cache, and only a start
+  // that goes on gets one: the one that handed over to a running profile above never compiles the bundle.
+  const shipped = loadShippedCode(bundle)
+  const compiledCache = shipped === undefined ? startCompileCache(runtime.launch.home, app.getAppPath()) : undefined
+  noteStartupCompiled(shipped !== undefined ? 'shipped' : compiledCache !== undefined ? 'folder' : 'none')
+  const browser = (shipped === undefined ? fromHere(bundle) : shipped.exports) as typeof import('./index.js')
   onFatal = browser.recordFatal
   browser.boot(runtime)
   if (compiledCache !== undefined) settleCompileCacheLater(compiledCache)
