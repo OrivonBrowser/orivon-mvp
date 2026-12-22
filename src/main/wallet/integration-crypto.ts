@@ -157,7 +157,7 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
     async prepare (operation, from): Promise<PrepareResult> {
       const text = encodePlain({ name: operation.name, args: operation.args }, MAX_RULES_TEXT)
       if (text === null) return refused('bad-arguments')
-      const reply = record(await ask('prepare', [code, text, { path: from.path, scheme: from.scheme, address: from.address }]))
+      const reply = record(await ask('prepare', [code, text, { path: from.path, scheme: from.scheme, address: from.address }, null, null]))
       if (reply === undefined) return refused('unavailable')
       if (reply['ok'] !== true) return reasonOf(reply)
       if (!onlyKeys(reply, ['ok', 'request', 'carry'])) return broke('answered a field the request does not have')
@@ -170,7 +170,7 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
 
     async read (request, _hints, keys): Promise<ReadResult> {
       const sent = { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload.slice(), context: { ...request.context } }
-      const reply = record(await ask('read', [code, sent, keysWire(keys)]))
+      const reply = record(await ask('read', [code, sent, keysWire(keys), null, null]))
       if (reply === undefined) return refused('unavailable')
       if (reply['ok'] !== true) return reasonOf(reply)
       if (!onlyKeys(reply, ['ok', 'facts'])) return broke('answered a field the facts do not have')
