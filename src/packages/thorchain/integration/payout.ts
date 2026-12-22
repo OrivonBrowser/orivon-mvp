@@ -26,14 +26,14 @@ export type LegStatus =
 
 export const ROUTER_REFUSED_WORDS = 'the router did not take the deposit'
 
-type Seen = { readonly kind: 'paid', readonly amount: bigint } | { readonly kind: 'refunded' }
+/** What an outbound transaction shows. `back`: a refund on Bitcoin, to outputs that are yet to be held to the coins the deposit spent. */
+type Seen = { readonly kind: 'paid', readonly amount: bigint } | { readonly kind: 'refunded' } | { readonly kind: 'back', readonly scripts: readonly Uint8Array[] }
 
 interface Watched {
   readonly keep: Keep
   /** The id THORChain writes in a memo for the deposit. */
   readonly memoId: string
-  /** Where a refund goes back to: the scripts of the coins the deposit spent, or the address that sent it. */
-  readonly refundScripts: readonly Uint8Array[]
+  /** The address an Ethereum deposit was sent from, which a refund goes back to. */
   readonly refundSender: string | null
 }
 
@@ -47,7 +47,7 @@ function outboundId (out: OutTx): string | undefined {
   return out.chain === 'ETH' ? `0x${hex}` : hex
 }
 
-const kindOf = (memo: string, watched: Watched): Seen['kind'] | undefined => {
+const kindOf = (memo: string, watched: Watched): 'paid' | 'refunded' | undefined => {
   if (sameText(memo, `OUT:${watched.memoId}`)) return 'paid'
   return sameText(memo, `REFUND:${watched.memoId}`) ? 'refunded' : undefined
 }
@@ -65,10 +65,7 @@ async function bitcoinSeen (reads: SwapReads, id: string, watched: Watched): Pro
     const paid = to === undefined ? undefined : tx.outputs.find((output) => sameBytes(output.script, to) && output.amount >= least)
     return paid === undefined ? undefined : { kind: 'paid', amount: paid.amount }
   }
-  if (seen === 'refunded' && source === 'BTC') {
-    return tx.outputs.some((output) => output.amount > 0n && watched.refundScripts.some((script) => sameBytes(output.script, script))) ? { kind: 'refunded' } : undefined
-  }
-  return undefined
+  return seen === 'refunded' && source === 'BTC' ? { kind: 'back', scripts: tx.outputs.filter((output) => output.amount > 0n).map((output) => output.script) } : undefined
 }
 
 async function ethereumSeen (reads: SwapReads, id: string, watched: Watched): Promise<Seen | undefined> {
@@ -98,16 +95,13 @@ function routerTookDeposit (receipt: ChainReceipt, deposit: KeptDeposit): boolea
   })
 }
 
-/** The scripts of the coins a Bitcoin deposit spent, read from the transactions that made them. */
-async function spentScripts (reads: SwapReads, txid: string): Promise<Uint8Array[]> {
-  const deposit = await reads.bitcoinTransaction(txid)
-  if (deposit === null) return []
-  const scripts: Uint8Array[] = []
-  for (const input of deposit.inputs) {
-    const script = (await reads.bitcoinTransaction(input.txid))?.outputs[input.index]?.script
-    if (script !== undefined) scripts.push(script)
+/** Whether one of `scripts` is where a coin the Bitcoin deposit spent lay, read from the transactions that made those coins, one at a time and no further than the first that is. */
+async function cameFrom (reads: SwapReads, txid: string, scripts: readonly Uint8Array[]): Promise<boolean> {
+  for (const input of (await reads.bitcoinTransaction(txid))?.inputs ?? []) {
+    const spent = (await reads.bitcoinTransaction(input.txid))?.outputs[input.index]?.script
+    if (spent !== undefined && scripts.some((script) => sameBytes(script, spent))) return true
   }
-  return scripts
+  return false
 }
 
 /** One look at a leg whose deposit the browser sent: `sent` when a payout is seen, `returned` when the refund is, otherwise waiting. */
@@ -124,16 +118,19 @@ export async function followSwap (reads: SwapReads, keep: Keep, txid: string): P
   const watched: Watched = {
     keep,
     memoId: txid.replace(/^0x/, '').toUpperCase(),
-    refundScripts: keep.source === 'BTC' ? await spentScripts(reads, txid) : [],
     refundSender: keep.source === 'ETH' ? await reads.sender(txid) : null
   }
   let refunded: string | undefined
+  const back: Array<{ readonly id: string, readonly scripts: readonly Uint8Array[] }> = []
   for (const out of outs) {
     const id = outboundId(out)
     if (id === undefined) continue
     const seen = out.chain === 'BTC' ? await bitcoinSeen(reads, id, watched) : out.chain === 'ETH' ? await ethereumSeen(reads, id, watched) : undefined
     if (seen?.kind === 'paid') return { state: 'sent', transaction: id, delivered: seen.amount.toString() }
     if (seen?.kind === 'refunded') refunded = id
+    if (seen?.kind === 'back') back.push({ id, scripts: seen.scripts })
   }
+  // The coins of the deposit are read only here, once no payout was found: a deposit of many coins takes a read for each.
+  for (const { id, scripts } of back) if (refunded === undefined && await cameFrom(reads, txid, scripts)) refunded = id
   return refunded === undefined ? { state: 'waiting' } : { state: 'returned', transaction: refunded }
 }
