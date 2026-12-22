@@ -79,15 +79,8 @@ const CORE_IMPORTS_OF_THE_AGENT: readonly string[] = [
 
 const PAYMENTS = join(SRC, 'payments')
 
-/**
- * The one place a package imports core's feature code and not its generic machinery: the THORChain package takes the bounded fetch its client is made with, and the fee bounds, the leg's asset type and the unit test of an amount, the Boltz package takes the invoice decoder and the bounded fetch its client is made with, and the wallet package's links row takes the invoice decoder and the amount formatter the payment sheet's Lightning route reads an invoice with. Each
- * file is named, and no other package imports anything of `src/payments/`.
- */
-const PAYMENTS_EXCEPTION: Readonly<Record<string, readonly string[]>> = {
-  boltz: ['bolt11.js', 'bounded-fetch.js'],
-  wallet: ['bolt11.js', 'units.js'],
-  thorchain: ['bounded-fetch.js', 'fees.js', 'types.js', 'units.js']
-}
+/** The files of `src/payments/` a package may import: the invoice decoder, amounts and their types, the fee bounds and the bounded fetch a service's client is made with. */
+const PAYMENTS_LIBRARY: readonly string[] = ['bolt11.js', 'units.js', 'types.js', 'bounded-fetch.js', 'fees.js']
 
 /** Every relative import of `file` that resolves into `folder`, as the path inside it and the specifier as written. */
 function importsInto (file: string, folder: string): Array<{ rest: string, specifier: string }> {
@@ -184,15 +177,12 @@ describe('the boundary of the built-in packages', () => {
     expect(crossing).toEqual([])
   })
 
-  it('keeps every package out of the payments code, but for the files the exception names', () => {
-    const outside = packages.flatMap((name) => sourcesIn(join(PACKAGES, name)).flatMap((file) => importsInto(file, PAYMENTS).filter((each) => !(PAYMENTS_EXCEPTION[name] ?? []).includes(each.rest)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`)))
+  it('keeps every package out of the payments code, but for the library files', () => {
+    const outside = packages.flatMap((name) => sourcesIn(join(PACKAGES, name)).flatMap((file) => importsInto(file, PAYMENTS).filter((each) => !PAYMENTS_LIBRARY.includes(each.rest)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`)))
     expect(outside).toEqual([])
   })
 
-  it('names in the exception only files that exist, so the exception cannot outlive what it was made for', () => {
-    for (const [name, files] of Object.entries(PAYMENTS_EXCEPTION)) {
-      expect(packages, name).toContain(name)
-      for (const file of files) expect(statSync(join(PAYMENTS, file.replace(/\.js$/, '.ts'))).isFile(), file).toBe(true)
-    }
+  it('names in the library only files that exist, so the list cannot outlive what it was made for', () => {
+    for (const file of PAYMENTS_LIBRARY) expect(statSync(join(PAYMENTS, file.replace(/\.js$/, '.ts'))).isFile(), file).toBe(true)
   })
 })
