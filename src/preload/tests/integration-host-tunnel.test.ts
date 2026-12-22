@@ -66,6 +66,36 @@ describe('registering the opener', () => {
   })
 })
 
+describe('a datagram channel the browser asks for', () => {
+  const OPEN_UDP = { type: 'tunnel-open', id: 6, kind: 'udp', isolation: 'a'.repeat(32) } as const
+
+  it('is refused as denied by a tunnel that gave no opener of datagram channels', async () => {
+    const { tunnel, posted, settle } = stand()
+    const run = vi.fn<TunnelRun>(async () => {})
+    tunnel.bridge.provide(run)
+    tunnel.open(OPEN_UDP)
+    await settle()
+    expect(posted.at(-1)).toEqual({ type: 'tunnel-opened', id: 6, ok: false, failure: 'denied' })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('says the opener was given, runs it for the identity, and posts only bytes, a text address and a whole port', async () => {
+    const { tunnel, posted, frames, settle } = stand()
+    const refused: unknown[] = []
+    tunnel.bridge.provide(async () => {}, async (socket, target, opened) => {
+      expect(target).toEqual({ isolation: OPEN_UDP.isolation })
+      opened(true)
+      await socket.send({ data: new Uint8Array([9]), address: 'dns.example', port: 53, family: 'IPv4' })
+      await socket.send({ data: 'text' as never, address: 'dns.example', port: 53, family: 'IPv4' }).catch((error: unknown) => { refused.push(error) })
+    })
+    tunnel.open(OPEN_UDP)
+    await settle()
+    expect(posted).toEqual([{ type: 'ready', provides: [], tunnel: true, datagrams: true }, { type: 'tunnel-opened', id: 6, ok: true }])
+    expect(frames.map((frame) => frame.kind)).toEqual(['send'])
+    expect(refused).toMatchObject([{ code: 'invalid' }])
+  })
+})
+
 describe('a stream the browser asks for', () => {
   it('says it is not opened when no opener was registered', async () => {
     const { tunnel, posted, settle } = stand()

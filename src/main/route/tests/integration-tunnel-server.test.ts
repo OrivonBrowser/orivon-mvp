@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { SocksClient } from 'socks'
 import { ownLoopbackPortCheck } from '../../../broker/transport/own-loopback-ports.js'
 import { createSocks5Provider } from '../../../broker/route/socks5.js'
-import type { TcpStream } from '../../../protocols/nym-tunnel/instances.js'
+import type { TcpStream, UdpChannel } from '../socks-server.js'
 import { heldNodePorts, verifierPorts } from '../../verifier/loopback-port.js'
 import { INTEGRATION_DIAL_BUDGET_MS, INTEGRATION_TUNNEL_TARGET, createIntegrationTunnelProvider, createIntegrationTunnels, isIntegrationTunnelTarget, isolationToken, startIntegrationTunnelServer } from '../integration-tunnel-server.js'
 import type { IntegrationTunnelServer, OpenThrough } from '../integration-tunnel-server.js'
@@ -145,12 +145,43 @@ describe('the server of a tunnel integration', () => {
     await expect(viaServer(first, ALICE, second.secret)).rejects.toBeDefined()
   })
 
-  it('answers a client whose stream the tunnel could not open as a failure, never as a host that does not exist: the bridge cannot say which it was', async () => {
+  it('answers a client whose stream the tunnel could not open as a failure, never as a host that does not exist: only notFound says that', async () => {
     const opened: Opened[] = []
     const server = await serve(opened, TUNNEL, { refuse: true })
 
     await expect(viaServer(server, ALICE)).rejects.toThrow(/ - Failure$/)
     expect(opened).toHaveLength(1)
+  })
+
+  it('answers a name the tunnel says does not exist as a host it cannot reach', async () => {
+    const server = await startIntegrationTunnelServer({ principal: TUNNEL, profileSecret: PROFILE, openThrough: async () => { throw Object.assign(new Error('no such name'), { code: 'notFound' }) } })
+    servers.push(server)
+
+    await expect(viaServer(server, ALICE)).rejects.toThrow(/ - HostUnreachable$/)
+  })
+
+  it('carries datagrams through the channel the tunnel opens for the identity, out and back', async () => {
+    const asked: string[] = []
+    const queue: Array<{ data: Uint8Array, host: string, port: number }> = []
+    let wake: (() => void) | undefined
+    const channel: UdpChannel = {
+      sendTo: async (host, port, data) => { queue.push({ data, host, port }); wake?.() },
+      recv: async () => {
+        while (queue.length === 0) await new Promise<void>((resolve) => { wake = resolve })
+        return queue.shift()!
+      },
+      close: () => {}
+    }
+    const server = await startIntegrationTunnelServer({ principal: TUNNEL, profileSecret: PROFILE, openThrough: echoTunnel([]), openDatagrams: async (isolation) => { asked.push(isolation); return channel } })
+    servers.push(server)
+    const provider = createIntegrationTunnelProvider({ endpoint: async () => ({ port: server.port, secret: server.secret, datagrams: true }) }, ALICE)
+    const udp = await provider.udp!(new AbortController().signal)
+    const answered = new Promise<string>((resolve) => { udp.onDatagram((datagram) => { resolve(Buffer.from(datagram.data).toString()) }) })
+    await udp.send({ host: 'dns.example', port: 53, data: Buffer.from('question') })
+
+    expect(await answered).toBe('question')
+    expect(asked).toEqual([isolationToken(PROFILE, TUNNEL, ALICE)])
+    await udp.close()
   })
 
   it('carries no datagrams: an association is refused and nothing is opened', async () => {
@@ -200,7 +231,9 @@ describe('the route provider of an identity on the tunnel', () => {
     const provider = createIntegrationTunnelProvider({ endpoint: async () => { throw new Error('this tunnel integration cannot run now') } }, ALICE)
 
     expect(provider.dialBudgetMs).toBe(INTEGRATION_DIAL_BUDGET_MS)
-    await expect(provider.udp?.(new AbortController().signal)).rejects.toMatchObject({ code: 'denied' })
+    const tcpOnly = createIntegrationTunnelProvider({ endpoint: async () => ({ port: 1, secret: 'x' }) }, ALICE)
+    await expect(tcpOnly.udp?.(new AbortController().signal)).rejects.toMatchObject({ code: 'denied' })
+    await expect(provider.udp?.(new AbortController().signal)).rejects.toMatchObject({ code: 'unreachable' })
     await expect(provider.connect('example.test', 443, new AbortController().signal)).rejects.toMatchObject({ code: 'unreachable', message: 'this tunnel integration cannot run now' })
   })
 

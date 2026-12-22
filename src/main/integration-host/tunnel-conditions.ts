@@ -1,6 +1,6 @@
 // How the connections that a tunnel integration is asked to open are going, kept as the strikes of its other calls are
 // (../../integrations/strikes.ts): three connections its code would not open, with none carried between them, inside ten minutes make
-// the tunnel failing, and one connection carried clears them. A tunnel that fails says why on the pages that list it, and the log
+// the tunnel failing (a refusal that says `notFound` or `reset` is the far end's, and counts nothing), and one connection carried clears them. A tunnel that fails says why on the pages that list it, and the log
 // holds one line for each connection refused: the words a code refused with are on the pages, and in the log only for a folder loaded for testing, which also has the
 // words of an error its code threw on the pages, as the log has them.
 // Nothing here changes how the tunnel's host lives or is skipped: a failing tunnel is still
@@ -129,6 +129,9 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
     write(line)
   }
 
+  /** The far end said no (the name does not exist, the destination refused or never answered): the tunnel carried the question, so it is neither a strike nor the reason the pages show. */
+  const farEnd = (said: DocumentRefusal | undefined): boolean => said?.failure === 'notFound' || said?.failure === 'reset'
+
   function refused (principal: Principal, requested: string, began: number, said: DocumentRefusal | undefined, code: unknown): void {
     const note = notes.get(principal)
     notes.delete(principal)
@@ -138,10 +141,12 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
     const cause = causeOf(refusedKind, said, ownText)
     const wasFailing = strikes.failing(principal) !== undefined
     const before = causes.get(principal)
-    causes.set(principal, cause.page)
-    strikes.record(principal, said === undefined ? 'deadline' : 'refused')
-    // Starting to fail is the strikes' to tell; a tunnel that already fails and now says another reason is told here, so a page that shows the reason does not keep the old one.
-    if (wasFailing && before !== cause.page) announce()
+    if (refusedKind !== undefined || !farEnd(said)) {
+      causes.set(principal, cause.page)
+      strikes.record(principal, said === undefined ? 'deadline' : 'refused')
+      // Starting to fail is the strikes' to tell; a tunnel that already fails and now says another reason is told here, so a page that shows the reason does not keep the old one.
+      if (wasFailing && before !== cause.page) announce()
+    }
     const detail = ownText && cause.said !== undefined ? `; the code said: "${cause.said}"` : ''
     say(principal, `[integration-host] ${principal} tunnel connection to ${destinationKindOf(requested)} failed (${typeof code === 'string' ? code : 'unreachable'}): ${ownText ? cause.page : cause.hostWords}${detail}`)
   }

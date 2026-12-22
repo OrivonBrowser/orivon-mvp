@@ -395,7 +395,16 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (bridge === undefined) throw fail('unreachable', 'this integration is not a tunnel')
           made.touch(principal)
           return await tunnelConditions.watch(principal, host, async () => await bridge.openThrough(host, port, isolation, signal))
-        }
+        },
+        openDatagrams: async (principal, isolation, signal) => {
+          const started = await kept.start(principal)
+          if (!started.ok) throw fail('unreachable', 'the tunnel integration cannot be started')
+          const bridge = bridges.get(started.adapter)
+          if (bridge === undefined) throw fail('unreachable', 'this integration is not a tunnel')
+          made.touch(principal)
+          return await bridge.openDatagrams(isolation, signal)
+        },
+        carriesDatagrams: (principal) => specOf(principal)?.tunnelDatagrams === true
       })
       servers = tunnels
       // A server of a tunnel that stopped being one the person allowed does not keep listening.
