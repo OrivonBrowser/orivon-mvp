@@ -6,7 +6,7 @@ down. This is the only place in the broker a real address is dialled or a real p
 ([`ADR-0015`](../../../docs/decisions/ADR-0015-the-broker-is-organised-by-job.md)), so an
 auditor asking what the program can reach starts here. `atomic-write.ts` is the plain-Node I/O
 helper every store under `src/main/` and `src/broker/grants/` writes its small JSON files
-through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp-file-then-rename.
+through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp-file-then-rename. `groupNewFiles` makes the new files a caller names durable together when it closes ([`DESIGN.md`](DESIGN.md)).
 
 `closed-port.ts` keeps one loopback port free of every listener, which a connection to a port held for another principal is dialled at in its place. `tls-listen-adapter.ts` serves TLS on the listener `node-adapters.ts`'s `bindTcpServer` opens, `accept-queue.ts` is the bounded accept queue both share, and `credential-probe.ts` opens a PKCS#12 bundle or an encrypted key on a worker thread, under a deadline, before the main thread loads it (for `tls-listen-adapter.ts` and `tls-adapter.ts` alike).
 
