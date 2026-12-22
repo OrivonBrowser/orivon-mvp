@@ -63,7 +63,7 @@ static int threads_case(int n) {
   return 0;
 }
 
-// The exceptions build has no `fork`: these three cases are the asyncify build's.
+// The exceptions build has no `fork`: the cases that need it are the asyncify build's.
 #ifndef __wasm_exception_handling__
 
 // fork, a pipe, exec of another program the site serves, and waitpid.
@@ -104,7 +104,8 @@ static int forks_case(int n) {
   return ok == n ? 0 : 1;
 }
 
-// Processes held alive at once, to the family's limit: each child waits for the pipe to close.
+// Processes held alive at once, to the family's limit: each child waits for the pipe to close, and the pipe for a line
+// of the input or its end.
 static int hold_case(int n) {
   int fds[2], started = 0;
   pid_t children[256];
@@ -117,6 +118,8 @@ static int hold_case(int n) {
     children[started] = child;
   }
   printf("held %d\n", started);
+  fflush(stdout);
+  if (getchar()) {}
   close(fds[0]);
   close(fds[1]);
   int ended = 0;
@@ -167,6 +170,37 @@ static int dial_case(const char *port) {
   printf("got %s", got > 0 ? text : "nothing\n");
   return 0;
 }
+
+#ifndef __wasm_exception_handling__
+
+// A listener on the loopback address that a forked child reaches, held open after it for a line of the input or its end.
+static int family_case(const char *port) {
+  struct sockaddr_in address = endpoint("127.0.0.1", port);
+  char text[16] = {0};
+  int status = 0, server = socket(AF_INET, SOCK_STREAM, 0);
+  if (server < 0 || bind(server, (struct sockaddr *)&address, sizeof address) || listen(server, 4)) {
+    printf("listen %s\n", strerror(errno));
+    return 1;
+  }
+  pid_t child = fork();
+  if (child < 0) { printf("fork %s\n", strerror(errno)); return 1; }
+  if (child == 0) {
+    int failed = dial_case(port);
+    fflush(stdout);
+    _exit(failed);
+  }
+  int peer = accept(server, NULL, NULL);
+  ssize_t got = peer < 0 ? -1 : read(peer, text, sizeof text - 1);
+  if (got > 0 && write(peer, text, (size_t)got) != got) return 1;
+  if (peer >= 0) close(peer);
+  waitpid(child, &status, 0);
+  printf("child ended %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+  fflush(stdout);
+  if (getchar()) {}
+  return 0;
+}
+
+#endif
 
 static volatile sig_atomic_t terminated;
 static void on_term(int number) { terminated = number; }
@@ -220,6 +254,7 @@ int main(int argc, char **argv) {
   if (!strcmp(name, "fork")) return fork_case();
   if (!strcmp(name, "forks")) return forks_case(atoi(value));
   if (!strcmp(name, "hold")) return hold_case(atoi(value));
+  if (!strcmp(name, "family")) return family_case(value);
 #endif
   if (!strcmp(name, "serve")) return serve_case(value, argc > 3 ? argv[3] : "127.0.0.1");
   if (!strcmp(name, "dial")) return dial_case(value);
