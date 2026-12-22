@@ -3,6 +3,7 @@
 // gateways), are these, and each request is carried to the page over a port (relay-page.ts), which makes it with its own. The client
 // wraps each packet it sends in a `Blob`, which is this module's as well: Chromium's is kept by the browser's process, and each packet
 // would go there and back before it is sent.
+import { closeEvent } from './close-event.js'
 import type { HeaderPairs, RelayPort, ToPage, ToWorker } from './relay-messages.js'
 
 export interface RelayedNetwork {
@@ -123,7 +124,7 @@ export function relayedNetwork (port: RelayPort): RelayedNetwork {
         this.readyState = CLOSED
         sockets.delete(this.#id)
         if (message.failed) this.dispatchEvent(new Event('error'))
-        this.dispatchEvent(new CloseEvent('close', { code: message.code, reason: message.reason, wasClean: message.clean }))
+        this.dispatchEvent(closeEvent(message.code, message.reason, message.clean))
       }
     }
 

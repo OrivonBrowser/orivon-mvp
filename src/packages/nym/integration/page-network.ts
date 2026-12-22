@@ -7,6 +7,7 @@ import { installRoutedWire } from '../../../preload/routed/wire.js'
 import type { FetchRouteTarget, RoutedSlot } from '../../../preload/routed/types.js'
 import { installWebSocketFrames } from '../../../preload/routed/websocket-frames.js'
 import type { WebSocketRouteTarget, WebSocketSlot } from '../../../preload/routed/websocket-types.js'
+import { closeEvent } from './close-event.js'
 import type { PageNetwork } from './relay-page.js'
 
 export type ConnectSecure = (options: SecureConnectOptions) => Promise<SecureTcpSocket>
@@ -22,9 +23,12 @@ const MAX_REDIRECTS = 20
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 const CLOSE_LINGER_MS = 2_000
 
+/** The codings the program's client names over `https:`. A request whose answer this page could not decode names one fewer. */
+const ENCODINGS = 'br, gzip, deflate'
+
 /** The header lines a `fetch` sends, in order, before the caller's own, which replace one of the same name. */
 export const FETCH_HEADERS: ReadonlyArray<readonly [string, string]> = [
-  ['connection', 'keep-alive'], ['accept', '*/*'], ['accept-language', '*'], ['sec-fetch-mode', 'cors'], ['user-agent', 'node'], ['accept-encoding', 'gzip, deflate']
+  ['connection', 'keep-alive'], ['accept', '*/*'], ['accept-language', '*'], ['sec-fetch-mode', 'cors'], ['user-agent', 'node'], ['accept-encoding', wire.acceptEncoding.includes('br') ? ENCODINGS : 'gzip, deflate']
 ]
 
 /** The header lines a WebSocket's opening sends, in order; `key` is the handshake's. */
@@ -33,7 +37,7 @@ export function socketHeaders (key: string, protocols: readonly string[]): Array
     ['connection', 'upgrade'], ['upgrade', 'websocket'], ['sec-websocket-key', key], ['sec-websocket-version', '13'],
     // Offered as the program's client offers it; a server that takes it up fails the handshake, and the client picks another gateway.
     ['sec-websocket-extensions', 'permessage-deflate; client_max_window_bits'],
-    ['accept', '*/*'], ['accept-language', '*'], ['sec-fetch-mode', 'websocket'], ['user-agent', 'node'], ['pragma', 'no-cache'], ['cache-control', 'no-cache'], ['accept-encoding', 'gzip, deflate'],
+    ['accept', '*/*'], ['accept-language', '*'], ['sec-fetch-mode', 'websocket'], ['user-agent', 'node'], ['pragma', 'no-cache'], ['cache-control', 'no-cache'], ['accept-encoding', ENCODINGS],
     ...(protocols.length === 0 ? [] : [['sec-websocket-protocol', protocols.join(', ')] as [string, string]])
   ]
 }
@@ -109,6 +113,10 @@ async function exchange (connect: ConnectSecure, url: URL, method: string, own: 
     let whole = new Uint8Array(await new Blob(parts as Array<Uint8Array<ArrayBuffer>>).arrayBuffer())
     if (coding !== undefined && whole.byteLength > 0) whole = new Uint8Array(await new Response(wire.decode(new Blob([whole]).stream(), coding)).arrayBuffer())
     return { status: head.status, statusText: head.statusText, headers: head.headers, body: whole }
+  } catch (error) {
+    // What an aborted request says is why it was aborted, not that its connection closed.
+    signal?.throwIfAborted()
+    throw error
   } finally {
     signal?.removeEventListener('abort', abort)
     connection.close()
@@ -166,7 +174,7 @@ function webSocketOver (connect: ConnectSecure): typeof WebSocket {
       this.#state = 'closed'
       this.#connection?.close()
       if (failed) this.dispatchEvent(new Event('error'))
-      this.dispatchEvent(new CloseEvent('close', { code, reason, wasClean: clean }))
+      this.dispatchEvent(closeEvent(code, reason, clean))
     }
 
     #write (opcode: number, payload: Uint8Array): void {
