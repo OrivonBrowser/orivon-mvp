@@ -20,8 +20,9 @@ allowed from a normal window.
 | `agent-work.ts` | Pure over its dependencies: ends everything an agent is doing, for Stop and for the switch turned off, and remembers how it last ended; at a quit it answers the agents' calls `closed` and nothing more |
 | `agent-entry.ts` | The entry's id and title, which the chrome's state and the panel both name |
 | `agent-panel.ts` | One panel per window: starts the host, creates the panel view, hands it to the side panel as a guest, ends it |
-| `folder-export.ts` | Pure over an injected file system: plans the files a save as a folder would write (the workspace's own path and size rules, again) and writes them inside the folder, overwriting nothing and following no link |
-| `folder-export-channel.ts` | What the built-in agent's panel may ask: to save its files as a folder. Answers the panel's main frame at its address only, plans before it asks the person for a folder, tallies the outcomes. No Electron import |
+| `folder-rules.ts` | Pure: the rule for a path and the bounds on the files a save as a folder accepts |
+| `folder-export.ts` | Pure over an injected file system: plans the files a save as a folder would write (`folder-rules.ts`) and writes them inside the folder, overwriting nothing and following no link |
+| `folder-export-channel.ts` | What an agent's panel may ask: to save its files as a folder. Answers the panel's main frame at its address only, plans before it asks the person for a folder, tallies the outcomes. No Electron import |
 | `folder-export-disk.ts` | Node's file system behind that slice |
 | `folder-exporter.ts` | The pieces on the real computer: the browser's folder picker and the rule a folder an app is handed is held to. Tied to Electron |
 | `install-agent-panel.ts` | The shell installer: seats the switch from the `ai.agent` setting, wires the pieces together and, ahead of the quit's own handler, has the agents' calls answered `closed` |
@@ -44,14 +45,14 @@ end as they did.
 
 **Tied to Electron, in `agent-panel.ts` and `folder-exporter.ts`.** `agent-panel.ts` imports `session` from `electron` to give the panel
 view the host's session; `folder-exporter.ts` imports the app and the folder picker; `install-agent-panel.ts` is the shell installer
-that builds them. `agent-page.ts`, `agent-notices.ts`, `agent-work.ts`, `agent-entry.ts`, `mode-choice.ts`, `auto-question.ts`, `folder-export.ts`,
+that builds them. `agent-page.ts`, `agent-notices.ts`, `agent-work.ts`, `agent-entry.ts`, `mode-choice.ts`, `auto-question.ts`, `folder-rules.ts`, `folder-export.ts`,
 `folder-export-channel.ts` and `folder-export-disk.ts` import nothing from `electron` and run under plain vitest.
 
 **What it depends on.** [`../integration-host/`](../integration-host/) (the host pool, `createPanelView`, `hostPartition`),
 [`../integrations/`](../integrations/) (the registry rows, the agent switch), [`../side-panel/`](../side-panel/) (the guest
 slot), [`../agent-floor/`](../agent-floor/) (the mode store through `seat.ts`, the words in `modes.ts`), [`../shell/question/`](../shell/question/) (Auto's question), [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) (where it states the agent for the bug report),
 [`../shell/`](../shell/) (the installer type, windows), [`../../loader/fetch/bundle.ts`](../../loader/fetch/bundle.ts) (the
-panel page's path inside the bundle), [`../../builtin-agent/workspace/`](../../builtin-agent/workspace/) (its path, size and count rules, which a save as a folder applies again; not the agent's loop or its model), [`../../broker/policy/picker-blocklist.ts`](../../broker/policy/picker-blocklist.ts) (the folders a save is refused). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how the built-in agent's "Delete its data" ([`../builtin-agent/delete-data.ts`](../builtin-agent/delete-data.ts)) tells each window on the entry that what the agent kept is gone.
+panel page's path inside the bundle), [`../../contracts/`](../../contracts/) (the shape of `orivonAgentPanel`), [`../../broker/policy/picker-blocklist.ts`](../../broker/policy/picker-blocklist.ts) (the folders a save is refused). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how the built-in agent's "Delete its data" ([`../builtin-agent/delete-data.ts`](../builtin-agent/delete-data.ts)) tells each window on the entry that what the agent kept is gone.
 
 **What it must never import.** The renderer, or the agent loop and the model of the agent: this folder shows and ends an
 agent's page, and what the agent does inside it is the agent's own.
@@ -80,14 +81,13 @@ mode) made the change. Cancel, Escape, a window with no tab to hang the question
 **Stop shows a notice, it does not close the panel.** The person who pressed Stop is looking at the panel; the notice says
 the agent was stopped and offers to start it again, fresh.
 
-**Only the built-in agent's panel can save a folder.** The panel of an installed agent is given no preload at all: an agent a site
-offers keeps its files in its own storage, and writing to the person's computer is not a thing a third party's page asks the
-browser for. The built-in agent's bundle is pinned at the build, so the page that asks is one the browser vouches for; and even it
-cannot choose where: it hands over files, the browser asks the person for the folder, plans the files again as if the panel were not
-to be trusted, and writes them only inside that folder.
+**Every agent's panel can save a folder, and none chooses where.** The panel hands over files; the browser asks the person for
+the folder through its own picker, plans the files as input it does not trust, and writes them only inside that folder. It needs no
+grant: the person's press and pick are asked each time. The panel's preload stands nothing else, and the agent's hidden page is given no
+preload of this kind.
 
 **A save is planned, then asked for, then written, and each step can refuse.** The panel's press must still be fresh when the
-bridge is called (the bridge reads that where the page's script cannot change it), the files must be ones the workspace could hold
-(`planExport` applies its path, size and count rules), the folder must not be one an app could not be handed (the browser's own data,
+bridge is called (the bridge reads that where the page's script cannot change it), the files must be within the rules of
+`folder-rules.ts` (`planExport` applies them to the path, size and count), the folder must not be one an app could not be handed (the browser's own data,
 the home folder, a system folder), no file may already exist, and no folder on the way may be a link. A write that fails part-way
 removes what it wrote. The outcomes (saved, cancelled, refused, failed) are counted for a bug report and nothing else about the save is.

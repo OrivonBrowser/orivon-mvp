@@ -24,6 +24,8 @@ const PANEL_PAGE = `<!doctype html>
   <input id="field" type="text" autocomplete="off" aria-label="Your question">
   <button id="ask" type="button">Ask</button>
   <p id="answer" class="note"></p>
+  <button id="save" type="button">Save as a folder</button>
+  <p id="saved" class="note"></p>
 </main>
 <script src="/probe.js"></script>
 <script src="/panel.js"></script>
@@ -41,6 +43,7 @@ const HOST_JS = `// The agent's hidden page: it answers its panel over a Broadca
 const channel = new BroadcastChannel('agent-fixture')
 const state = { heard: [], calls: [] }
 window.hostState = () => state
+window.hostHasPanelBridge = () => typeof window.orivonAgentPanel
 localStorage.setItem('host-wrote', 'yes')
 
 channel.onmessage = (event) => {
@@ -137,6 +140,14 @@ channel.onmessage = (event) => {
 channel.postMessage({ type: 'hello' })
 document.getElementById('ask').addEventListener('click', () => { channel.postMessage({ type: 'ask', text: document.getElementById('field').value }) })
 window.askHost = (text) => { channel.postMessage({ type: 'ask', text }) }
+
+// Save as a folder: the files are the ones the spec left in \`window.files\`, and the answer is shown as text.
+window.files = []
+document.getElementById('save').addEventListener('click', () => {
+  const saved = document.getElementById('saved')
+  saved.textContent = ''
+  window.orivonAgentPanel.saveFolder(window.files).then((result) => { saved.textContent = JSON.stringify(result) }, (error) => { saved.textContent = String(error) })
+})
 `
 
 /**

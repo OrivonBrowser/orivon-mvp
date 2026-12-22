@@ -1,14 +1,19 @@
-// What the agent's panel may ask of the browser: to save the files it holds as a folder. The panel's main frame at the address main opened
+// What an agent's panel may ask of the browser: to save the files it holds as a folder. The panel's main frame at the address main opened
 // it at is answered, and nothing else; what it sends is checked here and never trusted. Only then is the person's folder picker opened, and
 // what is written goes through ./folder-export.ts. The outcomes are tallied for a bug report as counts, never a path. No Electron import: the
 // web contents are given as the slice used here.
-import { EXPORT_OUTCOMES } from '../../builtin-agent/export-result.js'
-import type { ExportOutcome, ExportResult } from '../../builtin-agent/export-result.js'
+import type { OrivonAgentPanel } from '../../contracts/index.js'
 import { AGENT_PANEL_CHANNEL } from '../channels.js'
 import type { PanelContents } from '../integration-host/panel-channel.js'
-import type { AgentExportCounts } from '../diagnostics/builtin-agent-reading.js'
 import { planExport, saveToFolder } from './folder-export.js'
 import type { FolderFs } from './folder-export.js'
+
+/** How one save ended, as the panel is told. */
+export type ExportResult = Awaited<ReturnType<OrivonAgentPanel['saveFolder']>>
+export type ExportOutcome = ExportResult['outcome']
+
+/** How the saves ended, as counts: never a path. */
+export type ExportCounts = Readonly<Record<ExportOutcome, number>>
 
 export interface FolderExportDeps {
   /** Asks the person for a folder through the browser's own picker; undefined when they cancel. */
@@ -66,10 +71,10 @@ export function answerFolderExport (contents: PanelContents, url: string, save: 
 }
 
 /** How many saves ended each way since the browser started. */
-export function createExportTally (): { readonly add: (outcome: ExportOutcome) => void, readonly counts: () => AgentExportCounts } {
+export function createExportTally (): { readonly add: (outcome: ExportOutcome) => void, readonly counts: () => ExportCounts } {
   const held: Record<ExportOutcome, number> = { saved: 0, cancelled: 0, refused: 0, failed: 0 }
   return {
-    add: (outcome) => { if (EXPORT_OUTCOMES.includes(outcome)) held[outcome] += 1 },
+    add: (outcome) => { if (Object.hasOwn(held, outcome)) held[outcome] += 1 },
     counts: () => ({ saved: held.saved, cancelled: held.cancelled, refused: held.refused, failed: held.failed })
   }
 }

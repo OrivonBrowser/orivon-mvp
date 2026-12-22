@@ -1,12 +1,12 @@
-// Saving the agent's workspace as a folder on the person's computer: the files the panel hands over are checked again, here, as if the panel
+// Saving an agent's files as a folder on the person's computer: the files the panel hands over are checked again, here, as if the panel
 // were not to be trusted, and then written only inside the folder the person picked. Nothing is overwritten and a link is never followed. A save
 // that stops part-way removes what it wrote. Pure over an injected file system, so the tests make every refusal happen.
 import * as nodePath from 'node:path'
-import { checkPath } from '../../builtin-agent/workspace/paths.js'
-import { planWrite } from '../../builtin-agent/workspace/plan.js'
-import type { HeldFile } from '../../builtin-agent/workspace/plan.js'
-import { MAX_WORKSPACE_FILES } from '../../builtin-agent/workspace/bounds.js'
-import type { ExportFile } from '../../builtin-agent/protocol.js'
+import type { OrivonAgentPanel } from '../../contracts/index.js'
+import { checkPath, MAX_SAVE_FILES, planFile } from './folder-rules.js'
+
+/** One file of a save, as the panel hands it over. */
+export type ExportFile = Parameters<OrivonAgentPanel['saveFolder']>[0][number]
 
 export type ExportPlan =
   | { readonly ok: true, readonly files: readonly ExportFile[] }
@@ -15,26 +15,25 @@ export type ExportPlan =
 const refuse = (words: string): ExportPlan => ({ ok: false, words })
 
 /**
- * The files to write, or the words for why none are: a list of at most the workspace's file count, each with a path exactly as the workspace
- * writes it and text within the workspace's bounds. The paths go through the rules the workspace keeps, so a path the agent could not have
- * written is not one that is written here.
+ * The files to write, or the words for why none are: a list of at most the bound on files, each with a path already in the form a save writes
+ * and text within the bounds (./folder-rules.ts).
  */
 export function planExport (input: unknown): ExportPlan {
   if (!Array.isArray(input)) return refuse('The files to save were not a list.')
-  if (input.length === 0) return refuse('The workspace holds no files to save.')
-  if (input.length > MAX_WORKSPACE_FILES) return refuse(`The workspace holds at most ${String(MAX_WORKSPACE_FILES)} files, and more were sent.`)
-  const held = new Map<string, HeldFile>()
+  if (input.length === 0) return refuse('There are no files to save.')
+  if (input.length > MAX_SAVE_FILES) return refuse(`One save holds at most ${String(MAX_SAVE_FILES)} files, and more were sent.`)
+  const held = new Map<string, number>()
   const files: ExportFile[] = []
   for (const each of input as unknown[]) {
     const { path, text } = (typeof each === 'object' && each !== null ? each : {}) as Record<string, unknown>
     if (typeof path !== 'string' || typeof text !== 'string') return refuse('A file to save had no name or no text.')
     const checked = checkPath(path)
     if (!checked.ok) return refuse(`A file has a name that is not saved to a folder. ${checked.words}`)
-    if (checked.path !== path) return refuse('A file has a name that is not written the way the workspace writes names.')
+    if (checked.path !== path) return refuse('A file has a name that is not in its plain form: composed characters, and no ./ in front.')
     if (held.has(path)) return refuse('Two files have the same name.')
-    const planned = planWrite(held, path, text)
+    const planned = planFile(held, path, text)
     if (!planned.ok) return refuse(planned.words)
-    held.set(path, { bytes: planned.bytes })
+    held.set(path, planned.bytes)
     files.push({ path, text })
   }
   return { ok: true, files }

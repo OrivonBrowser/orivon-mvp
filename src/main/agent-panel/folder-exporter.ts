@@ -1,4 +1,4 @@
-// The built-in agent's panel can save the workspace as a folder: this puts the pieces on the real computer. The folder comes from the browser's own
+// An agent's panel can save its files as a folder: this puts the pieces on the real computer. The folder comes from the browser's own
 // picker, is held to the same rule as a folder an app is handed (Orivon's data, a system folder and the home folder are refused), and is
 // written through ./folder-export.ts. Tied to Electron.
 import { realpathSync } from 'node:fs'
@@ -10,9 +10,9 @@ import { pickerBlockReason } from '../../broker/policy/picker-blocklist.js'
 import { additionalProtectedRoots, privateSessionGuard } from '../../broker/transport/picker-guard-wiring.js'
 import { pickFolder } from '../shell/file-dialogs.js'
 import type { ShellWindow } from '../shell/window-registry.js'
-import type { AgentExportCounts } from '../diagnostics/builtin-agent-reading.js'
 import { diskFs } from './folder-export-disk.js'
 import { answerFolderExport, createExportTally, exportFiles } from './folder-export-channel.js'
+import type { ExportCounts } from './folder-export-channel.js'
 
 /** Why the picked folder may not be written into: the same rule `orivon.fs.userSelected` holds a picked folder to. */
 function blockedFolder (picked: string): string | null {
@@ -39,7 +39,7 @@ function blockedFolder (picked: string): string | null {
 export interface FolderExporter {
   /** Answers the panel's request to save, on the panel's own web contents, before its page loads. */
   readonly attach: (contents: WebContents, url: string, window: ShellWindow) => void
-  readonly counts: () => AgentExportCounts
+  readonly counts: () => ExportCounts
 }
 
 export function createFolderExporter (): FolderExporter {
