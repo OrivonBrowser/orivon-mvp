@@ -320,7 +320,7 @@ it('shows the Settings row for spell checking in light and dark', async () => {
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-spellcheck')
-    expect(await settings.locator('#row-spellcheck .row-help').textContent()).toContain('Dictionaries are downloaded once per language.')
+    expect(await settings.locator('#row-spellcheck .row-help').textContent()).toContain('A dictionary is downloaded from Google once per language')
     if (SHOTS !== undefined) {
       await mkdir(SHOTS, { recursive: true })
       for (const theme of ['light', 'dark'] as const) {

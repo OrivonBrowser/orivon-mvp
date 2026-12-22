@@ -43,6 +43,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 ### Fixed
 
 - A `.eth` site opens on a line that is slow as Orivon starts, also where the internet provider filters DNS: Orivon asks Quad9 again within seconds after falling back to the computer's DNS, the IPFS and Swarm nodes no longer give up on every address of a slow line, and they drop a filtering provider's answer and ask over DNS-over-HTTPS again. Settings and the bug report say when Quad9 does not answer.
+- A start no longer downloads the spelling dictionary several times beside the first page: it is fetched once, when you type in a page or after the first page has loaded, and not at all with spell checking off.
 - When no beacon server gives a block, the failed light client says so, instead of naming a block billions of seconds old.
 - **A Swarm site opens on a first visit on a modest or busy computer**, where it took minutes or failed: Orivon's Swarm node keeps 100 peers in place of 250, which kept its one thread busy with connections that did not last.
 - A Swarm site opened for the first time finds the newest version of its feed by asking several indexes together, in a few rounds where it took one round per index, and a search cut short goes on where it stopped.
