@@ -1,6 +1,12 @@
 // What a start brings into the registry of integrations from what an earlier version kept, once the start's pass has added the
 // packages the build carries: their rows are what it is brought into. Run before the pass, the Web3 Score migration would release
-// the person's earlier provider choice on the registry's first change, which the pass itself would be.
+// the person's earlier provider choice on the registry's first change, which the pass itself would be. Web pages and the payments left
+// in flight wait for it, never longer than the bound: a pass that reaches the bound leaves them running, after the modes kept for
+// earlier rows, which rows that land later also take, are given. The provider, the load order and the earlier settings still wait for
+// the pass, however long: the provider for the reason above, and the other two after it because a setting yields to the order.
+// A browser that is quitting brings nothing and resumes nothing.
+import { PACKETS_WEB_WAIT_MS } from '../preinstalled/launch.js'
+import { holdWebContent, webContentReady } from '../startup/web-ready.js'
 import { isListedOrigin } from './listed-origins.js'
 import { migrateCarriedSettings } from './migrate-carried-settings.js'
 import { carryAndMigrateLoadOrder } from './migrate-load-order.js'
@@ -39,5 +45,44 @@ export async function afterFirstPass (read: Promise<unknown>, firstPass: Promise
     step()
   } catch (error) {
     console.error('[integrations] what an earlier version kept was not brought into the registry:', error)
+  }
+}
+
+export interface AtFirstPass {
+  /** The boot has read its stores. */
+  readonly read: Promise<unknown>
+  readonly firstPass: Promise<unknown> | undefined
+  /** All that was kept (`bringKeptSettings`), into the rows the pass added. */
+  readonly bring: () => void
+  /** What of it holds without the pass: the modes kept for earlier rows. */
+  readonly bringModes: () => void
+  readonly quitting: () => boolean
+}
+
+/**
+ * Holds the gate on web pages for the pass and for `bring`. Settles, and never rejects, when `bring` has run or the gate has opened without it,
+ * whichever is first.
+ */
+export async function bringAtFirstPass ({ read, firstPass, bring, bringModes, quitting }: AtFirstPass): Promise<void> {
+  let brought = false
+  const done = afterFirstPass(read, firstPass, () => {
+    brought = true
+    if (!quitting()) bring()
+  })
+  holdWebContent('the packages this browser carries', done, PACKETS_WEB_WAIT_MS)
+  const gaveUp = webContentReady().then(async () => {
+    await afterFirstPass(read, undefined, () => { if (!brought && !quitting()) bringModes() })
+  })
+  await Promise.race([done, gaveUp])
+}
+
+/** Calls `resume` once `brought` settles, unless the browser is quitting by then. */
+export async function resumeOnceBrought (brought: Promise<void>, quitting: () => boolean, resume: () => void): Promise<void> {
+  await brought
+  if (quitting()) return
+  try {
+    resume()
+  } catch (error) {
+    console.error('[integrations] resuming the payments failed:', error)
   }
 }

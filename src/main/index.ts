@@ -2,6 +2,7 @@ import { provideHistoryToHostSeam } from './dev/dev-integration-install.js'
 import { join } from 'node:path'
 import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
+import type { TabManager } from './shell/tabs.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
 import { openBeside } from './shell/open-beside.js'
@@ -42,17 +43,18 @@ import { setTelemetryOn, telemetryRenewal, welcomeOffersTelemetry } from '../tel
 import { firstWindowOptions } from './shell/first-window.js'
 import { seedClosedStack } from './session-restore/restore.js'
 import { flavourOfCommandLine, offerFirstRunFlavour } from './launch/first-run-flavour.js'
-import { atStartup, readLaunchRequest, type LaunchRequest } from './launch/launch-request.js'
+import { readLaunchRequest, type LaunchRequest } from './launch/launch-request.js'
+import { createLaunchQueue } from './launch/launch-queue.js'
 import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
-import { PACKETS_WEB_WAIT_MS, carryPreferencesOrExit, preinstalledOrigins } from './install/integration-install-subsystem.js'
+import { carryPreferencesOrExit, preinstalledOrigins } from './install/integration-install-subsystem.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { startFailureText } from './startup/start-failure.js'
-import { holdWebContent, openWebContent, webContentReady } from './startup/web-ready.js'
+import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
 import { verifyDeferredTrees } from '../loader/electron/serve.js'
 import { endStart, startTail } from './startup/window-first.js'
@@ -76,7 +78,7 @@ import { resumePayments } from './payments/payments-subsystem.js'
 import { installWalletPayments } from './payments/install-wallet-payments.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { registerTunnelConditionsOf } from './route/tunnel-conditions.js'
-import { afterFirstPass, bringKeptSettings } from './integrations/bring-at-first-pass.js'
+import { bringAtFirstPass, bringKeptSettings, resumeOnceBrought } from './integrations/bring-at-first-pass.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { isDevEthName } from './dev/eth-resolver.js'
@@ -211,26 +213,19 @@ export function boot (runtime: Runtime): void {
   // A second start of this profile asks it to show itself, to open a window or a private session, and to open what it was given.
   // The ask can arrive while this one is still starting, so it waits for it. A private session takes no lock, so no second start reaches it.
   let opener: (request: LaunchRequest) => void = () => {}
-  let markStarted: () => void = () => {}
-  let started = false
-  const startedUp = new Promise<void>((resolve) => { markStarted = () => { started = true; resolve() } })
-  const requested: LaunchRequest[] = []
-  const queueLaunch = (request: LaunchRequest): void => {
-    requested.push(started ? request : atStartup(request))
-    void startedUp.then(() => { for (const waiting of requested.splice(0)) opener(waiting) }).catch((error: unknown) => { console.error('[main] opening a queued launch request failed:', error) })
-  }
+  const launches = createLaunchQueue((request) => { opener(request) })
   // A private session nobody started from another browser removes its own directory once its process is gone: Chromium
   // writes more as it quits, so a removal from inside would be undone. The sweep at a later start removes what is left.
   const madeDir = runtime.madeDir
   if (madeDir !== undefined) process.once('exit', () => { if (!removeAfterExit(madeDir, process.pid)) removePrivateDir(madeDir) })
   if (!runtime.isPrivate) {
-    app.on('second-instance', (_event, argv, _workingDirectory, data) => { queueLaunch(readLaunchRequest(data, argv)) })
+    app.on('second-instance', (_event, argv, _workingDirectory, data) => { launches.ask(() => readLaunchRequest(data, argv)) })
     // A flavour on an `orivon:` link that started this browser is a first-run hint; one that reaches a browser already open is not.
     offerFirstRunFlavour(flavourOfCommandLine(process.argv, app.isPackaged))
     // macOS hands a clicked link to the running app as an event; it joins the same queue.
-    app.on('open-url', (event, url) => { handleOpenUrl(event, url, (urls, flavour) => { if (!started) offerFirstRunFlavour(flavour); queueLaunch({ kind: 'open', urls }) }) })
-    // A document the system hands to the browser (the file manager's Open with, a drop on the dock icon) opens as the command line's would.
-    app.on('open-file', (event, path) => { handleOpenFile(event, path, (urls) => { queueLaunch({ kind: 'open', urls }) }) })
+    app.on('open-url', (event, url) => { handleOpenUrl(event, url, (read) => { launches.ask(() => { const urls = read(); return urls.length === 0 ? undefined : { kind: 'open', urls } }) }, (flavour) => { if (!launches.hasStarted()) offerFirstRunFlavour(flavour) }) })
+    // A document the system hands to the browser (the file manager's Open with, a drop on the dock icon) opens as the command line's would. Its path is read as it arrives.
+    app.on('open-file', (event, path) => { handleOpenFile(event, path, (urls) => { launches.ask(() => ({ kind: 'open', urls })) }) })
   }
 
   // A private session ends with its last window on every platform: there is nothing to keep resident, and no window to bring back.
@@ -283,7 +278,7 @@ export function boot (runtime: Runtime): void {
     publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin, asking) => questionTabOn(shell.windows.liveTabsOn(origin), origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn }, asking), siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveNameContent: verifierNameContentCid, canonicalName: verifierCanonical })
-    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet added after the start's wait has its rows only then)
+    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet has its rows only then)
     installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, settings: { retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, isLoaded: () => shell.settings.isLoaded() }, retirementsOf: codeRetirementsOf, forgets: forgetEvents, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
@@ -302,12 +297,18 @@ export function boot (runtime: Runtime): void {
       markStartup('storesLoaded')
       carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
     })
-    // What an earlier version kept is brought into the registry once the packages the build carries are in it, and web pages wait for both (integrations/bring-at-first-pass.ts).
-    const brought = afterFirstPass(storesRead, ctx.integrationInstall?.firstPass, () => {
-      if (ctx.integrations === undefined) return
-      shell.scoreSources.override(bringKeptSettings({ service: ctx.integrations, install: ctx.integrationInstall, settings: shell.settings, isDevEthName }))
+    // What an earlier version kept is brought into the registry once the packages the build carries are in it; web pages and the payments left in flight wait for that (integrations/bring-at-first-pass.ts).
+    const quitting = (): boolean => quitFlush !== undefined
+    const brought = bringAtFirstPass({
+      read: storesRead,
+      firstPass: ctx.integrationInstall?.firstPass,
+      quitting,
+      bring: () => {
+        if (ctx.integrations === undefined) return
+        shell.scoreSources.override(bringKeptSettings({ service: ctx.integrations, install: ctx.integrationInstall, settings: shell.settings, isDevEthName }))
+      },
+      bringModes: () => { ctx.integrations?.carryModes(ctx.integrationInstall?.rowCarries ?? []) }
     })
-    holdWebContent('the packages this browser carries', brought, PACKETS_WEB_WAIT_MS)
     await storesRead
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.
     shell.newTabBackground.reconcile().catch((error: unknown) => { console.error('[orivon] the new tab picture could not be reconciled:', error) })
@@ -430,13 +431,14 @@ export function boot (runtime: Runtime): void {
     // opener with a window that has none of its tabs yet, or with no window open, creating one of its own -- two windows for
     // one launch. endStart marks it even when the window cannot be made, so a failure does not strand a second launch.
     const begin = async (open: () => Promise<ReturnType<typeof createFirstWindow>>): Promise<void> => {
-      await endStart(tail, open(), markStarted)
+      await endStart(tail, open(), launches.markStarted)
     }
     if (runtime.isPrivate) {
       await begin(async () => {
         // A private session begins with the page that says what it does, and has no welcome screen: it is the person's own second browser.
-        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged })
-        return createFirstWindow(plan, plan.first === undefined ? { first: (tabs) => { tabs.openInternal('private') } } : {}, async () => false)
+        const privatePage = (tabs: TabManager): void => { tabs.openInternal('private') }
+        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged, empty: privatePage })
+        return createFirstWindow(plan, plan.first === undefined ? { first: privatePage } : {}, async () => false)
       })
     } else {
       await begin(async () => {
@@ -454,9 +456,8 @@ export function boot (runtime: Runtime): void {
         })
         return firstWindow
       })
-      // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window.
-      // Once the packages are in: a facilitator's row may come from one.
-      void brought.then(() => { resumePayments() }).catch((error: unknown) => { console.error('[main] resuming the payments failed:', error) })
+      // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window. A facilitator's row may come from a package.
+      void resumeOnceBrought(brought, quitting, resumePayments)
     }
     // Nothing the first window needs: it waits until the start has ended instead of delaying the window (startup/after-start.ts).
     afterStart([

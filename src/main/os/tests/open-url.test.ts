@@ -11,7 +11,11 @@ afterEach(() => { routeNothing(); releaseSchemes() })
 function run (url: string): { queue: ReturnType<typeof vi.fn>, prevented: () => boolean } {
   const queue = vi.fn()
   let prevented = false
-  handleOpenUrl({ preventDefault: () => { prevented = true } }, url, queue)
+  let offered: string | undefined
+  handleOpenUrl({ preventDefault: () => { prevented = true } }, url, (read) => {
+    const urls = read()
+    if (urls.length > 0) queue(...offered === undefined ? [urls] : [urls, offered])
+  }, (flavour) => { offered = flavour })
   return { queue, prevented: () => prevented }
 }
 
@@ -62,6 +66,14 @@ describe('a link handed to a running macOS app', () => {
     }
     ADDRESSES.claimSchemes([])
     expect(run('mynet://hello').queue).not.toHaveBeenCalled()
+  })
+
+  it('reads the link when the queue asks, so a scheme claimed after it arrived opens', () => {
+    let read: () => string[] = () => ['not asked']
+    handleOpenUrl({ preventDefault: () => {} }, 'orivon:open?u=mynet://hello', (later) => { read = later })
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    expect(read()).toEqual(['https://mynet.orivon/hello/'])
+    ADDRESSES.claimSchemes([])
   })
 
   it('still claims an event it dropped, so the system does not offer it elsewhere', () => {
