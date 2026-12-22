@@ -321,13 +321,14 @@ export function verifierView (): LightClientView {
     checkpoint: hostAsleep ? renewal.choose() : renewal.chosen ?? renewal.choose(),
     ...(fetchProblem !== undefined && { checkpointFetchProblem: fetchProblem }),
     ...(clockLeadMs !== undefined && { checkpointClockLeadMs: clockLeadMs }),
+    checkpointSilentServers: renewal.silent(),
     hostDown,
     hostAsleep: hostAsleep && hostDown === undefined,
     switchedOff: lightClientSwitchedOff(),
     ownServers: servers.own,
     ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
     ...(ipfsFromNode(ethTestSeam()) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
-    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
+    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: [...renewal.servers(), ...renewal.rootServers()], swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
   }, Date.now())
 }
 
@@ -373,7 +374,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, () => { renewal.hurry() }) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: hostConfig,
