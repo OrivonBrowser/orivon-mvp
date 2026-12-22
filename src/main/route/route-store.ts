@@ -75,7 +75,7 @@ function apartOfFile (file: Record<string, unknown>): Record<Profile, Set<string
   return kept
 }
 
-/** Recorded as the shared key's integration when it stood for one that nothing can tell now: no tunnel answers to it, so what is kept under it is refused. */
+/** Recorded as the shared key's integration when it could stand for any of several tunnels: no tunnel answers to it, so what is kept under it is refused. */
 const NO_TUNNEL = 'integration:none'
 
 /** What the registry's list beside `path` says of installed tunnels: the active one (null for none) and whether it lists any; undefined when the list cannot be read now. */
@@ -401,9 +401,8 @@ export class RouteStore {
     if (routes.tunnels === undefined) {
       const beside = tunnelsBeside(this.#path)
       if (beside === undefined) return
-      // With none active, what was kept under the shared key, and a default that may have named it, must not pass to whichever tunnel is added or on next.
-      const spokenFor = beside.any || [...routes.entries.values()].includes(SHARED_INSTALLED_KEY) || apartOf(routes, SHARED_INSTALLED_KEY).size > 0
-      const holder = beside.active ?? (spokenFor ? NO_TUNNEL : null)
+      // Tunnels listed with none active are all on from this start: what was kept under the shared key must not pass to whichever of them comes first.
+      const holder = beside.active ?? (beside.any ? NO_TUNNEL : null)
       routes = { ...routes, tunnels: holder === null ? {} : { [SHARED_INSTALLED_KEY]: holder } }
       this.#routes = routes
       try {
