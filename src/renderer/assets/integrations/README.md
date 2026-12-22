@@ -2,7 +2,7 @@
 
 Each mark names the service a built-in integration is, or the feature of Orivon's own it is, and is shown for nothing else:
 beside the row on `orivon://settings/integrations`, on the page of one integration, on its Health card, in the Libraries and Accounts
-lists, in the load order of Loading and the list of Models, beside a built-in
+lists, in the load order of Loading, beside a built-in
 extension that is taken away, and on the cards of the Available networks popup. The marks belong to their owners; none is changed beyond scaling and, where
 the table says so, drawing on a plate.
 
@@ -42,11 +42,9 @@ by program, so theirs come from Commons). A published permission for this use se
 **Who names what.** A built-in row names its mark in the literal that describes it (`NewBuiltIn.icon`); a row of a family Orivon
 makes with no table to list it (one for each standard, two for each link scheme) is given Orivon's mark by
 `src/main/integrations/builtins/marks.ts`. The stand-ins of the load order, which hold the place of a record type no source
-gathers yet, show Orivon's mark too, so an installed source of that type keeps its own icon and its name. Another table names a
-mark for something that is no installable row: the kinds of connection of the Models page (`MODEL_KIND_MARKS` in
-`src/main/standards/models-view.ts`: OpenAI and the ChatGPT plan, Anthropic, Claude Code, Gemini, xAI, OpenRouter, Ollama); those
-marks are not among the names an installed integration may not hold beside an icon of its own
-(`src/main/integrations/icon-vetting.ts`) unless a built-in row of the person's names one.
+gathers yet, show Orivon's mark too, so an installed source of that type keeps its own icon and its name. The marks of the model
+services (OpenAI, Anthropic, Claude, Gemini, xAI, OpenRouter, Ollama) are named by no row here: the AI models and Claude Code packages ship their own
+copies, and these stay so that no added integration passes for one (`src/main/integrations/icon-vetting.ts`).
 
 **Rows with no file.** A feature of Orivon's own shows `orivon.png`, never a third party's mark, so a standard shows it whatever
 service its name carries. A server the person runs, whatever program it is, names no service and draws the first letter of its

@@ -51,10 +51,6 @@ uses, at start and after each change main announces. It keeps the last list when
 **The router reads the one rule for a package's name.** `router.ts` imports `isPackageName` from `src/integrations/package-name.ts`, which is pure, so an address
 with a name main would refuse is the index and not a page that asks about nothing.
 
-**The Models page keeps its own state, because a sheet being filled in must outlive a redraw.** `ModelsPane` is made once and put back in the page each time the place is `/models`; it reads the `models` domain (`list`), follows `models.changed`, and draws again only the rows whose words changed (`diffRows` over each row's `signature`), so a connection whose health changes redraws its row and no other. A key is typed into a masked field, sent in `add` and cleared; no reply, row or banner holds it. The order is the registry's order of the rows that answer `LLM_0_1`: a move steps past the next connection of the person's, and the integrations that also answer keep their places (they are counted in one line and listed under Nodes). The page says when a spent plan is asked again, never when its limit lifts, because no service states that time. `models-model.ts` builds a row from known fields only, so a field a reply carried beyond them never reaches the page.
-
-**The choice of a model and an effort is sent as the one field that changed, and the row is drawn from what main holds.** The page does not apply a choice: a change sends `choose` with the one field that changed (changes of one connection are sent one after the other, and a select keeps the keyboard because it is never disabled), and the row is drawn again from the list that follows, so a refusal puts the select back to what main holds and says main's words beside it. The first option of the model select is Default, a choice the connection no longer lists is shown as a placeholder option that cannot be picked (picking Default or any model clears it), and the effort select is drawn while the model that runs takes an effort or an effort is chosen that it does not take (so it can be cleared).
-
 **Removing a Library copy takes nothing from a Web3site that is kept offline.** Such a site keeps its own file, which is a link to the copy, so the
 removal leaves it whole, and the copy is kept again at that site's next load. `library-words.ts` says so above the list.
 
@@ -92,7 +88,7 @@ group's `title` and `serves`, sent by main from the standard module the code bel
 holds (an installed one) is named by the code alone and says nothing of what it serves. The head of the chosen code reads "Ether price · ETH_PRICE_0_1" to
 a reader, as the group's heading always did, with the dot hidden from the eye.
 
-**The cards are scoped to `.rows.cards`.** `.rows` is also the class of the Libraries list and of the Models page's rows, which keep their own look, so the
+**The cards are scoped to `.rows.cards`.** `.rows` is also the class of the Libraries list, which keeps its own look, so the
 raised-card rows (`type-frame.css`) apply only to a list that asks for them (`typeList` and the unavailable-accounts list); a rule meant for the type pages never
 restyles another page's list.
 

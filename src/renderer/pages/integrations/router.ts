@@ -1,6 +1,6 @@
 // Which place an address names, below the section's path (`/integrations`, section-path.ts): nothing is the index of the
 // section's places, `/type/<type>` a type's list, `/entry/<id>` one integration, `/packages` every package, `/package/<name>` one package's
-// Info, `/health`, `/loading`, `/models` and `/unpacked`; under `/type/extension`, the details of an extension and its keyboard shortcuts;
+// Info, `/health`, `/loading` and `/unpacked` (`/models` opens Nodes with the model code chosen); under `/type/extension`, the details of an extension and its keyboard shortcuts;
 // `/type/network-node?code=<code>`, the Nodes page with that code chosen; and `/type/link-scheme?scheme=<scheme>`, the Link
 // schemes page with that scheme chosen. Pure.
 import { INTEGRATION_TYPES } from '../../../contracts/integrations.js'
@@ -22,7 +22,6 @@ export type Place =
   | { readonly view: 'package', readonly name: string }
   | { readonly view: 'health' }
   | { readonly view: 'loading' }
-  | { readonly view: 'models' }
   | { readonly view: 'unpacked' }
 
 export interface Resolved {
@@ -38,6 +37,9 @@ const CODED_TYPE: IntegrationType = 'network-node'
 
 /** The type whose page chooses one of its schemes, by the `scheme` of the address. */
 const SCHEMED_TYPE: IntegrationType = 'link-scheme'
+
+/** The code `/models` chooses on the Nodes page. */
+const MODELS_CODE = 'LLM_0_1'
 
 /** A link scheme as the browser writes it, without its colon (RFC 3986). */
 const SCHEME_NAME = /^[a-z][a-z0-9+.-]{0,63}$/u
@@ -55,7 +57,6 @@ export function pathFor (place: Place): string {
     case 'package': return `${SECTION_PATH}/package/${encodeURIComponent(place.name)}`
     case 'health': return `${SECTION_PATH}/health`
     case 'loading': return `${SECTION_PATH}/loading`
-    case 'models': return `${SECTION_PATH}/models`
     case 'unpacked': return `${SECTION_PATH}/unpacked`
   }
 }
@@ -103,7 +104,7 @@ export function placeFor (pathname: string, search = ''): Resolved {
   } else if (first === 'type' && (INTEGRATION_TYPES as readonly string[]).includes(second ?? '')) place = { view: 'type', type: second as IntegrationType }
   else if (first === 'health') place = { view: 'health' }
   else if (first === 'loading') place = { view: 'loading' }
-  else if (first === 'models') place = { view: 'models' }
+  else if (first === 'models') place = { view: 'type', type: CODED_TYPE, code: MODELS_CODE }
   else if (first === 'packages') place = { view: 'packages' }
   else if (first === 'package') {
     const name = packageNameFrom(second)

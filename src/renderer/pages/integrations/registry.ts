@@ -3,7 +3,7 @@
 // line to the list that fits, in order; no other file changes.
 import { AGENT_BLURB } from './agent-words.js'
 import { activityIcon, folderIcon } from '../shared/icons.js'
-import { cpuIcon, libraryIcon, listOrderedIcon } from '../shared/integration-icons.js'
+import { libraryIcon, listOrderedIcon } from '../shared/integration-icons.js'
 import { TYPE_ICONS } from '../shared/type-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
 import { schemeCount } from './link-schemes-model.js'
@@ -16,7 +16,6 @@ import { healthView } from './views/health.js'
 import { indexView } from './views/index-view.js'
 import { loadingView } from './views/loading.js'
 import { nodesView } from './views/nodes.js'
-import { modelsView } from './views/models.js'
 import { packageInfoView } from './views/package-info.js'
 import { packagesView } from './views/packages.js'
 import { unpackedView } from './views/unpacked.js'
@@ -91,7 +90,6 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   { ...typeLine('link-scheme'), count: schemeCount },
   typeLine('protocol'),
   typeLine('ai-agent'),
-  { id: 'models', label: 'Models', place: { view: 'models' }, icon: cpuIcon },
   typeLine('payment'),
   typeLine('standard'),
   typeLine('account'),
@@ -154,7 +152,6 @@ export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   package: packageInfoView(INDEX),
   health: healthView,
   loading: loadingView,
-  models: modelsView,
   unpacked: unpackedView
 }
 
