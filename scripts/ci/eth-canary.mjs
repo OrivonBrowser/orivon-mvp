@@ -20,12 +20,15 @@ import { SITES } from './eth-canary-sites.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
 const SPEC_TIMEOUT_MS = 20 * 60_000
-/** How far the clock may be from what was set before the row is reported as not applied. */
-const CLOCK_TOLERANCE_MS = 30_000
+/** How far the clock may be from what was set before the row is reported as not applied: half the smallest row, so a clock put right again never passes it. */
+const CLOCK_TOLERANCE_MS = 15_000
 const LONG_PATH_LENGTH = 120
 
 export const SETTINGS = [
   { id: 'default' },
+  // The smallest errors the light client refuses a block for.
+  { id: 'clock-30s-behind', clockSeconds: -30 },
+  { id: 'clock-90s-ahead', clockSeconds: 90 },
   { id: 'clock-3m-behind', clockSeconds: -180 },
   { id: 'clock-5m-ahead', clockSeconds: 300 },
   { id: 'clock-1h-behind', clockSeconds: -3600 },

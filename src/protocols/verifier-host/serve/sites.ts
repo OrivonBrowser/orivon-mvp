@@ -34,6 +34,13 @@ export const MAX_CONCURRENT_MOUNTS = 4
 /** What a mount was doing when its time ran out: the log says it, so a name that never loads says where it stopped. */
 type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its content'
 
+const failedContent = new WeakSet<object>()
+
+/** Whether a mount that threw `error` had proved the name and was loading its content. */
+export function failedLoadingContent (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && failedContent.has(error)
+}
+
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
@@ -252,6 +259,9 @@ export class Sites {
     })
     try {
       return await Promise.race([deadline, work])
+    } catch (error) {
+      if ((stage as MountStage) === 'loading its content' && typeof error === 'object' && error !== null) failedContent.add(error)
+      throw error
     } finally {
       clearTimeout(timer)
     }

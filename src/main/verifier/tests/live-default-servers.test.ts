@@ -5,7 +5,8 @@ import { DEFAULT_ENDPOINTS } from '../endpoints.js'
 // Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run src/main/verifier/tests/live-default-servers.test.ts
 // It asks each default mainnet server what the browser needs of it, with no key: its host resolves on Quad9, the default
 // secure DNS; an execution server says it is mainnet and proves an account at a recent block; a beacon server gives the
-// finalized header a checkpoint is read from, and the light client's consensus server its light-client updates.
+// finalized header a checkpoint is read from, and the light client's consensus server its light-client updates. Each server
+// the light client talks to must also give its time, unredirected, which is how a wrong clock is measured.
 // .github/workflows/eth-canary.yml runs it every night.
 
 const LIVE = process.env['ORIVON_LIVE_ETH'] === '1'
@@ -137,5 +138,13 @@ describe.skipIf(!LIVE)('the default execution servers, live', () => {
     }
     console.log(`[default servers] ${host}: resolves on Quad9, mainnet, ${refusals.length < PROOF_TRIES ? 'proof given' : 'no proof'}${refusals.length === 0 ? '' : ` (refused ${String(refusals.length)} times: ${refusals.join('; ')})`}`)
     expect(refusals.length, refusals.join('; ')).toBeLessThan(PROOF_TRIES)
+  }, SERVER_CHECK_MS)
+})
+
+describe.skipIf(!LIVE)('the servers the light client reads the time from, live', () => {
+  it.each([...DEFAULT_ENDPOINTS.executionRpcs, ...CONSENSUS])('%s answers OPTIONS on its root with a Date header and no redirect', async (url) => {
+    const response = await fetch(`${new URL(url).origin}/`, { method: 'OPTIONS', redirect: 'manual', signal: AbortSignal.timeout(REQUEST_MS) })
+    expect(response.status < 300 || response.status >= 400, `HTTP ${String(response.status)}`).toBe(true)
+    expect(Date.parse(response.headers.get('date') ?? '')).not.toBeNaN()
   }, SERVER_CHECK_MS)
 })
