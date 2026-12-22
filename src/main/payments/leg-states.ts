@@ -9,7 +9,7 @@ export type RunState = (typeof RUN_STATES)[number]
  * `ask`: its turn came and its checks passed. `signed`: the signed bytes are on disk. `seen`: the network shows the transaction.
  * `finished`: the executor says the leg did what it was for. `broke`: a check, the network or a failed send ended it.
  * `rejected`: the person said no to a signature. `cancelled`: the sheet closed with no answer (its tab left, no window was there).
- * `refund-due`: a step of the person's is due (coins locked by the leg move on only by a signature of theirs). `refunded`: the coins came back.
+ * `refund-due`: a step of the person's is due (coins locked by the leg move on only by a signature of theirs). `refunded`: the coins came back, by the person's step or sent back by the facilitator.
  */
 export const RUN_EVENTS = ['ask', 'signed', 'seen', 'finished', 'broke', 'rejected', 'cancelled', 'refund-due', 'refunded'] as const
 export type RunEvent = (typeof RUN_EVENTS)[number]
@@ -24,8 +24,8 @@ export type RunEvent = (typeof RUN_EVENTS)[number]
 const NEXT: Readonly<Record<RunState, Readonly<Partial<Record<RunEvent, RunState>>>>> = {
   quoted: { ask: 'awaiting-signature', broke: 'failed' },
   'awaiting-signature': { signed: 'broadcast', rejected: 'failed', broke: 'failed', cancelled: 'awaiting-signature' },
-  broadcast: { seen: 'confirming', finished: 'done', broke: 'failed', 'refund-due': 'refund-pending' },
-  confirming: { finished: 'done', broke: 'failed', 'refund-due': 'refund-pending' },
+  broadcast: { seen: 'confirming', finished: 'done', broke: 'failed', 'refund-due': 'refund-pending', refunded: 'refunded' },
+  confirming: { finished: 'done', broke: 'failed', 'refund-due': 'refund-pending', refunded: 'refunded' },
   done: {},
   failed: {},
   'refund-pending': { refunded: 'refunded', finished: 'done', rejected: 'refund-pending', cancelled: 'refund-pending' },
@@ -78,7 +78,7 @@ export function eventForPhase (state: RunState, phase: string): RunEvent | undef
     case 'done': return state === 'broadcast' || state === 'confirming' || state === 'refund-pending' ? 'finished' : undefined
     case 'failed': return state === 'refund-pending' ? undefined : 'broke'
     case 'refund-pending': return state === 'broadcast' || state === 'confirming' ? 'refund-due' : undefined
-    case 'refunded': return state === 'refund-pending' ? 'refunded' : undefined
+    case 'refunded': return state === 'broadcast' || state === 'confirming' || state === 'refund-pending' ? 'refunded' : undefined
     default: return undefined
   }
 }

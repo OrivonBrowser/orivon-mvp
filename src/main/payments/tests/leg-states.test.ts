@@ -18,6 +18,8 @@ const ALLOWED: ReadonlyArray<readonly [RunState, RunEvent, RunState]> = [
   ['confirming', 'broke', 'failed'],
   ['confirming', 'refund-due', 'refund-pending'],
   ['refund-pending', 'refunded', 'refunded'],
+  ['broadcast', 'refunded', 'refunded'],
+  ['confirming', 'refunded', 'refunded'],
   ['refund-pending', 'finished', 'done'],
   ['refund-pending', 'rejected', 'refund-pending'],
   ['refund-pending', 'cancelled', 'refund-pending']
@@ -77,7 +79,7 @@ describe('the state table of a leg', () => {
   })
 
   it('lets a leg that is already confirming only finish, fail or fall back on its refund', () => {
-    expect(RUN_EVENTS.filter((event) => canStep('confirming', event)).sort()).toEqual(['broke', 'finished', 'refund-due'])
+    expect(RUN_EVENTS.filter((event) => canStep('confirming', event)).sort()).toEqual(['broke', 'finished', 'refund-due', 'refunded'])
   })
 
   it('reads an executor phase as the event it stands for from the state the leg is in, and as nothing from any other', () => {
@@ -89,6 +91,8 @@ describe('the state table of a leg', () => {
     expect(eventForPhase('broadcast', 'failed')).toBe('broke')
     expect(eventForPhase('confirming', 'refund-pending')).toBe('refund-due')
     expect(eventForPhase('refund-pending', 'refunded')).toBe('refunded')
+    // A facilitator may send the coins back with no step of the person's.
+    for (const state of ['broadcast', 'confirming'] as const) expect(eventForPhase(state, 'refunded'), state).toBe('refunded')
     expect(eventForPhase('refund-pending', 'done')).toBe('finished')
     expect(eventForPhase('refund-pending', 'failed')).toBeUndefined()
     expect(eventForPhase('refund-pending', 'broadcast')).toBeUndefined()
