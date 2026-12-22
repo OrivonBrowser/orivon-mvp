@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareVersions, decideUpdate, patternSetFromGrants } from '../update.js'
+import { compareVersions, covers, decideUpdate, patternSetFromGrants } from '../update.js'
 import type { PatternSet, UpdateDecision, UpdateInput } from '../update.js'
 import type { Grant } from '../../../contracts/index.js'
 
@@ -592,5 +592,13 @@ describe('patternSetFromGrants', () => {
     // executable form of that invariant, not a redundant restatement of it.
     const result = patternSetFromGrants([grant('tcp.connect', ['*:*'])])
     expect(Object.keys(result)).toEqual(['tcp.connect'])
+  })
+})
+
+describe('covers: a program name', () => {
+  it('covers itself and no other name', () => {
+    expect(covers('claude-code', 'claude-code')).toBe(true)
+    expect(covers('claude-code', 'other')).toBe(false)
+    expect(covers('claude-code', 'claude-code-2')).toBe(false)
   })
 })
