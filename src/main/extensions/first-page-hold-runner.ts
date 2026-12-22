@@ -46,7 +46,7 @@ function listFetchHoldFor (target: Session): ListFetchHold {
   const hold = createListFetchHold(LIST_FETCH_LIMIT_MS)
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'window') return
-    contents.on('did-finish-load', () => { if (contents.session === target && /^(https?|ipfs|ipns|bzz|web3):/.test(contents.getURL())) hold.pageWhole() })
+    contents.on('did-finish-load', () => { if (contents.session === target && !/^(about|data|chrome[a-z-]*):/.test(contents.getURL())) hold.pageWhole() })
   })
   return hold
 }

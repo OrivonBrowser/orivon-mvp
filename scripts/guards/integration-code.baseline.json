@@ -357,6 +357,7 @@
     "src/protocols/resolution/walk.ts": 3,
     "src/protocols/resolution/web3-target.ts": 4,
     "src/protocols/route-pace.ts": 3,
+    "src/protocols/slow-connects.ts": 1,
     "src/protocols/verifier-host/serve/route-of.ts": 1,
     "src/protocols/verifier-host/tunnel-routes.ts": 1,
     "src/protocols/verifier-host/tunnel-words.ts": 2,
