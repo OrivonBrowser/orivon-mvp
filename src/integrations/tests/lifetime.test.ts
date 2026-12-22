@@ -78,7 +78,7 @@ describe('when a host sleeps', () => {
   })
 
   it('keeps every other host for ten minutes: what it declares costs time or the person to get back', () => {
-    expect(idleMsFor({ type: 'network-node', capabilities: { net: { connect: ['*'] } } })).toBe(IDLE_MS)
+    expect(idleMsFor({ type: 'network-node', capabilities: { net: { https: { connect: ['node.example:443'] } } } })).toBe(IDLE_MS)
     expect(idleMsFor({ type: 'account', capabilities: { devices: { hid: [] } } })).toBe(IDLE_MS)
     expect(idleMsFor({ type: 'tunnel' })).toBe(IDLE_MS)
     expect(idleMsFor({ type: 'network-node', runner: './run.html' })).toBe(IDLE_MS)
