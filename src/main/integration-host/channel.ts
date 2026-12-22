@@ -198,7 +198,6 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     deps.condition?.(message.id, message.words, message.standing)
   }
 
-  /** What the integration says a bug report states of it, under the same allowance as a condition. */
   function onFacts (message: Extract<FromIntegration, { type: 'report' }>): void {
     if (!takeToken()) {
       failures.note('report', 'limit', 'too many requests, so these report facts were dropped')
