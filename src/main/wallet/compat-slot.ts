@@ -66,7 +66,7 @@ export interface BitcoinWallet {
  * `webln` is the payments' answer to `window.webln`, left out where there are no payments. A page's events are fed by the two places a connection changes: the wallet's own record of connections, and the broker's code
  * grants (a site-info switch revokes through the broker, not through the wallet). `settled` is what a request that finds no Account waits for before it says there is none (each shim's `settled` dep).
  */
-export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, bitcoin?: BitcoinWallet, webln?: WeblnHandler, settled?: () => Promise<void>, doorDeps?: Pick<PageDoorInstallDeps, 'also' | 'pay'>): Pick<CompatEvents, 'touched'> {
+export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, bitcoin?: BitcoinWallet, webln?: WeblnHandler, settled?: () => Promise<void>, doorDeps?: Pick<PageDoorInstallDeps, 'wallet' | 'also' | 'pay'>): Pick<CompatEvents, 'touched'> {
   const { standards } = ctx
   if (standards === undefined) throw new Error('the standards have not started')
   const events = createCompatEvents()
@@ -79,11 +79,10 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
     ask: askCaller,
     openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) }
   })
-  const doors = bitcoin === undefined
+  const doors = doorDeps === undefined
     ? undefined
     : installPageDoorHost(ctx, {
       ...doorDeps,
-      wallet: bitcoin.site,
       notice,
       whyUnavailable: () => whyUnavailable(ctx),
       ...(settled === undefined ? {} : { settled }),

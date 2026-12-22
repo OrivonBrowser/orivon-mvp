@@ -56,9 +56,18 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
   const namespaces = new Map<string, Record<string, unknown>>()
 
   const has = (object: object, name: string): boolean => name in object
-  const open = (value: unknown): PropertyDescriptor => ({ value, writable: true, configurable: true, enumerable: true })
-  const locked = (value: unknown): PropertyDescriptor => ({ value, writable: false, configurable: false, enumerable: true })
-  const put = (object: object, name: string, descriptor: PropertyDescriptor): void => { Object.defineProperty(object, name, descriptor) }
+  // A plain assignment: writable, configurable and enumerable, the descriptor a platform global carries. Every caller has seen that the name is absent, so no setter runs.
+  const put = (object: object, name: string, value: unknown): void => { (object as Record<string, unknown>)[name] = value }
+
+  /** The three members a provider of this kind locks, so no later script swaps what the page's own calls and listeners go through. */
+  function lock (provider: object, name: 'request' | 'on' | 'removeListener', value: unknown): void {
+    // orivon:locked-global -- a member of a door's provider, not a global of the page: a script must not swap the request another script of the page calls
+    if (name === 'request') Object.defineProperty(provider, 'request', { value, writable: false, configurable: false, enumerable: true })
+    // orivon:locked-global -- the same, for the listener registration
+    else if (name === 'on') Object.defineProperty(provider, 'on', { value, writable: false, configurable: false, enumerable: true })
+    // orivon:locked-global -- the same, for the listener removal
+    else Object.defineProperty(provider, 'removeListener', { value, writable: false, configurable: false, enumerable: true })
+  }
 
   function allowed (entry: (...args: never[]) => unknown): boolean {
     try { return callerIsPage !== undefined && callerIsPage(entry) } catch { return false }
@@ -91,7 +100,7 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
       if (has(target, first)) return null
       namespace = {}
       namespaces.set(first, namespace)
-      put(target, first, open(namespace))
+      put(target, first, namespace)
     }
     return Object.prototype.hasOwnProperty.call(namespace, second) ? null : { object: namespace, member: second }
   }
@@ -139,21 +148,22 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
       )
     }
 
-    function member (path: string, value: unknown, lock: boolean): void {
+    function member (path: string, value: unknown): void {
       const [first, second] = path.split('.') as [string, string | undefined]
       if (second === undefined) {
-        put(provider, first, lock ? locked(value) : open(value))
+        if (first === 'request') lock(provider, 'request', value)
+        else put(provider, first, value)
         return
       }
-      if (!Object.prototype.hasOwnProperty.call(provider, first)) put(provider, first, open({}))
-      put(provider[first] as object, second, open(value))
+      if (!Object.prototype.hasOwnProperty.call(provider, first)) put(provider, first, {})
+      put(provider[first] as object, second, value)
     }
 
     for (const method of door.methods) {
       const call = function (...args: unknown[]): Promise<unknown> { return ask(call, method, args) }
-      member(method, call, method === 'request')
+      member(method, call)
     }
-    for (const [name, value] of Object.entries(door.constants ?? {})) member(name, () => value, false)
+    for (const [name, value] of Object.entries(door.constants ?? {})) member(name, () => value)
 
     const events = door.events
     if (events !== undefined) {
@@ -218,15 +228,15 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
         else listeners.clear()
         return provider
       }
-      put(provider, 'on', locked(on))
-      put(provider, 'removeListener', locked(removeListener))
-      put(provider, 'addListener', open(addListener))
-      put(provider, 'off', open(off))
-      put(provider, 'removeAllListeners', open(removeAllListeners))
+      lock(provider, 'on', on)
+      lock(provider, 'removeListener', removeListener)
+      put(provider, 'addListener', addListener)
+      put(provider, 'off', off)
+      put(provider, 'removeAllListeners', removeAllListeners)
     }
 
     // Writable and configurable: another wallet's script may take the name, as it can in any browser; the announce below still hands this one.
-    put(place.object, place.member, open(provider))
+    put(place.object, place.member, provider)
 
     const announce = door.announce
     if (announce === undefined) return
@@ -238,7 +248,7 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
         if (Array.isArray(held)) {
           if (!held.some((other) => typeof other === 'object' && other !== null && (other as { id?: unknown }).id === door.name)) held.push(entry)
         } else if (!has(target, announce.list)) {
-          put(target, announce.list, open([entry]))
+          put(target, announce.list, [entry])
         }
       } catch { /* a page that locked the list keeps it; the door is still reachable by its name */ }
       return

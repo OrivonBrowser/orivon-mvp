@@ -13,9 +13,10 @@ const file = () => join(userData, 'integrations', 'page-doors.json')
 const stored = (doors: unknown[]) => { mkdirSync(join(userData, 'integrations'), { recursive: true }); writeFileSync(file(), JSON.stringify({ version: 1, doors })) }
 
 describe('the doors of the active Cryptos', () => {
-  it('are those of an installed Crypto that is on, and no name core takes', () => {
+  it('are those of an installed Crypto that is on, and only the first of two of one name', () => {
     expect(declaredDoors([row()], () => ICON)).toEqual([{ door: FIXTURE_DOOR, icon: ICON, codes: ['COIN_0_1'] }])
-    for (const name of ['ethereum', 'nostr', 'webln', 'OrivonProviders.BitcoinProvider']) expect(declaredDoors([row({ ...FIXTURE_DOOR, name })], () => undefined), name).toEqual([])
+    const twice = row(FIXTURE_DOOR, { declaration: { type: 'crypto', id: 'coin', codes: ['COIN_0_1'], page: [FIXTURE_DOOR, FIXTURE_DOOR] } })
+    expect(declaredDoors([twice], () => undefined)).toHaveLength(1)
     expect(declaredDoors([row(FIXTURE_DOOR, { state: 'off' })], () => undefined)).toEqual([])
     expect(declaredDoors([row(FIXTURE_DOOR, { builtIn: true })], () => undefined)).toEqual([])
   })
@@ -33,7 +34,7 @@ describe('the doors of the active Cryptos', () => {
 
 describe('the file of a profile', () => {
   it('holds only doors the manifest reader would take', () => {
-    stored([{ door: FIXTURE_DOOR, icon: ICON, codes: ['COIN_0_1'] }, { door: { ...FIXTURE_DOOR, name: '__proto__' }, codes: ['COIN_0_1'] }, { door: { ...FIXTURE_DOOR, name: 'nostr' }, codes: ['COIN_0_1'] }, { door: { name: 'x' }, codes: ['COIN_0_1'] }, { door: FIXTURE_DOOR, codes: 'COIN_0_1' }, null])
+    stored([{ door: FIXTURE_DOOR, icon: ICON, codes: ['COIN_0_1'] }, { door: { ...FIXTURE_DOOR, name: '__proto__' }, codes: ['COIN_0_1'] }, { door: { name: 'x' }, codes: ['COIN_0_1'] }, { door: FIXTURE_DOOR, codes: 'COIN_0_1' }, null])
     expect(readDoorFile(userData)?.map((each) => each.door.name)).toEqual(['fixture'])
     writeFileSync(file(), '{ not json')
     expect(readDoorFile(userData)).toBeUndefined()

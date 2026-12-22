@@ -10,9 +10,6 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readPageDoors } from '../../loader/manifest/crypto-members.js'
 import { INTEGRATIONS_DIR, PAGE_DOORS_FILE } from '../integrations/stored-file.js'
 
-/** The names core's own preload installers take (`preload/expose-{ethereum,bitcoin,nostr,webln}.ts`): no door of a declaration is offered under one of them. */
-export const CORE_DOOR_NAMES: readonly string[] = ['ethereum', 'nostr', 'webln', 'OrivonProviders.BitcoinProvider']
-
 /** The most doors one process offers, and the longest the icons of all of them may be together: the list travels to each page's process on its command line. */
 const MAX_DOORS = 8
 const MAX_ICON_CHARS = 16_384
@@ -41,9 +38,9 @@ const isCodes = (value: unknown): value is StandardCode[] => Array.isArray(value
 
 const iconOf = (value: unknown): string => typeof value === 'string' && value.length <= MAX_ICON_CHARS && IMAGE_URL.test(value) ? value : ''
 
-/** `doors` without a second door of one name, without the names core takes, and with no more icon text than the list may carry. */
-function bounded (doors: readonly HeldDoor[], reserved: readonly string[]): HeldDoor[] {
-  const taken = new Set(reserved)
+/** `doors` without a second door of one name, and with no more icon text than the list may carry. */
+function bounded (doors: readonly HeldDoor[]): HeldDoor[] {
+  const taken = new Set<string>()
   const kept: HeldDoor[] = []
   let icons = 0
   for (const held of doors) {
@@ -68,7 +65,7 @@ export function holderOf (entries: readonly IntegrationEntry[], name: string, co
 }
 
 /** The doors of the Cryptos active in `entries`, in the registry's order; `iconFor` is the vetted picture of a row, when it was read. */
-export function declaredDoors (entries: readonly IntegrationEntry[], iconFor: (id: string) => string | undefined, reserved: readonly string[] = CORE_DOOR_NAMES): HeldDoor[] {
+export function declaredDoors (entries: readonly IntegrationEntry[], iconFor: (id: string) => string | undefined): HeldDoor[] {
   const found: HeldDoor[] = []
   for (const row of entries) {
     if (row.type !== 'crypto' || row.builtIn || row.declaration?.type !== 'crypto' || activeFor(entries, 'crypto', row.key) !== row) continue
@@ -78,13 +75,13 @@ export function declaredDoors (entries: readonly IntegrationEntry[], iconFor: (i
       if (door !== undefined && isCodes(codes)) found.push({ door, icon: iconOf(iconFor(row.id)), codes })
     }
   }
-  return bounded(found, reserved)
+  return bounded(found)
 }
 
 const fileOf = (userData: string): string => join(userData, INTEGRATIONS_DIR, PAGE_DOORS_FILE)
 
 /** The doors a file of `userData` holds, each checked again; undefined when there is no file a door can be read from. */
-export function readDoorFile (userData: string, reserved: readonly string[] = CORE_DOOR_NAMES): HeldDoor[] | undefined {
+export function readDoorFile (userData: string): HeldDoor[] | undefined {
   try {
     const text = readFileSync(fileOf(userData), 'utf8')
     if (text.length > MAX_FILE_CHARS) return undefined
@@ -94,7 +91,7 @@ export function readDoorFile (userData: string, reserved: readonly string[] = CO
       const { door, icon, codes } = (typeof entry === 'object' && entry !== null ? entry : {}) as { door?: unknown, icon?: unknown, codes?: unknown }
       const checked = checkedDoor(door)
       return checked === undefined || !isCodes(codes) ? [] : [{ door: checked, icon: iconOf(icon), codes }]
-    }), reserved)
+    }))
   } catch {
     return undefined
   }
@@ -107,7 +104,6 @@ export interface DoorBookDeps {
   readonly entries: () => readonly IntegrationEntry[]
   /** The vetted pictures of rows, by row id (`../integrations/installed-icons.ts`); absent, doors carry none. */
   readonly icons?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
-  readonly reserved?: readonly string[]
 }
 
 export interface DoorBook {
@@ -118,10 +114,9 @@ export interface DoorBook {
 }
 
 export function createDoorBook (deps: DoorBookDeps): DoorBook {
-  const reserved = deps.reserved ?? CORE_DOOR_NAMES
-  const given = readDoorFile(deps.userData, reserved)
+  const given = readDoorFile(deps.userData)
   if (deps.isPrivate) {
-    const doors = given ?? declaredDoors(deps.entries(), () => undefined, reserved)
+    const doors = given ?? declaredDoors(deps.entries(), () => undefined)
     return { doors: () => doors, refresh: async () => {} }
   }
   // Pictures kept from the last run draw the first page before the files are read again.
@@ -129,7 +124,7 @@ export function createDoorBook (deps: DoorBookDeps): DoorBook {
   for (const held of given ?? []) if (held.icon !== '') icons.set(held.door.name, held.icon)
   let written = given === undefined ? undefined : JSON.stringify({ version: 1, doors: given })
 
-  const derived = (): HeldDoor[] => declaredDoors(deps.entries(), () => undefined, reserved).map((held) => ({ ...held, icon: icons.get(held.door.name) ?? '' }))
+  const derived = (): HeldDoor[] => declaredDoors(deps.entries(), () => undefined).map((held) => ({ ...held, icon: icons.get(held.door.name) ?? '' }))
   let current = derived()
 
   function write (): void {

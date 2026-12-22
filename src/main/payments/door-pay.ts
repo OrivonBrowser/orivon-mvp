@@ -12,6 +12,8 @@ const MAX_ACCEPTS = 8
 const WORD = /^[A-Za-z0-9_@.+$-]{1,64}$/
 const AMOUNT = /^\d{1,30}(?:\.\d{1,30})?$/
 const MAX_TARGET = 4096
+/** How many members of one way to be paid are carried to the sheet besides its asset and amount: the address and what stands for it. */
+const MAX_WAYS = 4
 
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 const word = (value: unknown): value is string => typeof value === 'string' && WORD.test(value)
@@ -26,10 +28,12 @@ export function orderOf (value: PlainValue): { readonly offer: PayOffer, readonl
   if (order === undefined || unit === undefined || !word(unit['symbol']) || !Number.isSafeInteger(unit['decimals']) || (unit['decimals'] as number) < 0 || (unit['decimals'] as number) > 36) return undefined
   if (!Array.isArray(accepts) || accepts.length === 0 || accepts.length > MAX_ACCEPTS || !Number.isSafeInteger(deadlineAt)) return undefined
   const read = accepts.map((each) => {
-    const { asset, amount, to, lightning } = record(each) ?? {}
+    // Whatever else the way carries is the sheet's to read (`pay-offer.ts`), held here to text of a bounded length.
+    const { asset, amount, ...ways } = record(each) ?? {}
     const { code, asset: symbol } = record(asset) ?? {}
-    if (!word(code) || !word(symbol) || typeof amount !== 'string' || !AMOUNT.test(amount) || !target(to) || (lightning !== undefined && !target(lightning))) return undefined
-    return { asset: { code, asset: symbol }, amount, to, ...(lightning === undefined ? {} : { lightning }) }
+    if (!word(code) || !word(symbol) || typeof amount !== 'string' || !AMOUNT.test(amount)) return undefined
+    if (!target(ways['to']) || Object.keys(ways).length > MAX_WAYS || !Object.values(ways).every(target)) return undefined
+    return { asset: { code, asset: symbol }, amount, ways: ways as { to: string } }
   })
   if (read.some((each) => each === undefined)) return undefined
   const rows = read as ReadonlyArray<NonNullable<(typeof read)[number]>>
@@ -38,7 +42,7 @@ export function orderOf (value: PlainValue): { readonly offer: PayOffer, readonl
   return {
     offer: {
       amount: { value: value0.amount, unit: unit['symbol'], decimals },
-      accepts: rows.map(({ asset, to, lightning }, index) => ({ index, asset, to, ...(lightning === undefined ? {} : { lightning }) })),
+      accepts: rows.map(({ asset, ways }, index) => ({ ...ways, index, asset })),
       deadlineAt: deadlineAt as number
     },
     ask: { unit: { symbol: unit['symbol'], decimals }, accepts: rows.map(({ asset, amount }) => ({ asset, amount, until: deadlineAt as number })) }
