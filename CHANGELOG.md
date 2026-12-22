@@ -32,6 +32,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **A new version's first start is faster**: a package ships the compiled form of the browser's main code, which every start of an AppImage now uses too.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
 
 ### Fixed

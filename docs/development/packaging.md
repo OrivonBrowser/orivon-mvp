@@ -1016,9 +1016,27 @@ a character only while it has nothing outside Latin-1, and the main bundle loads
 
 ### Compiled code cache
 
-The main bundle is one large script that V8 would compile from scratch at every start. `src/main/start.ts` turns on
-Node's compile cache before it requires the bundle (`src/main/launch/compile-cache.ts`), and the next start reads the
-compiled form back. It is kept in `compiled-code-cache/` in the data directory the default profile uses, one folder for
+The main bundle is one large script that V8 would compile from scratch at every start. A package ships its compiled
+form, and every other build keeps one of its own.
+
+**In a package.** While electron-builder packs, `beforePack` (`scripts/build/shipped-code.mjs`) runs the installed
+Electron as Node over `out/main/index.js` and writes `index.js.v8-data` (V8's cached data of the outer code) and
+`index.js.v8-data.json` (the SHA-256 of the source and of the data) beside it, inside `app.asar`.
+`src/main/launch/shipped-code.ts` compiles with that data only after both hashes match, since V8 checks no more than the
+source's length and the data carries no checksum (ADR-0121).
+
+- **Only for the packing machine's own system and processor.** V8's data is made by the Electron that will load it, so
+  a package for another one gets none, and the build says so. A macOS release packs Apple silicon and Intel on one
+  machine: only that machine's kind has the data.
+- **Only in a package.** `npm run build`, `npm run dev`, the end-to-end build and a run from source have none, and
+  every build first removes what a pack left in `out/`.
+- **The fallback.** With no data, silently; with data that cannot be used (a hash that differs, data V8 refuses, as
+  under some `--js-flags`), after one `[orivon] shipped compiled code not used` line: the start loads the bundle through
+  Node's compile cache, below. A start that uses the data does not turn that cache on.
+- The start-up line says which it was, in `compiled`: `shipped`, `folder` or `none`.
+
+**Everywhere else.** `src/main/start.ts` turns on Node's compile cache before it requires the bundle
+(`src/main/launch/compile-cache.ts`), and the next start reads the compiled form back. It is kept in `compiled-code-cache/` in the data directory the default profile uses, one folder for
 every profile and private session, since compiled code is the same for all of them. It holds compiled code only, no
 personal data, and deleting it costs one slower start.
 
@@ -1033,7 +1051,7 @@ personal data, and deleting it costs one slower start.
   the same user is not defended against (`docs/architecture/security-model.md` T24).
 - **Never stops a start.** A cache that cannot be opened or trusted is one `[orivon] compile cache not used` line,
   with the reason, and a start that compiles as before; `NODE_DISABLE_COMPILE_CACHE=1` switches it off.
-- **Not covered by the integrity check on `app.asar`.** A same-user process that can write the folder can have the main
+- **Not covered by the integrity check on `app.asar`**, unlike a package's own data. A same-user process that can write the folder can have the main
   process run code of its choosing; that risk is accepted, provisionally (`docs/architecture/security-model.md` T24).
 
 The shell scheme and the internal scheme are registered with `codeCache`, so V8 also keeps the compiled scripts of the
