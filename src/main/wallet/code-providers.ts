@@ -178,7 +178,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   }
 }
 
-const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message', signLeafSpend: 'spend coins locked to a key of yours' }
+const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message', signLeafSpend: 'take back the coins of a Lightning payment that did not complete' }
 
 function btcProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'BTC_0_1'
