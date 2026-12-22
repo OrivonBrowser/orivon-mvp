@@ -8,8 +8,19 @@ import { encodeAddress } from '../../../wallet/btc/btc-address.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import { isOwnSendRoot, ownSendPayer, ownSendRootOf, ownSendTokenOf } from '../own-send-origin.js'
-import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
+import { paysEntry } from '../own-send-bytes.js'
+import { createSendBook as createBook, OWN_SEND_ORIGIN } from '../send-book.js'
 import type { PaidAsset, SendEntry } from '../send-book.js'
+
+/** The book as a signature meets it: the entry of the payer's token and coin, held to what the bytes pay (`own-send-check.ts`). */
+const createSendBook = () => {
+  const book = createBook()
+  const find = (origin: string, code: string, request: SignRequest, owns?: (script: Uint8Array) => boolean): SendEntry | undefined => {
+    const held = book.find(origin, code)
+    return held !== undefined && paysEntry(held, code, request, owns) ? held : undefined
+  }
+  return { ...book, find, byToken: book.find }
+}
 
 const word = (value: string): string => value.replace(/^0x/, '').padStart(64, '0')
 const PAYEE = '0x2222222222222222222222222222222222222222'
@@ -373,5 +384,17 @@ describe('an entry is a typed account or a name that is read again', () => {
     book.hold({ ...base, account: ELSEWHERE, kind: 'typed', recheck: async () => undefined })
     expect(book.hold({ ...base, account: '0x5555555555555555555555555555555555555555', kind: 'name', recheck: async () => undefined }).ok).toBe(true)
     expect(book.hold({ ...base, account: '0x6666666666666666666666666666666666666666', kind: 'typed' }).ok).toBe(true)
+  })
+})
+
+describe('the send book alone', () => {
+  it('finds an entry by the payer\'s token and the coin of its asset, reading no byte', () => {
+    const book = createSendBook()
+    const mine = entry(PAYEE)
+    held(book, mine)
+    expect(book.byToken(PAYER, 'ETH_0_1')).toBe(mine)
+    expect(book.byToken(PAYER, 'BTC_0_1')).toBeUndefined()
+    expect(book.byToken(ownSendPayer('another-send'), 'ETH_0_1')).toBeUndefined()
+    expect(book.byToken(OWN_SEND_ORIGIN, 'ETH_0_1')).toBeUndefined()
   })
 })
