@@ -14,7 +14,7 @@
 //   ORIVON_PEAR_DESKTOP_APP=<app>/dist-orivon ORIVON_PEAR_DESKTOP_MODULES=<app>/node_modules \
 //     node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-pear-desktop-wasm.test.ts
 import { spawn } from 'node:child_process'
-import { tmpdir } from 'node:os'
+import { networkInterfaces, tmpdir } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
@@ -105,9 +105,11 @@ async function waitShown (page: Page, matches: (now: Shown) => boolean, ms = NET
 async function serveSite (app: ElectronApplication, origin: string, root: string): Promise<string> {
   const manifest = JSON.parse(readFileSync(join(root, '.well-known', 'orivon.json'), 'utf8')) as Manifest
   const net = manifest.capabilities?.net?.udp
-  // The template asks for `*:*`, which reaches public addresses only. The DHT of this test is on loopback, which a grant
-  // reaches only by naming it, so the served copy of the manifest names it too.
-  const send = [...(net?.send ?? []), '127.0.0.1:*']
+  // The template asks for `*:*`, which reaches public addresses only. The DHT and the native peer of this test are on this
+  // machine, which a grant reaches only by naming it: loopback, and the addresses of its own network cards, which two peers
+  // behind one address try first. So the served copy of the manifest names them too.
+  const own = Object.values(networkInterfaces()).flatMap((list) => list ?? []).filter((one) => one.family === 'IPv4').map((one) => `${one.address}:*`)
+  const send = [...(net?.send ?? []), ...own]
   const served = { ...manifest, capabilities: { ...manifest.capabilities, net: { ...manifest.capabilities?.net, udp: { ...net, send } } } } as Manifest
   const grants: ExtraGrant[] = [
     { capability: 'udp.bind.network', patterns: net?.bind?.network ?? [] },
@@ -133,7 +135,7 @@ describe.skipIf(!HERE && !REPLICATE)('a Pear desktop app with a WebAssembly work
 
       const title = await serveSite(app, ORIGIN, APP as string)
       const from = Date.now()
-      const tab = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}&bootstrap=${testnet?.bootstrap ?? ''}`, title)
+      const tab: Page = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}&bootstrap=${testnet?.bootstrap ?? ''}`, title)
       page = tab
       tab.on('console', (message) => { said.push(message.text()) })
       tab.on('pageerror', (error) => { said.push(error.message) })
@@ -196,10 +198,11 @@ describe.skipIf(!HERE && !REPLICATE)('a Pear desktop app with a WebAssembly work
       expect(written, JSON.stringify(peer.events)).toBeDefined()
 
       const title = await serveSite(app, ORIGIN, REPLICATE_APP as string)
-      page = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}:${written?.topic ?? ''}&bootstrap=${testnet?.bootstrap ?? ''}`, title)
-      expect((await waitShown(page, (now) => now.status.startsWith('Ready as '))).found).toBe(true)
+      const tab: Page = await navigateToFixture(app, `${ORIGIN}/index.html?topic=${topic}:${written?.topic ?? ''}&bootstrap=${testnet?.bootstrap ?? ''}`, title)
+      page = tab
+      expect((await waitShown(tab, (now) => now.status.startsWith('Ready as '))).found).toBe(true)
       // What the page feels from here: the longest wait between two tasks, and the frames that came late.
-      await page.evaluate(() => {
+      await tab.evaluate(() => {
         const felt = { gap: 0, frames: 0, late: 0, worst: 0 }
         let last = performance.now()
         let frame = last
@@ -217,12 +220,12 @@ describe.skipIf(!HERE && !REPLICATE)('a Pear desktop app with a WebAssembly work
         Object.assign(globalThis, { felt })
       })
       const from = Date.now()
-      await page.fill('#text', 'go')
-      await page.click('#form button[type=submit]')
-      const done = await waitShown(page, (now) => now.mine.some((line) => line.startsWith('you: read ')) || now.status.startsWith('The worker'), 240_000)
+      await tab.fill('#text', 'go')
+      await tab.click('#form button[type=submit]')
+      const done = await waitShown(tab, (now) => now.mine.some((line) => line.startsWith('you: read ')) || now.status.startsWith('The worker'), 240_000)
       const line = done.now.mine.find((item) => item.startsWith('you: read ')) ?? ''
       expect(line, JSON.stringify({ now: done.now, peer: peer.events })).toContain(`read ${written?.text ?? '-'} in `)
-      const felt = await page.evaluate(() => (globalThis as unknown as { felt: { gap: number, frames: number, late: number, worst: number } }).felt)
+      const felt = await tab.evaluate(() => (globalThis as unknown as { felt: { gap: number, frames: number, late: number, worst: number } }).felt)
       console.log(`${line.slice(line.indexOf(' in ') + 4)} of download for 2,000 blocks of 4 KiB, ${String(Date.now() - from)} ms from the line sent`)
       console.log(`the page meanwhile: longest task gap ${felt.gap.toFixed(0)} ms, ${String(felt.frames)} frames, ${String(felt.late)} late, worst frame ${felt.worst.toFixed(0)} ms`)
     } catch (error) {
