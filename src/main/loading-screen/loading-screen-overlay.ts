@@ -4,6 +4,7 @@
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { onNameSchemeChange } from '../verifier/name-scheme-events.js'
 import { ethereumConnecting, onEthereumConnectingChange } from '../verifier/ethereum-signals.js'
+import { nodeStarting, onNodeStartingChange } from '../verifier/node-signals.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from '../sad-tab/sad-tab-text.js'
@@ -60,12 +61,25 @@ function namedOnChain (url: string): boolean {
   }
 }
 
+/** The local node that serves each scheme, and what the screen says while it is starting. */
+const NODE_OF_SCHEME: Readonly<Record<string, { readonly node: string, readonly network: string }>> = {
+  'bzz:': { node: 'swarm-node', network: 'Swarm' },
+  'ipfs:': { node: 'ipfs-node', network: 'IPFS' },
+  'ipns:': { node: 'ipfs-node', network: 'IPFS' }
+}
+
+function connectingToNode (shown: string): string | undefined {
+  const served = NODE_OF_SCHEME[shown.slice(0, shown.indexOf(':') + 1)]
+  return served === undefined || !nodeStarting(served.node) ? undefined : `Orivon is connecting to ${served.network} to fetch this site.`
+}
+
 /** What the screen says for `ask` now, or undefined when no protocol words a screen for its address. */
 function viewOf (ask: Ask): LoadingScreenView | undefined {
   const screen = ask.text ?? BUILTIN_ADDRESSES.loadingScreenFor(ask.url)
   if (screen === undefined) return undefined
-  const detail = ask.text === undefined && ethereumConnecting() && namedOnChain(ask.url) ? CONNECTING_DETAIL : screen.detail ?? ''
-  return { title: screen.title, detail, address: BUILTIN_ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true }
+  const shown = BUILTIN_ADDRESSES.displayUrl(ask.url)
+  const connecting = ask.text !== undefined ? undefined : ethereumConnecting() && namedOnChain(ask.url) ? CONNECTING_DETAIL : connectingToNode(shown)
+  return { title: screen.title, detail: connecting ?? screen.detail ?? '', address: shown.slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true }
 }
 
 export const loadingScreenOverlay: OverlayDef = {
@@ -97,7 +111,7 @@ export const loadingScreenOverlay: OverlayDef = {
             const again = shown === undefined ? undefined : viewOf(shown)
             if (again !== undefined) send({ type: 'view', view: again })
           }
-          const unsubscribe = [onNameSchemeChange(reword), onEthereumConnectingChange(reword)]
+          const unsubscribe = [onNameSchemeChange(reword), onEthereumConnectingChange(reword), onNodeStartingChange(reword)]
           stopListening = () => { for (const stopOne of unsubscribe) stopOne() }
         }
         return view

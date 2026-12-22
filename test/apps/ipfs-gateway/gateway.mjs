@@ -58,6 +58,8 @@ export async function startFixtureGateway (sites, options = {}) {
   const failures = new Map()
   /** @type {Map<string, { ms: number, times: number }>} block -> the next answers it holds back, and for how long */
   const delays = new Map()
+  /** @type {Map<string, { overMs: number, pieces: number }>} block -> how its body is sent out, piece by piece */
+  const trickles = new Map()
   /** @type {Map<string, Promise<void>>} block -> what every answer of it waits for */
   const holds = new Map()
   const { linkBytesPerSecond } = options
@@ -88,7 +90,20 @@ export async function startFixtureGateway (sites, options = {}) {
       }
       const body = Buffer.from(block)
       if (tampered.has(key)) body[body.length - 1] ^= 0x01
-      const send = () => { res.writeHead(200, { 'content-type': 'application/vnd.ipld.raw' }).end(body) }
+      const trickle = trickles.get(key)
+      const send = trickle === undefined
+        ? () => { res.writeHead(200, { 'content-type': 'application/vnd.ipld.raw' }).end(body) }
+        : () => {
+            res.writeHead(200, { 'content-type': 'application/vnd.ipld.raw', 'content-length': String(body.length) })
+            const size = Math.ceil(body.length / trickle.pieces)
+            let at = 0
+            const timer = setInterval(() => {
+              res.write(body.subarray(at, at + size))
+              at += size
+              if (at >= body.length) { clearInterval(timer); res.end() }
+            }, trickle.overMs / trickle.pieces)
+            res.once('close', () => { clearInterval(timer) })
+          }
       const answer = linkBytesPerSecond === undefined
         ? send
         : () => {
@@ -163,6 +178,11 @@ export async function startFixtureGateway (sites, options = {}) {
       let release = () => {}
       holds.set(cid, new Promise((resolve) => { release = () => { resolve(undefined) } }))
       return () => { holds.delete(cid); release() }
+    },
+    /** Send this site's root block in `pieces` even parts over `overMs`, as a line that barely moves does. */
+    trickleRoot: (site, overMs, pieces) => {
+      if (roots[site] === undefined) throw new Error(`no site ${site}`)
+      trickles.set(CID.parse(roots[site]).toString(), { overMs, pieces })
     },
     /** Answer this site's root block with `status` for its next `times` requests (0 stops): the site cannot be mounted while it is unwell. */
     failRoot: (site, status, times = 1) => {

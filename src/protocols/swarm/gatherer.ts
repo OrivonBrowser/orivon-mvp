@@ -144,7 +144,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
     async mount (name, records, signal = new AbortController().signal, partition?: string): Promise<MountedSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
-      if (deps === undefined) throw new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened')
+      if (deps === undefined) throw Object.assign(new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened'), { lasting: true })
       const startedAt = Date.now()
       const node = startNode(options.beforeMount, signal)
       const fromDisk = newTally()

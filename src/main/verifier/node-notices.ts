@@ -2,6 +2,7 @@
 
 import type { NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
+import { announceNodeStarting } from './node-signals.js'
 
 /** The host's link to its node: what a notice is sent through, and what puts the host to sleep so its next start fixes the new endpoint. */
 export interface NodeHost {
@@ -24,6 +25,7 @@ export function followNodes (nodes: ReadonlyMap<string, LocalNodeSubsystem>, hos
   for (const [name, node] of nodes) {
     node.onChange(() => {
       tellHost(host, name, node)
+      announceNodeStarting(name, node.state().state === 'starting')
       changed()
     })
     node.onEndpointChange(() => { host.idle() })
