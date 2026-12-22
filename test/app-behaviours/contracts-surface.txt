@@ -135,6 +135,39 @@ export interface OrivonSecrets {
   encrypt(plaintext: Uint8Array): Promise<Uint8Array>
   decrypt(ciphertext: Uint8Array): Promise<Uint8Array>
 }
+== crypto-integration.ts
+import type { IntegrationBase } from './integrations.js'
+import type { StandardCode } from './standards.js'
+export interface CryptoIntegration extends IntegrationBase {
+  readonly type: 'crypto'
+  readonly codes: readonly StandardCode[]
+  readonly page?: readonly PageDoor[]
+  readonly assets?: readonly CoinAsset[]
+}
+export interface PageDoor {
+  readonly name: string
+  readonly title: string
+  readonly methods: readonly string[]
+  readonly constants?: Readonly<Record<string, string | number | boolean>>
+  readonly events?: readonly string[]
+  readonly failure: 'throws' | 'json-rpc'
+  readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
+  readonly asks: readonly string[]
+  readonly declined: PageDoorError
+  readonly absent: PageDoorError
+}
+export interface PageDoorError {
+  readonly code: string | number
+  readonly message: string
+}
+export interface CoinAsset {
+  readonly code: StandardCode
+  readonly asset: string
+  readonly title: string
+  readonly decimals: number
+  readonly test?: true
+  readonly coinType?: number
+}
 == devices.ts
 export interface HidDeviceFilter {
   readonly vendorId: number
@@ -353,6 +386,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
+export type { CoinAsset, PageDoor, PageDoorError } from './crypto-integration.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 export type {
   AccountAlgorithm,
@@ -610,7 +644,9 @@ import type { LoadRowDeclaration, ProtocolIntegration } from './integration-prot
 import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
+import type { CryptoIntegration } from './crypto-integration.js'
 import type { StandardCode } from './standards.js'
+export type { CryptoIntegration }
 export const INTEGRATION_TYPES = [
   'account',
   'crypto',
@@ -671,10 +707,6 @@ export interface IntegrationBase {
   readonly capabilities?: Capabilities
   readonly panel?: string
   readonly icon?: string
-}
-export interface CryptoIntegration extends IntegrationBase {
-  readonly type: 'crypto'
-  readonly codes: readonly StandardCode[]
 }
 export interface AddressListIntegration extends IntegrationBase {
   readonly type: 'address-list'

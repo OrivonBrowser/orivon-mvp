@@ -20,7 +20,7 @@ const PART = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/
 const FORBIDDEN: readonly string[] = ['__proto__', 'prototype', 'constructor']
 /** The members a door with events is given by the browser, which its own functions may not be. */
 const LISTENER_MEMBERS: readonly string[] = ['on', 'off', 'addListener', 'removeListener', 'removeAllListeners']
-/** An event name, a method of a request and an entry of a list: `eip6963:announceProvider`, `eth_requestAccounts`. */
+/** An event name, a method of a request and an entry of a list: `namespace:announce`, `wallet_connect`. */
 const WORD = /^[A-Za-z0-9_$][A-Za-z0-9_$.:-]{0,63}$/
 const RDNS = /^[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,7}$/
 /** A symbol, and after `@` the test network it is on. */
@@ -29,7 +29,7 @@ const ASSET = /^[A-Za-z0-9][A-Za-z0-9.+$-]{0,31}(?:@[a-z0-9-]{1,32})?$/
 /** A name of one or two parts, `member` or `object.member`, each a name a script can write and none reaching a prototype. */
 function checkDotted (name: string, at: string): void {
   const parts = name.split('.')
-  if (parts.length > 2 || parts.some((part) => !PART.test(part) || FORBIDDEN.includes(part))) reject(`${at} must be a name such as ethereum or nip44.encrypt, got ${describeValue(name)}`)
+  if (parts.length > 2 || parts.some((part) => !PART.test(part) || FORBIDDEN.includes(part))) reject(`${at} must be a name such as name or object.name, got ${describeValue(name)}`)
 }
 
 function checkWord (value: string, at: string): void {
@@ -91,11 +91,11 @@ function readAnnounce (raw: Fields, path: string): Fields | undefined {
   const rdns = requiredText(announce, at, 'rdns', 253)
   checkWord(event, `${at}.event`)
   checkWord(asks, `${at}.asks`)
-  if (!RDNS.test(rdns)) reject(`${at}.rdns must be a reversed domain name such as eth.orivon, got ${describeValue(rdns)}`)
+  if (!RDNS.test(rdns)) reject(`${at}.rdns must be a reversed domain name such as app.orivon, got ${describeValue(rdns)}`)
   return { event, asks, rdns }
 }
 
-/** Refuses two members of a door that cannot both be on one object: the same name, or `nip44` beside `nip44.encrypt`. */
+/** Refuses two members of a door that cannot both be on one object: the same name, or `object` beside `object.encrypt`. */
 function checkMembers (names: readonly string[], at: string): void {
   for (const [index, name] of names.entries()) {
     if (names.indexOf(name) !== index || names.some((other) => other.startsWith(`${name}.`))) reject(`${at} has two members that cannot both be there: ${describeValue(name)}`)
@@ -144,7 +144,7 @@ function readCoinAsset (value: unknown, path: string): Fields {
   const code = requiredText(asset, path, 'code')
   checkStandardCode(code, `${path}.code`)
   const symbol = requiredText(asset, path, 'asset', 65)
-  if (!ASSET.test(symbol)) reject(`${path}.asset must be a symbol such as ETH or USDC@sepolia, got ${describeValue(symbol)}`)
+  if (!ASSET.test(symbol)) reject(`${path}.asset must be a symbol such as ABC or ABC@testnet, got ${describeValue(symbol)}`)
   const test = present(asset, 'test')
   if (test !== undefined && test !== true) reject(`${path}.test must be true when present, got ${describeValue(test)}`)
   return compact({

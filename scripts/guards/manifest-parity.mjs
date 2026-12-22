@@ -33,6 +33,7 @@ const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
 const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
 const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
 const INTEGRATION_SEARCH_CONTRACT_FILE = 'src/contracts/integration-search.ts'
+const INTEGRATION_CRYPTO_CONTRACT_FILE = 'src/contracts/crypto-integration.ts'
 const NAME_GATEWAYS_CONTRACT_FILE = 'src/contracts/name-gateways.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
@@ -49,7 +50,7 @@ const INTEGRATION_INTERFACES = {
   AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
-  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS' },
+  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS', contractFile: INTEGRATION_CRYPTO_CONTRACT_FILE },
   AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS' },
   PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS' },
   NetworkNodeIntegration: { arrayName: 'NETWORK_NODE_INTEGRATION_KEYS' },
