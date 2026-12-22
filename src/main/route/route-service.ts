@@ -147,7 +147,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   let thirdParty: ThirdPartyTunnels | undefined
   /** The tunnels that are on, as the routes read them: changed only together with the hub being told, so the two always agree. */
   let up: readonly InstalledTunnel[] = []
-  /** The integration the shared installed key stands for when nothing recorded one: the first one on, in the person's order, for as long as this run, never another after it. */
+  /** The integration the shared installed key stands for when nothing recorded one: the first one on, in the person's order, never another after it; written down once something is kept under that key. */
   let sharedHolder: string | undefined
   const principalFor = (which: TunnelKind): string | undefined => which === SHARED_INSTALLED_KEY ? principalOfKey(which) ?? sharedHolder : principalOfKey(which)
   const onTunnel = (which: TunnelKind): InstalledTunnel | undefined => {
@@ -155,7 +155,9 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     return up.find((tunnel) => tunnel.key === which || tunnel.principal === principal)
   }
   const claimShared = (tunnels: readonly InstalledTunnel[]): void => {
-    if (principalFor(SHARED_INSTALLED_KEY) === undefined) sharedHolder = tunnels[0]?.principal
+    if (principalFor(SHARED_INSTALLED_KEY) !== undefined) return
+    sharedHolder = tunnels[0]?.principal
+    if (sharedHolder !== undefined) options.store.recordShared(sharedHolder)
   }
   const targetOf = (which: TunnelKind): RouteTarget | undefined => {
     if (which === 'nym') return NYM_TARGET

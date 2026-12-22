@@ -10,6 +10,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-render.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import { defaultTunnelRow, kindOfTunnelId } from '../integrations/builtins/tunnels.js'
 import type { IntegrationTunnelEndpoint } from './integration-tunnel-server.js'
@@ -93,7 +94,7 @@ export function describeTunnels (facts: TunnelFacts): readonly TunnelDescription
   const listed = entriesOf(entries, 'tunnel', BROWSER_SCOPE).flatMap((row): TunnelDescription[] => {
     const key = row.builtIn ? kindOfTunnelId(row.id) : row.principal === undefined ? undefined : tunnelKeyOf(row.principal)
     if (key === undefined) return []
-    return [{ key, name: row.name, row: row.id, installed: !row.builtIn, isDefault: row.id === defaultId, ...(row.origin === undefined ? {} : { from: row.origin }), ...statusOf(row, key, facts) }]
+    return [{ key, name: row.name, row: row.id, installed: !row.builtIn, isDefault: row.id === defaultId, ...(row.origin === undefined ? {} : { from: formatOriginForDisplay(row.origin) }), ...statusOf(row, key, facts) }]
   })
   const known = new Set(listed.map((tunnel) => tunnel.key))
   const gone = [...new Set([...(defaultId === undefined ? [chosen] : []), ...facts.referenced?.() ?? []])].filter((key) => !known.has(key))

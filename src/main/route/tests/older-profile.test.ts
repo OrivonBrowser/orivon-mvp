@@ -60,6 +60,27 @@ describe('an older profile', () => {
     expect(written(folder).tunnels).toEqual({ integration: 'integration:none' })
   })
 
+  it('writes down the first tunnel given what is kept under the shared key, so a later start gives it no other', () => {
+    const folder = profile(null)
+    const path = join(folder, 'routes.json')
+    const store = new RouteStore(path)
+    store.entries()
+    store.recordShared(IDLE)
+    expect(written(folder).tunnels).toEqual({ integration: IDLE })
+    new RouteStore(path).recordShared(ACTIVE)
+    expect(written(folder).tunnels).toEqual({ integration: IDLE })
+  })
+
+  it('writes down nothing where nothing is kept under the shared key', () => {
+    const folder = profile(null)
+    const path = join(folder, 'routes.json')
+    writeFileSync(path, JSON.stringify({ ...written(folder), via: {}, apartIntegration: [] }))
+    const store = new RouteStore(path)
+    store.entries()
+    store.recordShared(IDLE)
+    expect(written(folder).tunnels).toEqual({})
+  })
+
   it('asks again at the next start when the list of integrations cannot be read', () => {
     const folder = profile('not json')
     new RouteStore(join(folder, 'routes.json')).entries()

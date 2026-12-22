@@ -414,6 +414,25 @@ export class RouteStore {
     for (const [key, principal] of Object.entries(routes.tunnels ?? {})) keepTunnelKey(principal, key)
   }
 
+  /**
+   * Records that `principal` is the integration the shared key stands for, where nothing said so yet and something is kept under that key:
+   * what picked it then goes by that integration at every later start, never by another.
+   */
+  recordShared (principal: string): void {
+    const routes = this.#loaded()
+    if (routes.tunnels?.[SHARED_INSTALLED_KEY] !== undefined) return
+    if (![...routes.entries.values()].includes(SHARED_INSTALLED_KEY) && apartOf(routes, SHARED_INSTALLED_KEY).size === 0) return
+    const next = { ...routes, tunnels: { ...routes.tunnels, [SHARED_INSTALLED_KEY]: principal } }
+    this.#routes = next
+    keepTunnelKey(principal, SHARED_INSTALLED_KEY)
+    if (this.#path === null || this.#unreadable) return
+    try {
+      this.#save(next)
+    } catch {
+      // Kept for this run, and written with the next change; `#save` has said why.
+    }
+  }
+
   /** The keys the file names, from what is loaded and never by loading it. */
   #recordedKeys (): TunnelKind[] {
     const routes = this.#routes
