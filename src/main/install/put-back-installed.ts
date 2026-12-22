@@ -1,7 +1,7 @@
 // What a start puts back of the integrations the person installed, in this order: each site's files are settled, the standards they define go back
 // into the live registry, each integration is held to the rules of this version, and each principal is registered with the broker, which brings its
-// grants back. It runs beside the first window (`integration-install-subsystem.ts`), so everything that reads what it puts back waits for it. No
-// Electron.
+// grants back. It runs beside the first window (`integration-install-subsystem.ts`, which holds back what must not run before it ends); what reads any
+// of it sooner finds it missing, not refused, and is read or made again once it is there. No Electron.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'

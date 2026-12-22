@@ -595,6 +595,69 @@ describe('the installed integrations are put back beside the first window', () =
     expect(startPreinstalls).toHaveBeenCalled()
   })
 
+  it('notes one problem, in its words, when putting back fails', async () => {
+    const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
+    vi.mocked(restoreInstalledStandards).mockRejectedValueOnce(new Error('the registry threw'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { setProblemNoter } = await import('../../diagnostics/problem-hook.js')
+    const noted: unknown[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    try {
+      const { ctx } = started(false)
+      await putBackWith(ctx)
+      await ctx.integrationInstall?.firstPass
+      expect(noted).toEqual([{ area: 'integration', summary: 'The integrations you installed could not be restored at this start, so none of them runs until the next one.', code: 'put-back-failed', detail: expect.stringContaining('the registry threw') }])
+    } finally {
+      setProblemNoter(() => undefined)
+      error.mockRestore()
+    }
+  })
+
+  it('still runs an install and the first pass of the packages after putting back failed', async () => {
+    const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
+    vi.mocked(restoreInstalledStandards).mockRejectedValueOnce(new Error('the registry threw'))
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    vi.mocked(startPreinstalls).mockClear()
+    const { createIntegrationInstall } = await import('../../integrations/integration-install.js')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    built.listed = { packets: [{ site: { folder: 'one', address: 'one.orivon.eth' } }], sites: [] }
+    const { ctx } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const turns = vi.mocked(createIntegrationInstall).mock.lastCall![0].turns!
+    await expect(turns(async () => 'installed')).resolves.toBe('installed')
+    await ctx.integrationInstall?.firstPass
+    expect(startPreinstalls).toHaveBeenCalled()
+    expect(built.calls).not.toContain('leftovers released')
+    error.mockRestore()
+  })
+
+  it('lets web pages in after 20 seconds while the putting back still runs', async () => {
+    // A gate of its own: the holds of the tests above are not waited for.
+    vi.resetModules()
+    const { integrationInstallSubsystem: fresh, PUT_BACK_WEB_WAIT_MS } = await import('../integration-install-subsystem.js')
+    const { openWebContent, isWebContentReady } = await import('../../startup/web-ready.js')
+    const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
+    let finish: () => void = () => {}
+    vi.mocked(restoreInstalledStandards).mockImplementationOnce(async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } }))
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { ctx } = started(false)
+      await fresh.afterReady?.(ctx)
+      openWebContent()
+      expect(PUT_BACK_WEB_WAIT_MS).toBe(20_000)
+      await vi.advanceTimersByTimeAsync(PUT_BACK_WEB_WAIT_MS - 1)
+      expect(isWebContentReady()).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(isWebContentReady()).toBe(true)
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('gave up waiting'))
+    } finally {
+      vi.useRealTimers()
+      log.mockRestore()
+      finish()
+    }
+  })
+
   it('rejects the hold on the hosts when putting back fails, releases nothing, and still answers what waits to read', async () => {
     const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
     vi.mocked(restoreInstalledStandards).mockRejectedValueOnce(new Error('the registry threw'))

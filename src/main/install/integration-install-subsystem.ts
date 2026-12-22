@@ -211,7 +211,8 @@ export const integrationInstallSubsystem: Subsystem = {
       ? undefined
       : createUnpackedInstall({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, updates: updateExtras, remove: async (id) => await install.remove(id) })
     // What the installed integrations had is put back beside the first window, which needs none of it: a turn of its own, so every install, removal, update and pass queues behind it.
-    // Whatever reads it before then waits: a host's start, web pages, the Settings pages that list integrations (`putBack`) and the first pass below.
+    // A host's start, web pages (for a bounded time), the Settings pages that list integrations (`putBack`) and the first pass below wait for it. What reads it sooner finds it missing: the watch over approved
+    // USB devices judges nothing of a principal the broker has not registered, the providers of hosted integrations are made again as each standard is defined, and the grants watched for a revocation are read again when it ends.
     const putting = turns(async () => {
       await putBackHeldForTest()
       await putBackInstalled({ integrations, bundles, standards, broker, hosts: () => ctx.integrationHost, say })

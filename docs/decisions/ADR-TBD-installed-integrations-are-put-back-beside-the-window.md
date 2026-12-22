@@ -25,6 +25,12 @@ On a profile with tens of integrations this work cost several hundred millisecon
 ## Reasoning
 Everything that acts on an installed integration passes through a host, a web page, an install or two Settings domains, so four waits cover it, and only the one that could run code without its grants has no bound.
 
+What reads the registry, the standards or the broker's registrations without waiting is safe because it takes nothing from what it does not find:
+
+- the watch that forgets an Account's approved USB devices when its grant ends judges nothing of a principal the broker has not registered, so a change made before the put back erases nothing;
+- the providers of hosted integrations may be made before the standards they provide are defined, and are made again at every standard installed or removed;
+- the watch that closes the panel of an Account whose device or camera grant is revoked reads what is held again when the put back ends.
+
 ## Consequences
 In the first moments of a start the window is up while Settings > Integrations has not drawn its lists. The rules of this version are held to every integration in one synchronous step on the main thread, now beside the window's painting. A put-back that never ends leaves no integration's host running.
 
