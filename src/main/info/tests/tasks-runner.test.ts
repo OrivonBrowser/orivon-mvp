@@ -22,7 +22,7 @@ vi.mock('../../diagnostics/process-memory.js', async (original) => ({
 }))
 
 const contentsAt = (pid: number, url: string): unknown => ({ isDestroyed: () => false, isCrashed: () => false, getOSProcessId: () => pid, getURL: () => url })
-const env: TasksEnv = { windows: { all: () => [], findTab: () => undefined, findOwner: () => undefined }, extensionName: () => undefined }
+const env: TasksEnv = { windows: { all: () => [], findTab: () => null, findOwner: () => undefined }, extensionName: () => undefined }
 
 describe('the task manager\'s reading', () => {
   it('shows an integration\'s hidden host as Integrations, never its internal address, with its own memory', async () => {

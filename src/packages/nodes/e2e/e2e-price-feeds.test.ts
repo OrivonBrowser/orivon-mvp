@@ -1,6 +1,6 @@
 // What a page gets from ETH_PRICE_0_1 and BTC_PRICE_0_1 through orivon.use, from a real page in the real shell, against a fixture
 // JSON-RPC endpoint standing in for the Ethereum node: the price is one read of the coin's Chainlink feed through that node, in
-// dollars, as one source; the question names the prices node as a hidden page of its own origin, rated as an installed node is (not rated until the Web3 Score judges it, and never above the Ethereum node it reads through); an old, empty or
+// dollars, as one source; the question names the prices node as a hidden program of its own origin, rated as an installed node is (not rated until the Web3 Score judges it, and never above the Ethereum node it reads through); an old, empty or
 // missing feed answer is the page's `unavailable`, and so is a currency other than dollars.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/nodes/e2e/e2e-price-feeds.test.ts
@@ -67,7 +67,7 @@ it('[app:eth-price-0-1-reads-chainlink] the price of ether is the dollars of the
   await panel.waitForSelector('.q:not(.arming)')
   const rows = await readRows(panel)
   expect(rows.map((row) => row.tag)).toEqual([ETH_PRICE])
-  expect(rows[0]?.detail).toContain('Answered by Chainlink prices (a hidden page of nodes.orivon.eth) · Integration not rated')
+  expect(rows[0]?.detail).toContain('Answered by Chainlink prices (a hidden program of nodes.orivon.eth) · Integration not rated')
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [{ code: ETH_PRICE }] })

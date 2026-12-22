@@ -24,7 +24,7 @@ function fakeScope (script: Script, stuck?: string) {
   const globals: Record<string, unknown> = {}
   for (const name of BARRED_GLOBALS) globals[name] = () => name
   const navigatorProto: Record<string, unknown> = {}
-  for (const name of BARRED_NAVIGATOR) Object.defineProperty(navigatorProto, name, { get: () => name, configurable: true })
+  for (const name of BARRED_NAVIGATOR) Reflect.defineProperty(navigatorProto, name, { get: () => name, configurable: true })
   const said: WorkerSays[] = []
   const imported: string[] = []
   const workerProto = Object.create(Object.create(globals) as object) as Record<string, unknown>
@@ -41,7 +41,7 @@ function fakeScope (script: Script, stuck?: string) {
     navigator: Object.create(navigatorProto) as object,
     fetch: () => 'own fetch'
   })
-  if (stuck !== undefined) Object.defineProperty(scope, stuck, { value: 'held', configurable: false, writable: false })
+  if (stuck !== undefined) Reflect.defineProperty(scope, stuck, { value: 'held', configurable: false, writable: false })
   return { scope: scope as unknown as WorkerScope & Record<string, any>, said, imported }
 }
 

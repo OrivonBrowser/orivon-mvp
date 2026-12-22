@@ -189,6 +189,7 @@ describe('the host of the integration the browser ships', () => {
       provides: {},
       tunnel: false,
       agent: true,
+      idleMs: 600_000,
       entryUrl: `${AGENT_ORIGIN}/index.html`,
       source: SOURCE
     })

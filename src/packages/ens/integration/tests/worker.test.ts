@@ -10,7 +10,7 @@ import { ALICE, ownerNode } from './owner-chain.js'
 describe('the ENS resolver as a Worker', () => {
   it('provides the codes its declaration names with no window, and answers who controls a name from the nodes of the call', async () => {
     const worker = await runWorkerScript(packet.scripts[ENS_SCRIPT_PATH] as string)
-    expect([...worker.provided.keys()].sort()).toEqual([...ENS_DECLARATION.codes].sort())
+    expect([...worker.provided.keys()].sort()).toEqual([...ENS_DECLARATION.codes ?? []].sort())
     const node = ownerNode({ v1: { 'bisq.eth': ALICE } })
     const { use } = fakeUse(node)
     await expect(worker.call('NAMES_OWNER_0_1', 'owner', use as IntegrationCallContext['use'], 'bisq.eth')).resolves.toMatchObject({ owner: ALICE })

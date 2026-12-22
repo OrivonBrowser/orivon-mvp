@@ -1,8 +1,8 @@
 # Integration hosting: what a hosted integration is handed
 
-An integration answers the browser from one of two hosts: a hidden page of its own origin, or a
-WebAssembly component the browser runs inside that origin's hidden host (`hosting` in
-[`integrations.md`](integrations.md), section Hosting shapes). This page defines what each is handed
+An integration answers the browser from one of three hosts: a hidden page of its own origin, a script the
+browser runs as a Worker of a page of its own, or a WebAssembly component the browser runs inside that
+origin's hidden host (`hosting` in [`integrations.md`](integrations.md), section Hosting shapes). This page defines what each is handed
 to answer with. The page-hosted surface is written as types in
 [`src/contracts/integration-host.ts`](../../src/contracts/integration-host.ts) and the component's in
 [`resources/wit/orivon-integration.wit`](../../resources/wit/orivon-integration.wit); both transcribe this page, and where

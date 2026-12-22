@@ -12,7 +12,7 @@ const PASSES = VECTORS.find((one) => one.id === 'unwrapped-passes') as (typeof V
 describe('the .og resolver as a Worker', () => {
   it('provides the code its declaration names with no window, and answers the records of a name from the nodes of the call', async () => {
     const worker = await runWorkerScript(packet.scripts[OG_SCRIPT_PATH] as string)
-    expect([...worker.provided.keys()]).toEqual([...OG_DECLARATION.codes])
+    expect([...worker.provided.keys()]).toEqual([...OG_DECLARATION.codes ?? []])
     const { use } = fakeUse(fakeProvider(worldOf(PASSES, { spread: 300 }), { maxSpan: 10_000 }))
     await expect(worker.call('NAMES_0_1', 'resolve', use, `${PASSES.label}.og`)).resolves.toMatchObject({ provenance: { by: 'Linagee' } })
   }, BUILD_TIMEOUT_MS)
