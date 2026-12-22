@@ -9,7 +9,6 @@ import type { NonceLedger } from './executors/nonce-ledger.js'
 import type { StoredPayment } from './in-progress-model.js'
 import type { StoreProblem } from './kept-file.js'
 import type { PendingPayment, Problem } from './runner-problems.js'
-import type { BoltzSwapStore } from './swap-store.js'
 
 /** An integration a payment needs and cannot reach: the site it is added from, and whether it is only turned off. */
 export interface AwayIntegration {
@@ -48,12 +47,7 @@ export interface RunnerDeps {
   readonly log?: (message: string) => void
   /** Told what a report is to say about the files the runner keeps: that one is left as it is, is full, or holds records this version does not read. */
   readonly noteProblem?: (problem: StoreProblem) => void
-  /** The file of Lightning swaps, which a Boltz leg needs to go on or to be refunded: why it cannot be read now (undefined when it can), and how many records it keeps unread. */
-  readonly swapsFile?: SwapsFile
 }
-
-/** What the runner asks of the file of Lightning swaps: why it cannot be read, how many records it keeps unread, and the copies of it set aside. */
-export type SwapsFile = Pick<BoltzSwapStore, 'blocked' | 'kept' | 'aside'> & Partial<Pick<BoltzSwapStore, 'canSetAside' | 'setAside'>>
 
 export interface PaymentRunner {
   begin: (payment: ConfirmedPayment) => BeginResult
@@ -64,7 +58,7 @@ export interface PaymentRunner {
   dismiss: (id: string) => boolean
   /** The person's word to stop waiting for a transaction a site sent from the address that held a payment back: the first press shows what it does, the second lets the hold go. */
   letGo: (id: string) => boolean
-  /** The person's choice to set aside the file of payments in progress (`payments-file`) or the file of Lightning swaps (`swaps-file`) that this version does not read. True when it was moved. */
+  /** The person's choice to set aside the file of payments in progress (`payments-file`) that this version does not read. True when it was moved. */
   setAside: (id: string) => boolean
   problems: () => readonly Problem[]
   /** The payments whose Bitcoin transaction the network has not shown and the ledger of sends holds, for the payment sheet to name. */
