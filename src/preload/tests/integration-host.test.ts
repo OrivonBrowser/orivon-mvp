@@ -194,8 +194,8 @@ describe('the host of a tunnel integration', () => {
     expect(funcs.slice(0, 5)).toEqual([String(installStreamBuilders), String(installHostNet), String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
     const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
     expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netListen', 'netListenSecure', 'netLookup', 'netUdpBind', 'routerClose', 'routerOpen', 'tunnel'])
-    expect(Object.keys(bridge['tunnel'] as object).sort()).toEqual(['datagrams', 'provide'])
-    expect((bridge['tunnel'] as { datagrams: unknown }).datagrams).toBe(false)
+    // An entry whose kinds hold no udp: the bridge names no datagrams at all.
+    expect(Object.keys(bridge['tunnel'] as object).sort()).toEqual(['provide'])
     expect(typeof (bridge['tunnel'] as { provide: unknown }).provide).toBe('function')
     expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(true)
     expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
