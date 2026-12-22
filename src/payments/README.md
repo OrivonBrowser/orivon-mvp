@@ -30,9 +30,6 @@ to be rounded, is zero or does not fit; nothing passes through `Number` or `pars
 supported assets, so the same ask makes the same requests whatever the person holds. Holdings are read only after the quotes have
 returned. An address, a refund key or an invoice never goes into a quote; they go to `prepare`, which main calls after Pay.
 
-**What a leg costs is the facilitator's fee and the network's together.** `Leg.fee` is what a facilitator says; an installed one says only what it takes for itself, so the browser states the network's charge beside it (`Leg.networkFee`,
-`networkFeeOf` in `network-fee.ts`), and the sheet and a max-fee rule read the two (`feesOf` in `rules.ts`). A direct transfer's `fee` is the network's already.
-
 **A leg states the network fee it will cost, and the planner keeps it back from what it offers.** `Leg.network` is `{kind: 'bitcoin', rate, dataBytes?}` (satoshis per virtual byte, rounded up by
 `btcPricedRate`, the rate the quote's own fee used; `dataBytes` is the size of the one data output a memo adds) or `{kind: 'gas', asset, amount, contractAmount?}` (the Ether the leg reserves, in the
 asset the gas is paid in; `contractAmount` is the larger figure a payee that holds code needs, for a leg that pays the payee itself). The Ether a leg reserves is the most gas its executor would ever
