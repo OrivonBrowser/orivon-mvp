@@ -367,6 +367,7 @@ export function boot (runtime: Runtime): void {
       if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })
     const internalPages = startInternalPages(shell, ctx)
+    internalPages.buildDomains()
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
     // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
