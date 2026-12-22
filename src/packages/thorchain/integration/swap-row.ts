@@ -22,6 +22,8 @@ import type { ThorAsset } from './thorchain-assets.js'
 import { contractRefusal, destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
 import { expectedFor, limitOf, MAX_OP_RETURN_BYTES, swapMemo } from './thorchain-memo.js'
 
+/** How long a quoted price is shown as current. The node ends its quotes by a clock of its own, which may run ahead of this computer's, so the time it names only shortens this. */
+export const QUOTE_LIFETIME_MS = 5 * 60_000
 /** The node calls a quote makes at most: one to learn the rate, two to land on an input that pays out enough. */
 export const MAX_QUOTE_CALLS = 3
 /** What the first call prices, in THORChain units: a few hundred dollars, only to learn the going rate. *Provisional*. */
@@ -118,7 +120,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
       input: String(input),
       output: String(output),
       fee: { asset: { ...record(request.to) }, amount: String(fromThorUnits(to, quote.fees.total)) },
-      expiresAt: quote.expiresAt,
+      expiresAt: Math.min(quote.expiresAt, now() + QUOTE_LIFETIME_MS),
       duration: secondsOf(quote, from.chain),
       custody: 'network',
       whoCanStop: ['network'],

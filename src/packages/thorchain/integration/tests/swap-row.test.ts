@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { BTC_DESTINATION, BTC_VAULT, ETH_DESTINATION, ETH_VAULT, USDC, vault } from './thorchain-support.js'
+import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
 import { readSteps } from '../../../../payments/facilitator-steps.js'
+import { readQuotedLeg } from '../../../../payments/facilitator-wire.js'
 import { readRouterDeposit } from '../router.js'
 import { decodeApprove } from '../calls.js'
 import { readKeep } from '../keep.js'
@@ -37,6 +39,20 @@ describe('a quote', () => {
     expect(await quoted(r, BTC, ETH, 10n ** 17n)).toMatchObject({ shape: 'deposit', contracts: [], steps: 1, memoBytes: 80, feeRate: 3 })
     expect(await quoted(r, ETH, BTC, 50_000n)).toMatchObject({ shape: 'calls', target: ROUTER, contracts: [ROUTER], steps: 1, gas: [Number(DEPOSIT_GAS_LIMIT)] })
     expect(await quoted(r, USD, BTC, 50_000n)).toMatchObject({ shape: 'calls', target: ROUTER, contracts: [USDC, ROUTER], steps: 2, gas: [Number(APPROVAL_GAS), Number(TOKEN_DEPOSIT_GAS)] })
+  })
+
+  it('is read by the browser as a quote it takes, though the node ends it by a clock that runs ahead', async () => {
+    for (const ahead of [900_000, 1_200_000]) {
+      const r = swapRig()
+      r.node.shape = (quote) => ({ ...quote, expiresAt: NOW + ahead })
+      const leg = await quoted(r, BTC, USD, 100_000_000n)
+      const routes = readDeclaredLegs(['swap:BTC>USDC'])
+      const read = readQuotedLeg(leg, { from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'ETH_0_1', asset: 'USDC' }, amount: 100_000_000n }, routes.ok ? routes.legs : [], { id: 'x#swap', origin: 'https://x', mechanisms: ['swap'] }, NOW)
+      expect(read, String(ahead)).toMatchObject({ ok: true, quoted: { leg: { expiresAt: NOW + 300_000 } } })
+    }
+    const r = swapRig()
+    r.node.shape = (quote) => ({ ...quote, expiresAt: NOW + 60_000 })
+    expect((await quoted(r, BTC, USD, 100_000_000n)).expiresAt).toBe(NOW + 60_000)
   })
 
   it('offers nothing for another pair, an amount of nothing, a chain that is not mainnet, or while no node proves what is on Ethereum', async () => {
