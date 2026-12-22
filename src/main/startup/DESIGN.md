@@ -33,8 +33,8 @@ a rejection in between would be unhandled, and the process ends on one (`start.t
 a critical failure of the start, said and ended like one, and the promise settles with `stopped: true`.
 
 **Why the tail may run beside the boot.** `runAfterWindow` runs the route and then the extensions, one after the other
-(`runSerial`), and it yields only at an `await`. Nothing between `startTail` and the first `await` of the boot (the stores'
-load) yields, so `createShellServices`, `attachExtensionShell` and the publishers all run before any step of the tail resumes:
+(`runSerial`), and it yields only at an `await`. The stores begin to load as soon as the services exist, so their files are
+read beside the wiring, and nothing between `startTail` and the first `await` of the boot (the stores' load) yields, so `createShellServices`, `attachExtensionShell` and the publishers all run before any step of the tail resumes:
 the extensions are loaded after the shell is attached, exactly as when the tail ran after the window, and the extension host
 accepts either order anyway (`whenShellServices` waits for a shell not yet attached, every other reach is `bridge?.`).
 `ctx.routes.followSettings` runs after the stores load, so it can land before, between or after the steps of the route's first

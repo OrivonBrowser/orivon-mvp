@@ -256,6 +256,8 @@ export function boot (runtime: Runtime): void {
       mark: markStartup
     })
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
+    // Read beside the wiring below; awaited where the first of them is needed.
+    const loads = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
     // Wires every window's tab lifecycle into the extensions library (extensionsSubsystem.afterReady already constructed it, above) and
     // hands its icon requests the chrome view's own session.
     attachExtensionShell(ctx, shell, session.fromPartition(SHELL_PARTITION))
@@ -293,7 +295,7 @@ export function boot (runtime: Runtime): void {
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
     // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
-    const storesRead = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()]).then(() => {
+    const storesRead = loads.then(() => {
       markStartup('storesLoaded')
       carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
     })
