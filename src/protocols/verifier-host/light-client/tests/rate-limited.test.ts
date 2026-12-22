@@ -44,6 +44,15 @@ describe('a beacon server that says it is asked too often, with no other to give
     expect(net.asked.first).toBeGreaterThan(0)
   })
 
+  it('is waited for beside a first server that says nothing, which holds no request back a second time', async () => {
+    const net = network('ERR_CONNECTION_REFUSED', 5_000)
+    const silentFirst = async (url: string): Promise<Response> => url.startsWith(FIRST) ? await new Promise<Response>(() => {}) : await net.fetch(url)
+    const beacon = failoverBeacon([FIRST, SECOND], NAME, silentFirst, 5_000)
+    const answers = Promise.all([1, 2, 3].map(async (slot) => await beacon(`${NAME}${block(slot)}`, { method: 'GET' })))
+    await vi.advanceTimersByTimeAsync(RATE_WAIT_MS)
+    expect((await answers).map(({ status }) => status)).toEqual([200, 200, 200])
+  })
+
   it('is given up on after the wait, having been asked a few times, and its refusal is returned', async () => {
     const net = network('ERR_CONNECTION_REFUSED', Number.POSITIVE_INFINITY)
     const ask = start(net)

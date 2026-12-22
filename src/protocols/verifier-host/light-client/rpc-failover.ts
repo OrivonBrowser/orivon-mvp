@@ -201,7 +201,6 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     let attemptTimeoutMs = timing.attemptTimeoutMs
     /** The endpoints whose last answer to this request was that it is asked too often, with the wait each named. */
     const limited = new Map<string, number | undefined>()
-    let secondPass = false
     const limitKey = (endpoint: string): string => limitedAs(kind.addressOf(endpoint, url))
     const failed = (reason: string): AttemptOutcome<Response> => ({ kind: 'failed', retryable: false, reason })
 
@@ -294,10 +293,9 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     }
 
     const pass = async (): Promise<PassResult<Response>> => {
-      const asked = secondPass && kind.waitsOutRateLimits === true ? endpoints.filter((endpoint) => !limited.has(endpoint)) : endpoints
       // An endpoint with requests waiting out its limit goes after one that is only cooling: asking it means joining that line.
       const rank = (endpoint: string): number => kind.waitsOutRateLimits === true && turns.busy(limitKey(endpoint)) ? 2 : health.get(endpoint)!.cooling() ? 1 : 0
-      order = [...asked].sort((a, b) => rank(a) - rank(b))
+      order = [...endpoints].sort((a, b) => rank(a) - rank(b))
       started = 0
       return await racePass(order, attempt, timing.hedgeAfterMs, callerSignal)
     }
@@ -323,16 +321,17 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
 
     let result = await pass()
     // The one condition under which an endpoint is sent the same request again, safe because nothing asks this fetch for more than reads of the chain. A request that must be sent once would have to be ruled out here, and kept from the hedge.
-    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted
+    // Where a server is limited, it is waited out below instead: a second pass would ask it again at once, and a silent one beside it would hold that wait back.
+    const waits = (): boolean => kind.waitsOutRateLimits === true && limited.size > 0
+    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !waits()
     if (again) {
       await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
       callerSignal.throwIfAborted()
       attemptTimeoutMs = timing.againAttemptTimeoutMs ?? timing.attemptTimeoutMs
-      secondPass = true
       result = await pass()
     }
     const success = last !== undefined && last.answer.ok
-    if (kind.waitsOutRateLimits === true && result.kind === 'exhausted' && limited.size > 0 && !success) result = await waitOut() ?? result
+    if (waits() && result.kind === 'exhausted' && !success) result = await waitOut() ?? result
     if (result.kind === 'verified') return result.value
     if (result.kind === 'fatal') throw result.error
     if (last !== undefined) return last.answer
