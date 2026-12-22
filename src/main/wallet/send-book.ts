@@ -4,6 +4,7 @@
 // Nothing of the bytes to be signed is read here. An entry brings the rows and cautions the signature sheet shows, and for an account a name answered the check that reads the name
 // again before the key is used. A payment whose send let go of its entry finds none, so it cannot be signed under another send's entry. Only
 // main-process code holds an entry; a call that is not the wallet page's own finds none.
+import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { OWN_SEND_ORIGIN, ownSendTokenOf } from './own-send-origin.js'
 import type { Recheck } from './sign-flow.js'
 
