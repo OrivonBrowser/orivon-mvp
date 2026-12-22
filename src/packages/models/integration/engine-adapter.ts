@@ -29,7 +29,7 @@ export function createEngine ({ planRequest, now }: { readonly planRequest: (bod
     let usage = NOTHING
     let mapped: AsyncGenerator<EngineItem, EngineFinal> | undefined
     try {
-      const asked = request.conversationId === undefined ? request : { ...request, conversationId: await keyOf(caller ?? 'unknown', request.conversationId) }
+      const asked = request.conversationId === undefined ? request : { ...request, conversationId: await keyOf(JSON.stringify([connection.id, caller ?? 'unknown']), request.conversationId) }
       // Thinking is kept under the asker's key and nothing else: a call with no asker named, or no conversation id, keeps none.
       const scope = caller === undefined || asked.conversationId === undefined ? undefined : await thinking.scope({ connection: connection.id, model: model.id, conversation: asked.conversationId, key: apiKey })
       mapped = mapPiEvents(runner.stream({ connection, entry: model, apiKey, request: asked, fetch: guard.fetch, signal, ...(effort === undefined ? {} : { effort }), ...(scope === undefined ? {} : { turns: scope }) }), signal)

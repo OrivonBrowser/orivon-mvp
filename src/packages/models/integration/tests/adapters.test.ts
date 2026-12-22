@@ -30,6 +30,16 @@ describe('the engine over the port', () => {
     expect(keys[0]).toBeTruthy()
     expect(keys[0]).not.toBe(keys[1])
   }, 30_000)
+
+  it('gives the service of one connection another key than the service of another, for one asker and conversation', async () => {
+    const engine = createEngine({ planRequest: planRequestBody, now: Date.now })
+    const bodies: string[] = []
+    const fetch = async (_url: string, init?: RequestInit): Promise<Response> => { bodies.push(String(init?.body)); return new Response('{}', { status: 500 }) }
+    for (const id of ['model-0123456789ab', 'model-ba9876543210']) await read(engine.answer(call(fetch, { connection: { ...connection, id }, request: { ...ASK, conversationId: 'my-own-conversation' }, caller: 'site-a' })))
+    const keys = bodies.map((body) => (JSON.parse(body) as { prompt_cache_key?: string }).prompt_cache_key)
+    expect(keys[0]).toBeTruthy()
+    expect(keys.at(-1)).not.toBe(keys[0])
+  }, 30_000)
 })
 
 describe('the plan\'s output limit', () => {

@@ -132,6 +132,16 @@ describe('who pays', () => {
     expect(ran(r)).toEqual([plan])
   })
 
+  it('does not go from a plan that is signed out, or has no sign-in here, to a connection paid per request', async () => {
+    const plan = fakePlan()
+    const r = rig({ plan })
+    const planned = await r.plan()
+    await r.add()
+    plan.signedOut.add(planned)
+    expect((await call(r)).error?.code).toBe('limit')
+    expect(ran(r)).toEqual([])
+  })
+
   it('goes on to a connection paid per request when the person turned that on', async () => {
     const { r, plan, metered } = await planned()
     r.store.setPaid(true)
