@@ -233,7 +233,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       const first = deps.memory.recall(legKey(self.id, unnamed))
       if (first === undefined || sameContracts(first.contracts, memo.contracts)) deps.memory.remember(legKey(self.id, unnamed), memo, leg.expiresAt)
       const network = networkOf(read, fees, rate)
-      return network === undefined ? leg : { ...leg, network, networkFee: networkFeeOf(network) }
+      return network === undefined ? leg : { ...leg, network, networkFee: networkFeeOf(network, leg.from) }
     })
   }
 

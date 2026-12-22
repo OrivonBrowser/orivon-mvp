@@ -98,9 +98,9 @@ export type PreparedChange = 'input' | 'output' | 'fee' | 'target' | 'network'
 /** What the network charges a deposit that asks a dearer rate than its leg was priced at, or undefined when it asks none. */
 function dearerNetwork(leg: Leg, prepared: PreparedLeg): Pick<Leg, 'network' | 'networkFee'> | undefined {
   const rate = prepared.deposit?.feeRate
-  if (rate === undefined || leg.network?.kind !== 'bitcoin' || btcPricedRate(rate) <= leg.network.rate) return undefined
+  if (rate === undefined || leg.network === undefined || leg.network.kind === 'gas' || btcPricedRate(rate) <= leg.network.rate) return undefined
   const network = { ...leg.network, rate: btcPricedRate(rate) }
-  return { network, networkFee: networkFeeOf(network) }
+  return { network, networkFee: networkFeeOf(network, leg.from) }
 }
 
 /** The leg at the amounts, the target and the network fee it was prepared at: what the person is shown when the prepared answer changes anything. */

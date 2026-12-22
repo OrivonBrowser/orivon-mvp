@@ -4,7 +4,7 @@
 import { decodeAddress, scriptKind } from '../wallet/btc/btc-address.js'
 import { dataScriptOf, selectSpend } from '../wallet/btc/btc-build.js'
 import { BITCOIN_ASSET } from './assets.js'
-import { BITCOIN_TRANSFER_VBYTES, btcPricedRate, laterLegRate, withLaterLegMargin } from './fees.js'
+import { btcFeeOf, btcPricedRate, laterLegRate, withLaterLegMargin } from './fees.js'
 import type { AssetRef, HeldCoins, Holding, Leg, LegFee, NetworkCost } from './types.js'
 import { assetKey, sameAsset } from './types.js'
 
@@ -29,15 +29,13 @@ const dataOutputsOf = (cost: Extract<NetworkCost, { readonly kind: 'bitcoin' }>)
 /** The bytes of an output beside its script: its value and the length of the script. */
 const OUTPUT_BYTES = 9
 
-/**
- * What the network charges for a leg, as the fee a person reads: the most its gas can cost, or a Bitcoin payment at its rate, of the size a payment is allowed for (`BITCOIN_TRANSFER_VBYTES`)
- * and the data output it carries.
- */
-export function networkFeeOf (cost: NetworkCost): LegFee {
-  if (cost.kind === 'gas') return { asset: cost.asset, amount: cost.amount }
-  const data = dataOutputsOf(cost).reduce((sum, script) => sum + script.length + OUTPUT_BYTES, 0)
-  return { asset: BITCOIN_ASSET, amount: BigInt(btcPricedRate(cost.rate)) * (BITCOIN_TRANSFER_VBYTES + BigInt(data)) }
-}
+/** Satoshis for a deposit at `rate` satoshis per virtual byte: of the size a payment is allowed for (`btcFeeOf`), and the data output of `dataBytes` bytes it carries. */
+export const depositFeeOf = (rate: number, dataBytes?: number): bigint =>
+  btcFeeOf(rate) + BigInt(btcPricedRate(rate)) * BigInt(dataBytes === undefined ? 0 : dataOutputOf(dataBytes).length + OUTPUT_BYTES)
+
+/** What the network charges for a leg, as the fee a person reads: the most its gas can cost, or what its deposit costs, in the coin `spent` that it sends. */
+export const networkFeeOf = (cost: NetworkCost, spent: AssetRef): LegFee =>
+  cost.kind === 'gas' ? { asset: cost.asset, amount: cost.amount } : { asset: spent, amount: depositFeeOf(cost.rate, cost.dataBytes) }
 
 /**
  * Whether a payment of `amount` satoshis to an output of the shape `payee`, and the data outputs `data` it carries, can be built from `coins` at `rate` satoshis per

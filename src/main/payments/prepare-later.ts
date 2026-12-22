@@ -6,7 +6,7 @@ import { DEFAULT_LIMITS } from '../../payments/compose.js'
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
 import { changesOnPrepare, legAsPrepared, PayeeRefused } from '../../payments/facilitator.js'
 import { withLaterLegMargin } from '../../payments/fees.js'
-import { networkFeeOf } from '../../payments/network-fee.js'
+import { depositFeeOf } from '../../payments/network-fee.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import { judgeRoute } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
@@ -63,8 +63,8 @@ export function standsAsPrepared (deps: PrepareDeps, payment: StoredPayment, ind
 function pastReserve (shown: Leg, prepared: PreparedLeg): boolean {
   const { deposit } = prepared
   if (deposit?.feeRate === undefined || shown.networkFee === undefined) return false
-  const asked = networkFeeOf({ kind: 'bitcoin', rate: deposit.feeRate, ...(deposit.memo === undefined ? {} : { dataBytes: new TextEncoder().encode(deposit.memo).length }) })
-  return asked.amount > withLaterLegMargin(shown.networkFee.amount)
+  const asked = depositFeeOf(deposit.feeRate, deposit.memo === undefined ? undefined : new TextEncoder().encode(deposit.memo).length)
+  return asked > withLaterLegMargin(shown.networkFee.amount)
 }
 
 export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, index: number, signal: AbortSignal): Promise<Prepared> {
