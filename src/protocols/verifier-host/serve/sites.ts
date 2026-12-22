@@ -222,6 +222,9 @@ export class Sites {
   }
 
   private async mount (host: string, partition: string | undefined): Promise<SiteRecord> {
+    // The light client's first sync is waited for on its own bound, so a slow one leaves the whole deadline to the proof and the content.
+    const waiting = this.registry.ready(host)
+    if (waiting !== undefined) await waiting
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     let timer: ReturnType<typeof setTimeout> | undefined

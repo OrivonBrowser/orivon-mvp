@@ -12,7 +12,7 @@ protocol's `loadingScreen` in its descriptor ([`../../protocols/README.md`](../.
 
 **What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`, `tab-slots.ts`);
 [`../../protocols/`](../../protocols/) (`builtin.ts` for the addresses, `protocol.ts` for the `LoadingScreen` type);
-[`../verifier/name-scheme-events.ts`](../verifier/name-scheme-events.ts) (the one value it takes from the verifier: when a `.eth` name's scheme is learned);
+[`../verifier/name-scheme-events.ts`](../verifier/name-scheme-events.ts) and [`../verifier/ethereum-signals.ts`](../verifier/ethereum-signals.ts) (the two things it takes from the verifier: when a `.eth` name's scheme is learned, and whether the light client is still connecting, which the screen over a `.eth` name then says);
 [`../sad-tab/sad-tab-text.ts`](../sad-tab/sad-tab-text.ts) (`ADDRESS_LIMIT`); [`../shell/`](../shell/)
 (`window-registry.ts` and `shell-installers.ts`, types only).
 

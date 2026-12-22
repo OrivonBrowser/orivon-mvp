@@ -25,6 +25,7 @@ import { PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS, createQuad9Fallback, probeWithin } 
 import type { Quad9Fallback } from './secure-dns-fallback.js'
 import type { SecureDnsValue } from './secure-dns.js'
 import { createStorageAccessAsker } from './storage-access.js'
+import { announceNetworkReturn } from '../verifier/ethereum-signals.js'
 
 /** After the sign-in identity headers (order 0), before anything that must run last (RUN_LAST). */
 const PRIVACY_ORDER = 20
@@ -42,6 +43,7 @@ function quad9FallbackFor (app: App): Quad9Fallback {
     probe: async () => await probeWithin(async (host, options) => await net.resolveHost(host, options), PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS),
     clearCaches: async () => { await Promise.all(websiteSessions().map(async (target) => { await target.clearHostResolverCache() })) },
     online: () => net.online,
+    reconnected: announceNetworkReturn,
     log: (line) => { console.log(line) },
     every: (task, ms) => {
       const timer = setInterval(task, ms)

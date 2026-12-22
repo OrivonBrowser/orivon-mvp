@@ -7,7 +7,7 @@ import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE, ceilingWait } from '../route-
 import type { RoutePace } from '../route-pace.js'
 
 export interface Pace {
-  /** How long a `.eth` load waits for the light client's first sync before it says "cannot verify yet". */
+  /** How long a `.eth` load waits for the light client's first sync before it says "cannot verify yet". The load's own deadline starts after it. */
   readonly syncWaitMs: number
   /** How long a name is proved before the load fails. */
   readonly mountTimeoutMs: number
@@ -29,8 +29,12 @@ export interface LightClientPace {
   readonly rpcAttemptTimeoutMs: number
 }
 
-/** The waits below, written for a direct connection. */
-const SYNC_WAIT_MS = 8_000
+/**
+ * The waits below, written for a direct connection. The first sync asks the beacon server five times and reads about 1 MB, some
+ * 250 KB of it on the wire compressed (more the older the checkpoint), up to about 2 MB unpacked: 35 s carries even that at
+ * 512 kbit/s with 600 ms round trips.
+ */
+const SYNC_WAIT_MS = 35_000
 const MOUNT_TIMEOUT_MS = 45_000
 /** How long the first execution server is waited on before the next is asked too. */
 export const RPC_HEDGE_MS = 1_000
@@ -58,9 +62,10 @@ export function paceOn (route: RoutePace): Pace {
   }
 }
 
-/** The most `paceOn(route).mountTimeoutMs` can be for a route of this kind, whatever it has measured: the shell asks the host for a mount and must not give up before the host does. */
+/** The most a mount can take on a route of this kind, the wait for the first sync and then `mountTimeoutMs`, whatever it has measured: the shell asks the host for a mount and must not give up before the host does. */
 export function mountCeilingMs (tunnelled: boolean): number {
-  return tunnelled ? ceilingWait({ ...TUNNEL_PROFILE }, MOUNT_TIMEOUT_MS) : MOUNT_TIMEOUT_MS
+  const most = (directMs: number): number => tunnelled ? ceilingWait({ ...TUNNEL_PROFILE }, directMs) : directMs
+  return most(SYNC_WAIT_MS) + most(MOUNT_TIMEOUT_MS)
 }
 
 /** The route of requests that leave through the tunnel, or the direct one. A tunnel route keeps what it has measured. */

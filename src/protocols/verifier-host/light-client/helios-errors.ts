@@ -4,6 +4,9 @@
 
 import { ResolutionError } from '../../resolution/records.js'
 
+/** When a page may ask again after the head was found too old: the client refreshes it this soon. */
+const STALE_RETRY_MS = 5_000
+
 /** Anchored at both ends: Helios quotes RPC error text inside other messages, and that text must never read as revert data. */
 const REVERT = /^(?:Error: )?execution reverted:?\s*(?:0x)?([0-9a-f]*)\s*$/i
 const FAILED_PROOF = /invalid (?:storage |account |code )?proof|proof (?:mismatch|verification failed)|invalid (?:block|header|state root)/i
@@ -24,7 +27,7 @@ export function heliosError (error: unknown): unknown {
   const revert = REVERT.exec(message)
   if (revert !== null) return Object.assign(new Error('execution reverted'), { code: 3, data: `0x${revert[1]!.toLowerCase()}` })
   if (FAILED_PROOF.test(message)) return new ResolutionError('unverifiable', `the light client refused an answer: ${message}`, true)
-  if (OUT_OF_SYNC.test(message)) return new ResolutionError('not-synced', message)
+  if (OUT_OF_SYNC.test(message)) return new ResolutionError('not-synced', message, false, STALE_RETRY_MS)
   return error
 }
 

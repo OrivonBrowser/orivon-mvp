@@ -199,6 +199,11 @@ export class CheckpointFetcher {
     return this.inFlight === undefined && this.deps.now() >= this.retryAt
   }
 
+  /** The end of the wait after a failure, in epoch ms; 0 with none. */
+  nextAttemptAt (): number {
+    return this.retryAt
+  }
+
   /** Whether an attempt is in flight. */
   get busy (): boolean {
     return this.inFlight !== undefined

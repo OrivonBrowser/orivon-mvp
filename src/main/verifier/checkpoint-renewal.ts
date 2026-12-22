@@ -98,6 +98,11 @@ export class CheckpointRenewal {
     return this.choose().ok || this.mayYet()
   }
 
+  /** When the servers may be asked again, in epoch ms; a past time when they may now. */
+  retryAt (): number {
+    return this.fetcher.nextAttemptAt()
+  }
+
   /** Why the last attempt to renew failed, until one succeeds. */
   problem (): FetchProblem | undefined {
     return this.fetcher.lastProblem()

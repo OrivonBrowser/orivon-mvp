@@ -525,3 +525,47 @@ describe('Sites -- stale-while-revalidate', () => {
     })
   })
 })
+
+describe('Sites: a resolver that is not ready yet', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  /** A `.eth` registry whose resolver is ready only once `open` is called. */
+  function waiting (atOnce = false): { sites: (timeoutMs: number) => Sites, open: () => void, fail: (error: Error) => void } {
+    let open: () => void = () => {}
+    let fail: (error: Error) => void = () => {}
+    const ready = new Promise<void>((resolve, reject) => { open = resolve; fail = reject })
+    ready.catch(() => {})
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record], ready: () => ready, ...(atOnce && { answersAtOnce: () => true }) }
+    const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
+    const made = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })])
+    return { sites: (timeoutMs) => new Sites(made, Date.now, timeoutMs), open, fail }
+  }
+
+  it('starts the deadline of a mount when the resolver is ready, not when the load began', async () => {
+    vi.useFakeTimers()
+    const { sites, open } = waiting()
+    let outcome = 'waiting'
+    void sites(1_000).get('a.eth', P).then(() => { outcome = 'mounted' }, () => { outcome = 'failed' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(outcome).toBe('waiting')
+    open()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(outcome).toBe('mounted')
+  })
+
+  it('fails the mount with what the wait ended in', async () => {
+    const { sites, fail } = waiting()
+    fail(new ResolutionError('not-synced', 'still syncing', false, 3_000))
+    await expect(sites(1_000).get('a.eth', P)).rejects.toMatchObject({ failure: 'not-synced', retryInMs: 3_000 })
+  })
+
+  it('waits for nothing for a name a resolver answers without it', async () => {
+    const { sites } = waiting(true)
+    await expect(sites(1_000).get('a.eth', P)).resolves.toMatchObject({ resolver: 'stub' })
+  })
+
+  it('keeps the time a failed resolution passes in, so its page knows when to load again', async () => {
+    const { registry: made } = registry(async () => { throw new ResolutionError('not-synced', 'failed', false, 7_000) })
+    await expect(new Sites(made).get('a.eth', P)).rejects.toMatchObject({ failure: 'not-synced', retryInMs: 7_000 })
+  })
+})

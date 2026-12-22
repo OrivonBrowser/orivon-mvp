@@ -19,7 +19,7 @@ import { parseRange } from '../../../loader/serve/range.js'
 import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, FAILURE_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
-import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
+import { ERROR_PAGE_CSP, reloadSeconds, renderErrorPage } from './error-pages.js'
 import type { GatewayOffer } from './error-pages.js'
 import { CONSENT_PATH, GatewayConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
@@ -118,14 +118,16 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
 function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: GatewayOffer): void {
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
   const detail = error instanceof Error ? error.message : String(error)
-  const { status, html } = renderErrorPage(failure, shown, detail, offer)
+  const retryInMs = error instanceof ResolutionError ? error.retryInMs : undefined
+  const reloadAfter = retryInMs === undefined ? undefined : reloadSeconds(retryInMs)
+  const { status, html } = renderErrorPage(failure, shown, detail, offer, reloadAfter)
   const headers: Record<string, string> = {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff'
   }
-  if (failure === 'not-synced') headers['retry-after'] = '10'
+  if (failure === 'not-synced') headers['retry-after'] = String(reloadAfter ?? 10)
   // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
   if (failure === 'unverifiable' && !(error instanceof ResolutionError && error.sourceFault)) headers[FAILURE_HEADER] = failure
   if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot

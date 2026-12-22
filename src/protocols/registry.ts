@@ -18,12 +18,13 @@ interface Attempt {
   readonly provider: string
   readonly failure: ResolutionFailure
   readonly message: string
+  readonly retryInMs?: number
   /** The provider could not serve, and public gateways could, if the person says so. */
   readonly offersGateways?: boolean
 }
 
 function attemptOf (provider: string, error: unknown): Attempt {
-  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, ...(error instanceof GatewaysOffered && { offersGateways: true }) }
+  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, ...(error.retryInMs !== undefined && { retryInMs: error.retryInMs }), ...(error instanceof GatewaysOffered && { offersGateways: true }) }
   // A bug is not an answer: it must never look like one, nor like a proven absence.
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error) }
 }
@@ -33,7 +34,8 @@ function exhausted (what: string, attempts: readonly Attempt[]): ResolutionError
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
   // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway.
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
-  return new ResolutionError(failure, `${what} (${reasons})`)
+  // The page says one failure, so it is that failure's own wait that says when to try again.
+  return new ResolutionError(failure, `${what} (${reasons})`, false, attempts.find((a) => a.failure === failure)?.retryInMs)
 }
 
 export class ProtocolRegistry {
@@ -60,6 +62,16 @@ export class ProtocolRegistry {
 
   private resolversFor (namespace: Namespace): NameResolver[] {
     return this.resolvers.filter((r) => r.namespaces.includes(namespace))
+  }
+
+  /** What a load of `host` waits for before its own deadline starts (`NameResolver.ready`); undefined when that is nothing. */
+  ready (host: string): Promise<void> | undefined {
+    const served = this.addresses.servedName(host)
+    if (served === undefined) return undefined
+    const candidates = this.resolversFor(served.namespace)
+    if (candidates.some((resolver) => resolver.answersAtOnce?.(served.name) === true)) return undefined
+    const waits = candidates.map((resolver) => resolver.ready?.()).filter((wait) => wait !== undefined)
+    return waits.length === 0 ? undefined : Promise.all(waits).then(() => {})
   }
 
   /** Whether any resolver answers the namespace this host is in. */

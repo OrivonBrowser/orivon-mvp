@@ -36,6 +36,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.
 - **Allowing a new app reopens it at the address its page is at by then.** A search typed before you answered is kept when the page holds it in its address; the tab used to reload at the address you first opened.
 - **A `.eth` name no longer fails because one Ethereum server never answers.** When one execution server held a request and every other had failed, the light client waited on it until the load gave up. It now gives up on that server after the attempt time (10 s on a direct connection) and asks once more.
 

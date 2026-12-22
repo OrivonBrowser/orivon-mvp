@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
+import { announceEthereumConnecting } from '../../verifier/ethereum-signals.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
 import { loadingScreenOverlay } from '../loading-screen-overlay.js'
 
@@ -140,5 +141,26 @@ describe('the loading-screen overlay', () => {
       learn({ 'name.eth': 'bzz' })
       expect(send).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('the loading screen while the light client connects', () => {
+  afterEach(() => { announceEthereumConnecting(false) })
+  const CONNECTING = 'Orivon is connecting to Ethereum to check what this name points to.'
+
+  it('says so over a .eth name, and goes back to the usual words once connected', () => {
+    announceEthereumConnecting(true)
+    const { handler, send } = rig()
+    expect(handler.show?.({ url: 'https://name.eth/' })).toMatchObject({ detail: CONNECTING, busy: true })
+    announceEthereumConnecting(false)
+    expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Every answer is checked against what it is named by before it is shown.' }) })
+  })
+
+  it('changes a screen already up when connecting begins, and says nothing of it over an address that needs no light client', () => {
+    const { handler, send } = rig()
+    handler.show?.({ url: 'https://name.eth/' })
+    announceEthereumConnecting(true)
+    expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: CONNECTING }) })
+    expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/` })).toMatchObject({ detail: 'Every block is checked against its content address before it is shown.' })
   })
 })
