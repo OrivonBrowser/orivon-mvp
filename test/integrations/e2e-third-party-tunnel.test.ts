@@ -381,6 +381,10 @@ it('[third-party-tunnel] after the removal Settings and the site-info page offer
   await settings.close()
 
   const popover = await openTunnelPage()
-  expect(await popover.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel']))).toEqual(['nym', 'socks5'])
+  // The tab still goes through the tunnel that is gone, so its row stays, says nothing is sent, and offers no test.
+  expect(await popover.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel']))).toEqual(['nym', 'socks5', 'integration'])
+  const goneRow = popover.locator('.tunnel-row[data-tunnel="integration"]')
+  expect(await goneRow.textContent()).toContain('is not available, so nothing is sent through it')
+  expect(await goneRow.locator('button', { hasText: 'Test' }).count()).toBe(0)
   await closeTunnelPage()
 }, 4 * QA_TEST_TIMEOUT_MS)
