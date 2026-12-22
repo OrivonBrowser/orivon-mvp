@@ -255,6 +255,8 @@ it('offers Report on a crashed tab\'s card, which opens the form at that crash',
     await card.getByRole('button', { name: 'Report', exact: true }).click()
 
     const page = await pageAt(app, 'orivon://report/crash/')
+    // The list of crashes is drawn once the report was read.
+    expect(await waitFor(async () => await page.inputValue('#report-crash') !== '')).toBe(true)
     const chosen = await page.inputValue('#report-crash')
     expect(chosen).toMatch(/^[0-9a-f]{16}$/)
     const crashShown = await previewWhere(page, (report) => report['crash'] !== null)

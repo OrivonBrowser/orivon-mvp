@@ -114,6 +114,8 @@ async function readProcesses (): Promise<DiagnosticsFacts['processes']> {
 }
 
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
+  // Read beside the rest: the memory of every process takes the kernel a few milliseconds each.
+  const processes = readProcesses()
   await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
@@ -144,7 +146,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     webgpuSites: { default: String(services.settings.get('sites.webgpu')), ...siteAnswerCounts(services.siteSettings.entries(), 'webgpu') },
     gpuInfo,
     displays: screen.getAllDisplays().map((display) => ({ width: display.size.width, height: display.size.height, scaleFactor: display.scaleFactor })),
-    processes: await readProcesses(),
+    processes: await processes,
     browser: {
       windows: windows.length,
       tabs: windows.reduce((sum, window) => sum + window.tabs.getState().tabs.length, 0),

@@ -66,6 +66,8 @@ it('integrations hosted as Workers share a renderer with their own site alone, f
       record(`fetch, IndexedDB and a nested Worker fail inside (${JSON.stringify(reach)})`, toldBy(reach.value) === 'nothing')
 
       const named = await ask(running, first, 'getBalance', [WORKER_NODE_ADDRESSES.left, 'latest'])
+      // The names come by the console, which reaches the log after the answer.
+      if (toldBy(named.value) !== 'nothing') await waitFor(() => mainOutput(running).includes('left inside: '), 10_000)
       record(`nothing of the platform is left inside but what is expected (${JSON.stringify(named.ok ? toldBy(named.value) : named)}: ${/left inside: [^\n]*/.exec(mainOutput(running))?.[0] ?? 'no line'})`, toldBy(named.value) === 'nothing')
 
       const spun = await ask(running, first, 'getBalance', [WORKER_NODE_ADDRESSES.spin, 'latest'], 5_000)

@@ -34,7 +34,7 @@ export interface WorkerScope {
  * the page shares its event loop, so a script that could post to it without bound would hold up the start and the end of the others.
  */
 export const BARRED_GLOBALS = ['postMessage', 'fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker', 'RTCPeerConnection', 'webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL', 'Notification', 'close'] as const
-export const BARRED_NAVIGATOR = ['storage', 'storageBuckets', 'locks', 'serviceWorker', 'gpu', 'usb', 'hid', 'serial'] as const
+export const BARRED_NAVIGATOR = ['storage', 'storageBuckets', 'locks', 'serviceWorker', 'gpu', 'usb', 'hid', 'serial', 'setAppBadge', 'clearAppBadge'] as const
 
 /** Takes `name` off `target` and every prototype of it. False when something still answers to it, so nothing is run beside what could not be taken. */
 function take (target: object, name: string): boolean {

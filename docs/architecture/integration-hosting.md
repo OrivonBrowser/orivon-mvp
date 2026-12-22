@@ -128,7 +128,7 @@ fault of the member it was asked to start. The session is in memory until the br
 the global scope and its prototypes the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`,
 `EventSource`, `RTCPeerConnection`), storage (`indexedDB`, `caches`, `cookieStore`, `navigator.storage`, `.storageBuckets`, the file
 system entries), the ways to another member (`BroadcastChannel`, `Worker`, `SharedWorker`, `navigator.locks`, `.serviceWorker`), devices
-(`navigator.gpu`, `.usb`, `.hid`, `.serial`), `Notification`, `close` and `postMessage`: every member starts and ends through the event loop of
+(`navigator.gpu`, `.usb`, `.hid`, `.serial`), the badge of the app's icon, `Notification`, `close` and `postMessage`: every member starts and ends through the event loop of
 the one page, so none may fill it, and what a script writes to its console is bounded inside its Worker. If any of them cannot be taken, the script is not run. It runs
 with `importScripts`, which is taken off afterwards. A script that throws is logged and the host is up, as a page's is. `provide`, `use`,
 `refusal`, `limit`, `unavailable`, `condition` and `onForget` are a page's. There is no `net`, `router`, `provideTunnel` or `agent`, and
