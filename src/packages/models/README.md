@@ -5,6 +5,7 @@ The person's connections to AI models, as one `network-node` integration (`orivo
 | Path | What it is |
 |---|---|
 | `gui-wire.ts` | The messages between the package's page and its host |
+| `gui/` | The package's own page: the connections as rows (order, on or off, model and effort, health, today's use), the sheets that connect a key, a server or the ChatGPT plan, and the switch for calls that cost money. It draws what the host sends and keeps nothing |
 | `engine-port.ts` | What the connections need of the engine that speaks to a model service |
 | `integration/` | The connections and the host page: the store, order, choice, who pays, health, usage, report facts, the declaration, and the joining of the engine and the sign-in to them |
 | `engine/` | The kinds of service and the adapters that speak to them |
