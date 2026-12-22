@@ -54,11 +54,15 @@ export function clockLead (readings: readonly ClockReading[], asked: number = re
   return Math.abs(median) < MIN_LEAD_MS ? 0 : Math.round(median)
 }
 
-/** One `Date` header read from `url`'s server, through the light client's own allowlisted fetch. */
+/**
+ * One `Date` header read from `url`'s server, through the light client's own allowlisted fetch. Asked with OPTIONS, which a
+ * server answers itself: several public ones redirect a GET or HEAD of their root to a documentation page, and a redirect,
+ * never followed, gives no reading.
+ */
 async function readClock (url: string, fetch: WebFetch, now: () => number): Promise<ClockReading | undefined> {
   const sentAt = now()
   try {
-    const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
+    const response = await fetch(url, { method: 'OPTIONS', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
     const receivedAt = now()
     const header = response.headers.get('date')
     await response.body?.cancel().catch(() => {})
@@ -76,8 +80,15 @@ export async function measureClockLead (servers: readonly string[], fetch: WebFe
   return clockLead(readings.filter((reading): reading is ClockReading => reading !== undefined), origins.length)
 }
 
-/** Where Helios's own frames show in a stack: its WebAssembly glue reads the time from there. */
-const HELIOS_FRAME = /[\\/]@a16z[\\/]helios[\\/]/
+/** The chunk the build gives Helios alone (scripts/build/bundles/helios-chunk.ts). */
+export const HELIOS_CHUNK_NAME = 'helios'
+
+/**
+ * Where Helios's own frames show in a stack: its WebAssembly glue reads the time
+ * from there. Run from source that is the package's folder; in a build it is the
+ * chunk named above. The build fails when the glue is anywhere this does not match.
+ */
+export const HELIOS_FRAME = new RegExp(`[\\\\/](?:@a16z[\\\\/]helios[\\\\/]|chunks[\\\\/]${HELIOS_CHUNK_NAME}-[\\w-]+\\.js)`)
 
 let lead = 0
 /** What `Date.now` was before this file wrapped it, and the wrapper that replaced it. */
