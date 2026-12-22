@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import type { SubsystemContext } from '../../registry.js'
+import { profileOrigin } from '../../route/route-hub.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import type { TabTunnels } from '../site-info-tab.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
+import { RELAY_ENTRY, RELAY_KEY } from './tunnel-fixtures.test-helpers.js'
 
 const NO_TRUST: SiteTrustSources = {
   isOriginServedFromCacheSync: () => false,
@@ -23,8 +25,8 @@ const ctxWith = (): SubsystemContext => ({ broker: createBroker(baseDeps()) }) a
 describe('createSiteInfoController -- the tunnel of a tab', () => {
   interface Options {
     everywhere?: boolean
-    defaultKind?: 'nym' | 'socks5' | 'integration'
-    /** A tunnel integration is active, so the third-party tunnel is carried by it. */
+    defaultKind?: string
+    /** The installed tunnel is on. */
     integration?: boolean
     unreadable?: boolean
     /** The profile every website is in while the settings cannot be read. */
@@ -32,8 +34,6 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
     nymOff?: boolean
     noProxy?: boolean
     routeState?: string
-    /** The last fall back from a removed tunnel integration. */
-    fellBack?: { name: string, builtIn: 'nym' | 'socks5' }
   }
   const asked: string[] = []
   function routesFor (options: Options = {}): SubsystemContext['routes'] {
@@ -44,13 +44,13 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
         unreadable: () => options.unreadable === true,
         profileFor: () => options.unreadable === true ? options.unreadableProfile ?? 'nym' : undefined,
         isEverywhere: () => options.everywhere === true,
-        kindOf: () => options.integration === true ? 'integration' : options.defaultKind === 'integration' ? 'nym' : options.defaultKind ?? 'nym'
+        kindOf: () => options.defaultKind ?? 'nym'
       },
-      activeTunnel: () => options.integration === true ? { principal: 'integration:https://relay.example#tunnel', name: 'Relay' } : undefined,
+      installed: options.integration === true ? [RELAY_ENTRY] : [],
       store: { entries: () => [] },
-      routeSwitch: { fallback: () => options.fellBack },
+      routeSwitch: {},
       defaultKind: () => options.defaultKind ?? 'nym',
-      targetOf: (kind: 'nym' | 'socks5' | 'integration') => kind === 'integration' ? (options.integration === true ? { host: '127.0.0.1', port: 9060 } : undefined) : kind === 'socks5' && options.noProxy === true ? undefined : { host: '127.0.0.1', port: 9050 },
+      targetOf: (kind: string) => kind === RELAY_KEY ? (options.integration === true ? { host: '127.0.0.1', port: 9060 } : undefined) : kind === 'socks5' && options.noProxy === true ? undefined : { host: '127.0.0.1', port: 9050 },
       nym: { state: () => options.nymOff === true ? { state: 'unavailable', cause: 'other', reason: NYM_SWITCHED_OFF } : { state: 'ready' } }
     } as unknown as SubsystemContext['routes']
   }
@@ -61,7 +61,7 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
     return { choiceOf: (id) => id === 't1' ? { choice: current } : undefined, set, choice: () => current }
   }
   const controllerFor = (routes: SubsystemContext['routes'], tabSet: TabTunnels, privateTunnel: 'nym' | null = null) =>
-    createSiteInfoController({ ...ctxWith(), routes, privateTunnel } as unknown as SubsystemContext, NO_TRUST, undefined, undefined, undefined, tabSet)
+    createSiteInfoController({ ...ctxWith(), routes, privateTunnel, integrations: { entries: () => (routes as unknown as { installed?: unknown[] } | undefined)?.installed ?? [] } } as unknown as SubsystemContext, NO_TRUST, undefined, undefined, undefined, tabSet)
 
   it('describes a tab with no choice as following the browser, with nothing lit while the whole browser is not on a tunnel', async () => {
     const info = await controllerFor(routesFor(), tabs(undefined)).tabInfoFor('t1')
@@ -91,42 +91,43 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
     expect(asked).toEqual(['orivon-shared-tunnel'])
   })
 
-  describe('with a tunnel integration the person made active', () => {
+  describe('with an installed tunnel that is on', () => {
     it('lists it as a third tunnel and lights it for a tab that chose it, reading the route of its profile', async () => {
-      const info = await controllerFor(routesFor({ integration: true }), tabs('integration')).tabInfoFor('t1')
-      expect(info).toMatchObject({ tunnelKind: 'integration', route: 'ok', tunnel: { via: 'integration', following: false, tabChoice: 'integration', integration: { name: 'Relay' } } })
+      const info = await controllerFor(routesFor({ integration: true }), tabs(RELAY_KEY)).tabInfoFor('t1')
+      expect(info).toMatchObject({ tunnelKind: RELAY_KEY, route: 'ok', tunnel: { via: RELAY_KEY, following: false, tabChoice: RELAY_KEY } })
+      expect(info?.tunnel?.tunnels[2]).toMatchObject({ key: RELAY_KEY, name: 'Relay' })
       expect(info?.nym).toBeUndefined()
-      expect(asked).toEqual(['orivon-third-party-tunnel-profile'])
+      expect(asked).toEqual([profileOrigin(RELAY_KEY)])
     })
 
     it('lights it for a tab that follows a whole browser on it', async () => {
-      const info = await controllerFor(routesFor({ integration: true, everywhere: true, defaultKind: 'integration' }), tabs(undefined)).tabInfoFor('t1')
-      expect(info).toMatchObject({ tunnelKind: 'integration', everywhere: true, tunnel: { via: 'integration', following: true, defaultKind: 'integration', integration: { name: 'Relay' } } })
+      const info = await controllerFor(routesFor({ integration: true, everywhere: true, defaultKind: RELAY_KEY }), tabs(undefined)).tabInfoFor('t1')
+      expect(info).toMatchObject({ tunnelKind: RELAY_KEY, everywhere: true, tunnel: { via: RELAY_KEY, following: true, defaultKind: RELAY_KEY } })
     })
 
     it('offers it to a tab to take, and gives the tab no tunnel it cannot reach', async () => {
       const set = tabs(undefined)
-      expect(await controllerFor(routesFor({ integration: true }), set).setTabTunnel('t1', 'integration')).toBe(true)
-      expect(set.choice()).toBe('integration')
+      expect(await controllerFor(routesFor({ integration: true }), set).setTabTunnel('t1', RELAY_KEY)).toBe(true)
+      expect(set.choice()).toBe(RELAY_KEY)
       const none = tabs(undefined)
-      expect(await controllerFor(routesFor(), none).setTabTunnel('t1', 'integration'), 'none is active, so there is nothing to go through').toBe(false)
+      expect(await controllerFor(routesFor(), none).setTabTunnel('t1', RELAY_KEY), 'it is not on, so there is nothing to go through').toBe(false)
       expect(none.set).not.toHaveBeenCalled()
     })
 
-    it('names the built-in tunnel that carries a tab that chose it once none is active, and lists no third tunnel', async () => {
-      const info = await controllerFor(routesFor({ defaultKind: 'socks5' }), tabs('integration')).tabInfoFor('t1')
-      expect(info).toMatchObject({ tunnelKind: 'socks5', tunnel: { via: 'socks5', tabChoice: 'integration' } })
-      expect(info?.tunnel?.integration).toBeUndefined()
-      expect((await controllerFor(routesFor(), tabs('integration')).tabInfoFor('t1'))?.nym, 'Nym carries it, so what Nym is doing is told').toEqual({ state: 'ready' })
+    it('keeps a tab whose tunnel is gone on it, never on another, and tells no tunnel is carrying it', async () => {
+      const info = await controllerFor(routesFor({ defaultKind: 'socks5' }), tabs(RELAY_KEY)).tabInfoFor('t1')
+      expect(info).toMatchObject({ tunnelKind: RELAY_KEY, tunnel: { via: RELAY_KEY, tabChoice: RELAY_KEY, blocked: { [RELAY_KEY]: 'missing' } } })
+      expect(info?.nym, 'Nym does not carry it').toBeUndefined()
     })
 
-    it('tells a tab that chose it that it was removed, naming the built-in tunnel that carries the tab now, not the one recorded at the removal', async () => {
-      const info = await controllerFor(routesFor({ defaultKind: 'socks5', fellBack: { name: 'Relay', builtIn: 'nym' } }), tabs('integration')).tabInfoFor('t1')
-      expect(info?.tunnel).toMatchObject({ via: 'socks5', removed: { name: 'Relay', builtIn: 'socks5' } })
-      const following = await controllerFor(routesFor({ fellBack: { name: 'Relay', builtIn: 'nym' } }), tabs(undefined)).tabInfoFor('t1')
-      expect(following?.tunnel?.removed, 'a tab that never chose it is not told').toBeUndefined()
-      const active = await controllerFor(routesFor({ integration: true, fellBack: { name: 'Relay', builtIn: 'nym' } }), tabs('integration')).tabInfoFor('t1')
-      expect(active?.tunnel?.removed, 'an active one has replaced the removed').toBeUndefined()
+    it('lists a tunnel that went away to the tab that chose it, stopped and by name, and to no other tab', async () => {
+      await controllerFor(routesFor({ integration: true }), tabs(undefined)).tabInfoFor('t1')
+      const info = await controllerFor(routesFor({ defaultKind: 'socks5' }), tabs(RELAY_KEY)).tabInfoFor('t1')
+      expect(info?.tunnel?.tunnels[2]).toMatchObject({ key: RELAY_KEY, name: 'Relay', state: 'missing' })
+      const following = await controllerFor(routesFor(), tabs(undefined)).tabInfoFor('t1')
+      expect(following?.tunnel?.tunnels.map((view) => view.key), 'a tab that never chose it is not told').toEqual(['nym', 'socks5'])
+      const active = await controllerFor(routesFor({ integration: true }), tabs(RELAY_KEY)).tabInfoFor('t1')
+      expect(active?.tunnel?.blocked, 'one that is on again is stopped no more').toEqual({})
     })
   })
 
@@ -139,7 +140,7 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
 
   it('says why a tunnel cannot be chosen, and that the settings could not be read, and that a private window is held to Nym', async () => {
     expect((await controllerFor(routesFor({ noProxy: true }), tabs(undefined)).tabInfoFor('t1'))?.tunnel?.blocked).toEqual({ socks5: 'no-proxy' })
-    expect((await controllerFor(routesFor({ nymOff: true }), tabs(undefined)).tabInfoFor('t1'))?.tunnel?.blocked).toEqual({ nym: 'nym-off' })
+    expect((await controllerFor(routesFor({ nymOff: true }), tabs(undefined)).tabInfoFor('t1'))?.tunnel?.blocked).toEqual({ nym: 'off' })
     expect((await controllerFor(routesFor({ unreadable: true }), tabs(undefined)).tabInfoFor('t1'))?.tunnel?.unreadable).toBe(true)
     expect((await controllerFor(routesFor(), tabs(undefined), 'nym').tabInfoFor('t1'))?.tunnelHeld).toBe('nym')
   })

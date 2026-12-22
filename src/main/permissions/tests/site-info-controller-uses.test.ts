@@ -45,6 +45,7 @@ function routes (via: 'nym' | 'socks5' | null, following: boolean, tunnelOf?: ()
     store: { stateOf: () => following ? undefined : 'on', entries: () => [] },
     defaultKind: () => 'nym',
     activeTunnel: () => undefined,
+    targetOf: () => ({ host: '127.0.0.1', port: 9050 }),
     nym: { state: () => ({ state: 'ready' }) },
     controller: { tunnelOf: tunnelOf ?? (() => undefined) }
   }) as unknown as SubsystemContext['routes']

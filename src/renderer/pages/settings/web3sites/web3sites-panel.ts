@@ -116,7 +116,7 @@ function routeRow (site: SiteRow, part: Web3sitesPart): HTMLElement {
   select.addEventListener('change', () => {
     // A choice leaves the control focused, and a focused control that is not settled holds every redraw (main.ts).
     select.dataset['settled'] = 'true'
-    void part.setRoute(site.origin, select.value === 'nym' || select.value === 'socks5' || select.value === 'integration' ? select.value : null)
+    void part.setRoute(site.origin, select.value === '' ? null : select.value)
   })
   const stopped = site.route.unreadable === true || site.route.state === 'down' || site.route.state === 'no-proxy'
   return h('div', { className: 'app-route' },

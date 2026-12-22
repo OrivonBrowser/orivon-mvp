@@ -4,12 +4,31 @@
 import { probeSocks5 } from '../../broker/route/socks5-probe.js'
 import type { SubsystemContext } from '../registry.js'
 import { testTunnel } from '../route/route-domain.js'
+import type { BuiltInTunnel, TunnelKind } from '../route/route-state.js'
+import { principalOfKey } from '../route/tunnel-keys.js'
+import type { ProxyTestReply } from '../route/route-domain.js'
+import { tunnelNameOf } from './site-info-tunnel.js'
+import type { TunnelTestReply } from './tunnel-views.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { ProxySetup } from './site-info-controller.js'
 import type { BrowserTunnels } from './site-info-browser.js'
 import type { BrowserTunnelTab } from './site-info.js'
 
-export function proxySetup (ctx: Pick<SubsystemContext, 'routes'>, settings: Pick<SettingsStore, 'get' | 'set'>): ProxySetup {
+/** Whether an installed tunnel answers: its code is started and its server asked for, which fails in words when it cannot carry traffic. It names no destination. */
+async function testInstalled (ctx: Parameters<typeof tunnelNameOf>[0], principal: string, key: TunnelKind): Promise<TunnelTestReply> {
+  const tunnel = tunnelNameOf(ctx, key) ?? 'The tunnel'
+  const servers = ctx.integrationHost?.tunnels
+  if (servers === undefined) return { tunnel, ok: false, detail: 'It cannot be started here.' }
+  const started = Date.now()
+  try {
+    await servers.endpoint(principal as Parameters<typeof servers.endpoint>[0])
+    return { tunnel, ok: true, ms: Date.now() - started }
+  } catch (error) {
+    return { tunnel, ok: false, detail: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export function proxySetup (ctx: Parameters<typeof tunnelNameOf>[0], settings: Pick<SettingsStore, 'get' | 'set'>): ProxySetup {
   return {
     address: () => settings.get('network.route.proxy'),
     save: (text) => {
@@ -19,7 +38,9 @@ export function proxySetup (ctx: Pick<SubsystemContext, 'routes'>, settings: Pic
     test: async (kind) => {
       const routes = ctx.routes
       if (routes === undefined) return { ok: false, reason: 'no-proxy' }
-      return await testTunnel(kind, { proxy: () => settings.get('network.route.proxy'), probe: probeSocks5, nym: routes.nym })
+      const principal = principalOfKey(kind)
+      if (principal !== undefined) return await testInstalled(ctx, principal, kind)
+      return await testTunnel(kind as BuiltInTunnel, { proxy: () => settings.get('network.route.proxy'), probe: probeSocks5, nym: routes.nym })
     }
   }
 }

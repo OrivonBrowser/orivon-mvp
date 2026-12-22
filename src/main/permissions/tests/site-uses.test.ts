@@ -236,18 +236,19 @@ describe('switchedOffUses', () => {
 })
 
 describe('chosenRowsFor', () => {
+  const tunnels = [{ key: 'nym', name: 'Nym' }, { key: 'socks5', name: 'Your proxy' }]
   it('names the tunnel a site goes through, and that it is the browser default when the site has no choice of its own', () => {
-    expect(chosenRowsFor({ via: 'nym', following: true }, false)).toEqual([{ id: 'tunnel', label: 'Tunnel', value: 'Nym (browser default)', page: 'tunnels' }])
-    expect(chosenRowsFor({ via: 'nym', following: false }, false)[0]?.value).toBe('Nym')
-    expect(chosenRowsFor({ via: 'socks5', following: false }, false)[0]?.value).toBe('Your proxy')
-    expect(chosenRowsFor({ via: null, following: true }, false)[0]?.value).toBe('None (browser default)')
-    expect(chosenRowsFor({ via: null, following: false }, false)[0]?.value).toBe('None')
+    expect(chosenRowsFor({ tunnels, via: 'nym', following: true }, false)).toEqual([{ id: 'tunnel', label: 'Tunnel', value: 'Nym (browser default)', page: 'tunnels' }])
+    expect(chosenRowsFor({ tunnels, via: 'nym', following: false }, false)[0]?.value).toBe('Nym')
+    expect(chosenRowsFor({ tunnels, via: 'socks5', following: false }, false)[0]?.value).toBe('Your proxy')
+    expect(chosenRowsFor({ tunnels, via: null, following: true }, false)[0]?.value).toBe('None (browser default)')
+    expect(chosenRowsFor({ tunnels, via: null, following: false }, false)[0]?.value).toBe('None')
   })
 
   it('says a page opened through an app\'s tunnel, or a private window held to Nym, does not choose', () => {
-    expect(chosenRowsFor({ via: 'nym', following: false, fixed: 'temporary' }, false)[0]?.value).toBe('Nym (set by the app that opened it)')
-    expect(chosenRowsFor({ via: 'socks5', following: false, fixed: 'opened' }, false)[0]?.value).toBe('Your proxy (set by the app that opened it)')
-    expect(chosenRowsFor({ via: 'nym', following: true }, true)[0]?.value).toBe('Nym (this private window)')
+    expect(chosenRowsFor({ tunnels, via: 'nym', following: false, fixed: 'temporary' }, false)[0]?.value).toBe('Nym (set by the app that opened it)')
+    expect(chosenRowsFor({ tunnels, via: 'socks5', following: false, fixed: 'opened' }, false)[0]?.value).toBe('Your proxy (set by the app that opened it)')
+    expect(chosenRowsFor({ tunnels, via: 'nym', following: true }, true)[0]?.value).toBe('Nym (this private window)')
   })
 
   it('has no row for a page that has no tunnel to choose', () => {

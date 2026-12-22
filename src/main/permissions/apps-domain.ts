@@ -10,6 +10,7 @@ import { ADDRESSES } from '../../protocols/address.js'
 import type { DeviceRows } from '../devices/hid-rows.js'
 import type { RouteState } from '../route/route-hub.js'
 import { isKnownTunnel } from '../route/tunnel-keys.js'
+import { isOffered } from './tunnel-views.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
@@ -17,7 +18,7 @@ import { budgetChangeOf, throughChangeOf } from '../standards/budget-rows.js'
 import type { BudgetSettings, ThroughSettings } from '../standards/budget-rows.js'
 import type { PermissionsController } from './permissions.js'
 import type { AppSwitches } from './app-switches.js'
-import type { ThirdPartyTunnelView } from './site-info.js'
+import type { TunnelView } from '../route/tunnel-view.js'
 import { orivonStorageFor } from './site-data-runner.js'
 
 interface AppsRequest {
@@ -35,11 +36,11 @@ interface AppsRequest {
   readonly dailyBudget?: unknown
 }
 
-/** A tunnel an app can be sent through: Nym, the person's proxy, or the tunnel integration the person made active. */
+/** A tunnel an app can be sent through, by its key. */
 export type AppTunnel = TunnelKind
 
 /** Why an app cannot be sent through a tunnel now. */
-export type AppTunnelBlock = 'no-proxy' | 'no-integration' | 'not-cached' | 'nym-off'
+export type AppTunnelBlock = 'no-proxy' | 'no-integration' | 'not-cached' | 'off' | 'missing'
 
 /** What an app's card needs to show and move the choice of the tunnel its traffic goes through: the same choice the tunnel menu has. */
 export interface AppRoutes {
@@ -51,8 +52,8 @@ export interface AppRoutes {
   readonly unreadable: () => boolean
   /** Why the app cannot be sent through `kind` now (it can always be given up), or undefined when it can. */
   readonly blockedFor: (origin: string, kind: AppTunnel) => AppTunnelBlock | undefined
-  /** The tunnel integration that is active, as the card names it as a third choice; undefined while none is. */
-  readonly integration: () => ThirdPartyTunnelView | undefined
+  /** The tunnels the card lists: every one offered, then the app's own when that is off or missing (`tunnelViews`). */
+  readonly tunnels: (via: AppTunnel | null) => readonly TunnelView[]
   /** Resolves once the app's sessions follow the choice, so the card is not told it is made while they are still direct. */
   readonly set: (origin: string, kind: AppTunnel | null) => Promise<void> | void
 }
@@ -98,21 +99,21 @@ function patternsOf (value: unknown): readonly string[] | null {
 /** The most patterns a manifest may declare for one capability (`manifest.ts`), so a longer list is not a row Orivon drew. */
 const MAX_PATTERNS = 256
 
-/** Why each tunnel cannot be chosen for the app now, for the options of its card; the tunnel integration is one of them only while there is one. */
-function blockedKinds (routes: AppRoutes, origin: string): Partial<Record<AppTunnel, AppTunnelBlock>> {
+/** Why each listed tunnel cannot be chosen for the app now, for the options of its card. */
+function blockedKinds (routes: AppRoutes, origin: string, tunnels: readonly TunnelView[]): Partial<Record<AppTunnel, AppTunnelBlock>> {
   const blocked: Partial<Record<AppTunnel, AppTunnelBlock>> = {}
-  const kinds: readonly AppTunnel[] = routes.integration() === undefined ? ['nym', 'socks5'] : ['nym', 'socks5', 'integration']
-  for (const kind of kinds) {
-    const why = routes.blockedFor(origin, kind)
-    if (why !== undefined) blocked[kind] = why
+  for (const { key, state } of tunnels) {
+    const why = state === 'off' || state === 'missing' ? state : routes.blockedFor(origin, key)
+    if (why !== undefined) blocked[key] = why
   }
   return blocked
 }
 
-/** What the card of an app is told about its tunnel: what the route is doing, the tunnel it uses, why another cannot be chosen, and the tunnel integration as a third choice while one is active. */
-function routeOf (routes: AppRoutes, origin: string): { state: RouteState, via: AppTunnel | null, blocked: Partial<Record<AppTunnel, AppTunnelBlock>>, unreadable: boolean, integration?: ThirdPartyTunnelView } {
-  const integration = routes.integration()
-  return { state: routes.stateOf(origin), via: routes.kindOf(origin), blocked: blockedKinds(routes, origin), unreadable: routes.unreadable(), ...(integration === undefined ? {} : { integration }) }
+/** What the card of an app is told about its tunnel: what the route is doing, the tunnel it uses, the tunnels it lists and why one cannot be chosen. */
+function routeOf (routes: AppRoutes, origin: string): { state: RouteState, via: AppTunnel | null, blocked: Partial<Record<AppTunnel, AppTunnelBlock>>, unreadable: boolean, tunnels: readonly TunnelView[] } {
+  const via = routes.kindOf(origin)
+  const tunnels = routes.tunnels(via)
+  return { state: routes.stateOf(origin), via, blocked: blockedKinds(routes, origin, tunnels), unreadable: routes.unreadable(), tunnels }
 }
 
 /** What a row says of the site beyond its name: the bundle kept offline, the address as the address bar shows it, and its remembered icon. */
@@ -197,8 +198,8 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
           const origin = originOf(request.origin)
           const kind = request.kind
           if (origin === null || (kind !== null && !isKnownTunnel(kind))) return { ok: false }
-          // A tunnel needs an address (the proxy), to be switched on (Nym) or to be the active one (the installed tunnel), and an app held in the cache; giving one up never waits on either.
-          if (kind !== null && deps.routes.blockedFor(origin, kind) !== undefined) return { ok: false }
+          // A tunnel needs to be on, the person's proxy needs an address, and the app has to be held in the cache; giving one up never waits on either.
+          if (kind !== null && (deps.routes.blockedFor(origin, kind) !== undefined || !isOffered(deps.routes.tunnels(kind), kind))) return { ok: false }
           // A choice that could not be kept is reported, never shown as made.
           try {
             await deps.routes.set(origin, kind)

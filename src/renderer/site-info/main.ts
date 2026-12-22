@@ -46,7 +46,7 @@ interface OrivonSiteInfo {
   setBrowserTunnel: (kind: string | null) => Promise<TunnelResult | null>
   setNodesTunnel: (on: boolean) => Promise<TunnelResult | null>
   setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
-  testTunnel: (kind: 'nym' | 'socks5') => Promise<unknown>
+  testTunnel: (kind: string) => Promise<unknown>
   openHome: () => Promise<void>
   openSupport: () => Promise<void>
   clearBrowserData: () => Promise<void>

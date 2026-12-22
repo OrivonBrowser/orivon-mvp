@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserTunnel, SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
 import { BROWSER_FAILED, BROWSER_LABEL, BROWSER_PROMPT, NODES_LINE, asksBeforeBrowser, browserListModel, firstPanelLabel, initialPanel, keptWords, nodesLabel } from '../site-info/browser-wide-model.js'
-import { HELD_LINE, NYM_OFF_LINE, PROXY_UNSET_LINE } from '../site-info/tunnels-model.js'
-import { ownRequestsWords, removedTunnelWords } from '../pages/shared/tunnel-words.js'
+import { PROXY_UNSET_LINE } from '../site-info/tunnels-model.js'
+import { HELD_LINE, NYM_OFF_LINE, OFF_VIEWS, TOR_GONE, TOR_GONE_LINE, TOR_OFF, VIEWS, WITH_TOR } from './tunnel-fixtures.js'
+import { ownRequestsWords } from '../pages/shared/tunnel-words.js'
 
 // The Browser-wide panel of the tunnels popup as data: which panel opens, what the two tabs are called, the rows of the whole
 // browser's tunnel, the switch for the nodes and what the prompt lists.
 
 const PROXY = { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } }
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: PROXY }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', tunnels: VIEWS, proxy: PROXY }
 const NODES = ['Alpha', 'Beta']
-const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, nodeNames: NODES, blocked: {}, proxy: PROXY, unreadable: false, tabs: [] }
+const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, nodeNames: NODES, blocked: {}, proxy: PROXY, unreadable: false, tabs: [], tunnels: VIEWS }
 const base: SiteInfo = {
   origin: 'https://example.com', displayOrigin: 'example.com', claimedName: undefined, homeDomain: undefined, update: undefined, asked: true,
   capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false, browserTunnel: browser
@@ -23,7 +24,7 @@ const noTunnel = (patch: Partial<SiteInfo> = {}): SiteInfo => {
 }
 const withBrowser = (patch: Partial<BrowserTunnel>, rest: Partial<SiteInfo> = {}): SiteInfo => info({ browserTunnel: { ...browser, ...patch }, ...rest })
 const noView = { pending: undefined }
-const row = (model: ReturnType<typeof browserListModel>, id: 'nym' | 'socks5' | 'integration') => model.rows.find((one) => one.kind.id === id)
+const row = (model: ReturnType<typeof browserListModel>, id: 'nym' | 'socks5' | 't-tor') => model.rows.find((one) => one.kind.id === id)
 
 describe('which panel opens', () => {
   it('is the first panel while the whole browser is not on a tunnel', () => {
@@ -102,13 +103,13 @@ describe('the rows of the whole browser\'s tunnel', () => {
     const noProxy = browserListModel(withBrowser({ blocked: { socks5: 'no-proxy' }, proxy: { ...PROXY, address: '' } }), noView)
     expect(row(noProxy, 'socks5')).toMatchObject({ disabled: false, pressOpensEditor: true })
     expect(row(noProxy, 'socks5')?.address).toMatchObject({ saved: '', editing: true })
-    const nymOff = browserListModel(withBrowser({ blocked: { nym: 'nym-off' } }), noView)
+    const nymOff = browserListModel(withBrowser({ blocked: { nym: 'off' }, tunnels: OFF_VIEWS }), noView)
     expect(row(nymOff, 'nym')).toMatchObject({ disabled: true, state: { text: NYM_OFF_LINE, down: true } })
     expect(PROXY_UNSET_LINE).toBe('No proxy address is set.')
   })
 
   it('keep the lit tunnel switchable off even when it can no longer be used', () => {
-    const model = browserListModel(withBrowser({ via: 'nym', blocked: { nym: 'nym-off' } }), noView)
+    const model = browserListModel(withBrowser({ via: 'nym', blocked: { nym: 'off' }, tunnels: OFF_VIEWS }), noView)
     expect(row(model, 'nym')).toMatchObject({ on: true, disabled: false })
   })
 
@@ -149,12 +150,10 @@ describe('the rows of the whole browser\'s tunnel', () => {
 })
 
 describe('the installed tunnel in the rows of the whole browser\'s tunnel', () => {
-  const TOR = { name: 'Tor', origin: 'https://tor.example' }
-
   it('is a third row after Nym and the proxy while one is active, named as it named itself and off until the browser is on it', () => {
-    const model = browserListModel(withBrowser({ integration: TOR }), noView)
-    expect(model.rows.map((one) => [one.kind.id, one.on, one.disabled])).toEqual([['nym', false, false], ['socks5', false, false], ['integration', false, false]])
-    expect(row(model, 'integration')).toMatchObject({ kind: { id: 'integration', name: 'Tor' }, from: 'from https://tor.example' })
+    const model = browserListModel(withBrowser({ tunnels: WITH_TOR }), noView)
+    expect(model.rows.map((one) => [one.kind.id, one.on, one.disabled])).toEqual([['nym', false, false], ['socks5', false, false], ['t-tor', false, false]])
+    expect(row(model, 't-tor')).toMatchObject({ kind: { id: 't-tor', name: 'Tor' }, from: 'from https://tor.example' })
   })
 
   it('is not a row while none is active', () => {
@@ -162,53 +161,56 @@ describe('the installed tunnel in the rows of the whole browser\'s tunnel', () =
   })
 
   it('is lit while the browser is on it, and says what it does for the browser', () => {
-    const model = browserListModel(withBrowser({ via: 'integration', integration: TOR, route: 'ok' }), noView)
-    expect(row(model, 'integration')?.on).toBe(true)
-    expect(row(model, 'integration')?.state.text).toContain('This browser\'s traffic goes through your tunnel.')
+    const model = browserListModel(withBrowser({ via: 't-tor', tunnels: WITH_TOR, route: 'ok' }), noView)
+    expect(row(model, 't-tor')?.on).toBe(true)
+    expect(row(model, 't-tor')?.state.text).toContain('This browser\'s traffic goes through your tunnel.')
     expect(row(model, 'nym')?.on).toBe(false)
   })
 
   it('shows its switch moved while the question is open', () => {
-    const model = browserListModel(withBrowser({ via: 'nym', integration: TOR }), { pending: 'integration' })
-    expect(row(model, 'integration')?.on).toBe(true)
+    const model = browserListModel(withBrowser({ via: 'nym', tunnels: WITH_TOR }), { pending: 't-tor' })
+    expect(row(model, 't-tor')?.on).toBe(true)
     expect(row(model, 'nym')?.on).toBe(false)
   })
 
   it('is fixed in a held window and while the settings cannot be read, like the other two', () => {
-    const held = browserListModel(withBrowser({ via: 'nym', integration: TOR }, { tunnelHeld: 'nym' }), noView)
-    expect(row(held, 'integration')).toMatchObject({ on: false, disabled: true })
-    const unreadable = browserListModel(withBrowser({ via: 'nym', unreadable: true, integration: TOR }), noView)
-    expect(row(unreadable, 'integration')?.disabled).toBe(true)
+    const held = browserListModel(withBrowser({ via: 'nym', tunnels: WITH_TOR }, { tunnelHeld: 'nym' }), noView)
+    expect(row(held, 't-tor')).toMatchObject({ on: false, disabled: true })
+    const unreadable = browserListModel(withBrowser({ via: 'nym', unreadable: true, tunnels: WITH_TOR }), noView)
+    expect(row(unreadable, 't-tor')?.disabled).toBe(true)
   })
 
-  it('says, once it was removed, what the browser uses again', () => {
-    const removed = { name: 'Tor', builtIn: 'nym' as const }
-    expect(browserListModel(withBrowser({ removed }), noView).notes.map((note) => note.text)).toContain(removedTunnelWords(removed))
-    expect(browserListModel(withBrowser({ removed: { ...removed, stillInstalled: true } }), noView).notes.map((note) => note.text)).toContain('Tor is no longer your tunnel, so sites use Nym again.')
+  it('shows the browser stopped once the tunnel it is on is removed or switched off, naming it, with another to pick', () => {
+    for (const [view, why] of [[TOR_GONE, 'missing'], [TOR_OFF, 'off']] as const) {
+      const model = browserListModel(withBrowser({ via: 't-tor', tunnels: [...VIEWS, view], blocked: { 't-tor': why } }), noView)
+      expect(row(model, 't-tor'), why).toMatchObject({ on: true, disabled: false, state: { text: TOR_GONE_LINE, down: true } })
+      expect(row(model, 'nym'), why).toMatchObject({ on: false, disabled: false })
+      expect(row(model, 'socks5'), why).toMatchObject({ on: false, disabled: false })
+    }
   })
 
   it('asks before the browser depends on it, with no tab keeping a choice of its own, and says what Orivon\'s own requests then rely on', () => {
-    const browserWith = { ...browser, integration: TOR }
-    expect(asksBeforeBrowser(browserWith, 'integration')).toBe(true)
+    const browserWith = { ...browser, tunnels: WITH_TOR }
+    expect(asksBeforeBrowser(browserWith, 't-tor')).toBe(true)
     expect(asksBeforeBrowser(browserWith, 'nym')).toBe(false)
     expect(asksBeforeBrowser(browserWith, null)).toBe(false)
-    const prompt = browserListModel(withBrowser({ integration: TOR }), { pending: 'integration' }).prompt
+    const prompt = browserListModel(withBrowser({ tunnels: WITH_TOR }), { pending: 't-tor' }).prompt
     expect(prompt).toEqual({ text: '', tabs: [], installed: ownRequestsWords('Tor') })
   })
 
   it('asks about the tabs and about its own requests together when both apply, and names the installed tunnel a tab keeps', () => {
-    const tabs: BrowserTunnel['tabs'] = [{ title: 'News', choice: 'integration' }, { title: 'Bank', choice: 'direct' }]
-    const prompt = browserListModel(withBrowser({ integration: TOR, tabs }), { pending: 'integration' }).prompt
+    const tabs: BrowserTunnel['tabs'] = [{ title: 'News', choice: 't-tor' }, { title: 'Bank', choice: 'direct' }]
+    const prompt = browserListModel(withBrowser({ tunnels: WITH_TOR, tabs }), { pending: 't-tor' }).prompt
     expect(prompt).toMatchObject({ text: BROWSER_PROMPT, installed: ownRequestsWords('Tor') })
     expect(prompt?.tabs).toEqual([{ title: 'News', kept: 'Tor' }, { title: 'Bank', kept: 'Direct' }])
-    const other = browserListModel(withBrowser({ integration: TOR, tabs }), { pending: 'nym' }).prompt
+    const other = browserListModel(withBrowser({ tunnels: WITH_TOR, tabs }), { pending: 'nym' }).prompt
     expect(other).toMatchObject({ text: BROWSER_PROMPT })
     expect(other).not.toHaveProperty('installed')
   })
 
-  it('names a tab\'s choice of it as the tunnel you installed once it is gone', () => {
-    expect(keptWords('integration', { name: 'Tor', origin: 'https://tor.example' })).toBe('Tor')
-    expect(keptWords('integration')).toBe('The tunnel you installed')
+  it('still names a tab\'s choice of it once it is gone, and claims no other tunnel when its name is unknown', () => {
+    expect(keptWords('t-tor', [...VIEWS, TOR_GONE])).toBe('Tor')
+    expect(keptWords('t-tor', VIEWS)).toBe('The tunnel chosen for it')
   })
 })
 
@@ -271,7 +273,7 @@ describe('the prompt before a tunnel is set browser-wide', () => {
   })
 
   it('names what a tab keeps in the words of the rows', () => {
-    expect([keptWords('nym'), keptWords('socks5'), keptWords('direct')]).toEqual(['Nym', 'Your proxy', 'Direct'])
+    expect([keptWords('nym', VIEWS), keptWords('socks5', VIEWS), keptWords('direct', VIEWS)]).toEqual(['Nym', 'Your proxy', 'Direct'])
   })
 
   it('is not open for the lit tunnel turned off, which asks nothing', () => {
