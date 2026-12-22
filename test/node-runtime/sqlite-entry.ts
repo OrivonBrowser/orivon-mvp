@@ -27,9 +27,6 @@ async function run (): Promise<SqliteResults> {
     child.send({ go: true })
   })
   const orivon = (window as unknown as { orivon: { fs: { readFile: (path: string) => Promise<Uint8Array>, stat: (path: string) => Promise<unknown>, readdir: (path: string) => Promise<readonly string[]> } } }).orivon
-  const file = await orivon.fs.readFile('data/scrollback.sqlite3')
-  const journalLeft = await orivon.fs.stat('data/scrollback.sqlite3-journal').then(() => true, () => false)
-  const readFailures: string[] = []
   // The child's file calls share this origin's call budget, so a read right after them can be refused as `limit`: any page
   // that calls orivon.fs itself asks again, for 5 s at most here. Any other refusal fails at once.
   const whenAllowed = async <T>(call: () => Promise<T>): Promise<T> => {
@@ -41,6 +38,9 @@ async function run (): Promise<SqliteResults> {
       }
     }
   }
+  const file = await whenAllowed(async () => await orivon.fs.readFile('data/scrollback.sqlite3'))
+  const journalLeft = await whenAllowed(async () => await orivon.fs.stat('data/scrollback.sqlite3-journal')).then(() => true, () => false)
+  const readFailures: string[] = []
   const failed = <T>(call: string, instead: T) => (error: unknown): T => {
     readFailures.push(`${call}: ${String((error as { code?: unknown }).code)} ${(error as Error).message}`)
     return instead

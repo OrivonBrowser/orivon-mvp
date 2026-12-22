@@ -15,7 +15,7 @@ import { newTabUpdate } from './self-update/update-pill.js'
 import { applyThemeSetting } from './settings/settings-appliers.js'
 import { startInternalPages } from './pages/start-internal-pages.js'
 import { installShortcuts } from './shortcuts/install-shortcuts.js'
-import { installSpellcheck } from './spellcheck/install-spellcheck.js'
+import { holdDictionaries, installSpellcheck } from './spellcheck/install-spellcheck.js'
 import { installZoom } from './zoom/install-zoom.js'
 import { installShellStyle } from './appearance/shell-style-runner.js'
 import { internalSession } from './pages/internal-session.js'
@@ -177,6 +177,8 @@ export function boot (runtime: Runtime): void {
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)
   app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
+  // Before any session: each one asks for its spelling dictionary as it is made (spellcheck/README.md).
+  const dictionaries = holdDictionaries(app)
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
   // The same, for the opt-in that gives an X11 session WebGPU (graphics/README.md).
@@ -321,7 +323,7 @@ export function boot (runtime: Runtime): void {
     installShortcuts(app, shell.shortcuts, shell.windows, shell.commands, ctx.extensions?.commandKeys)
     installZoom(app, shell.windows, shell.zoom)
     installShellStyle(app, shell.settings, { shellSession: session.fromPartition(SHELL_PARTITION), internalSession, dashboardUrl: resolveDashboardUrl() })
-    installSpellcheck(app, shell.windows, shell.settings)
+    installSpellcheck(app, shell.windows, shell.settings, dictionaries)
     installHistory(app, shell.windows, shell.internalPages, shell.history)
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
