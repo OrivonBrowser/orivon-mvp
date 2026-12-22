@@ -38,6 +38,7 @@
     { "prefix": "src/packages/helios", "run": ["integrations", "shell-pages", "qa", "packages/helios"] },
     { "prefix": "src/packages/models", "run": ["integrations", "shell-pages", "qa", "packages/models"] },
     { "prefix": "src/packages/ipfs", "run": ["integrations", "shell-pages", "qa", "packages/ipfs"] },
+    { "prefix": "src/packages/nym", "run": ["integrations", "shell-pages", "qa", "packages/nym"] },
     { "prefix": "src/packages/og", "run": ["integrations", "shell-pages", "qa", "packages/og"] },
     { "prefix": "src/packages/search", "run": ["integrations", "shell-pages", "qa", "packages/search"] },
     { "prefix": "src/packages/wallet", "run": ["integrations", "shell-pages", "qa", "packages/wallet"] },
