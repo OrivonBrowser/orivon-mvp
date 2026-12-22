@@ -1,11 +1,13 @@
 // What Make default does on a tunnel of the whole browser. The default tunnel is `network.route.kind`, the setting Settings > Tunnels sets, so the press
-// writes it through the settings store, the function Settings itself calls, and the page shows the default tunnel as the setting holds it. An installed
-// tunnel is also switched on, which is what the tunnel button offers, and it is asked about first in the words Settings uses, since the default tunnel
-// carries what Orivon sends for itself. The built-in rows follow the setting (`builtins/tunnels.ts`), so a press on one writes the setting and nothing else.
-import { replaceActive } from '../../integrations/registry-edit.js'
+// writes it through the settings store, the function Settings itself calls, and the page shows the default tunnel as the setting holds it. The value is
+// the tunnel's key. An installed tunnel is also switched on if it was off, and it is asked about first in the words Settings uses, since the default
+// tunnel carries what Orivon sends for itself. A press on a built-in row writes the setting and nothing else.
+import { setState } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
+import { tunnelKeyOf } from '../route/tunnel-keys.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { kindOfTunnelId } from './builtins/tunnels.js'
 import type { DomainReply } from './integrations-domain.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -13,7 +15,7 @@ import type { IntegrationsService } from './integrations-service.js'
 const CANCEL = 0
 const USE = 1
 
-export type DefaultTunnelKind = 'nym' | 'socks5' | 'integration'
+export type DefaultTunnelKind = TunnelKind
 
 export interface DefaultTunnelDeps {
   readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
@@ -53,12 +55,12 @@ export function createDefaultTunnel (deps: DefaultTunnelDeps): { readonly use: (
       const builtIn = kindOfTunnelId(row.id)
       if (builtIn !== undefined) return written(deps.setKind(builtIn))
       // Refused before the question: the answer to a change that cannot be made would be given for nothing.
-      const dry = replaceActive(deps.service.entries(), ref)
-      if (!dry.ok) return { ok: false, reason: dry.reason }
+      const dry = setState(deps.service.entries(), ref, 'on')
+      if (!dry.ok || row.principal === undefined) return { ok: false, reason: dry.ok ? 'unknown-entry' : dry.reason }
       const answer = await ask(useTunnelQuestion(row.name))
       if (answer.clicked !== true || answer.response !== USE) return { ok: false, reason: 'declined', detail: `${row.name} is not the default tunnel: you did not choose it.` }
-      const changed = deps.service.change((entries) => replaceActive(entries, ref))
-      return changed.ok ? written(deps.setKind('integration')) : { ok: false, reason: changed.reason }
+      const changed = deps.service.change((entries) => setState(entries, ref, 'on'))
+      return changed.ok ? written(deps.setKind(tunnelKeyOf(row.principal))) : { ok: false, reason: changed.reason }
     }
   }
 }

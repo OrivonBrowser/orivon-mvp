@@ -206,6 +206,8 @@ describe('the health of a node row', () => {
     const of = healthOver(w)
     ethereumNode(w, 'off')
     expect(of(HELIOS_ROW_ID)).toEqual({ status: 'off' })
+    // A tunnel row is idle only as the page shows it beside the default tunnel.
+    w.entries = w.entries.map((entry) => entry.id === SOCKS5_ID ? { ...entry, state: 'idle' } : entry)
     expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Not the one in use' })
   })
 })

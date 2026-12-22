@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
-import { activeTunnelOf } from '../../integrations/third-party-tunnel-subsystem.js'
+import { tunnelsOnOf } from '../../integrations/third-party-tunnel-subsystem.js'
 import { carrierOf, createFoundDiscovery, domainOfLoad } from '../found-discovery.js'
 import type { FoundDiscoveryDeps, Leaving, StartedLoad } from '../found-discovery.js'
 import { createFoundDomains } from '../tunnel-domains-service.js'
@@ -159,7 +159,7 @@ describe('finding a domain through the tunnel integration the registry holds as 
     }
     const service = createFoundDomains({ store: new FoundDomainsStore(undefined), integrations: registry, log: () => {} })
     const target = {}
-    const discovery = createFoundDiscovery({ service: () => service, tunnelOf: () => 'integration', tunnelPrincipal: () => activeTunnelOf(registry)?.principal })
+    const discovery = createFoundDiscovery({ service: () => service, tunnelOf: () => 'integration', tunnelPrincipal: () => tunnelsOnOf(registry)[0]?.principal })
 
     discovery.noticed(target, site('http://shop.tunnelled/'))
     expect(service.list()).toMatchObject([{ domain: '.tunnelled', carrier: { kind: 'integration', principal: PRINCIPAL } }])

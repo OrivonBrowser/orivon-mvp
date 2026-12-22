@@ -12,7 +12,6 @@ import type { BuiltinEnv } from './builtins/index.js'
 import { chosenInRegistry, defaultRowId, followSearch, migratedEngineChoices, settingsFor } from './builtins/search.js'
 import { NODE_SWITCH_SETTING, followNodeSwitch, nodeRowsOn } from './builtins/network-nodes.js'
 import type { NodeSwitch } from './builtins/network-nodes.js'
-import { followTunnel } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
 import type { PreinstalledAdd } from './preinstalled-adds.js'
 
@@ -153,14 +152,13 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
   }
   const sync = (): void => {
     if (writing) return
-    follow(service, followTunnel(sources.settings.get('network.route.kind')), log)
     syncSearch()
     syncLightClient()
   }
   migrateChoices()
   sync()
   const stops = [
-    sources.settings.onChange(({ key }) => { if (key === 'network.route.kind' || key === NODE_SWITCH_SETTING || SEARCH_KEYS.has(key)) sync() }),
+    sources.settings.onChange(({ key }) => { if (key === NODE_SWITCH_SETTING || SEARCH_KEYS.has(key)) sync() }),
     // A row the registry itself changed (an uninstalled tunnel hands the active place on) is put back where its setting says.
     service.onChange(sync)
   ]

@@ -5,6 +5,7 @@ import { ownRequestsWords as settingsWords } from '../../../renderer/pages/share
 import { HELD_LINE } from '../../../renderer/pages/settings/sections/tunnels.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { NYM_ID, SOCKS5_ID, defaultTunnelRow, shownTunnelState } from '../builtins/tunnels.js'
+import { tunnelKeyOf } from '../../route/tunnel-keys.js'
 import { createDefaultTunnel, HELD_WORDS, ownRequestsWords, useTunnelQuestion } from '../default-tunnel.js'
 import type { DefaultTunnelKind } from '../default-tunnel.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -43,11 +44,11 @@ describe('Make default on a tunnel of the whole browser', () => {
     const { tunnel, ask, asked, calls, stateOf } = setup()
     expect(await tunnel.use(SOCKS5, ask)).toEqual({ ok: true })
     expect(await tunnel.use(NYM, ask)).toEqual({ ok: true })
-    expect(calls).toEqual(['socks5 (installed idle)', 'nym (installed idle)'])
+    expect(calls).toEqual(['socks5 (installed on)', 'nym (installed on)'])
     expect(asked).toEqual([])
-    // The registry mirrors the setting in its own time: this press changed none of it.
+    // Every tunnel stays on: the press chooses the default and switches no other off.
     expect(stateOf(NYM_ID)).toBe('on')
-    expect(stateOf(SOCKS5_ID)).toBe('idle')
+    expect(stateOf(SOCKS5_ID)).toBe('on')
   })
 
   it('asks about an installed tunnel in the words Settings asks, switches it on and then writes the setting', async () => {
@@ -57,10 +58,10 @@ describe('Make default on a tunnel of the whole browser', () => {
     expect(asked[0]?.title).toBe('Use Tor as the default tunnel?')
     expect(asked[0]?.message).toBe(settingsWords('Tor'))
     expect(asked[0]?.buttons).toEqual(['Cancel', 'Use Tor'])
-    // The setting names an installed tunnel only while one is on, so it is written after the registry took it.
-    expect(calls).toEqual(['integration (installed on)'])
+    // The setting names the tunnel by its key, written after the registry holds it on.
+    expect(calls).toEqual([`${tunnelKeyOf('integration:https://site.example#tor')} (installed on)`])
     expect(stateOf(INSTALLED.id)).toBe('on')
-    expect(stateOf(NYM_ID)).toBe('idle')
+    expect(stateOf(NYM_ID)).toBe('on')
   })
 
   it('leaves everything as it was when the question is cancelled or closed', async () => {
@@ -68,7 +69,7 @@ describe('Make default on a tunnel of the whole browser', () => {
       const { tunnel, ask, calls, stateOf } = setup({ answer })
       expect(await tunnel.use(INSTALLED, ask)).toMatchObject({ ok: false, reason: 'declined' })
       expect(calls).toEqual([])
-      expect(stateOf(INSTALLED.id)).toBe('idle')
+      expect(stateOf(INSTALLED.id)).toBe('on')
       expect(stateOf(NYM_ID)).toBe('on')
     }
   })

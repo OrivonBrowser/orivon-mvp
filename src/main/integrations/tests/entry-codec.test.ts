@@ -132,12 +132,21 @@ describe('the choices for the built-ins on disk', () => {
   })
 })
 
+describe('a tunnel an earlier build kept idle', () => {
+  it('is read as on, so that it can be picked', () => {
+    const [row] = seeded(installed({ type: 'tunnel', id: 'tor', name: 'Tor', kinds: ['tcp'] }, 'browser'))
+    const stored = JSON.parse(serializeInstalled(row === undefined ? [] : [row])) as { entries: Array<Record<string, unknown>> }
+    expect(installedEntryOf({ ...stored.entries[0], state: 'idle' })?.state).toBe('on')
+    expect(installedEntryOf({ ...stored.entries[0], state: 'ask' })).toBeNull()
+  })
+})
+
 describe('the groups handed back, on disk', () => {
   const GROUP = { type: 'crypto', key: 'BTC_0_1' } as const
 
   it('are written beside the rows and read back as written, and left out of a file that names none', () => {
-    const text = serializeInstalled([], [GROUP, { type: 'tunnel', key: 'browser' }])
-    expect(parseHandBack((JSON.parse(text) as { handBack: unknown }).handBack)).toEqual([GROUP, { type: 'tunnel', key: 'browser' }])
+    const text = serializeInstalled([], [GROUP, { type: 'dashboard', key: 'dashboard' }])
+    expect(parseHandBack((JSON.parse(text) as { handBack: unknown }).handBack)).toEqual([GROUP, { type: 'dashboard', key: 'dashboard' }])
     expect(JSON.parse(serializeInstalled([])) as object).not.toHaveProperty('handBack')
     expect(parseHandBack(undefined)).toEqual([])
   })
