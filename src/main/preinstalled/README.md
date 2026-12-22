@@ -8,6 +8,7 @@ that the row is an added copy like any other: it follows the site's name to new 
 
 | File | Job |
 |---|---|
+| `carried-move.ts` | Moves a held copy to this build's files at the start, once for each build (DESIGN.md) |
 | `sites.ts` | `PreinstalledSite` (address, folder, ids, bundle hash, the publisher the build read) and `PREINSTALLED_SITES`, the vendored sites; `optional` comes from the compiled-in `PacketListing` only (DESIGN.md) |
 | `store.ts` | The packet store: where the build writes each site's files (`PACKETS_DIR`, `siteStore`), the name, hash, namespaces, look, declarations and `package` block the build carries for each (`EmbeddedPacket`), and `readPacketFolder`, which reads a folder by canonical path |
 | `snapshot.ts` | `checkSnapshot`: throws unless the files are the ones the site records (they hash to its bundle hash, every listed id is declared) and returns the files the browser serves, for [`../shipped-bundle/`](../shipped-bundle/)'s `filesFetch` to give the loader as the site would serve them. The build runs it and a run runs it again before an install |
@@ -33,14 +34,14 @@ that the row is an added copy like any other: it follows the site's name to new 
 | `rows-off.ts` | `ORIVON_TEST_ROWS_OFF` (test builds only): names the packages whose rows a start that adds their packets turns off, so a spec runs without that package answering; `orivon.<name>/<type>` turns off only that package's rows of that type, and `orivon.<name>/<type>:<row>` only its load row of that id, the rest of the package staying on |
 | `try-again.ts` | `createTryAgain`: the person's Try again on a resolver not added: finds the listed packet by its origin, refuses one that is not listed or that the record does not give up or refuse, answers `busy` while a try, or a pass of the pre-install that lists the packet, is under way, and otherwise reopens that packet and runs the pre-install of it with every check (`hostChecks: 'every'`), then tells the list again |
 
-**Tied to Electron?** None of these imports `electron`: they run under vitest. `start.ts` is called from
+**Tied to Electron?** No file here imports `electron`. `start.ts` is called from
 `../install/integration-install-subsystem.ts`, which is tied to Electron.
 
 **What it depends on.** [`../integrations/`](../integrations/) (the install runner, the bundle store, the grant and registry stores, the owed
 list), [`../shipped-bundle/`](../shipped-bundle/) (the files served as the site, and the hash of the files its manifest lists), [`../diagnostics/`](../diagnostics/) (`noteProblem`), [`../../loader/`](../../loader/), [`../../broker/policy/`](../../broker/policy/).
 
 **What it must never import.** The renderer, the preload, IPC or the install test hook. In the source of `src/main`, `src/preload`, `src/renderer`, `src/shared`, `src/broker`, `src/contracts` and `src/packages`, nothing outside this folder but the subsystem file named
-above may import it: `tests/no-reach.test.ts` fails when any other file there does, and it skips the `tests` folders and the `.test.ts` files, so tests (inside `src/` and outside it) and the build's bundle script read some of its
+above may import it: `tests/no-reach.test.ts` fails when any other file there does, and it skips the `tests` folders and the `.test.ts` files, so tests and the build's bundle script read some of its
 files. The files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install request, so no page, IPC message or test hook can take them. The same test fails when a file of the request
 path names them.
 

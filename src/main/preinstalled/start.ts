@@ -23,6 +23,8 @@ import { compareVersions } from '../../broker/policy/version-order.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
 import { answerAsDrawn } from './as-drawn.js'
+import { moveCarriedCopies } from './carried-move.js'
+import type { MoveExtras } from './carried-move.js'
 import { landClaimsOnce } from './claims-landed.js'
 import type { Holds } from './holds.js'
 import type { BuildFacts, ListedSite } from './listed.js'
@@ -58,6 +60,8 @@ export interface StartPreinstallsDeps {
   readonly holds?: Holds
   /** What an update is made of, for the rows a packet's later id is added beside (`PreinstallDeps.bringToBuild`). Absent, they are left as they are. */
   readonly updateExtras?: UpdateExtras
+  /** Given, the copies the profile holds of these sites are moved to this build's before anything is added (`carried-move.ts`). */
+  readonly moves?: MoveExtras
 }
 
 /** The integrations `site` lists by id, as the manifest of its checked `files` declares them: what the browser ships of the package, never what the network holds now. */
@@ -160,7 +164,16 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
 /** Starts the pre-install of `deps.sites`; what happened to each comes back through the promise, which a caller that needs the rows awaits and one that does not leaves running. */
 export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly PreinstallResult[]> {
   landClaimsOnce({ integrations: deps.install.integrations, own: ownOf(deps), userData: deps.userData })
-  return preinstallerOf(deps).run()
+  const { moves } = deps
+  // The same marks the first add carries: the package's rows are the browser's own, and no test host is started where this start starts none.
+  const vouched = (listed: ListedSite, origin: string, files: ReadonlyMap<string, Uint8Array>): Partial<InstallRunDeps> => {
+    const declared = declaredBy(listed.site, files)
+    return {
+      ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
+      ...(deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true || listed.fromBuild === undefined ? {} : { carriedByBuild: cameWithBuildOf(origin, declared, listed.fromBuild.describe) })
+    }
+  }
+  return moves === undefined ? preinstallerOf(deps).run() : moveCarriedCopies({ ...deps, moves, vouched }).then(async () => await preinstallerOf(deps).run())
 }
 
 /**
