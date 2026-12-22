@@ -165,7 +165,7 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
   const { request } = ready
   for (const ask of ready.keys) asks.set(nameOf(ask), ask)
   const keys = await keysOf(session, context, asks.values())
-  // The wallet page's own send is found by what its bytes pay, and a Bitcoin payment's own change is told from the Account's keys.
+  // The wallet page's own send is found by what its bytes pay, and its own change is told from the keys the Account gave.
   const owns = code === 'BTC_0_1' && isOwnSend(parties) ? (await btcContextOf(session, undefined, request.ownIndexes)).owns : undefined
   const send = ownSendOf(deps, parties, code, request, owns)
   const checks = sendChecks(deps, send)
