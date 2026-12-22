@@ -1,10 +1,10 @@
 // What a first start proves of the packages the build carries, and what proves the rest. A first start adds each package through the install a person's Add takes, minus the test hosts: the files are
 // still held to the hash the build embedded, and every check that reads only the declaration, the files or the profile still runs. The vectors those hosts would run are a fact about the build's own
 // bytes, so this spec is where the build proves them:
-//   - a first start starts no test host for a package the build carries: the pass's line says each packet was checked by the build, no record of theirs holds a test count, and every Address list a listing
-//     declares a description for is pinned under it;
+//   - a first start starts no test host for a package the build carries: the pass's line says each packet was checked by the build, no record of theirs holds a test count, and every Address list is pinned under
+//     the path its manifest declares;
 //   - with `ORIVON_TEST_PACKET_CHECKS=full` the pre-install makes every check a person's install makes, test hosts included: every packet the build carries is added, each record holds the count of the tests
-//     that ran, and the description each Address list's page answered is the one its listing declares, so a listing can never drift from the page it describes;
+//     that ran, and every Address list is pinned under the same path;
 //   - the build's own files handed in by folder (`swap` of `ORIVON_TEST_PREINSTALLED_SITES`) are not the build's: they run every check, test hosts included.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-packet-checks.test.ts
@@ -107,7 +107,7 @@ async function pinsAgainstDeclarations (grants: readonly IntegrationGrant[]): Pr
   return { compared, differing }
 }
 
-/** How many Address lists the packets the build carries list, by what their manifests declare: each is pinned under a description once, so a list a listing leaves undeclared shows as one not compared. */
+/** How many Address lists the packets the build carries list, by what their manifests declare: each code is pinned once, so a code left without a path shows as one not compared. */
 async function listedAddressLists (): Promise<number> {
   let count = 0
   for (const packet of PREINSTALLED_PACKETS) {
@@ -135,7 +135,7 @@ it('adds each package the build carries with no test host at a first start, reco
   expect(pins.differing).toEqual([])
 }, TEST_TIMEOUT_MS)
 
-it('makes every check a person\'s install makes when a test build asks for them, so the build\'s packets are proven by this run and the listing of each Address list is what its page answers', async () => {
+it('makes every check a person\'s install makes when a test build asks for them, so the build\'s packets are proven by this run', async () => {
   const tried = await triedPackets()
   const start = await firstStart({ ORIVON_TEST_PACKET_CHECKS: 'full' })
   for (const { packet, host, origin } of tried) {
@@ -146,8 +146,8 @@ it('makes every check a person\'s install makes when a test build asks for them,
   const counted = start.grants.filter((grant) => tried.some(({ origin }) => origin === grant.origin) && grant.conformance !== undefined)
   expect(counted.length, 'the tests of the hosts were counted for what the build carries').toBeGreaterThan(0)
   const pins = await pinsAgainstDeclarations(start.grants)
-  expect(pins.compared, 'every Address list of the build answered its description through its host, and its listing declares one').toBe(await listedAddressLists())
-  expect(pins.differing, 'the description each list\'s page answered is the one its listing declares').toEqual([])
+  expect(pins.compared, 'every Address list of the build is pinned').toBe(await listedAddressLists())
+  expect(pins.differing, 'each list is pinned under the path its manifest declares').toEqual([])
 }, TEST_TIMEOUT_MS)
 
 /** `packet`'s own files as the build embedded them, handed in as a folder: the listing a spec gives the first start in the place of the build's packet. */
