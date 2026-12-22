@@ -131,7 +131,7 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
       }
       connect(host)
       // The time a document has to provide its codes counts from `opened`, so a script that has still to be fetched and run is waited for.
-      const up = await (host.up ?? { ok: true })
+      const up: HostOpened = host.up === undefined ? { ok: true } : await host.up
       if (up.ok) return up
       if (killed) return { ok: false, reason: 'the host was stopped before it opened' }
       openFailure = hidden(up.reason)
