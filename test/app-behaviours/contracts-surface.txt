@@ -492,7 +492,7 @@ export interface OrivonIntegrations {
 }
 == integration-host-native.ts
 export interface OrivonNative {
-  connect(options: { readonly program: string, readonly command: string, readonly slots?: Readonly<Record<string, string>>, readonly signal?: AbortSignal }): Promise<NativeConnection>
+  connect(options: { readonly program: string, readonly command: string, readonly signal?: AbortSignal }): Promise<NativeConnection>
 }
 export interface NativeConnection {
   readonly lines: ReadableStream<string>
@@ -1088,7 +1088,6 @@ export interface NativeProgram {
   readonly file: string
   readonly places?: readonly string[]
   readonly commands: Readonly<Record<string, readonly string[]>>
-  readonly slots?: Readonly<Record<string, 'word' | 'file'>>
   readonly env?: readonly string[]
   readonly refuseWhile?: readonly string[]
 }

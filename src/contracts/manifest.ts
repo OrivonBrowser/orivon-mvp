@@ -334,12 +334,8 @@ export interface NativeProgram {
   readonly file: string
   /** At most 8 folders looked in before the search path, each absolute or starting with `~/`, the person's home folder. */
   readonly places?: readonly string[]
-  /** Whole command lines, 1 to 8, by name. An argument that is exactly `{slot}` is filled at the connect. */
+  /** Whole command lines, 1 to 8, by name. Each argument is passed as written: the browser fills and adds nothing, so what runs is what the manifest states. */
   readonly commands: Readonly<Record<string, readonly string[]>>
-  /**
-   * What a `{slot}` argument takes. `word`: 1 to 128 of `A-Za-z0-9._:/@[]-` that does not start with `-`. `file`: text the browser writes to a private file, whose path is the argument.
-   */
-  readonly slots?: Readonly<Record<string, 'word' | 'file'>>
   /** Names of environment variables passed on beside the browser's own short list. */
   readonly env?: readonly string[]
   /** Files, folders or Windows registry keys whose presence refuses the start. It can only narrow. */

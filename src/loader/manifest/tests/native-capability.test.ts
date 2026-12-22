@@ -11,8 +11,7 @@ const PROGRAM = {
   title: 'Claude Code',
   file: 'claude',
   places: ['~/.local/bin', '/usr/local/bin'],
-  commands: { run: ['--model', '{model}', '--mcp-config', '{config}', '{"a":1}'], version: ['--version'] },
-  slots: { model: 'word', config: 'file' },
+  commands: { run: ['--model', '{model}', '{"a":1}'], version: ['--version'] },
   env: ['ANTHROPIC_BASE_URL'],
   refuseWhile: ['/etc/claude-code/managed-settings.json', 'HKLM\\SOFTWARE\\Policies\\ClaudeCode']
 }
@@ -65,8 +64,7 @@ describe('capabilities.native', () => {
     ['nine commands', withProgram({ commands: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`c${String(i)}`, []])) })],
     ['a command that is no list', withProgram({ commands: { run: 'claude' } })],
     ['an argument that is no text', withProgram({ commands: { run: [1] } })],
-    ['a slot no command declares', withProgram({ commands: { run: ['{other}'] } })],
-    ['a slot of an unknown kind', withProgram({ slots: { model: 'shell', config: 'file' } })],
+    ['slots, since a command is a fixed list', withProgram({ slots: { model: 'word' } })],
     ['an env name with an equals sign', withProgram({ env: ['A=B'] })],
     ['an empty refusal path', withProgram({ refuseWhile: [''] })]
   ])('refuses %s', (_what, native) => {

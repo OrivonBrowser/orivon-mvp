@@ -25,7 +25,7 @@ describe('an update of the programs a declaration runs', () => {
   it.each([
     ['another program', native(PROGRAM, { ...PROGRAM, name: 'two' })],
     ['another file under the same name', native({ ...PROGRAM, file: 'sh' })],
-    ['another command line under the same name', native({ ...PROGRAM, commands: { run: ['-c', '{script}'] }, slots: { script: 'word' } })],
+    ['another command line under the same name', native({ ...PROGRAM, commands: { run: ['-c', 'echo'] } })],
     ['another folder looked in', native({ ...PROGRAM, places: ['~/bin'] })],
     ['another variable passed on', native({ ...PROGRAM, env: ['API_KEY'] })]
   ])('asks again for %s', (_what, after) => {

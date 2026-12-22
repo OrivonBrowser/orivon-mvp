@@ -325,7 +325,7 @@ returned as it is (`mapped`, `none`, `not-public`, or `off` when the integration
 the grant is withdrawn or the host ends. It opens no socket: the holder listens on the port under `listen.network`. The same grant lets the holder dial from those ports
 (`ConnectOptions.localPort`), so a peer that dials the same port back is let through a router that opened none. An integration that asks for neither opens no port and dials from none. The grant is an integration's alone: a site's manifest that declares `net.tcp.router` is refused when it is read, and a grant of it is made to no other principal.
 
-**Running a program.** A declaration names each program whole in `capabilities.native`: its file name, the folders looked in, every command line, what may fill a slot, and what refuses the start. It is bounded by one grant, `native.run`, whose patterns are the programs' names; it is severe, and it is an integration's alone (see `integrations.md`). This build starts no program.
+**Running a program.** A declaration names each program whole in `capabilities.native`: its file name, the folders looked in, every command line, run as written, and what refuses the start. It is bounded by one grant, `native.run`, whose patterns are the programs' names; it is severe, and it is an integration's alone (see `integrations.md`). This build starts no program.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
