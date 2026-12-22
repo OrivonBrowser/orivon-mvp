@@ -17,8 +17,8 @@ import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
 
 const TEST_TIMEOUT_MS = 180_000
-/** Long enough to read the whole gap, and under the 20 s web pages wait for the pass at most. */
-const HOLD_MS = 14_000
+/** Long enough to read the whole gap, and leaves the pass half of the 20 s web pages wait for it at most. */
+const HOLD_MS = 10_000
 const electronBinary = createRequire(import.meta.url)('electron') as string
 /** A link whose scheme, `ipns`, only a package the build carries claims: unreadable until the pass has added it. */
 const link = (name: string): string => `orivon:open?u=ipns://${name}`
