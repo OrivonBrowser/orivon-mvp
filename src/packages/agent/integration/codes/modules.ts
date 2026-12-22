@@ -3,14 +3,14 @@
 import type { StandardModule } from '../../../../standards/module-format.js'
 import ipfs from '../../../../standards/official/ipfs-0-2.json'
 import names from '../../../../standards/official/names-0-2.json'
-import swarm from '../../../../standards/official/swarm-0-2.json'
+import swarm from '../../../../standards/official/swarm-0-4.json'
 import webFetch from '../../../../standards/official/web-fetch-0-1.json'
 
 const MODULES: Readonly<Record<string, StandardModule>> = Object.freeze({
   WEB_FETCH_0_1: webFetch as unknown as StandardModule,
   NAMES_0_2: names as unknown as StandardModule,
   IPFS_0_2: ipfs as unknown as StandardModule,
-  SWARM_0_2: swarm as unknown as StandardModule
+  SWARM_0_4: swarm as unknown as StandardModule
 })
 
 /** The module that defines `code`, or undefined when the agent has no tool for it. */

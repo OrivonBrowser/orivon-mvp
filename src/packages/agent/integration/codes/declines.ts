@@ -21,7 +21,8 @@ const of = (code: string, fn: string, field: string, values: readonly string[]):
 export const DECLINES: readonly DeclineAnswer[] = Object.freeze([
   ...of('IPFS_0_2', 'provide', 'verdict', PUBLISH_NOS),
   ...of('IPFS_0_2', 'namePublish', 'verdict', PUBLISH_NOS),
-  ...of('SWARM_0_2', 'upload', 'verdict', PUBLISH_NOS),
+  ...of('SWARM_0_4', 'upload', 'verdict', PUBLISH_NOS),
+  ...of('SWARM_0_4', 'uploadStatus', 'verdict', PUBLISH_NOS),
   ...of('NAMES_0_2', 'setRecord', 'status', ['declined'])
 ])
 

@@ -20,6 +20,8 @@ import type { CallCard, CallOutcome } from './results.js'
 export interface CodeToolsDeps {
   /** A call of `code` ended this way. */
   readonly counted: (code: string, outcome: CallOutcome) => void
+  /** Functions that get no tool of their own, since another tool makes their calls. */
+  readonly skip?: readonly string[]
   /** The mode the agent is in now, read when a call is refused to tell the mode's refusal from the person's; without it a refusal is the person's. */
   readonly mode?: () => Promise<AgentMode>
 }
@@ -55,7 +57,7 @@ export function toolsOfCode (handle: CodeHandle, module: StandardModule, deps: C
   const asked = new Map<string, ToolAsks>()
   for (const fn of Object.keys(handle)) {
     const call = handle[fn]
-    if (typeof call !== 'function') continue
+    if (typeof call !== 'function' || deps.skip?.includes(fn) === true) continue
     const spec = Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
     const group = spec === undefined ? undefined : Object.hasOwn(module.groups, spec.group) ? module.groups[spec.group] : undefined
     const name = toolNameOf(module.code, fn)

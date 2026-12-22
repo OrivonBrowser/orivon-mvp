@@ -4,7 +4,7 @@ import { NO_CODE_COUNTS, idbCountStorage, openCodeCounter, readCounts } from '..
 
 describe('the counts of calls of codes and plans', () => {
   it('start at nothing for every code the agent has tools for', () => {
-    expect(Object.keys(NO_CODE_COUNTS.calls)).toEqual(['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_2'])
+    expect(Object.keys(NO_CODE_COUNTS.calls)).toEqual(['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_4'])
     expect(NO_CODE_COUNTS.calls['IPFS_0_2']).toEqual({ ok: 0, invalid: 0, denied: 0, failed: 0, declined: 0 })
     expect(NO_CODE_COUNTS.plans).toEqual({ allowed: 0, declined: 0, failed: 0 })
   })

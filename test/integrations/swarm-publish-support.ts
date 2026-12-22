@@ -13,7 +13,7 @@ import { buildDag } from '../../src/packages/ipfs/library/tests/dag.test-helpers
 import { createFixtureNetwork } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { closeElectron, profileDirOf } from '../support/launch-electron.mjs'
-import { tarOf } from '../../src/packages/swarm/node-protocol/site-tar.js'
+import { tarOf } from '../../src/protocols/tar/site-tar.js'
 import { SWARM_API_PORT } from '../../src/packages/swarm/integration/declaration.js'
 import { BATCH } from '../support/swarm-storage-support.js'
 import { listSwarmNode } from '../support/swarm-fixture.js'

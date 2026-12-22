@@ -9,6 +9,7 @@ import type { CodeCounter } from './counts.js'
 import { KEEP_CODE, keepSiteAsks, keepSiteTool } from './keep-site.js'
 import { moduleOf } from './modules.js'
 import { createPlanTool } from './plan-tool.js'
+import { PUBLISH_CODE, UPLOAD_FUNCTIONS, publishFolderAsks, publishFolderTool } from './publish-folder.js'
 import type { FolderSource } from './site-folder.js'
 import { toolsOfCode } from './tools.js'
 import { TOOL_CODES } from './uses.js'
@@ -49,7 +50,7 @@ function groupsOff (module: StandardModule, handle: CodeHandle | null): OffGroup
   return Object.entries(module.groups).filter(([group]) => !on.has(group)).map(([group, spec]) => ({ code: module.code, group, words: spec.words }))
 }
 
-/** `files` is the workspace the tools that keep a site and look at one read; without it the agent has neither. */
+/** `files` is the workspace the tools that keep and publish a folder read; without it the agent has neither. */
 export function createCodeAccess (surface: CodeSurface | undefined, counter: CodeCounter, codes: readonly string[] = TOOL_CODES, files?: FolderSource): CodeAccess {
   return {
     tools: async () => {
@@ -70,13 +71,14 @@ export function createCodeAccess (surface: CodeSurface | undefined, counter: Cod
         const module = moduleOf(code)
         if (module !== undefined) off.push(...groupsOff(module, handle ?? null))
         if (handle === null || handle === undefined || module === undefined) { notAllowed.push(code); return }
-        const made = toolsOfCode(handle, module, { counted: counter.call, ...(surface.mode === undefined ? {} : { mode: surface.mode }) })
+        const deps = { counted: counter.call, ...(surface.mode === undefined ? {} : { mode: surface.mode }) }
+        const made = toolsOfCode(handle, module, { ...deps, ...(code === PUBLISH_CODE ? { skip: UPLOAD_FUNCTIONS } : {}) })
         for (const [name, asked] of made.asks) asks.set(name, asked)
-        const keep = code === KEEP_CODE && files !== undefined ? keepSiteTool(handle, module, { files, counted: counter.call, ...(surface.mode === undefined ? {} : { mode: surface.mode }) }) : null
-        if (keep !== null) {
-          made.tools.push(keep)
-          const kept = keepSiteAsks(keep)
-          if (kept !== undefined) asks.set(keep.name, kept)
+        const folderTool = files === undefined ? null : code === KEEP_CODE ? keepSiteTool(handle, module, { files, ...deps }) : code === PUBLISH_CODE ? publishFolderTool(handle, module, { files, ...deps }) : null
+        if (folderTool !== null) {
+          made.tools.push(folderTool)
+          const its = code === KEEP_CODE ? keepSiteAsks(folderTool) : publishFolderAsks(folderTool)
+          if (its !== undefined) asks.set(folderTool.name, its)
         }
         if (made.tools.length > 0) allowed.push(code)
         tools.push(...made.tools)
