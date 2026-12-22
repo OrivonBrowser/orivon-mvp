@@ -162,7 +162,7 @@ export async function setAgentUses (run: ModelRun, off: readonly string[] = []):
   const count = await rows.count()
   for (let at = 0; at < count; at += 1) {
     const row = rows.nth(at)
-    const words = (await row.textContent()) ?? ''
+    const words = `${(await row.getAttribute('title')) ?? ''} ${(await row.textContent()) ?? ''}`
     const wanted = !off.some((each) => words.includes(each))
     const toggle = row.locator('.switch')
     const on = (await toggle.getAttribute('aria-checked')) === 'true'

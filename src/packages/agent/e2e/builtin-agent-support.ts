@@ -105,6 +105,6 @@ export async function reportedCounts (app: ElectronApplication, chrome: Page) {
     tasks: { ...group('tasks', ['done', 'stopped', 'paused', 'stepLimit', 'tokenLimit', 'failed', 'running', 'steps', 'tokens']), failures: Object.fromEntries(FAILURE_ENDS.flatMap((end) => at(`tasks.failed.${dashed(end)}`) > 0 ? [[end, at(`tasks.failed.${dashed(end)}`)]] : [])) as Record<string, number> },
     workspace: { ...group('workspace', ['files', 'bytes', 'checkpoints', 'restores']), calls: Object.fromEntries(TOOL_NAMES.map((tool) => [tool, group(`workspace.${dashed(tool)}`, ['ok', 'error'])])) as Record<typeof TOOL_NAMES[number], { ok: number, error: number }> },
     builds: { endings: group('builds', BUILD_ENDINGS), templates: group('sites', TEMPLATE_IDS) },
-    codes: { plans: group('plans', PLAN_OUTCOMES), calls: Object.fromEntries(TOOL_CODES.map((code) => [code, group(`calls.${dashed(code)}`, CALL_OUTCOMES)])) }
+    codes: { plans: group('plans', PLAN_OUTCOMES), calls: Object.fromEntries(TOOL_CODES.map((code) => [code, group(`calls.${dashed(code.toLowerCase())}`, CALL_OUTCOMES)])) }
   }
 }

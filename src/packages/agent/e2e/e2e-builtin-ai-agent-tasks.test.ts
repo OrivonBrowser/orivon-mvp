@@ -6,6 +6,7 @@
 // how they ended and never says what they were.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-tasks.test.ts
+import { seamRaw } from '../../../../test/integrations/channel-support.js'
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
@@ -13,7 +14,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS, ki
 import { noNativeDialogs, stubNativeDialogs } from '../../../../test/support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { profileOf } from '../../../../test/web3/app-update-support.js'
-import { framedOverlay, hostPages, live, panelPage, panelPages, reportedAgent, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
+import { framedOverlay, hostPages, panelPage, panelPages, reportedAgent, toggleAgent } from '../../../../test/integrations/ai-agent-panel-support.js'
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, connected, lastAnswer, messagesOf, say, reportedCounts } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, cardsOf, finalStep, hangStep, lastCard, queueScripts, startAgent, toolStep } from './builtin-agent-task-support.js'
 import { launchModelsWithNode } from './builtin-agent-codes-support.js'
@@ -147,7 +148,7 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       const overlay = await framedOverlay(run.app)
       await overlay.locator('.sp-frame-stop').click()
       check('the request is withdrawn at the model', (await modelWhen(run, 'a', (state) => state.cancelled.length >= 1)).cancelled.length === 1)
-      check('and the agent\'s host and panel end', await waitFor(async () => !(await live(run!.app)).includes(AGENT_PRINCIPAL) && !(await hostPages(run!.app)).some((host) => host.url === AGENT_HOST_URL) && panelPages(run!.app, AGENT_PANEL_URL).length === 0, 30_000))
+      check('and the agent\'s host and panel end', await waitFor(async () => !(await seamRaw<string[]>(run!.app, 'live')).includes(AGENT_PRINCIPAL) && !(await hostPages(run!.app)).some((host) => host.url === AGENT_HOST_URL) && panelPages(run!.app, AGENT_PANEL_URL).length === 0, 30_000))
       await overlay.waitForSelector('.sp-notice:not([hidden])')
       await overlay.locator('.sp-notice-link').click()
       const fresh = await panelPage(run.app, AGENT_PANEL_URL)

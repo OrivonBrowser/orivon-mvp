@@ -20,6 +20,7 @@ import { hostPages, live, panelPage, reportedAgent, sidePanel, toggleAgent } fro
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, AGENT_ROW, connected, lastAnswer, messagesOf, pressAgentSwitch, say, startCounter, tryToReach, reportedCounts } from './builtin-agent-support.js'
 import { CHANGES, READS, launchModelsWithNode } from './builtin-agent-codes-support.js'
 import { READ_TOOLS } from './builtin-agent-task-support.js'
+import { seamRaw } from '../../../../test/integrations/channel-support.js'
 import { modelWhen } from '../../../../test/integrations/model-support.js'
 import type { ModelRun } from '../../../../test/integrations/model-support.js'
 
@@ -47,19 +48,19 @@ it('[app:builtin-ai-agent-is-added-with-only-what-reads] the agent is added with
 
       const page = await openIntegrations(app, chrome, '/type/ai-agent')
       check('the AI agent list shows it as the one in use', await waitFor(async () => await row(page).locator('.default-badge').isVisible().catch(() => false), 20_000))
-      check('and AI agents are off, with no host of it running', storedSetting(userData, 'ai.agent') !== true && !(await live(app)).includes(AGENT_PRINCIPAL))
+      check('and AI agents are off, with no host of it running', storedSetting(userData, 'ai.agent') !== true && !(await seamRaw<string[]>(app, 'live')).includes(AGENT_PRINCIPAL))
 
       const entry = await openIntegrations(app, chrome, entryPath(AGENT_ROW))
       const rows = entry.locator('#section-uses li').filter({ has: entry.locator('.switch') })
       await rows.first().waitFor()
-      const started = await rows.evaluateAll((items) => items.map((item) => ({ text: (item.textContent ?? '').replace(/\s+/g, ' '), on: item.querySelector('.switch')?.getAttribute('aria-checked') === 'true' })))
+      const started = await rows.evaluateAll((items) => items.map((item) => ({ text: `${item.getAttribute('title') ?? ''} ${item.textContent ?? ''}`.replace(/\s+/g, ' '), on: item.querySelector('.switch')?.getAttribute('aria-checked') === 'true' })))
       check(`a use that only reads is on, and each that changes a name, keeps files or publishes is off (${JSON.stringify(started)})`,
         READS.every((words) => started.filter((each) => each.text.includes(words)).every((each) => each.on)) &&
         CHANGES.every((words) => started.filter((each) => each.text.includes(words)).every((each) => !each.on)) && started.some((each) => each.on) && started.some((each) => !each.on))
 
       await pressAgentSwitch(app, chrome)
       check('the switch is on once pressed', await waitFor(() => storedSetting(userData, 'ai.agent') === true, 20_000))
-      check('no host of the agent starts for the switch alone', !(await live(app)).includes(AGENT_PRINCIPAL))
+      check('no host of the agent starts for the switch alone', !(await seamRaw<string[]>(app, 'live')).includes(AGENT_PRINCIPAL))
       await toggleAgent(app)
       const panel = await panelPage(app, AGENT_PANEL_URL)
       check('its panel opens with no question', await connected(panel))
@@ -91,7 +92,7 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
       await toggleAgent(run.app)
       const panel = await panelPage(run.app, AGENT_PANEL_URL)
       check('the panel opens with no question', await connected(panel))
-      check('the agent has a host of its own, one hidden page and one panel', (await live(run.app)).includes(AGENT_PRINCIPAL) && (await hostPages(run.app)).filter((host) => host.url === AGENT_HOST_URL).length === 1)
+      check('the agent has a host of its own, one hidden page and one panel', await waitFor(async () => (await seamRaw<string[]>(run!.app, 'live')).includes(AGENT_PRINCIPAL) && (await seamRaw<Array<{ url: string }>>(run!.app, 'hosts')).filter((host) => host.url === AGENT_HOST_URL).length === 1, 30_000))
       const reported = await reportedAgent(run.app, chrome)
       check('and that the agent in use is the one declared as `agent`', reported.inUse === 'agent' && reported.switchOn)
 
@@ -152,7 +153,7 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
       const detail = await openIntegrations(run.app, run.chrome, entryPath(AGENT_ROW))
       await detail.getByRole('button', { name: 'Delete its data' }).click()
       await pressArmed(detail.getByRole('button', { name: 'Press again to delete its data' }))
-      check('its host ends', await waitFor(async () => !(await live(run!.app)).includes(AGENT_PRINCIPAL), 30_000))
+      check('its host ends', await waitFor(async () => !(await seamRaw<string[]>(run!.app, 'live')).includes(AGENT_PRINCIPAL), 30_000))
       const overlay = await waitOverlay(run.app, 'side-panel')
       await overlay.waitForSelector('.sp-notice:not([hidden])')
       check('and the entry says what it kept was deleted', await waitFor(async () => ((await overlay.locator('.sp-notice-text').textContent()) ?? '').includes('was deleted'), 20_000))
