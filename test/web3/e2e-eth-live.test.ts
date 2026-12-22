@@ -4,14 +4,15 @@
 // A name that does not show is tried once more on another fresh profile, and both tries are reported. The result,
 // a screenshot and the words of the page go to ORIVON_ETH_LIVE_OUT. It needs the network, the e2e build and the
 // local nodes' files (scripts/build/fetch-local-nodes.mjs); .github/workflows/eth-canary.yml runs it every night
-// under a wrong clock, another time zone or language, and awkward profile paths (scripts/ci/eth-canary.mjs).
+// under a wrong clock, another time zone or language, and awkward profile paths (scripts/ci/eth-canary.mjs), and on
+// bad networks, one named site and one try (scripts/ci/eth-canary-network.mjs).
 //
 //   node scripts/build/build-e2e.mjs && ORIVON_ETH_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-live.test.ts
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { SITES } from '../../scripts/ci/eth-canary-sites.mjs'
+import { OTHER_SITES, SITES } from '../../scripts/ci/eth-canary-sites.mjs'
 import { DEFAULT_SCORE_PROVIDER } from '../../src/main/settings/schema.js'
 import { renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
 import type { ErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
@@ -29,7 +30,7 @@ const OUT = resolve(process.env['ORIVON_ETH_LIVE_OUT'] ?? join('qa-artifacts', '
 const WATCH_MS = 120_000
 /** An error page unchanged this long is what the person is left with: the try ends. */
 const ERROR_SETTLED_MS = 30_000
-const ATTEMPTS = 2
+const ATTEMPTS = Number(process.env['ORIVON_ETH_LIVE_ATTEMPTS'] ?? 2)
 /** A site that took longer than this keeps its log lines and its slowest files, although it opened. */
 const SLOW_MS = 30_000
 const POLL_MS = 250
@@ -37,7 +38,16 @@ const POLL_MS = 250
 const FAILURE_TITLES = new Set((['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
   .map((failure) => /<title>(.*?)<\/title>/.exec(renderErrorPage(failure, '', '').html)?.[1] ?? ''))
 
-type Site = typeof SITES[number]
+type Site = (typeof SITES | typeof OTHER_SITES)[number]
+
+const NAMED = process.env['ORIVON_ETH_LIVE_SITES']?.split(',')
+const CHOSEN: readonly Site[] = NAMED === undefined
+  ? SITES
+  : NAMED.map((name) => {
+    const found = [...SITES, ...OTHER_SITES].find((site) => site.name === name)
+    if (found === undefined) throw new Error(`no site ${name} in scripts/ci/eth-canary-sites.mjs`)
+    return found
+  })
 
 interface Attempt {
   readonly ok: boolean
@@ -60,7 +70,7 @@ interface Result {
   readonly log: string[]
 }
 
-const result: Result = { setting: SETTING, sites: SITES.map(({ name }) => ({ name, attempts: [] })), settings: [], log: [] }
+const result: Result = { setting: SETTING, sites: CHOSEN.map(({ name }) => ({ name, attempts: [] })), settings: [], log: [] }
 
 async function save (): Promise<void> {
   await mkdir(OUT, { recursive: true })
@@ -110,6 +120,19 @@ async function tabAt (app: ElectronApplication, host: string): Promise<{ title: 
     }
     return undefined
   }, host)
+}
+
+/** Whether a picture or a video on the site's page has loaded: such a page has no title, and a video never stops loading. */
+async function mediaShown (app: ElectronApplication, host: string): Promise<boolean> {
+  return await app.evaluate(async ({ webContents }, wanted) => {
+    for (const contents of webContents.getAllWebContents()) {
+      if (contents.isDestroyed()) continue
+      let hostname = ''
+      try { hostname = new URL(contents.getURL()).hostname } catch { continue }
+      if (hostname === wanted) return await contents.executeJavaScript('[...document.images].some((i) => i.complete && i.naturalWidth > 0) || [...document.querySelectorAll("video")].some((v) => v.readyState >= 2)') as boolean
+    }
+    return false
+  }, host).catch(() => false)
 }
 
 async function pageWords (app: ElectronApplication, host: string): Promise<string> {
@@ -171,7 +194,9 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
     } else {
       errorSince = undefined
       if (steps.titleMs === undefined && view !== undefined && site.title.test(view.title)) steps.titleMs = since()
-      if (view !== undefined && !view.loading && site.title.test(view.title) && ((await activeTabInfo(chrome)).address ?? '').startsWith(`ipfs://${site.name}`)) {
+      const done = view !== undefined && ('media' in site ? await mediaShown(app, site.name) : !view.loading)
+      const address = done ? (await activeTabInfo(chrome)).address ?? '' : ''
+      if (view !== undefined && done && site.title.test(view.title) && [`ipfs://${site.name}`, `bzz://${site.name}`].some((start) => address.startsWith(start))) {
         ok = true
         steps.shownMs = since()
         break
@@ -196,7 +221,7 @@ async function settingsRows (app: ElectronApplication): Promise<{ state: string,
 }
 
 it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, async () => {
-  let waiting: readonly Site[] = SITES
+  let waiting: readonly Site[] = CHOSEN
   for (let attempt = 1; attempt <= ATTEMPTS && waiting.length > 0; attempt++) {
     const app = await launch()
     try {
@@ -223,4 +248,4 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
   }
   console.log(`[eth live] seen: ${JSON.stringify(result.seen)}`)
   expect(waiting.map((site) => site.name), `${SETTING}: sites that did not show; ${join(OUT, 'result.json')} says what did`).toEqual([])
-}, ATTEMPTS * (SITES.length * WATCH_MS + 120_000))
+}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 120_000))
