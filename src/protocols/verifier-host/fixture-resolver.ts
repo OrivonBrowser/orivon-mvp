@@ -29,7 +29,7 @@ const FIXTURE_NAMESPACES: readonly Namespace[] = ['.eth', '.og']
  * The fixture names under `namespace`. Throws on a malformed map, whichever namespace it is read for: a test that names content
  * it cannot load should fail loudly, not fall through to real resolution.
  */
-export function createFixtureResolver (names: Readonly<Record<string, string>>, namespace: Namespace): NameResolver {
+export function createFixtureResolver (names: Readonly<Record<string, string>>, namespace: Namespace, notSyncedForMs = 0): NameResolver {
   const records = new Map<string, NameRecord>()
   for (const [name, value] of Object.entries(names)) {
     const pointer = fixturePointer(value)
@@ -37,13 +37,17 @@ export function createFixtureResolver (names: Readonly<Record<string, string>>, 
     if (under === undefined || pointer === undefined) throw new Error(`fixture name ${name} -> ${value} is not a .eth or .og name mapped to ipfs://, ipns://, dnslink:// or bzz://`)
     if (under === namespace) records.set(name.toLowerCase(), { type: 'contenthash', pointer, provenance: { via: 'fixture' } })
   }
+  let syncedAt: number | undefined
   return {
     id: 'fixture',
+    answersAtOnce: (name) => records.has(name),
     namespaces: [namespace],
     async resolve (name) {
       const record = records.get(name)
       // Not holding a name proves nothing about it, so this must not outrank another resolver's answer.
       if (record === undefined) throw new ResolutionError('unavailable', `${name} is not a fixture name`)
+      syncedAt ??= Date.now() + notSyncedForMs
+      if (Date.now() < syncedAt) throw new ResolutionError('not-synced', 'the fixture is not synced yet', false, 1_000)
       return [record]
     }
   }

@@ -142,6 +142,12 @@ export class CheckpointRenewal {
     this.fetcher.hurry()
   }
 
+  /** The computer is back online: the wait after a failure ends, and a running host that was started with no checkpoint restarts, which renews it. */
+  networkReturned (): void {
+    this.hurry()
+    if (this.startedWith === undefined && this.deps.hostRunning() && this.due()) this.deps.restartHost()
+  }
+
   /** The server the light client bootstraps from, and the one whose bootstrap a renewed checkpoint must have; a test build's first server stands in for it. It is the person's own when they named one. */
   consensusRpc (): string {
     return testBeaconApis()?.[0] ?? this.deps.consensus?.().url ?? DEFAULT_ENDPOINTS.consensusRpc

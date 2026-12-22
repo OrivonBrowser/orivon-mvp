@@ -1,6 +1,6 @@
 // The protocols one Ethereum light client proves names for: `.eth` and `.og`, each with its own resolvers.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import { ChainError } from '../../og/chain.js'
 import bundledCensus from '../../og/census.json'
 import { VECTORS } from '../../og/tests/vectors.js'
@@ -10,6 +10,7 @@ import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'
 import { createFixtureResolver } from '../fixture-resolver.js'
 import type { HostConfig } from '../protocol.js'
+import { ENS } from '../../ens/descriptor.js'
 import { ethereumNames, offResolver } from '../protocols.js'
 import type { HostDeps } from '../service.js'
 
@@ -56,6 +57,23 @@ describe('the protocols a light client proves names for', () => {
   it('hold no fixture name when the build does not allow them', () => {
     const protocols = ethereumNames(config({ 'fixture.og': `ipfs://${CID}` }), deps(false), { off: 'off' })
     expect(protocols.flatMap((p) => p.resolvers.map((r) => r.id))).toEqual(['ens', 'og'])
+  })
+})
+
+describe('what a load waits for before its own deadline', () => {
+  it('is the light client, for the names it proves and no fixture name', async () => {
+    let synced = (): void => {}
+    const sync = new Promise<void>((resolve) => { synced = resolve })
+    const registry = new ProtocolRegistry(ethereumNames(config({ 'fixture.eth': `ipfs://${CID}` }), deps(true), { provider, ccipRequest, ready: () => sync }))
+    for (const host of ['a.eth', 'a.og']) expect(registry.ready(host), host).toBeInstanceOf(Promise)
+    expect(registry.ready('fixture.eth')).toBeUndefined()
+    let over = false
+    const wait = registry.ready('a.eth')?.then(() => { over = true })
+    await Promise.resolve()
+    expect(over).toBe(false)
+    synced()
+    await wait
+    expect(over).toBe(true)
   })
 })
 
@@ -129,5 +147,26 @@ describe('a fixture resolver', () => {
 
   it('refuses a value that points at nothing it can load', () => {
     expect(() => createFixtureResolver({ 'a.og': 'https://example.com' }, '.og')).toThrow(/a\.og/)
+  })
+})
+
+describe('a name asked before it can be proved', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('says when the light client that could not start is worth asking again, and never for one that will not start', async () => {
+    vi.useFakeTimers()
+    await expect(offResolver('no checkpoint', ENS, Date.now() + 40_000).resolve('a.eth')).rejects.toMatchObject({ failure: 'unavailable', retryInMs: 40_000 })
+    await expect(offResolver('no checkpoint', ENS, Date.now() - 1).resolve('a.eth')).rejects.toMatchObject({ retryInMs: 10_000 })
+    await expect(offResolver('switched off').resolve('a.eth')).rejects.toMatchObject({ retryInMs: undefined })
+  })
+
+  it('answers not-synced for a fixture name until the time a test asked for is over', async () => {
+    vi.useFakeTimers()
+    const resolver = createFixtureResolver({ 'a.eth': `ipfs://${CID}` }, '.eth', 5_000)
+    await expect(resolver.resolve('a.eth')).rejects.toMatchObject({ failure: 'not-synced', retryInMs: 1_000 })
+    vi.advanceTimersByTime(5_000)
+    await expect(resolver.resolve('a.eth')).resolves.toHaveLength(1)
+    expect(resolver.answersAtOnce?.('a.eth')).toBe(true)
+    expect(resolver.answersAtOnce?.('z.eth')).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createQuad9Fallback, probeWithin, QUAD9_CHECK_MS, QUAD9_PROBE_TIMEOUT_MS } from '../secure-dns-fallback.js'
+import { createQuad9Fallback, ONLINE_POLL_MS, probeWithin, QUAD9_CHECK_MS, QUAD9_PROBE_TIMEOUT_MS } from '../secure-dns-fallback.js'
 import type { Quad9FallbackDeps } from '../secure-dns-fallback.js'
 import { secureDnsOptions } from '../secure-dns.js'
 
@@ -87,6 +87,19 @@ describe('createQuad9Fallback', () => {
     await h.fire(QUAD9_CHECK_MS)
     expect(h.calls).toEqual(['probe', 'fallback'])
     expect(h.logs).toHaveLength(1)
+  })
+
+  it('says when the network comes back, once', async () => {
+    const h = harness({ answers: true, online: false })
+    const reconnected = vi.fn()
+    h.deps.reconnected = reconnected
+    createQuad9Fallback(h.deps).start()
+    await h.fire(ONLINE_POLL_MS)
+    expect(reconnected).not.toHaveBeenCalled()
+    h.state.online = true
+    await h.fire(ONLINE_POLL_MS)
+    await h.fire(ONLINE_POLL_MS)
+    expect(reconnected).toHaveBeenCalledTimes(1)
   })
 
   it('checks again when the network comes back online, and not while it stays online', async () => {
