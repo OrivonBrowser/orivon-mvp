@@ -1,4 +1,4 @@
-// The stand-in tunnel the tunnel specs run on carries a website and is logged: added beside the build's packets and made the whole browser's tunnel.
+// The stand-in tunnel the tunnel specs run on carries a website and is logged: added beside the build's packets and chosen for one site.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { tunnelKeyOf } from '../../src/main/route/tunnel-keys.js'
+import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -40,15 +40,19 @@ it('a website arrives through the stand-in tunnel, which logs what it was asked,
   const stand = await standInTunnel(configFile, { alongside: true })
   cleanups.push(stand.close)
 
-  const key = tunnelKeyOf(integrationPrincipal('https://stand-in.example', 'nym')!)
-  const { app, chrome } = await launchShell({
-    env: stand.env,
-    args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
-    seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.route.kind': key, 'network.tunnel.everywhere': true } })) }
-  })
+  const principal = integrationPrincipal('https://stand-in.example', 'nym')
+  const { app, chrome } = await launchShell({ env: stand.env, args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
   cleanups.push(async () => { await app.close().catch(() => {}) })
 
   const url = `http://${NAME}:${String(decoy)}/`
+  // The stand-in's row arrives with the packets: it is switched on as soon as it is there, and this site is given it.
+  const switchedOn = async (): Promise<boolean> => await app.evaluate((_electron, asked) => (globalThis as unknown as { __orivonDevThirdPartyTunnel: ThirdPartyTunnelSeam }).__orivonDevThirdPartyTunnel.activate(asked as never).ok, principal)
+  await expect.poll(switchedOn, { timeout: 60_000 }).toBe(true)
+  await app.evaluate(async (_electron, [asked, origin]) => {
+    const seam = (globalThis as unknown as { __orivonDevThirdPartyTunnel: ThirdPartyTunnelSeam }).__orivonDevThirdPartyTunnel
+    await seam.choose(origin!, seam.keyOf(asked as never))
+  }, [principal, new URL(url).origin])
+
   await clickAddressBarRetrying(chrome, url)
   expect((await waitForTab(chrome, { address: url, title: 'tunnelled' }, 60_000)).ok, readFileSync(logFile, 'utf8')).toBe(true)
   expect(readFileSync(logFile, 'utf8')).toMatch(new RegExp(`^tcp [^ ]+ ${NAME.replaceAll('.', '\\.')}:${String(decoy)}$`, 'm'))
