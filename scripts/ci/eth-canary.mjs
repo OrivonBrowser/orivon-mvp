@@ -241,7 +241,14 @@ export function table (system, rows) {
     const note = `${clock}${row.error === undefined ? '' : `${row.error}; `}`
     return `| ${system} | ${row.id} | ${sites.join(' | ')} | ${cell(`${note}${saw}`)} |`
   })
-  return `${head}\n${lines.join('\n')}\n`
+  return `${head}\n${lines.join('\n')}\n\n${firstTries(rows)}\n`
+}
+
+/** A site that opened on its second try passes its row, so the first tries that failed are counted beside the table. */
+export function firstTries (rows) {
+  const tried = rows.flatMap((row) => row.result?.sites ?? []).filter((site) => site.attempts.length > 0)
+  const failed = tried.filter((site) => !site.attempts[0].ok).length
+  return `First tries that did not open: ${String(failed)} of ${String(tried.length)}.`
 }
 
 /**

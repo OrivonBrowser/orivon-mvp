@@ -256,6 +256,7 @@
     "src/main/shortcuts/commands.ts": 2,
     "src/main/shortcuts/run-command.ts": 2,
     "src/main/site-settings/webgpu-ask.ts": 3,
+    "src/main/spellcheck/dictionary-moment.ts": 3,
     "src/main/standards/builtin-decoders.ts": 13,
     "src/main/standards/install-claude-code.ts": 1,
     "src/main/standards/install-models.ts": 3,

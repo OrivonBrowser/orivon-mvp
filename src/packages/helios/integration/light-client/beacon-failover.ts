@@ -79,6 +79,7 @@ export function failoverBeacon (servers: readonly string[], name: string, fetch:
     problem: (response, text) => beaconProblem(response, text, servers.length > 1 ? network : undefined),
     silence: { asideMs: SILENT_ASIDE_MS },
     replaces,
+    waitsOutRateLimits: true,
     nobody: 'no beacon server answered'
   }, note, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)
 }

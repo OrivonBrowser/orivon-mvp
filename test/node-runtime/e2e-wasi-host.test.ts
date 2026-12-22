@@ -7,15 +7,20 @@
 //
 // The program writes greeting.txt, prints `done`, then tries to create
 // ../escape and exits with that call's errno: 76, NOTCAPABLE, when every
-// earlier call succeeded. The page then reads greeting.txt back through
-// orivon.fs directly, so the bytes are proven to be where the broker keeps
-// the app's files.
+// earlier call succeeded. It runs twice: with the app's files preopened as
+// `/data`, where the climb is refused, and as `/`, where Node keeps `..` at the
+// root and the file is made inside the app's files (a shim that refuses it there
+// too answers 76). The page then reads greeting.txt back through orivon.fs
+// directly, so the bytes are proven to be where the broker keeps the app's files.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasi-host.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import esbuild from 'esbuild'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase, waitForPageGlobal } from '../support/e2e-helpers.js'
@@ -29,6 +34,8 @@ import { op, wasiModule } from '@orivon/shim/wasi/tests/support/wasm-module.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 
+/** Whether the installed shim's `node:wasi` keeps a `..` above the preopen `/` in it, as Node does. */
+const rootKeepsDotDot = readFileSync(join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim/wasi/node-wasi.ts'), 'utf8').includes('staysAtRoot')
 const ORIGIN = 'https://wasi-host-e2e.orivon.test'
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const GREETING = 'hello from wasi'
@@ -131,9 +138,10 @@ const READ_BACK_SCRIPT = `
 (async () => {
   try {
     const bytes = await window.orivon.fs.readFile('greeting.txt')
-    window.__wasiReadBack = new TextDecoder().decode(bytes)
+    const escaped = await window.orivon.fs.stat('escape').then(() => true, () => false)
+    window.__wasiReadBack = { greeting: new TextDecoder().decode(bytes), escaped }
   } catch (error) {
-    window.__wasiReadBack = 'threw ' + String(error)
+    window.__wasiReadBack = { greeting: 'threw ' + String(error), escaped: false }
   }
 })()
 `
@@ -165,7 +173,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('a pinned app runs a WASI program whose file calls reach the real broker through JSPI, and whose escape is refused', async () => {
+it('a pinned app runs a WASI program whose file calls reach the real broker through JSPI, and whose climb out of its directory stays confined', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     await runPhase('WASI host', async (check) => {
@@ -194,22 +202,29 @@ it('a pinned app runs a WASI program whose file calls reach the real broker thro
       // so ADR-0045's filter never sees them), and the WebAssembly.Suspending
       // check reads a plain browser global. Both stay safe through
       // evaluateRetrying directly.
-      const outcome = await evaluateRetrying(view, async (): Promise<{ run: WasiRunResult, jspi: boolean }> => {
+      const outcome = await evaluateRetrying(view, async (): Promise<{ named: WasiRunResult, run: WasiRunResult, jspi: boolean }> => {
         const jspi = typeof (WebAssembly as unknown as { Suspending?: unknown }).Suspending === 'function'
-        const run = await (globalThis as unknown as { wasiE2e: { run: () => Promise<WasiRunResult> } }).wasiE2e.run()
-        return { run, jspi }
+        const program = (globalThis as unknown as { wasiE2e: { run: (guest: string) => Promise<WasiRunResult> } }).wasiE2e
+        const named = await program.run('/data')
+        const run = await program.run('/')
+        return { named, run, jspi }
       }, 40_000)
 
       // The read-back call DOES reach window.orivon.fs, so it has to run as
       // a real <script src> from the pinned bundle rather than inline here
       // (see pinFixture's and READ_BACK_SCRIPT's own doc comments).
-      const readBack = await runPinnedCheck<string>(view, '/__check-read-back.js', '__wasiReadBack', 40_000)
+      const readBack = await runPinnedCheck<{ greeting: string, escaped: boolean }>(view, '/__check-read-back.js', '__wasiReadBack', 40_000)
 
       check('the app tab\'s Chromium has JSPI', outcome.jspi, JSON.stringify(outcome))
-      check('the program ran to proc_exit without the host throwing', outcome.run.error === undefined, JSON.stringify(outcome))
-      check('every file call succeeded and the escape attempt came back NOTCAPABLE (exit code 76)', outcome.run.exitCode === 76, JSON.stringify(outcome))
+      check('the program ran to proc_exit without the host throwing', outcome.run.error === undefined && outcome.named.error === undefined, JSON.stringify(outcome))
+      check('under the preopen /data every file call succeeded and the escape attempt came back NOTCAPABLE (exit code 76)', outcome.named.exitCode === 76, JSON.stringify(outcome))
+      if (rootKeepsDotDot) {
+        check('under the preopen / the climb stays at the root, as in Node: exit code 0, and the file is in the app\'s own files', outcome.run.exitCode === 0 && readBack.escaped, JSON.stringify({ outcome, readBack }))
+      } else {
+        check('under the preopen / the escape attempt came back NOTCAPABLE (exit code 76), and no file was made', outcome.run.exitCode === 76 && !readBack.escaped, JSON.stringify({ outcome, readBack }))
+      }
       check('fd 1 reached the page console, one entry per line', outcome.run.stdout.includes('done'), JSON.stringify(outcome))
-      check('the bytes the program wrote are in the app\'s own files, read back through orivon.fs', readBack === GREETING, readBack)
+      check('the bytes the program wrote are in the app\'s own files, read back through orivon.fs', readBack.greeting === GREETING, readBack.greeting)
     })
   } finally {
     await closeElectronApp(app)

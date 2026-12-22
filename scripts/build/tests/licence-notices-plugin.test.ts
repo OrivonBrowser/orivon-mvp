@@ -134,7 +134,7 @@ describe('embeddedPackages', () => {
     const notices = dirs.map((dir) => noticeOf(dir, dir))
     expect(notices.every((notice) => notice !== undefined && notice.texts.length > 0), 'a package of the runtime has no notice').toBe(true)
     const text = renderNotices(notices.flatMap((notice) => notice === undefined ? [] : [notice]))
-    for (const name of ['elliptic', 'bn.js', 'browserify-sign', 'sha.js', 'ripemd160', 'pako', 'browserify-zlib', '@emnapi/core', '@emnapi/runtime', 'os-browserify', '@noble/hashes', 'dns-packet']) {
+    for (const name of ['elliptic', 'bn.js', 'browserify-sign', 'sha.js', 'ripemd160', 'pako', 'browserify-zlib', '@emnapi/core', '@emnapi/runtime', 'os-browserify', '@noble/hashes', 'dns-packet', 'acorn', 'amaro']) {
       expect(text.split('\n').some((line) => line.startsWith(`${name}@`)), `${name}@ has a section`).toBe(true)
     }
   })

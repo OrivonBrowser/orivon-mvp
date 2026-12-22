@@ -57,6 +57,7 @@ describe('failureCode', () => {
     expect(code('sync failed: invalid timestamp')).toBe('clock-behind')
     expect(code('out of sync: 90 seconds behind')).toBe('clock-ahead')
     expect(code('out of sync: 90 seconds behind', 0)).toBe('server-behind')
+    expect(code(`out of sync: ${String(Math.floor(Date.now() / 1000))} seconds behind`, 0)).toBe('no-block')
     expect(code('could not fetch bootstrap: status: 404')).toBe('bootstrap-missing')
     expect(code('could not fetch bootstrap: error sending request')).toBe('bootstrap-unfetched')
     expect(code('syncing took longer than 300 s')).toBe('sync-timeout')
