@@ -675,8 +675,9 @@ Wayland).
 - **The data file** is [`packaging/appimagehub/Orivon_Browser`](../../packaging/appimagehub/Orivon_Browser): named after the
   desktop file's `Name` with the space an underscore, and holding one line, the repository's address.
 - **Not checked here.** `appdir-lint.sh` and the Hub's own screenshot and offline runs; the Hub's pull request shows them.
-  An AppImage built with this electron-builder starts with `--no-sandbox` (its desktop entry says so), and on Ubuntu 22.04
-  and later needs `libfuse2` (section Caveats); the Hub's test machine settles whether either stops the listing.
+  The desktop entry inside a built AppImage says `Exec=AppRun %U`, with no `--no-sandbox`: `AppRun` adds that switch only
+  where unprivileged user namespaces are unavailable. The AppImage mounts through FUSE (section Caveats); the Hub's test
+  machine settles whether that stops the listing.
 
 **What the owner does once.** Open a pull request to `AppImage/appimage.github.io` that adds only the file
 `data/Orivon_Browser`, with the content of `packaging/appimagehub/Orivon_Browser`. One file per pull request: the Hub's
@@ -775,11 +776,11 @@ tag when it has none); and `~/.local/bin/orivon`, a link to the launcher, only w
 unpacking happen in a working folder inside `~/.local/lib/orivon/`, on the same filesystem as the install and not under
 `/tmp`, which is often memory and may refuse to run programs.
 
-**Why it is unpacked.** An AppImage, mounted or unpacked into a temporary folder, costs about two seconds on every
+**Why it is unpacked.** An AppImage, mounted or unpacked into a temporary folder, costs seconds on every
 start beyond what the `.deb` costs (the release workflow times all three on its runner, and `scripts/ci/README.md`
 section Timing a start says how to read it), and a click that takes seconds is what a person judges Orivon by. Unpacked once at install
-time, the program starts from disk as the deb's does, with no FUSE at all, so a computer without `libfuse2` (Ubuntu
-since 22.10) needs nothing installed either. The launcher starts the unpacked app's `AppRun`, not its `orivon` binary:
+time, the program starts from disk as the deb's does, with no FUSE at all, so it also runs where an AppImage cannot
+mount (section Caveats). The launcher starts the unpacked app's `AppRun`, not its `orivon` binary:
 electron-builder's `AppRun` sets the search paths the app's libraries need and adds `--no-sandbox` only where
 unprivileged user namespaces are unavailable (Ubuntu 24.04 restricts them), which the unpacked tree needs because its
 `chrome-sandbox` cannot be setuid root in a home folder. The unpacked app has no `APPIMAGE` in its environment: it is
@@ -941,20 +942,13 @@ and macOS' default-app lists (`docs/open-questions.md` A328).
 
 ## Caveats
 
-**AppImage needs `libfuse2` on Ubuntu 22.10+.** Ubuntu dropped `libfuse2` from the default
-install starting around 22.04/22.10, and classic (type 2) AppImages need it to mount themselves
-at launch, and without it the AppImage fails to start, often with a terse `dlopen(): error
-loading libfuse.so.2` rather than an obviously-actionable message. Fix on the user's end:
-`sudo apt install libfuse2` (or `libfuse2t64` on very recent Debian/Ubuntu, which renamed the
-package during the 64-bit time_t transition). The one-line install (section Windows and macOS) unpacks the AppImage once
-and never mounts it, so it needs no `libfuse2`.
-> **This may not apply to every version.** electron-builder's own AppImage docs state that from
-> electron-builder 27 the default AppImage runtime is a static, FUSE3-compatible build that does
-> not require host-level FUSE at all, specifically for distros like Ubuntu 24.04+ that this exact
-> problem affects. This project pins `^26.15.3`, not v27, and whether 26.15.3's AppImage runtime
-> already carries the static FUSE3 build has not been checked. **Don't delete
-> this caveat on the assumption it's obsolete; confirm against the installed version and test on
-> a `libfuse2`-less system before deciding it doesn't apply.**
+**An AppImage mounts itself through FUSE.** Its runtime is the static one of
+[type2-runtime](https://github.com/AppImage/type2-runtime) (`toolsets.appimage` in `electron-builder.yml`), so it asks
+the computer for no library, but it does need `/dev/fuse` and a setuid `fusermount3` or `fusermount` (package `fuse3` or
+`fuse`). Without them, as in many containers, it prints `Cannot mount AppImage`, exits 127 and names
+`--appimage-extract-and-run`, which unpacks it into a temporary folder and runs it from there;
+`APPIMAGE_EXTRACT_AND_RUN=1` does the same. The one-line install (the Linux one-line install
+paragraph of section Windows and macOS) unpacks the AppImage once and never mounts it.
 
 **The `chrome-sandbox` SUID error.** Chromium's sandbox needs a small helper binary,
 `chrome-sandbox`, owned by `root` with the SUID bit set (`4755`), so it can set up an
@@ -970,7 +964,7 @@ places `chrome-sandbox` on a normal read-write filesystem where `dpkg` can and d
 permissions correctly at install time, so the sandbox works as intended without extra flags. The one-line install's
 unpacked tree is in the same position (a home folder cannot hold a setuid-root helper): its launcher starts electron-builder's
 `AppRun`, which gives Chromium the namespace sandbox where unprivileged user namespaces work and adds `--no-sandbox` only
-where they do not.
+where they do not. The AppImage itself starts through the same `AppRun`.
 
 **The oldest Linux it runs on is Electron's, not the build machine's.** A binary compiled
 against a newer glibc fails to launch on an older system (`version 'GLIBC_2.xx' not found`).
@@ -1010,11 +1004,33 @@ stays a `require` call where it asks (`build.commonjsOptions.ignore` in the main
 undici loads only when its SQLite cache store is made), so a host does not load it at start. The Node shim is the
 package `@orivon/shim`, a `devDependency` like the rest, and the packages it stands on are its own dependencies.
 
+The builds write their JavaScript in ASCII alone, with every other character escaped: V8 keeps a source text at one byte
+a character only while it has nothing outside Latin-1, and the main bundle loads at every start
+([`scripts/build/bundles/`](../../scripts/build/bundles/README.md)).
+
 ### Compiled code cache
 
-The main bundle is one large script that V8 would compile from scratch at every start. `src/main/start.ts` turns on
-Node's compile cache before it requires the bundle (`src/main/launch/compile-cache.ts`), and the next start reads the
-compiled form back. It is kept in `compiled-code-cache/` in the data directory the default profile uses, one folder for
+The main bundle is one large script that V8 would compile from scratch at every start. A package ships its compiled
+form, and every other build keeps one of its own.
+
+**In a package.** While electron-builder packs, `beforePack` (`scripts/build/shipped-code.mjs`) runs the installed
+Electron as Node over `out/main/index.js` and writes `index.js.v8-data` (V8's cached data of the outer code) and
+`index.js.v8-data.json` (the SHA-256 of the source and of the data) beside it, inside `app.asar`.
+`src/main/launch/shipped-code.ts` compiles with that data only after both hashes match, since V8 checks no more than the
+source's length and the data carries no checksum (ADR-0123).
+
+- **Only for the packing machine's own system and processor.** V8's data is made by the Electron that will load it, so
+  a package for another one gets none, and the build says so. A macOS release packs Apple silicon and Intel on one
+  machine: only that machine's kind has the data.
+- **Only in a package.** `npm run build`, `npm run dev`, the end-to-end build and a run from source have none, and
+  every build first removes what a pack left in `out/`.
+- **The fallback.** With no data, silently; with data that cannot be used (a hash that differs, data V8 refuses, as
+  under some `--js-flags`), after one `[orivon] shipped compiled code not used` line: the start loads the bundle through
+  Node's compile cache, below. A start that uses the data does not turn that cache on.
+- The start-up line says which it was, in `compiled`: `shipped`, `folder` or `none`.
+
+**Everywhere else.** `src/main/start.ts` turns on Node's compile cache before it requires the bundle
+(`src/main/launch/compile-cache.ts`), and the next start reads the compiled form back. It is kept in `compiled-code-cache/` in the data directory the default profile uses, one folder for
 every profile and private session, since compiled code is the same for all of them. It holds compiled code only, no
 personal data, and deleting it costs one slower start.
 
@@ -1029,7 +1045,7 @@ personal data, and deleting it costs one slower start.
   the same user is not defended against (`docs/architecture/security-model.md` T24).
 - **Never stops a start.** A cache that cannot be opened or trusted is one `[orivon] compile cache not used` line,
   with the reason, and a start that compiles as before; `NODE_DISABLE_COMPILE_CACHE=1` switches it off.
-- **Not covered by the integrity check on `app.asar`.** A same-user process that can write the folder can have the main
+- **Not covered by the integrity check on `app.asar`**, unlike a package's own data. A same-user process that can write the folder can have the main
   process run code of its choosing; that risk is accepted, provisionally (`docs/architecture/security-model.md` T24).
 
 The shell scheme and the internal scheme are registered with `codeCache`, so V8 also keeps the compiled scripts of the

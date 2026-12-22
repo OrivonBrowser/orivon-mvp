@@ -8,6 +8,7 @@ dropped after 30 days) and the run marker (`running.json`) that says whether the
 `dumps.ts` and `dump-files.ts` the native crash dumps Crashpad leaves; `diagnostics-service.ts` composes them for one
 run. The report: `diagnostics-facts.ts` shapes the `diagnostics` block, `gpu-reading.ts` parses what Chromium reports about the graphics setup (the feature map, the device list and the names of a device) for every reader of it, `webgpu-state.ts` says whether WebGPU works and why not (the block carries its state and reason code, and the WebGPU question's default with the counts of sites allowed and blocked, `siteAnswerCounts`; `orivon://gpu` shows its sentence), the start-up record (`../startup/startup-marks.ts`: the marks of this start and each hook's duration) and the main process's stalls (`browser.mainStalls`: counts of 1 s and 5 s or more, and the longest, in milliseconds), `report-payload.ts` builds the body and cuts
 every field to the length the server accepts, `address-redact.ts` cuts an address in a log line to its scheme and the kind of its site, `report-text.ts` writes the Markdown for "Copy as text",
+`eth-names-facts.ts` shapes `ethNames`, why `.eth` names do or do not open (the verifier's counts and states, `../verifier/eth-report.ts`, cut to numbers and words from fixed lists, and the same group as plain sentences for the form and the copied text),
 `report-channel.ts` posts and reads the status, `sent-reports.ts` keeps the list of what was sent, and
 `report-domain.ts` is what [`orivon://report`](../../renderer/pages/report/) may ask. `diagnostics-runner.ts` (which also exports `noteWindowSystemEnd`, for the shell window's `closed` handler) and
 `report-runner.ts` connect all of it to Electron. Everything is under `<userData>/diagnostics/`, so a private
@@ -21,7 +22,7 @@ is pure, or reads and writes plain files, and runs under plain vitest.
 **What it depends on.** `electron` (the runners); [`../pages/`](../pages/) (the internal-domain type, the page ids);
 [`../shell/`](../shell/) (the window registry and the shell scheme, types and one constant, and `tab-tunnel-facts.ts`'s counts of the tabs' tunnel choices, which reach `../route/` for their names); [`../settings/`](../settings/)
 (the setting names, to pick which ones a report states); [`../launch/unpacked-app-image.ts`](../launch/unpacked-app-image.ts) (the `appimage` channel); [`../graphics/`](../graphics/) (`x11-vulkan-runner.ts`'s reading of what the WebGPU-on-X11 setting did and which Ozone platform Orivon draws through, which `report-runner.ts` hands to the report; `x11-vulkan.ts`'s rule for where the setting is offered and its reading type, which `webgpu-state.ts` and `diagnostics-facts.ts` use); [`../../telemetry/mode.ts`](../../telemetry/mode.ts) (where
-reports go, and the test-build override); [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the write that lands whole or not at all); [`../registry.ts`](../registry.ts) (the `Subsystem` type); [`../sessions/network-service-restart.ts`](../sessions/network-service-restart.ts) (`isNetworkServiceEnd`, which tells the network service's end from another process's, and `RestartCounts`, the restart counts a report states) and [`../sessions/network-service-hold.ts`](../sessions/network-service-hold.ts) (the process's hold, whose counts `report-runner.ts` reads); [`../route/proxy-mirror/mirror-status.ts`](../route/proxy-mirror/mirror-status.ts) (whether the system's proxy settings are copied into the sessions, and why not, as fixed words); [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts) (`MASK`, the mask every shown address and every scrubbed secret goes through, which `secret-scrub.ts` and `address-redact.ts` import and nothing else of the host).
+reports go, and the test-build override); [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the write that lands whole or not at all); [`../registry.ts`](../registry.ts) (the `Subsystem` type); [`../sessions/network-service-restart.ts`](../sessions/network-service-restart.ts) (`isNetworkServiceEnd`, which tells the network service's end from another process's, and `RestartCounts`, the restart counts a report states) and [`../sessions/network-service-hold.ts`](../sessions/network-service-hold.ts) (the process's hold, whose counts `report-runner.ts` reads); [`../route/proxy-mirror/mirror-status.ts`](../route/proxy-mirror/mirror-status.ts) (whether the system's proxy settings are copied into the sessions, and why not, as fixed words); [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts) (`MASK`, the mask every shown address and every scrubbed secret goes through, which `secret-scrub.ts` and `address-redact.ts` import; the fixed words for a light client's failure (`helios-errors.ts`) and a server's outcome (`server-tally.ts`), which `eth-names-facts.ts` imports; and nothing else of the host); [`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts) (`ethNamesReading`) and [`../privacy/install-privacy-net.ts`](../privacy/install-privacy-net.ts) (`secureDnsAnswering`), which `report-runner.ts` reads.
 
 **What it must never import.** [`../../renderer/`](../../renderer/), and anything that could reach the person's
 files, passwords or browsing: a report is built from the facts passed to it, never from a store read here.
@@ -48,23 +49,7 @@ which can name a site or a file, as the report says of any line (main's name ori
 the one that also runs code that prints what it likes, and is treated apart (below). A private session's log, with them, goes with
 its directory.
 
-**A host's lines are collapsed and capped for the log's sake.** A line a host prints again and again, such as the light client's
-refresh failure at every retry, is written once; the identical lines after it (same stream, same text, a stack counting as one) are
-counted, and one line says "the line above repeated N times" when a different line comes, when the minute ends or when the app
-quits, so a failure that never changes costs two lines a minute instead of twelve. Repeats do not count against the allowance; the
-line that counts them does, and is never refused. A host keeps at most 60 lines a minute written as they come, shared by its two
-streams and by every process it is forked as. At the first line past that, one marker line says so at once ("more than 60 lines this
-minute"); the rest are counted, the last 5 entries of them are kept, and when the minute ends they are written with the count, so
-the lines nearest a failure are in the log even when a flood came before them. It bounds the 1000-line ring against a host that
-loops, so a few minutes of main's own lines are not pushed out by one host. An entry (a stack) is never cut. `hostForker` has
-`HostLog.flush()` run on `will-quit`, from a listener placed ahead of this folder's own, which writes the log file out and ends the
-run: what a host held back is then in the file, not lost with the process. A host whose switch (`ORIVON_VERIFIER_LOG`,
-`ORIVON_IPFS_NODE_LOG`, `ORIVON_SWARM_NODE_LOG`, `ORIVON_NYM_TUNNEL_LOG`, each `=1`) is on is neither collapsed, capped nor
-filtered: a developer running from a terminal sees everything the host prints. The 60 is *provisional*. A host writes mainly one
-line per site mounted, one per file of 256 KiB or more and one per failure, so only a failure flood reaches 60 a minute.
-A source run of the Swarm end-to-end spec (six sites mounted, one large file read, 13 s) made the verifier host write 6 lines, 4 within
-one second; the smoke run, which loads no `.eth` name, made it write none, and the other hosts ran in neither. A real person's log
-would settle the number.
+**A host's lines are collapsed and capped** so one that loops cannot push main's own lines out of the ring ([`DESIGN.md`](DESIGN.md)).
 
 **The Nym tunnel's host writes only its own lines to the log**, so a library's lines that could name where an app connects never reach it: [`DESIGN.md`](DESIGN.md) says how.
 

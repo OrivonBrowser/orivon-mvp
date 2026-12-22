@@ -36,8 +36,8 @@ describe.skipIf(!LIVE)('the light client on a computer whose clock is behind, li
     const root = await checkpoint()
     const servers = [...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc]
     const reach = allowlisted(servers, async (url, init) => await nodeFetch(url, init), 'the light client')
-    // HEAD is how the clock is measured; with it refused there is no lead to lend, and Helios's own refusal is what remains.
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'HEAD' ? { ...init, method: 'OPTIONS', signal: AbortSignal.abort() } : init), () => {})
+    // OPTIONS is how the clock is measured; with it refused there is no lead to lend, and Helios's own refusal is what remains.
+    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'OPTIONS' ? { ...init, signal: AbortSignal.abort() } : init), () => {})
     await until(client, 'failed', 120_000)
     expect(client.status()).toMatchObject({ state: 'failed', reason: CLOCK_BEHIND_REASON })
     expect(heliosClockLead()).toBe(0)
@@ -67,7 +67,7 @@ describe.skipIf(!LIVE)('the light client on a computer whose clock is ahead, liv
     const root = await checkpoint()
     const servers = [...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc]
     const reach = allowlisted(servers, async (url, init) => await nodeFetch(url, init), 'the light client')
-    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'HEAD' ? { ...init, method: 'OPTIONS', signal: AbortSignal.abort() } : init), () => {})
+    const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, async (url, init) => await reach(url, init?.method === 'OPTIONS' ? { ...init, signal: AbortSignal.abort() } : init), () => {})
     await until(client, 'failed', 120_000)
     expect(client.status()).toMatchObject({ state: 'failed', reason: CLOCK_AHEAD_REASON })
     expect(heliosClockLead()).toBe(0)

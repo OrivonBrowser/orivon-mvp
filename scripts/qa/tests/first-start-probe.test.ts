@@ -3,16 +3,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DiagnosticsService } from '../../../src/main/diagnostics/diagnostics-service.js'
-import { startupLine } from '../../../src/main/startup/startup-marks.js'
+import { LOG_MESSAGE_LIMIT } from '../../../src/main/diagnostics/log-ring.js'
+import { STARTUP_LINE_CAP_MS, startupLine } from '../../../src/main/startup/startup-marks.js'
 import type { StartupRecord } from '../../../src/main/startup/startup-marks.js'
 import { STARTUP_PROFILE_ENV as APP_PROFILE_ENV } from '../../../src/main/startup/startup-profile.js'
 import {
-  anyFailed, appVersionOf, browserPid, cpuProfileFile, formatReport, formatTable, linkTree, numericLeaves, parseArgs, parseStartupRecord, readAsarFile, readProfileLog, seriesStats, stats, STARTUP_PROFILE_ENV
+  anyFailed, appVersionOf, browserPid, cpuProfileFile, formatReport, formatTable, linkTree, numericLeaves, parseArgs, parseStartupRecord, readAsarFile, readProfileLog, RECORD_WAIT_MS, seriesStats, stats, STARTUP_PROFILE_ENV
 } from '../first-start-probe.mjs'
 
 describe('parseArgs', () => {
   it('takes the executable and defaults to five runs', () => {
     expect(parseArgs(['/opt/Orivon/orivon'])).toEqual({ executable: '/opt/Orivon/orivon', runs: 5, json: undefined, label: undefined, offline: false, profile: undefined, appArgs: [] })
+    expect(() => parseArgs(['orivon', '--budget'])).toThrow('--budget needs --bare')
+    expect(parseArgs(['orivon', '--bare', 'electron', '--budget'])).toMatchObject({ bare: 'electron', budget: true })
   })
 
   it('reads the switches in any order and hands everything after -- to the app', () => {
@@ -105,7 +108,7 @@ describe('the startup record of a build that prints nothing', () => {
   it('is read from the log file the app writes in its profile, written as the app writes it', () => {
     const root = profile()
     const written: StartupRecord = {
-      schema: 1, base: 'process-creation', complete: true, firstRun: true, electron: '44.0.0', app: '0.1.0', packaged: true,
+      schema: 2, base: 'process-creation', complete: true, firstRun: true, electron: '44.0.0', node: '24.0.0', app: '0.1.0', packaged: true, launch: 'installed', compiled: 'shipped',
       marks: { entry: 100 } as StartupRecord['marks'], hooks: []
     }
     const service = new DiagnosticsService({
@@ -113,9 +116,9 @@ describe('the startup record of a build that prints nothing', () => {
       randomBytes: () => Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]), pid: 1
     })
     service.log('log', 'something else')
-    service.log('log', startupLine(written))
+    service.log('log', startupLine(written, LOG_MESSAGE_LIMIT))
     service.flush()
-    expect(parseStartupRecord(readProfileLog(root))).toEqual(written)
+    expect(parseStartupRecord(readProfileLog(root))).toEqual({ ...written, hooks: {}, leftOut: {} })
   })
 
   it('is nothing while the app has written no log, and is not found in an empty profile', () => {
@@ -303,5 +306,32 @@ describe('browserPid', () => {
   it('is the launched process itself when no helper of its own runs', () => {
     expect(browserPid(100, table.filter((entry) => entry.pid < 103))).toBe(100)
     expect(browserPid(300, table)).toBe(300)
+  })
+})
+
+describe('the start-up record in the statistics and the table', () => {
+  const run = (record: object | null): object => ({ shellMs: 1, extensionMs: 2, record })
+  const schema1 = { schema: 1, marks: { entry: 100, extensionsSeeded: null }, hooks: [{ name: 'broker', phase: 'afterReady', ms: 4 }] }
+  const schema2 = { schema: 2, marks: { entry: 100 }, hooks: { afterReady: { broker: 4 } }, leftOut: { afterReady: { count: 2, ms: 1 } } }
+
+  it('gives the same rows for a build that prints schema 1 as for one that prints schema 2', () => {
+    const rows = ['shellMs', 'extensionMs', 'startup.schema', 'startup.marks.entry']
+    expect(Object.keys(seriesStats([run(schema1)]))).toEqual(rows)
+    expect(Object.keys(seriesStats([run(schema2)]))).toEqual(rows)
+  })
+
+  it('says how many launches gave no record', () => {
+    const runs = [run(schema2), run(null)]
+    const result = {
+      executable: 'orivon', os: { platform: 'linux', arch: 'x64' }, date: 'today', runsPerSeries: 2,
+      first: { runs, stats: seriesStats(runs) }, next: { warmup: run(null), runs: [run(null), run(null)], stats: seriesStats([run(null), run(null)]) }
+    }
+    const report = formatReport(result)
+    expect(report).toMatch(/no start-up record +1\/2/)
+    expect(report).toMatch(/no start-up record +2\/2/)
+  })
+
+  it('waits longer than the app may take to print its line', () => {
+    expect(RECORD_WAIT_MS).toBeGreaterThan(STARTUP_LINE_CAP_MS)
   })
 })

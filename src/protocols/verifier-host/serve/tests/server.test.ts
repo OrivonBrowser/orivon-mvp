@@ -17,6 +17,7 @@ import { ShellRelay } from '../shell-relay.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
+import type { EthPageLoad } from '../../protocol.js'
 import { RoutedSites, Sites } from '../sites.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
@@ -100,6 +101,8 @@ const site: MountedSite = {
     opened.push(p)
     openedBehind.push(behind === true)
     if (p === '/file-root') return fileRoot(r)
+    if (p === '/slow.html') throw new ResolutionError('unavailable', 'no answer in time')
+    if (p === '/off.html') throw Object.assign(new ResolutionError('unavailable', 'the node is off'), { lasting: true })
     if (p === '/sub' || p === '/sub/') return await openPath(folderSource, folder.root, p, r, signal ?? new AbortController().signal, () => {})
     return p === '/stream.bin' ? streamed(signal) : open(p, r)
   },
@@ -131,9 +134,10 @@ const certificate = createRunCertificate()
 const OWN_TOKEN = 'a-secret-chosen-for-this-run'
 let server: Server
 let port: number
+const ethPages: EthPageLoad[] = []
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }))
+  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }), (load) => { ethPages.push(load) })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -368,6 +372,15 @@ describe('the .eth loopback server', () => {
     expect(flakyResolves.get(host)).toBe(2)
   })
 
+  it('loads a page again by itself when its content did not arrive, a few times further apart, and never a failure that will not pass', async () => {
+    const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+    const refresh = async (path: string, headers: Record<string, string> = DOCUMENT): Promise<string | undefined> => /http-equiv="refresh" content="(\d+)"/.exec((await get(path, { headers })).body.toString())?.[1]
+    expect([await refresh('/slow.html'), await refresh('/slow.html'), await refresh('/slow.html'), await refresh('/slow.html')]).toEqual(['5', '20', '60', undefined])
+    expect(await refresh('/off.html')).toBeUndefined()
+    expect(await refresh('/missing.html')).toBeUndefined()
+    expect(await refresh('/slow.html?frame', { ...DOCUMENT, 'sec-fetch-dest': 'iframe' })).toBeUndefined()
+  })
+
   it('sends none of a small file that fails verification part-way: the error page instead', async () => {
     const reply = await get('/bad.js')
     expect(reply.status).toBe(502)
@@ -558,5 +571,32 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 
   it('does not hold a file against the leaf of a path that does not exist', async () => {
     expect((await get('/missing.js', { headers: { [EXPECT_LEAF_HEADER]: await leafOfFile('/app.js') } })).status).toBe(404)
+  })
+})
+
+describe('what the server says of a .eth page load', () => {
+  const navigation = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  async function load (host: string, path = '/', headers: Record<string, string> = navigation): Promise<EthPageLoad[]> {
+    ethPages.length = 0
+    await get(path, { host, headers })
+    return [...ethPages]
+  }
+
+  it('says it opened, with no name and no address', async () => {
+    expect(await load('site.eth')).toEqual([{ type: 'eth-page', result: 'opened', ms: expect.any(Number) }])
+  })
+
+  it('says the name failed, with the failure code', async () => {
+    expect(await load('gone.eth')).toEqual([{ type: 'eth-page', result: 'name', failure: 'not-found', ms: expect.any(Number) }])
+    expect(await load('syncing.eth')).toEqual([{ type: 'eth-page', result: 'name', failure: 'not-synced', ms: expect.any(Number) }])
+  })
+
+  it('says the content failed once the name was proven', async () => {
+    expect(await load('site.eth', '/no-such-page')).toEqual([{ type: 'eth-page', result: 'content', failure: 'not-found', ms: expect.any(Number) }])
+  })
+
+  it('says nothing of a request that is not a page load', async () => {
+    expect(await load('site.eth', '/app.js', {})).toEqual([])
+    expect(await load('gone.eth', '/', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' })).toEqual([])
   })
 })

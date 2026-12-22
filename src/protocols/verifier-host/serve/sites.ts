@@ -8,6 +8,8 @@ import { GatewaysOffered, ResolutionError } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { Slots } from '../../resolution/slots.js'
+import { watchMount } from '../mount-progress.js'
+import { MountDeadline } from './mount-deadline.js'
 import type { FetchRoute, TunnelRoute } from '../protocol.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
@@ -22,7 +24,7 @@ export const STALE_SERVE_MS = 10 * 60_000
 /** A failed re-prove is not retried instantly -- this paces the retries a
  * burst of requests past the TTL would otherwise each trigger. */
 export const FAILURE_TTL_MS = 5_000
-/** A light client fed a lie it keeps rejecting retries for over a minute; a tab gets its answer sooner. */
+/** A light client fed a lie it keeps rejecting retries for over a minute; a tab gets its answer sooner. Content that keeps arriving may take longer (`mount-deadline.ts`). */
 export const MOUNT_TIMEOUT_MS = 45_000
 /** Names kept at once, the least recently used dropped first: any page can make the host look up any number of names. */
 export const MAX_SITES = 64
@@ -33,6 +35,20 @@ export const MAX_CONCURRENT_MOUNTS = 4
 
 /** What a mount was doing when its time ran out: the log says it, so a name that never loads says where it stopped. */
 type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its content'
+
+const failedContent = new WeakSet<object>()
+
+/** Whether a mount that threw `error` had proved the name and was loading its content. */
+export function failedLoadingContent (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && failedContent.has(error)
+}
+
+const timedOut = new WeakSet<object>()
+
+/** Whether a mount that threw `error` ran out of time while it was loading content. */
+export function timedOutLoadingContent (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && timedOut.has(error)
+}
 
 export interface SiteRecord {
   readonly site: MountedSite
@@ -222,15 +238,32 @@ export class Sites {
   }
 
   private async mount (host: string, partition: string | undefined): Promise<SiteRecord> {
+    // The light client's first sync is waited for on its own bound, so a slow one leaves the whole deadline to the proof and the content.
+    const waiting = this.registry.ready(host)
+    if (waiting !== undefined) await waiting
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let expired = false
     let stage: MountStage = 'waiting for a free slot'
-    const work = this.mounting.run(async () => {
+    let expire: (afterMs: number) => void = () => {}
+    const out = new Promise<never>((_resolve, reject) => {
+      expire = (afterMs) => {
+        const seconds = String(afterMs / 1000)
+        console.error(`[verifier] a name was not verified within ${seconds} s while ${stage}`)
+        expired = true
+        controller.abort()
+        // A gatherer that gives the person a way on when its time runs out (an offer of gateways) says so in the instant the abort reaches it.
+        work.then(() => {}, (error: unknown) => { if (error instanceof GatewaysOffered) reject(error) })
+        setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${seconds} s`)) }, ABORT_GRACE_MS).unref()
+      }
+    })
+    const watch = new MountDeadline(timeoutMs, (afterMs) => { expire(afterMs) })
+    const work = this.mounting.run(async () => await watchMount(watch, async () => {
       controller.signal.throwIfAborted()
       stage = 'proving the name'
       const resolved = await this.registry.resolve(host, controller.signal)
       stage = 'loading its content'
+      watch.loadingContent()
       const site = await this.registry.mount(resolved.name, resolved.records, controller.signal, partition, (gatherer) => {
         if (controller.signal.aborted) return
         try {
@@ -240,20 +273,17 @@ export class Sites {
         }
       })
       return { site, resolver: resolved.resolver, mountedAt: this.now() }
-    })
-    const deadline = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        console.error(`[verifier] a name was not verified within ${String(timeoutMs / 1000)} s while ${stage}`)
-        controller.abort()
-        // A gatherer that gives the person a way on when its time runs out (an offer of gateways) says so in the instant the abort reaches it.
-        work.then(() => {}, (error: unknown) => { if (error instanceof GatewaysOffered) reject(error) })
-        setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${String(timeoutMs / 1000)} s`)) }, ABORT_GRACE_MS).unref()
-      }, timeoutMs)
-    })
+    }))
     try {
-      return await Promise.race([deadline, work])
+      return await Promise.race([out, work])
+    } catch (error) {
+      if ((stage as MountStage) === 'loading its content' && typeof error === 'object' && error !== null) {
+        failedContent.add(error)
+        if (expired) timedOut.add(error)
+      }
+      throw error
     } finally {
-      clearTimeout(timer)
+      watch.stop()
     }
   }
 }

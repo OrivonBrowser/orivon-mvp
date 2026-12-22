@@ -37,6 +37,8 @@ export interface Quad9FallbackDeps {
   /** Forgets every address looked up so far, in the sessions that matter. */
   readonly clearCaches: () => Promise<void>
   readonly online: () => boolean
+  /** The network was seen to come back. */
+  readonly reconnected?: () => void
   readonly log: (line: string) => void
   /** Runs `task` every `ms` until the returned function is called. */
   readonly every: (task: () => void, ms: number) => () => void
@@ -45,6 +47,8 @@ export interface Quad9FallbackDeps {
 export interface Quad9Fallback {
   start: () => void
   stop: () => void
+  /** Who the lookups ask now: Quad9 (`secure`) or this computer's DNS (`fallback`). */
+  mode: () => 'secure' | 'fallback'
 }
 
 export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
@@ -85,6 +89,7 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
   const runCheck = (): void => { check().catch((error: unknown) => { console.error('[privacy] the Secure DNS check failed:', error) }) }
 
   return {
+    mode: () => mode,
     start: () => {
       stopped = false
       mode = 'secure'
@@ -95,7 +100,10 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
         deps.every(() => { runCheck() }, QUAD9_CHECK_MS),
         deps.every(() => {
           const now = deps.online()
-          if (now && !wasOnline) runCheck()
+          if (now && !wasOnline) {
+            runCheck()
+            deps.reconnected?.()
+          }
           wasOnline = now
         }, ONLINE_POLL_MS)
       ]

@@ -122,3 +122,27 @@ describe('isFromHost, for a question about the addresses of a name', () => {
     expect(isFromHost({ type: 'address-lookup', id: 3, host: 'gateway.example', ...fields })).toBe(false)
   })
 })
+
+describe('isFromHost, for what a bug report counts', () => {
+  const server = { role: 'execution', place: 1, answered: 2, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }
+
+  it.each([
+    { type: 'eth-servers', servers: [server] },
+    { type: 'eth-page', result: 'opened', ms: 12 },
+    { type: 'eth-page', result: 'name', failure: 'not-synced', ms: 20_004 },
+    { type: 'status', status: { state: 'failed', reason: 'r', code: 'clock-behind', clockLeadMs: 31_000 } }
+  ])('accepts %j', (message) => {
+    expect(isFromHost(message)).toBe(true)
+  })
+
+  it.each([
+    { type: 'eth-servers', servers: [{ ...server, role: 'other' }] },
+    { type: 'eth-servers', servers: [{ ...server, silent: -1 }] },
+    { type: 'eth-page', result: 'elsewhere', ms: 1 },
+    { type: 'eth-page', result: 'name', failure: 'site.eth', ms: 1 },
+    { type: 'eth-page', result: 'opened', ms: 1.5 },
+    { type: 'status', status: { state: 'failed', reason: 'r', code: 'site.eth' } }
+  ])('refuses %j', (message) => {
+    expect(isFromHost(message)).toBe(false)
+  })
+})

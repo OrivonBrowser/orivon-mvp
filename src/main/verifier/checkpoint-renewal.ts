@@ -5,12 +5,23 @@
 import shippedCheckpoint from './mainnet-checkpoint.json'
 import { chooseCheckpoint, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 import type { Checkpoint, CheckpointChoice } from './checkpoint.js'
-import { CheckpointFetcher, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
-import type { FetchOutcome, FetchProblem } from './checkpoint-fetch.js'
-import { beaconJson } from './checkpoint-fetch-net.js'
+import { CheckpointFetcher, fetchAgreedCheckpoint, MalformedAnswer, NotFoundAnswer } from './checkpoint-fetch.js'
+import { problemOf } from '../../protocols/verifier-host/light-client/rpc-failover.js'
+import { outcomeOf } from '../../protocols/verifier-host/light-client/server-tally.js'
+import type { ServerOutcome } from '../../protocols/verifier-host/light-client/server-tally.js'
+import type { FetchOutcome, FetchProblem, ToldSilence } from './checkpoint-fetch.js'
+import { beaconJson, clockFetch } from './checkpoint-fetch-net.js'
+import { readClocks } from '../../protocols/verifier-host/light-client/clock.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { shippedCheckpointAgeDays, testBeaconApis } from './test-seam.js'
+import { shippedCheckpointAgeDays, testBeaconApis, testRootApis } from './test-seam.js'
+import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
 import type { VerifierStore } from './verifier-store.js'
+
+/** A 404 or a body that does not read is still an answer; an error status is a refusal. */
+function beaconOutcome (error: unknown): ServerOutcome {
+  if (error instanceof NotFoundAnswer || error instanceof MalformedAnswer) return 'answered'
+  return error instanceof Error && / answered \d+$/.test(error.message) ? 'refused' : outcomeOf(problemOf(error))
+}
 
 const SHIPPED_CHECKPOINT = { root: shippedCheckpoint.root, timestamp: slotTimestamp(shippedCheckpoint.slot) }
 
@@ -25,8 +36,17 @@ export interface RenewalDeps {
   /** Puts the host to sleep and starts it again, so that its configuration is built with the checkpoint now chosen. */
   readonly restartHost: () => void
   /** The beacon server the light client bootstraps from, when the person named one (`local`: it is on this computer or a home network, so a request to it must not go through a proxy or a tunnel). Absent: Orivon's. */
-  readonly consensus?: () => { readonly url: string, readonly local: boolean }
+  readonly consensus?: () => { readonly url: string, readonly local: boolean, readonly fallbacks?: readonly string[] }
+  /** Told how each request to one of `servers()` ended, by its place there (from 1): for a bug report. */
+  readonly heard?: (place: number, outcome: ServerOutcome) => void
+  /** The light client's other servers, asked the time when a lead past a day needs a third operator; `local` names those on this computer or a home network. */
+  readonly clockServers?: () => { readonly urls: readonly string[], readonly local: readonly string[] }
 }
+
+/** A wall clock that moved this far against the monotonic one was set, or the computer slept: a lead measured before says nothing now. */
+const CLOCK_SET_MS = 60_000
+/** Under this the person is not told their clock is off. */
+const TOLD_LEAD_MS = 60_000
 
 export class CheckpointRenewal {
   private readonly fetcher = new CheckpointFetcher({
@@ -46,16 +66,97 @@ export class CheckpointRenewal {
   /** The server `unserved` was learned from: another server may serve what this one did not. */
   private bootstrapServer: string | undefined
 
+  /** The last lead the beacon servers' time gave, and where the wall clock stood against the monotonic one then. */
+  private measured: { readonly leadMs: number, readonly broad: boolean, readonly clock: number } | undefined
+
+  /** Where the wall clock stood against the monotonic one when an attempt failed on a clock too far off, or on a wrong date. */
+  private offAt: number | undefined
+
   constructor (private readonly deps: RenewalDeps) {}
+
+  /** A failure that said the clock is too far off says nothing once the clock has been set: it is forgotten, with its wait. */
+  private forgetSetClock (): void {
+    if (this.offAt === undefined || Math.abs(Date.now() - performance.now() - this.offAt) <= CLOCK_SET_MS) return
+    this.offAt = undefined
+    const problem = this.fetcher.lastProblem()
+    if (problem === 'clock-off' || problem === 'wrong-date') this.fetcher.reset()
+  }
+
+  /**
+   * How far this computer's clock is behind the beacon servers', in ms, negative when ahead; 0 until one was measured. It is
+   * forgotten when the clock has since been set, or the computer slept, which the monotonic clock does not count.
+   */
+  private leadMs (): number {
+    if (this.measured !== undefined && Math.abs(Date.now() - performance.now() - this.measured.clock) > CLOCK_SET_MS) this.measured = undefined
+    return this.measured?.leadMs ?? 0
+  }
+
+  /** The lead when three operators agreed on it with none differing, for what a clock moved by two servers alone may not reach; 0 otherwise. */
+  broadLeadMs (): number {
+    const leadMs = this.leadMs()
+    return this.measured?.broad === true ? leadMs : 0
+  }
+
+  /** The time the checkpoint's age is judged by: this computer's, corrected by the lead measured from the beacon servers. */
+  nowSeconds (): number {
+    return Math.floor((Date.now() + this.leadMs()) / 1000)
+  }
+
+  /** The lead to tell the person of: the one applied, or the one too large to apply that the last attempt failed on. Undefined under a minute. */
+  clockLeadMs (): number | undefined {
+    this.forgetSetClock()
+    const leadMs = this.fetcher.lastProblem() === 'clock-off' ? this.fetcher.lastLeadMs() ?? 0 : this.leadMs()
+    return Math.abs(leadMs) < TOLD_LEAD_MS ? undefined : leadMs
+  }
 
   /** The servers asked; a test build may name its own. */
   servers (): readonly string[] {
     return testBeaconApis() ?? DEFAULT_ENDPOINTS.checkpointBeaconApis
   }
 
+  /** The checkpoint servers asked for a block root alongside them; a test build names its own, or none. */
+  rootServers (): readonly string[] {
+    return testBeaconApis() === undefined ? DEFAULT_ENDPOINTS.checkpointRootApis : testRootApis() ?? []
+  }
+
+  /**
+   * The servers that gave nothing to weigh in the last attempt, by the name a person is told: a host, or "your beacon server"
+   * for one they named, whose address may hold a key.
+   */
+  silent (): readonly ToldSilence[] {
+    const own = this.deps.consensus?.().url
+    const orivons = [...this.servers(), ...this.rootServers()]
+    return this.fetcher.lastSilent().map(({ server, problem }) => ({ name: server === own && !orivons.includes(server) ? 'your beacon server' : new URL(server).hostname, problem }))
+  }
+
+  /** When the servers may be asked again, in epoch ms; a past time when they may now. */
+  retryAt (): number {
+    return this.fetcher.nextAttemptAt()
+  }
+
+  /**
+   * A person asked for a name again, or the computer is back online: the wait after a failure ends, unless an attempt began
+   * moments ago.
+   */
+  hurry (): void {
+    this.fetcher.hurry()
+  }
+
+  /** The computer is back online: the wait after a failure ends, and a running host that was started with no checkpoint restarts, which renews it. */
+  networkReturned (): void {
+    this.hurry()
+    if (this.startedWith === undefined && this.deps.hostRunning() && this.due()) this.deps.restartHost()
+  }
+
   /** The server the light client bootstraps from, and the one whose bootstrap a renewed checkpoint must have; a test build's first server stands in for it. It is the person's own when they named one. */
   consensusRpc (): string {
     return testBeaconApis()?.[0] ?? this.deps.consensus?.().url ?? DEFAULT_ENDPOINTS.consensusRpc
+  }
+
+  /** The beacon servers asked for a bootstrap when `consensusRpc()` gives none, as the light client does; a test's servers stand alone. */
+  private bootstrapFallbacks (): readonly string[] {
+    if (testBeaconApis() !== undefined) return []
+    return this.deps.consensus === undefined ? DEFAULT_ENDPOINTS.consensusFallbackRpcs ?? [] : this.deps.consensus().fallbacks ?? []
   }
 
   /** The release's own checkpoint; a test build may take it to be older than it is. */
@@ -72,7 +173,7 @@ export class CheckpointRenewal {
       this.fetcher.reset()
     }
     this.bootstrapServer = server
-    this.chosen = chooseCheckpoint(this.shipped(), this.deps.store().checkpoint(), Math.floor(Date.now() / 1000), MAX_CHECKPOINT_AGE_SECONDS, this.unserved)
+    this.chosen = chooseCheckpoint(this.shipped(), this.deps.store().checkpoint(), this.nowSeconds(), MAX_CHECKPOINT_AGE_SECONDS, this.unserved)
     return this.chosen
   }
 
@@ -94,20 +195,22 @@ export class CheckpointRenewal {
   canStart (): boolean {
     if (this.deps.switchedOff()) return false
     const { chosen } = this
-    if (chosen?.ok === true && Math.floor(Date.now() / 1000) - chosen.checkpoint.timestamp <= MAX_CHECKPOINT_AGE_SECONDS) return true
+    if (chosen?.ok === true && this.nowSeconds() - chosen.checkpoint.timestamp <= MAX_CHECKPOINT_AGE_SECONDS) return true
     return this.choose().ok || this.mayYet()
   }
 
   /** Why the last attempt to renew failed, until one succeeds. */
   problem (): FetchProblem | undefined {
+    this.forgetSetClock()
     return this.fetcher.lastProblem()
   }
 
-  /** Whether every checkpoint at hand has aged out or is one the beacon server has no bootstrap for: a fresh one is wanted. */
+  /** Whether no checkpoint at hand can be used (aged out, one the beacon server has no bootstrap for, or dated after this computer's clock): the servers are asked. */
   private aged (): boolean {
     if (this.deps.switchedOff()) return false
-    const choice = this.choose()
-    return !choice.ok && choice.problem !== 'clock-behind'
+    this.forgetSetClock()
+    // A clock behind the checkpoints is worth asking about too: the servers' time may show they are not ahead of it.
+    return !this.choose().ok
   }
 
   /** Whether a start of the host would renew the checkpoint now: it has aged out, and the servers are not within the wait after a failure. */
@@ -120,6 +223,19 @@ export class CheckpointRenewal {
     return this.aged() && (this.fetcher.mayAttempt() || this.fetcher.busy)
   }
 
+  /** `request` for `url`, noted against the server of `servers()` it asked. */
+  private async counted (url: string, request: Promise<unknown>): Promise<unknown> {
+    const place = [...this.servers(), ...this.rootServers()].findIndex((server) => url.startsWith(`${server}/`)) + 1
+    try {
+      const body = await request
+      this.deps.heard?.(place, 'answered')
+      return body
+    } catch (error) {
+      this.deps.heard?.(place, beaconOutcome(error))
+      throw error
+    }
+  }
+
   /**
    * One attempt to fetch a checkpoint, stored as this install's own with the servers of Orivon's that agreed on it, so that
    * Settings can say where it came from. It counts as a success only if a checkpoint the light client can start from is then at hand: a
@@ -130,17 +246,38 @@ export class CheckpointRenewal {
     const consensus = this.consensusRpc()
     // Only the person's own server can be local; a test build's stand-in beacon servers are asked as they always were.
     const local = testBeaconApis() === undefined && this.deps.consensus?.().local === true ? consensus : undefined
-    const outcome = await fetchAgreedCheckpoint(async (url) => await beaconJson(url, local), this.servers(), consensus, Math.floor(Date.now() / 1000), { unserved: this.unserved })
-    if (!outcome.ok) return outcome
+    const started = Date.now()
+    const outcome = await fetchAgreedCheckpoint(async (url, heard) => await this.counted(url, beaconJson(url, local, heard)), this.servers(), consensus, Math.floor(Date.now() / 1000), {
+      rootOnly: this.rootServers(),
+      bootstrapFallbacks: this.bootstrapFallbacks(),
+      unserved: this.unserved,
+      otherClocks: async (beacons) => {
+        const { urls, local: onThisNetwork } = this.deps.clockServers?.() ?? { urls: [], local: [] }
+        const asked = new Set(beacons.map((url) => new URL(url).origin))
+        const others = urls.filter((url) => !asked.has(new URL(url).origin))
+        return others.length === 0 ? { readings: [], asked: 0 } : await readClocks(others, clockFetch(onThisNetwork))
+      },
+      onLead: ({ ms: leadMs, broad }) => {
+        this.measured = { leadMs, broad, clock: Date.now() - performance.now() }
+        if (Math.abs(leadMs) >= TOLD_LEAD_MS) console.log(`[verifier] this computer's clock is ${String(Math.round(leadMs / 1000))} s behind the beacon servers' (negative: ahead); the checkpoint is judged by their time`)
+      }
+    })
+    for (const { server, problem, detail } of outcome.silent ?? []) console.log(`[verifier] checkpoint: ${displayEndpoint(server)} gave nothing to use (${problem}: ${detail})`)
+    console.log(`[verifier] checkpoint: ${outcome.ok ? `agreed by ${outcome.checkpoint.servers.map((server) => displayEndpoint(server)).join(' and ')}` : `not fetched (${outcome.problem})`} after ${String(Date.now() - started)} ms`)
+    if (!outcome.ok) {
+      if (outcome.problem === 'clock-off' || outcome.problem === 'wrong-date') this.offAt = Date.now() - performance.now()
+      if (outcome.problem === 'clock-off') console.log(`[verifier] no checkpoint: this computer's clock is ${String(Math.round((outcome.leadMs ?? 0) / 1000))} s behind the beacon servers' (negative: ahead), more than is made up for`)
+      return outcome
+    }
     try {
       const { root, timestamp, servers } = outcome.checkpoint
       // The file is copied into every new profile and private session, so it names Orivon's servers only: the person's own address may hold a key.
-      const orivons = this.servers()
-      this.deps.store().saveFetchedCheckpoint({ root, timestamp }, servers.filter((server) => orivons.includes(server)), Math.floor(Date.now() / 1000), this.unserved)
+      const orivons = [...this.servers(), ...this.rootServers()]
+      this.deps.store().saveFetchedCheckpoint({ root, timestamp }, servers.filter((server) => orivons.includes(server)), this.nowSeconds(), this.unserved)
     } catch (error) {
       console.error('[verifier] could not keep the fetched checkpoint:', error)
     }
-    return this.choose().ok ? outcome : { ok: false, problem: 'no-bootstrap' }
+    return this.choose().ok ? outcome : { ok: false, problem: 'no-bootstrap', ...(outcome.silent !== undefined && { silent: outcome.silent }) }
   }
 
   /**
@@ -163,7 +300,7 @@ export class CheckpointRenewal {
   }
 
   /**
-   * Starts renewing when every checkpoint at hand has aged out or is one the beacon server will not bootstrap, and returns
+   * Starts renewing when no checkpoint at hand can be used, and returns
    * the attempt; undefined when there is nothing to renew. Never rejects.
    */
   start (): Promise<void> | undefined {

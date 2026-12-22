@@ -6,6 +6,9 @@
 import type { ContentRoot, PointerStep } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { ResolutionFailure } from '../resolution/records.js'
+import type { LightClientFailure } from './light-client/helios-errors.js'
+import type { ServerCounts } from './light-client/server-tally.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -24,6 +27,8 @@ export interface LightClientConfig {
   /** Asked in order: a request that fails or errors goes to the next. */
   readonly executionRpcs: readonly string[]
   readonly consensusRpc: string
+  /** Beacon servers asked, in order, when `consensusRpc` gives no usable answer. Absent: none, as when the person named their own. */
+  readonly consensusFallbackRpcs?: readonly string[]
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
   /**
@@ -34,6 +39,8 @@ export interface LightClientConfig {
   readonly localEndpoints?: readonly string[]
   /** Whether the execution servers, and the consensus server, are the person's own and not Orivon's (the person's replace Orivon's, they are never added to them). Absent: Orivon's. */
   readonly ownServers?: { readonly execution: boolean, readonly consensus: boolean }
+  /** How far this computer's clock is behind the servers', negative when ahead, as main measured it for the checkpoint; the host's own measurements replace it. Absent: nothing was measured, or the clock is right. */
+  readonly clockLeadMs?: number
 }
 
 /** A mount needs the local node `node` (a kind's name): main starts it if it is not running. */
@@ -103,6 +110,8 @@ export interface HostConfig {
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */
   readonly lightClientOff?: string
+  /** When the reason in `lightClientOff` may have passed, in epoch ms; absent when it does not pass by itself. */
+  readonly lightClientOffRetryAt?: number
   readonly gateways: readonly string[]
   /** Which of `gateways` main found to have no proxy configured, as of this
    * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper
@@ -177,6 +186,8 @@ export interface HostConfig {
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` and `.og` names mapped to content with no light client. */
   readonly fixtures?: Readonly<Record<string, string>>
+  /** Test builds only: how long after the first ask a fixture name answers `not-synced`, as a light client still syncing does. */
+  readonly fixturesNotSyncedMs?: number
   /**
    * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
    * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
@@ -189,14 +200,16 @@ export type LightClientState =
   | { readonly state: 'off' }
   | { readonly state: 'starting' }
   | { readonly state: 'syncing', readonly since: number }
-  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. */
-  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number }
+  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. `clockLeadBroad`: three operators agree on it with none differing, so main lends it to the IPFS node too. */
+  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number, readonly clockLeadBroad?: true }
   /**
    * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
    * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
    * beacon server did not give the bootstrap. Absent when the clock, or one of Orivon's servers, may be the cause.
+   * `code`: the same reason as one fixed word, for a bug report. `clockLeadMs`: what the servers said this computer's clock is behind
+   * theirs by, when this attempt asked them.
    */
-  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
+  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true, readonly code?: LightClientFailure, readonly clockLeadMs?: number }
 
 export interface SiteProvenance {
   readonly host: string
@@ -228,9 +241,19 @@ export type ToHost =
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
+  /** The computer is back online: a light client that failed tries again now. */
+  | { readonly type: 'network-back' }
   | ShellServes
   | RelayToHost
   | AddressAnswer
+
+/** How one load of a `.eth` page ended: opened, or failed while proving the name or while loading its content, and how long it took. No name and no address. */
+export interface EthPageLoad {
+  readonly type: 'eth-page'
+  readonly result: 'opened' | 'name' | 'content'
+  readonly failure?: ResolutionFailure
+  readonly ms: number
+}
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -238,6 +261,9 @@ export type FromHost =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   | { readonly type: 'status', readonly status: LightClientState }
+  /** How each Ethereum server the light client asks has answered since this host started: counts by place in the list, for a bug report. */
+  | { readonly type: 'eth-servers', readonly servers: readonly ServerCounts[] }
+  | EthPageLoad
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   /** A newer finalized checkpoint the light client verified, for the shell to store. */

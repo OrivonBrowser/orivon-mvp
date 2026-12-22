@@ -9,9 +9,13 @@ export const DEFAULT_ENDPOINTS = {
   // resolve on Quad9, the default secure DNS, and give an eth_getProof with no key (tests/live-default-servers.test.ts).
   executionRpcs: ['https://eth.rpc.blxrbdn.com', 'https://ethereum-rpc.publicnode.com', 'https://api.zan.top/eth-mainnet', 'https://ethereum-json-rpc.stakely.io'],
   consensusRpc: 'https://ethereum-beacon-api.publicnode.com',
-  // Asked together, and only when the release's and the stored checkpoint have both aged past the limit: the checkpoint is used
-  // only if every one answers and they agree (checkpoint-fetch.ts). scripts/data/refresh-eth-checkpoint.mjs asks the same two.
+  // Asked, in order, when the one above gives no usable answer (light-client/beacon-failover.ts).
+  consensusFallbackRpcs: ['https://lodestar-mainnet.chainsafe.io'],
+  // Asked together, and only when the release's and the stored checkpoint have both aged past the limit: the checkpoint is
+  // used when two operators name it and none that answers says otherwise (checkpoint-fetch.ts). The last kind answers a
+  // block root and nothing else. scripts/data/refresh-eth-checkpoint.mjs asks the same three.
   checkpointBeaconApis: ['https://ethereum-beacon-api.publicnode.com', 'https://lodestar-mainnet.chainsafe.io'],
+  checkpointRootApis: ['https://mainnet-checkpoint-sync.stakely.io'],
   // Asked in this order while all are healthy. trustless-gateway.link is last because it hangs rather than
   // answers (provisional: it moves back up once it answers again).
   gateways: ['https://ipfs.orbitor.dev', 'https://ipfs.filebase.io', 'https://trustless-gateway.link'],

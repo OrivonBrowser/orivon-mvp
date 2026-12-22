@@ -25,6 +25,7 @@ import { PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS, createQuad9Fallback, probeWithin } 
 import type { Quad9Fallback } from './secure-dns-fallback.js'
 import type { SecureDnsValue } from './secure-dns.js'
 import { createStorageAccessAsker } from './storage-access.js'
+import { announceNetworkReturn } from '../verifier/ethereum-signals.js'
 
 /** After the sign-in identity headers (order 0), before anything that must run last (RUN_LAST). */
 const PRIVACY_ORDER = 20
@@ -42,6 +43,7 @@ function quad9FallbackFor (app: App): Quad9Fallback {
     probe: async () => await probeWithin(async (host, options) => await net.resolveHost(host, options), PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS),
     clearCaches: async () => { await Promise.all(websiteSessions().map(async (target) => { await target.clearHostResolverCache() })) },
     online: () => net.online,
+    reconnected: announceNetworkReturn,
     log: (line) => { console.log(line) },
     every: (task, ms) => {
       const timer = setInterval(task, ms)
@@ -49,6 +51,13 @@ function quad9FallbackFor (app: App): Quad9Fallback {
       return () => { clearInterval(timer) }
     }
   })
+}
+
+let answering: () => string = () => 'unknown'
+
+/** Which DNS the sessions' lookups ask now, for a bug report: a fixed word. */
+export function secureDnsAnswering (): string {
+  return answering()
 }
 
 export const installPrivacyNet: ShellInstaller = {
@@ -99,6 +108,13 @@ export const installPrivacyNet: ShellInstaller = {
 
     const dns = (): SecureDnsValue => effectiveSecureDns(services.settings.get('privacy.secureDns'), services.settings.isDefault('privacy.secureDns'), secureDnsForcedOff())
     let quad9First: Quad9Fallback | undefined
+    answering = () => {
+      if (resolverHeld()) return 'system'
+      const value = dns()
+      if (value === 'off') return 'system'
+      if (value !== 'quad9Fallback') return value
+      return quad9First?.mode() === 'fallback' ? 'system' : 'quad9'
+    }
     const applyDns = (): void => {
       quad9First?.stop()
       quad9First = undefined

@@ -32,10 +32,23 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **A new version's first start is faster**: a package ships the compiled form of the browser's main code, which every start of an AppImage now uses too.
+- **The Linux AppImage starts without `libfuse2`, and faster.** Where it cannot mount (no `fuse3` or `fuse`), it says so and names `--appimage-extract-and-run`.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
 
 ### Fixed
 
+- **A `.eth` page with slow content opens by itself**: the 45 s a load has is now for silence, up to 135 s while bytes arrive; the wait for a starting Swarm or IPFS node is not counted, and the loading screen says Orivon is connecting; a page whose content did not arrive loads again three times before it stops. Content nobody gives fails when it did before.
+- The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.
+- **A name that points at one picture or video opens**: an IPFS root that is a single file is typed from its first bytes (images, audio, video, PDF), where it was saved as an unnamed download.
+- A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, names still do not open.
+- A computer whose clock is off no longer waits on an unreachable first beacon server while the second answers well: the age of an answer is judged by the servers' time, from the first request.
+- A computer whose date is days off opens `.eth` sites again when three independent servers agree on the time, IPNS records and the IPFS node included; otherwise a date that makes servers' certificates fail is named as the reason.
+- **`.eth` names open when one checkpoint server is blocked, rate limited or slow**: a fresh checkpoint now needs two of three to agree and none to differ, and after a failure it is tried again within seconds, or when you ask for the page again.
+- **The start-up timings stay whole in the log**: the `[orivon][startup]` line now fits what the log and a problem report keep of a line, so a start with many parts no longer loses its timings to the cut.
+- **A `.eth` name opens on a computer whose clock is a little behind or ahead.** The correction Orivon measured never reached the light client in an installed Orivon.
+- **A bug report says why `.eth` names do not open on a computer.** The technical details of a report from `orivon://report` now hold the light client's state and why it last failed, the checkpoint's age and last fetch problem, how far the clock is off, how each of Orivon's default servers answered, which DNS answers, what the IPFS node is doing and how `.eth` pages ended: codes and numbers only, never a site's name or a server you set, shown in plain words before you send.
+- **A fresh install opens `.eth` names on a computer whose clock is hours off**, such as a wrong time zone: the run-time checkpoint was refused as being from the future. Its date is now judged by the beacon servers' time when they agree on it, up to 24 hours either way, and Settings says so; a clock further off is named with how far.
 - **Allowing a new app reopens it at the address its page is at by then.** A search typed before you answered is kept when the page holds it in its address; the tab used to reload at the address you first opened.
 - **A `.eth` name no longer fails because one Ethereum server never answers.** When one execution server held a request and every other had failed, the light client waited on it until the load gave up. It now gives up on that server after the attempt time (10 s on a direct connection) and asks once more.
 

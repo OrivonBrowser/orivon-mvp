@@ -2,6 +2,7 @@
 // the network. Adding a built-in protocol is a descriptor in ../builtin.ts
 // and its providers here; nothing else in the host changes.
 
+import { correctedNow } from './light-client/clock.js'
 import { defineProtocol } from '../protocol.js'
 import { namespacesOf } from '../protocol.js'
 import type { Protocol, ProtocolDescriptor } from '../protocol.js'
@@ -92,19 +93,22 @@ export function feedIndexStore (initial: Readonly<Record<string, string>>, post:
   }
 }
 
+/** The soonest a page asks again for a light client that could not start: the host has to be started afresh for that to change. */
+const OFF_RETRY_FLOOR_MS = 10_000
+
 /** What answers a name of `protocol` when the light client that would prove it is off or refused: `unavailable`, with the reason in words. */
-export function offResolver (reason: string, protocol: ProtocolDescriptor = ENS): NameResolver {
+export function offResolver (reason: string, protocol: ProtocolDescriptor = ENS, retryAt?: number): NameResolver {
   return {
     id: protocol.id,
     namespaces: namespacesOf(protocol),
-    resolve: async () => { throw new ResolutionError('unavailable', reason) }
+    resolve: async () => { throw new ResolutionError('unavailable', reason, false, retryAt === undefined ? undefined : Math.max(OFF_RETRY_FLOOR_MS, retryAt - Date.now())) }
   }
 }
 
 /** What the light client's state gives the protocols that prove a name by it. */
 export type LightClientState =
   | { readonly off: string }
-  | { readonly provider: Eip1193Provider, readonly ccipRequest: CcipRequest, readonly servers?: Eip1193Provider | undefined }
+  | { readonly provider: Eip1193Provider, readonly ccipRequest: CcipRequest, readonly servers?: Eip1193Provider | undefined, readonly ready?: LightClient['ready'] }
 
 /** The reason given when the host has no light client and main said nothing more. */
 export const LIGHT_CLIENT_NOT_RUNNING = 'the Ethereum light client is not running, so no .eth or .og name can be verified'
@@ -117,12 +121,14 @@ export function ethereumNames (config: HostConfig, deps: HostDeps, state: LightC
   const fixtures = config.fixtures !== undefined && deps.fixturesAllowed ? config.fixtures : undefined
   const resolversOf = (protocol: ProtocolDescriptor, real: NameResolver): NameResolver[] => {
     const [namespace] = namespacesOf(protocol)
-    return [...(fixtures === undefined || namespace === undefined ? [] : [createFixtureResolver(fixtures, namespace)]), real]
+    return [...(fixtures === undefined || namespace === undefined ? [] : [createFixtureResolver(fixtures, namespace, config.fixturesNotSyncedMs)]), real]
   }
   const off = 'off' in state
+  // A load of a name the client proves waits for the client before its own deadline starts.
+  const waiting = (resolver: NameResolver): NameResolver => off || state.ready === undefined ? resolver : { ...resolver, ready: state.ready }
   return [
-    defineProtocol(ENS, { resolvers: resolversOf(ENS, off ? offResolver(state.off, ENS) : createEnsResolver({ provider: state.provider, ccipRequest: state.ccipRequest })) }),
-    defineProtocol(OG, { resolvers: resolversOf(OG, off ? offResolver(state.off, OG) : createOgResolver({ provider: state.provider, servers: state.servers })) })
+    defineProtocol(ENS, { resolvers: resolversOf(ENS, off ? offResolver(state.off, ENS, config.lightClientOffRetryAt) : waiting(createEnsResolver({ provider: state.provider, ccipRequest: state.ccipRequest }))) }),
+    defineProtocol(OG, { resolvers: resolversOf(OG, off ? offResolver(state.off, OG, config.lightClientOffRetryAt) : waiting(createOgResolver({ provider: state.provider, servers: state.servers }))) })
   ]
 }
 
@@ -149,7 +155,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     log: (line) => { console.error(`[verifier] ${line}`) }
   })
   const gatewayFetch = allowlisted([...config.gateways, ...config.ipnsNameServices], reach, 'the IPFS gatherer')
-  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route }
+  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route, ipnsNow: correctedNow }
   const viaGateways = {
     fetch: async (url: string, init: Parameters<Fetch>[1]) => await gatewayFetch(url, init),
     gateways: config.gateways,
@@ -177,7 +183,7 @@ export interface IpfsFromNode {
   readonly nameServiceFetch: Fetch
   /** The gateways, reached only after the person's yes for the site (`controls.consent`). */
   readonly viaGateways: IpfsGathererOptions
-  readonly common: Pick<IpfsGathererOptions, 'resolveTxt' | 'ipnsSequences' | 'route'>
+  readonly common: Pick<IpfsGathererOptions, 'resolveTxt' | 'ipnsSequences' | 'route' | 'ipnsNow'>
   /** The route the node's reads wait for: the node's own network, which is direct unless the node runs through the tunnel. */
   readonly nodeRoute: RoutePace
   readonly controls: HostControls
@@ -249,12 +255,12 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { p
   if ('off' in reach) {
     // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const reason = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
-    deps.post({ type: 'status', status: { state: 'failed', reason, retryAt: undefined } })
+    deps.post({ type: 'status', status: { state: 'failed', reason, retryAt: undefined, code: 'own-servers' } })
     return { protocols: ethereumNames(config, deps, { off: reason }), lightClient: undefined }
   }
   const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
-  return { protocols: ethereumNames(config, deps, { provider: lightClient.provider, ccipRequest, servers: lightClient.serverReads }), lightClient }
+  return { protocols: ethereumNames(config, deps, { provider: lightClient.provider, ccipRequest, servers: lightClient.serverReads, ready: lightClient.ready }), lightClient }
 }
 
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false, consent: new GatewayConsent() }): RunningProtocols {

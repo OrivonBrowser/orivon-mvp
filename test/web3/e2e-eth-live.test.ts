@@ -1,0 +1,226 @@
+// Real `.eth` sites, live and opt-in (ORIVON_ETH_LIVE=1; the PR suite never sets it): a fresh profile with the
+// product's own defaults (secure DNS, the light client, the default profile, the default Web3 Score provider, the IPFS
+// node), no fixture and no seam. Each name is typed in the address bar and waited for until the site's own page shows.
+// A name that does not show is tried once more on another fresh profile, and both tries are reported. The result,
+// a screenshot and the words of the page go to ORIVON_ETH_LIVE_OUT. It needs the network, the e2e build and the
+// local nodes' files (scripts/build/fetch-local-nodes.mjs); .github/workflows/eth-canary.yml runs it every night
+// under a wrong clock, another time zone or language, and awkward profile paths (scripts/ci/eth-canary.mjs).
+//
+//   node scripts/build/build-e2e.mjs && ORIVON_ETH_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-live.test.ts
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { SITES } from '../../scripts/ci/eth-canary-sites.mjs'
+import { DEFAULT_SCORE_PROVIDER } from '../../src/main/settings/schema.js'
+import { renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
+import type { ErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
+import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
+import { activeTabInfo, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
+
+const LIVE = process.env['ORIVON_ETH_LIVE'] === '1'
+const SETTING = process.env['ORIVON_ETH_LIVE_SETTING'] ?? 'default'
+const PROFILE_PARENT = process.env['ORIVON_ETH_LIVE_PROFILE_PARENT']
+const LANG = process.env['ORIVON_ETH_LIVE_LANG']
+const OUT = resolve(process.env['ORIVON_ETH_LIVE_OUT'] ?? join('qa-artifacts', 'eth-canary', SETTING))
+
+/** The longest one try waits for a site. A first visit syncs the light client and reads the site from IPFS. */
+const WATCH_MS = 120_000
+/** An error page unchanged this long is what the person is left with: the try ends. */
+const ERROR_SETTLED_MS = 30_000
+const ATTEMPTS = 2
+/** A site that took longer than this keeps its log lines and its slowest files, although it opened. */
+const SLOW_MS = 30_000
+const POLL_MS = 250
+
+const FAILURE_TITLES = new Set((['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
+  .map((failure) => /<title>(.*?)<\/title>/.exec(renderErrorPage(failure, '', '').html)?.[1] ?? ''))
+
+type Site = typeof SITES[number]
+
+interface Attempt {
+  readonly ok: boolean
+  readonly ms: number
+  /** Milliseconds from Enter to each step, when it was seen. */
+  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, shownMs?: number }
+  /** The site's files that took longest, when it opened slowly. */
+  readonly slowest?: readonly string[]
+  readonly title: string
+  /** What the page said, when the site did not show. */
+  readonly words: string
+  readonly screenshot?: string
+}
+
+interface Result {
+  readonly setting: string
+  seen?: Record<string, unknown>
+  readonly sites: Array<{ name: string, attempts: Attempt[] }>
+  readonly settings: Array<{ state: string, checkpoint: string }>
+  readonly log: string[]
+}
+
+const result: Result = { setting: SETTING, sites: SITES.map(({ name }) => ({ name, attempts: [] })), settings: [], log: [] }
+
+async function save (): Promise<void> {
+  await mkdir(OUT, { recursive: true })
+  await writeFile(join(OUT, 'result.json'), JSON.stringify(result, null, 2))
+}
+
+/** The product's own score provider, which a test launch otherwise empties (test/support/profile-seeds.mjs). */
+async function seedProductDefaults (profile: string): Promise<void> {
+  const file = join(profile, 'settings.json')
+  const stored = await readFile(file, 'utf8').then((text) => JSON.parse(text) as { values?: Record<string, unknown> }, () => ({ values: {} }))
+  await writeFile(file, JSON.stringify({ version: 1, values: { ...stored.values, 'web3.scoreProvider': DEFAULT_SCORE_PROVIDER } }))
+}
+
+async function launch (): Promise<ElectronApplication> {
+  if (PROFILE_PARENT !== undefined) await mkdir(PROFILE_PARENT, { recursive: true })
+  const app = await launchElectron({
+    appPath: '.',
+    // Every value but `off` leaves the product's default in place.
+    env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_DEFAULT_PROFILE: 'on' },
+    seedProfile: seedProductDefaults,
+    ...(LANG === undefined ? {} : { args: [`--lang=${LANG}`] }),
+    ...(PROFILE_PARENT === undefined ? {} : { profileParent: PROFILE_PARENT })
+  })
+  await waitForAddressBarStable(findChrome(app))
+  result.seen = await app.evaluate(({ app: electronApp }) => {
+    const { timeZone, calendar, numberingSystem } = Intl.DateTimeFormat().resolvedOptions()
+    return {
+      appLocale: electronApp.getLocale(),
+      systemLocale: electronApp.getSystemLocale(),
+      timeZone,
+      calendar,
+      numberingSystem,
+      mainClock: new Date().toISOString(),
+      profile: electronApp.getPath('userData')
+    }
+  })
+  return app
+}
+
+async function tabAt (app: ElectronApplication, host: string): Promise<{ title: string, loading: boolean } | undefined> {
+  return await app.evaluate(({ webContents }, wanted) => {
+    for (const contents of webContents.getAllWebContents()) {
+      if (contents.isDestroyed()) continue
+      let hostname = ''
+      try { hostname = new URL(contents.getURL()).hostname } catch { continue }
+      if (hostname === wanted) return { title: contents.getTitle(), loading: contents.isLoading() }
+    }
+    return undefined
+  }, host)
+}
+
+async function pageWords (app: ElectronApplication, host: string): Promise<string> {
+  const text = await app.evaluate(async ({ webContents }, wanted) => {
+    for (const contents of webContents.getAllWebContents()) {
+      if (contents.isDestroyed()) continue
+      let hostname = ''
+      try { hostname = new URL(contents.getURL()).hostname } catch { continue }
+      if (hostname === wanted) return await contents.executeJavaScript('document.body === null ? "" : document.body.innerText') as string
+    }
+    return ''
+  }, host).catch(() => '')
+  return text.replace(/\s+/g, ' ').trim().slice(0, 600)
+}
+
+/** The page's own files that took longest to come: address, when each was asked for and how long it took. */
+async function slowestFiles (app: ElectronApplication, host: string): Promise<string[]> {
+  return await app.evaluate(async ({ webContents }, wanted) => {
+    for (const contents of webContents.getAllWebContents()) {
+      if (contents.isDestroyed()) continue
+      let hostname = ''
+      try { hostname = new URL(contents.getURL()).hostname } catch { continue }
+      if (hostname !== wanted) continue
+      return await contents.executeJavaScript(`[...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
+        .sort((a, b) => b.duration - a.duration).slice(0, 8)
+        .map((e) => e.name.slice(0, 160) + ' asked at ' + Math.round(e.startTime) + ' ms, took ' + Math.round(e.duration) + ' ms')`) as string[]
+    }
+    return []
+  }, host).catch(() => [])
+}
+
+async function screenshot (app: ElectronApplication, host: string, file: string): Promise<string | undefined> {
+  const page = app.windows().find((candidate) => {
+    try { return new URL(candidate.url()).hostname === host } catch { return false }
+  })
+  if (page === undefined) return undefined
+  await mkdir(OUT, { recursive: true })
+  return await page.screenshot({ path: join(OUT, file), timeout: 10_000 }).then(() => file, () => undefined)
+}
+
+async function visit (app: ElectronApplication, site: Site, attempt: number): Promise<Attempt> {
+  const chrome = findChrome(app)
+  const logFrom = mainOutput(app).length
+  const steps: Attempt['steps'] = {}
+  const started = performance.now()
+  const since = (): number => Math.round(performance.now() - started)
+  await clickAddressBarRetrying(chrome, site.name)
+  let title = ''
+  let errorSince: { title: string, at: number } | undefined
+  let ok = false
+  while (since() < WATCH_MS) {
+    const view = await tabAt(app, site.name)
+    title = view?.title ?? title
+    if (steps.syncedMs === undefined && /light client synced at block \d+/.test(mainOutput(app).slice(logFrom))) steps.syncedMs = since()
+    if (FAILURE_TITLES.has(title)) {
+      steps.errorPageMs ??= since()
+      if (errorSince?.title !== title) errorSince = { title, at: since() }
+      if (since() - errorSince.at >= ERROR_SETTLED_MS) break
+    } else {
+      errorSince = undefined
+      if (steps.titleMs === undefined && view !== undefined && site.title.test(view.title)) steps.titleMs = since()
+      if (view !== undefined && !view.loading && site.title.test(view.title) && ((await activeTabInfo(chrome)).address ?? '').startsWith(`ipfs://${site.name}`)) {
+        ok = true
+        steps.shownMs = since()
+        break
+      }
+    }
+    await new Promise((done) => setTimeout(done, POLL_MS))
+  }
+  const ms = since()
+  const words = ok ? '' : await pageWords(app, site.name)
+  const shot = await screenshot(app, site.name, `${site.name}-${String(attempt)}${ok ? '' : '-failed'}.png`)
+  const slowest = ok && ms > SLOW_MS ? await slowestFiles(app, site.name) : undefined
+  return { ok, ms, steps, title, words, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }) }
+}
+
+/** The light client's state and checkpoint, as Settings > Web3 says them. */
+async function settingsRows (app: ElectronApplication): Promise<{ state: string, checkpoint: string }> {
+  await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
+  let settings: Page | undefined
+  await waitFor(() => { settings = app.windows().find((w) => w.url().startsWith('orivon://settings')); return settings !== undefined })
+  const row = async (id: string): Promise<string> => (await settings?.locator(`#row-${id} .value`).textContent({ timeout: 10_000 }).catch(() => '')) ?? ''
+  return { state: await row('web3-state'), checkpoint: await row('web3-checkpoint') }
+}
+
+it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, async () => {
+  let waiting: readonly Site[] = SITES
+  for (let attempt = 1; attempt <= ATTEMPTS && waiting.length > 0; attempt++) {
+    const app = await launch()
+    try {
+      const failed: Site[] = []
+      for (const site of waiting) {
+        const tried = await visit(app, site, attempt)
+        result.sites.find((entry) => entry.name === site.name)?.attempts.push(tried)
+        console.log(`[eth live] ${SETTING} ${site.name} try ${String(attempt)}: ${JSON.stringify(tried)}`)
+        if (!tried.ok) failed.push(site)
+        await save()
+      }
+      waiting = failed
+      if (failed.length > 0 || result.sites.some((entry) => entry.attempts.some((tried) => tried.slowest !== undefined))) {
+        const rows = await settingsRows(app).catch((error: unknown) => ({ state: `unreadable: ${String(error)}`, checkpoint: '' }))
+        const lines = mainOutput(app).split('\n').filter((line) => /\[verifier\]|\[ipfs-node\]|\[privacy\]|light client|checkpoint|secure dns|clock/i.test(line)).slice(-60)
+        result.settings.push(rows)
+        result.log.push(...lines)
+        console.log(`[eth live] settings: ${JSON.stringify(rows)}\n${lines.join('\n')}`)
+      }
+    } finally {
+      await save()
+      await closeElectronApp(app, APP_CLOSE_RACE_MS)
+    }
+  }
+  console.log(`[eth live] seen: ${JSON.stringify(result.seen)}`)
+  expect(waiting.map((site) => site.name), `${SETTING}: sites that did not show; ${join(OUT, 'result.json')} says what did`).toEqual([])
+}, ATTEMPTS * (SITES.length * WATCH_MS + 120_000))

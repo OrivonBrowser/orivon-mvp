@@ -13,6 +13,8 @@ import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { StallCounts } from './main-stalls.js'
+import { ethNamesFacts } from './eth-names-facts.js'
+import type { EthNames, EthNamesReading, SecureDnsReading } from './eth-names-facts.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -195,6 +197,9 @@ export interface DiagnosticsFacts {
     readonly tlsListeners: readonly TlsListenerReading[]
     readonly settings: Readonly<Record<string, string | boolean | number>>
   }
+  /** Why `.eth` names do or do not open (`eth-names-facts.ts` shapes it). */
+  readonly ethNames: EthNamesReading
+  readonly secureDns: SecureDnsReading
   readonly crashes: readonly CrashRecord[]
   /** How long this run's start took, step by step (`startup/startup-marks.ts`). */
   readonly startup: StartupRecord
@@ -216,6 +221,7 @@ export interface Diagnostics {
   readonly displays: ReadonlyArray<{ readonly width: number, readonly height: number, readonly scale: number }>
   readonly processes: ReadonlyArray<{ readonly type: string, readonly count: number, readonly memoryMb: number }>
   readonly browser: DiagnosticsFacts['browser']
+  readonly ethNames: EthNames
   /** The marks of this run's start, in milliseconds since the process was created, and how long each subsystem's start-up hook took: names and numbers only. */
   readonly startup: StartupRecord
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
@@ -269,6 +275,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
     browser: facts.browser,
+    ethNames: ethNamesFacts(facts.ethNames, facts.secureDns),
     startup: facts.startup,
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode }))
   }

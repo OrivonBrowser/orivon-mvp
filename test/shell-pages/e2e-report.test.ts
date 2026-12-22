@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { listDumps } from '../../src/main/diagnostics/dump-files.js'
 import { LOGGED_STALL_MS, STALL_TICK_MS } from '../../src/main/diagnostics/main-stalls.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { startIngest } from '../support/telemetry-ingest.js'
@@ -125,7 +126,7 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(body['version']).toMatch(/^[0-9A-Za-z.+-]{1,32}$/)
     // The literal preview is what was sent: the diagnostics and the log of the moment the page asked.
     expect(body['diagnostics']).toEqual(full['diagnostics'])
-    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'startup', 'recentCrashes'])
+    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'ethNames', 'startup', 'recentCrashes'])
     // The start-up record of this run: the launch's own marks, whole milliseconds, and the hooks that ran.
     const startup = (body['diagnostics'] as { startup: { complete: boolean, marks: Record<string, number | null>, hooks: Array<{ name: string, phase: string, ms: number }> } }).startup
     for (const name of ['entry', 'launched', 'bootStart', 'appReady', 'afterReadyDone', 'afterWindowDone', 'storesLoaded', 'firstWindowCreated']) expect(Number.isInteger(startup.marks[name])).toBe(true)
@@ -329,3 +330,24 @@ it('counts the main process\'s stalls, and words a run the window system ended a
     await closeElectron(second)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('says why a .eth page did not open, as a code, with no name in that part', async () => {
+  const { app, chrome } = await launch({ env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'listed-fixture.eth': 'ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy' }) } })
+  try {
+    await clickAddressBarRetrying(chrome, 'https://unlisted-name.eth/')
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('https://unlisted-name.eth'))), 'the error page did not load').toBe(true)
+    const failed = app.windows().find((w) => w.url().startsWith('https://unlisted-name.eth')) as Page
+    await failed.waitForSelector('h1')
+    await runCommand(chrome, 'report.open')
+    const page = await pageAt(app, 'orivon://report')
+    const eth = (report: Record<string, unknown>): { pageLoads: { failedAtName: number } } | undefined => (report['diagnostics'] as { ethNames?: { pageLoads: { failedAtName: number } } } | null)?.ethNames
+    const shown = await previewWhere(page, (report) => (eth(report)?.pageLoads.failedAtName ?? 0) >= 1)
+    expect(eth(shown)).toMatchObject({ lightClient: { state: 'switched-off' }, pageLoads: { opened: 0, failedAtContent: 0, last: { at: 'name', code: 'unavailable', ms: expect.any(Number) } } })
+    expect(JSON.stringify(eth(shown))).not.toContain('unlisted-name')
+    await page.locator('#report-whole summary').click()
+    expect(await page.locator('#report-eth').textContent()).toContain('failed at the name')
+    await shoot(page, 'report-eth')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

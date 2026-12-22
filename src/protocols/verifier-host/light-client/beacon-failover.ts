@@ -1,0 +1,80 @@
+// Which beacon server answers Helios: the first, and the next when it gives no usable answer (`rpc-failover.ts` holds the passes,
+// the cooldowns and the giving up). A finality update that is old is not a usable answer while another server may have a newer one:
+// Helios takes the chain's newest block from that request alone, and some servers make a new one only when finality advances, minutes
+// apart. Everything a beacon server says is signed by the sync committee and checked by Helios, so
+// the server that answers changes whether there is an answer, never whether it is believed.
+//
+// No request is hedged: the first sync is large, and a slow line must not carry it twice at once. A server is passed over only
+// when it has failed or has gone silent, before its headers or part way through its body.
+
+import type { WebFetch } from '../egress.js'
+import { correctedNow } from './clock.js'
+import { failover } from './rpc-failover.js'
+import type { Answered, CoolingNote } from './rpc-failover.js'
+
+/** The longest a timer can be set for, so the hedge never fires. */
+const NEVER_MS = 2 ** 31 - 1
+
+/** How long the second pass waits out a silence, in times the first: a line slow enough to fail every server once gets longer. */
+const PATIENCE = 3
+
+/** How long a server that went silent is asked after the others. */
+const SILENT_ASIDE_MS = 60_000
+
+/** When mainnet's slot 0 began, in seconds. */
+const GENESIS_SECONDS = 1_606_824_023
+const SLOT_SECONDS = 12
+
+/** How old a finality update may be before another server is asked: a few slots, inside the 60 s past which Helios refuses its own head. */
+export const FINALITY_FRESH_SECONDS = 48
+
+/** What is said of a finality update older than that. */
+export const OLD_FINALITY = 'answered an old finality update'
+
+/** The slot a finality update was signed in; `undefined` for any other answer. */
+function finalitySlot (text: string): number | undefined {
+  try {
+    const { data } = JSON.parse(text) as { data?: { signature_slot?: unknown, finality_branch?: unknown } }
+    const slot = Number(data?.finality_branch === undefined ? undefined : data.signature_slot)
+    return Number.isSafeInteger(slot) ? slot : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A success whose body is JSON, and, with `recent`, not an old finality update. A status, or a code, and never anything the server wrote. */
+function beaconProblem (response: Response, text: string, recent: boolean): string | undefined {
+  if (!response.ok) return `answered ${String(response.status)}`
+  try {
+    JSON.parse(text)
+  } catch {
+    return 'answered something that is not JSON'
+  }
+  const slot = recent ? finalitySlot(text) : undefined
+  return slot !== undefined && correctedNow() / 1000 - (GENESIS_SECONDS + slot * SLOT_SECONDS) > FINALITY_FRESH_SECONDS ? OLD_FINALITY : undefined
+}
+
+/** A success over an error, any error over a 404, and of two old finality updates the newer; otherwise the later. */
+function replaces (previous: Answered, next: Answered): boolean {
+  const rank = ({ status }: Answered): number => status >= 200 && status < 300 ? 2 : status === 404 ? 0 : 1
+  if (rank(next) !== rank(previous)) return rank(next) > rank(previous)
+  return (finalitySlot(next.text) ?? -1) >= (finalitySlot(previous.text) ?? -1)
+}
+
+/**
+ * A fetch for Helios's one configured beacon server, which it knows as `name`: each request's path is asked of `servers` in turn.
+ * When all of them fail the best answer is returned, so Helios reports that error, or takes the newest of the old finality
+ * updates. A 404 is returned only when no server answered anything else, since it says of a bootstrap that no server asked
+ * holds it. `silenceMs` is how long a server may send nothing before it is given up on. `note` hears how each server's
+ * request ended, `undefined` for a good answer.
+ */
+export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}): WebFetch {
+  return failover(servers, fetch, {
+    addressOf: (server, url) => `${server.replace(/\/$/, '')}${url.slice(name.length)}`,
+    // A server with no other beside it is taken at its word, however old.
+    problem: (response, text) => beaconProblem(response, text, servers.length > 1),
+    silence: { asideMs: SILENT_ASIDE_MS },
+    replaces,
+    nobody: 'no beacon server answered'
+  }, note, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)
+}

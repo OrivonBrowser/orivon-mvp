@@ -1,6 +1,6 @@
 # ADR-0092: When no checkpoint is recent enough, two beacon servers that agree supply one
 
-- **Status:** accepted, provisional on the choice of the two servers (see Reversibility); [`ADR-0098`](ADR-0098-a-checkpoint-is-the-first-block-of-a-finalized-epoch-that-the-consensus-server-bootstraps.md) amends which block is the checkpoint and adds renewal when the beacon server has no bootstrap for the one in use
+- **Status:** accepted, provisional on the choice of the two servers (see Reversibility); [`ADR-0098`](ADR-0098-a-checkpoint-is-the-first-block-of-a-finalized-epoch-that-the-consensus-server-bootstraps.md) amends which block is the checkpoint and adds renewal when the beacon server has no bootstrap for the one in use; [`ADR-0121`](ADR-0121-a-run-time-checkpoint-needs-two-of-three-servers-to-name-it-and-none-to-say-otherwise.md) amends how many servers must answer, the time limits and the wait after a failure
 - **Date:** 2026-10-20
 - **Type:** security
 - **Decided by:** owner for the feature; AI recommendation accepted by default for the rule's details (every server must agree, the wait after a failure, the choice of servers)
@@ -17,7 +17,14 @@ each, made together through Orivon's own request path (`ownFetch`, so a tunnel a
 6 s limit, when the verifier host starts (a `.eth` name typed or opened) and not before. The answer is refused
 when a server is unreachable, answers with something that is not a header, says the block is not finalized,
 or when the two differ; and when the agreed slot is dated more than 15 minutes after this computer's clock
-(`FUTURE_TOLERANCE_SECONDS`) or is itself older than the limit. After a refusal the servers are not asked again
+(`FUTURE_TOLERANCE_SECONDS`) or is itself older than the limit. Both dates are judged by the two servers' own
+time, read from the `Date` header of these same answers, when they agree that this computer's clock is off by at
+most 24 hours (the light client's `judgeClock` rule); otherwise by this computer's clock. The cap is what bounds how
+far the two servers can move the age limit. A distance past it is taken only on three operators' word: when the
+checkpoint servers agree on one and those that answered are not three operators, the light client's other servers are
+asked their time, and the lead holds when servers of three different registrable domains agree within 30 s with no answer against them, up to 400 days, past which no public
+certificate is valid. When two servers are refused for their certificates' dates, the person is told this
+computer's date looks wrong, and nothing is accepted. After a refusal the servers are not asked again
 for 5 minutes, then 10, doubling to an hour, and at most one attempt runs at a time. A refusal leaves the "too
 old" state as it is, with its reason named in Settings. A fetched checkpoint is shown in Settings with its date and
 the servers that gave it, until the light client stores a newer one of its own after a sync.

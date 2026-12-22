@@ -19,6 +19,10 @@ on:
       - scripts/release/smoke-packaged.mjs
       - scripts/release/smoke-orivon-link.mjs
       - scripts/qa/first-start-probe.mjs
+      - scripts/qa/start-budget.mjs
+      - scripts/qa/start-launch.mjs
+      - scripts/qa/quit-app.mjs
+      - scripts/qa/bare-app/**
       - scripts/ci/fetch-release-package.mjs
       - scripts/hosting/pin-releases.sh
       - scripts/release/install-macos.sh
@@ -236,6 +240,16 @@ jobs:
           chmod +x release/*.AppImage
           node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs release/*.AppImage
 
+      # The AppImage mounted, as a person runs it: the runner must have no libfuse2, or the launch would not show that none is needed.
+      - name: Launch the AppImage mounted, with no libfuse2
+        if: matrix.platform == 'linux'
+        run: |
+          if ldconfig -p | grep -F 'libfuse.so.2'; then
+            echo '::error::libfuse2 is on this runner, so this launch cannot show that the AppImage needs none'
+            exit 1
+          fi
+          node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs release/*.AppImage
+
       # The deb's desktop entry, and an orivon: link handed to the desktop the way another program hands one. The bare AppImage
       # has no step like this: it registers nothing, by design (ADR-0094).
       - name: The installed deb takes orivon, links
@@ -243,13 +257,21 @@ jobs:
         run: node scripts/run/run-headless.mjs node scripts/release/smoke-orivon-link.mjs /opt/Orivon/orivon
 
       # How long a click takes to show the browser, timed from outside by scripts/qa/first-start-probe.mjs on the package
-      # each system installs: three launches on new profiles, then three more on one. Timing is evidence, never a
-      # gate, so these steps cannot fail the job; the numbers are the artifact start-probe-<platform>, which
-      # `node scripts/ci/cross-os.mjs --packaged` brings back. A baseline_release is timed the same way on each system.
+      # each system installs: launches on new profiles, then more on one. The numbers are the artifact
+      # start-probe-<platform>, which `node scripts/ci/cross-os.mjs --packaged` brings back. A baseline_release is timed
+      # the same way on each system. Only the Linux deb is a gate (below); the other timings are evidence and their steps
+      # cannot fail the job.
+      #
+      # The gate: five launches a series, each beside a launch of a bare Electron app of the same version, and the first
+      # window held to max(1000 ms, bare median x BUDGET_FACTOR_PACKAGE) (scripts/qa/start-budget.mjs). A series over
+      # budget is run once more; the job fails when both runs are over, or a launch gave no start-up record. The bare app
+      # runs from node_modules, whose sandbox helper needs the setuid bit on this Ubuntu.
       - name: Time the start of the installed deb
         if: matrix.platform == 'linux'
-        continue-on-error: true
-        run: node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs /opt/Orivon/orivon --runs 3 --label current --json start-probe/linux-current.json
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs /opt/Orivon/orivon --runs 5 --bare "$(node -p 'require("electron")')" --budget --label current --json start-probe/linux-current.json
 
       # One launch of each series with a CPU profile of the main process's start (ORIVON_STARTUP_PROFILE), in a run of its
       # own because a profiled start is slower: start-probe/profiles/ holds first-1 and next-1, and linux-profiled.json
@@ -273,8 +295,8 @@ jobs:
           node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs /opt/Orivon/orivon --runs 3 --label "baseline $BASELINE" --json start-probe/linux-baseline.json
 
       # The one-line Linux install, on the AppImage just built, in a scratch home: no sudo, the AppImage unpacked once into
-      # the install and no copy of it kept, the files it promises, and the launcher starts it. The runner has no libfuse2,
-      # as Ubuntu has not since 22.10: the install needs none.
+      # the install and no copy of it kept, the files it promises, and the launcher starts it. The install mounts
+      # nothing, so it needs no FUSE.
       - name: Install with the one-line installer and launch it
         if: matrix.platform == 'linux'
         run: |
@@ -302,7 +324,7 @@ jobs:
 
       # What a click runs on Linux through the one-line install: the launcher, which starts the unpacked app straight from
       # disk, as the deb does. Then the plain AppImage for comparison, the cost the install removes: unpacked at every start,
-      # which is what one does on this runner (no libfuse2, as on Ubuntu since 22.10), then mounted once libfuse2 is installed.
+      # which is what a person does where it cannot mount, then mounted.
       - name: Time the start of the one-line install, and of the AppImage unpacked at each start and mounted
         if: matrix.platform == 'linux'
         continue-on-error: true
@@ -312,7 +334,6 @@ jobs:
           appimage="$(ls release/*.AppImage)"
           node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$launcher" --runs 3 --label 'one-line install' --json start-probe/linux-oneline.json
           APPIMAGE_EXTRACT_AND_RUN=1 node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$appimage" --runs 3 --label 'AppImage unpacked at each start' --json start-probe/linux-appimage-extract-and-run.json || echo '::warning::a launch of the AppImage failed; its table names it'
-          sudo apt-get install -y libfuse2t64
           node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$appimage" --runs 3 --label 'AppImage mounted' --json start-probe/linux-appimage-mounted.json
 
       # The real path as a user runs it: the newest published release is looked up, downloaded and checked. During a

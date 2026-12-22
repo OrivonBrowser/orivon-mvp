@@ -48,6 +48,10 @@ files:
 # webtorrent and every app-side library are not shell dependencies: they are app assets fetched
 # into `userData` (ADR-0005).
 
+beforePack: ./scripts/build/shipped-code.mjs
+# Writes the main bundle's compiled form into out/main/ before it is packed, for a package of this machine's own
+# system and processor only (docs/development/packaging.md section Compiled code cache).
+
 asar: true
 # On by default in electron-builder; stated explicitly because it is a deliberate
 # choice here, not an unexamined default -- see docs/development/packaging.md for what
@@ -250,6 +254,11 @@ deb:
       new-private-window:
         Name: New Private Window
         Exec: /opt/Orivon/orivon --new-private-window
+
+# The AppImage is packed with the static type2 runtime, which needs no libfuse2 and starts faster than the old
+# one. The version is pinned on purpose: a new runtime changes only when this line does.
+toolsets:
+  appimage: "1.0.3"
 
 appImage:
   artifactName: ${productName}-${version}-${arch}.${ext}

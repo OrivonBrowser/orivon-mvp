@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderErrorPage } from '../error-pages.js'
+import { reloadSeconds, renderErrorPage } from '../error-pages.js'
 
 describe('the error page', () => {
   it('offers the gateways with the link it was given, and says what they would see and that nothing was sent', () => {
@@ -19,5 +19,26 @@ describe('the error page', () => {
 
   it('offers nothing when it was not asked to', () => {
     expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('Load through public gateways')
+  })
+})
+
+describe('an error page for a failure that passes by itself', () => {
+  it('loads again by itself, with no script, says so and keeps Try again', () => {
+    const { html } = renderErrorPage('not-synced', 'https://a.eth', 'syncing', undefined, 4)
+    expect(html).toContain('<meta http-equiv="refresh" content="4">')
+    expect(html).toContain('This page opens by itself as soon as it can.')
+    expect(html).toContain('Try again')
+    expect(html).not.toContain('<script')
+  })
+
+  it('never loads again when no time was given, or when the failure will not pass', () => {
+    expect(renderErrorPage('not-synced', 'x', 'd').html).not.toContain('refresh')
+    expect(renderErrorPage('unverifiable', 'x', 'd', undefined, 4).html).not.toContain('refresh')
+  })
+
+  it('waits until just past the next attempt, and never less than a floor', () => {
+    expect(reloadSeconds(0)).toBe(3)
+    expect(reloadSeconds(3_000)).toBe(4)
+    expect(reloadSeconds(299_500)).toBe(301)
   })
 })

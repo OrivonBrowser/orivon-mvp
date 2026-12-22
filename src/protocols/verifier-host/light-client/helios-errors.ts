@@ -4,6 +4,9 @@
 
 import { ResolutionError } from '../../resolution/records.js'
 
+/** When a page may ask again after the head was found too old: the client refreshes it this soon. */
+const STALE_RETRY_MS = 5_000
+
 /** Anchored at both ends: Helios quotes RPC error text inside other messages, and that text must never read as revert data. */
 const REVERT = /^(?:Error: )?execution reverted:?\s*(?:0x)?([0-9a-f]*)\s*$/i
 const FAILED_PROOF = /invalid (?:storage |account |code )?proof|proof (?:mismatch|verification failed)|invalid (?:block|header|state root)/i
@@ -24,7 +27,7 @@ export function heliosError (error: unknown): unknown {
   const revert = REVERT.exec(message)
   if (revert !== null) return Object.assign(new Error('execution reverted'), { code: 3, data: `0x${revert[1]!.toLowerCase()}` })
   if (FAILED_PROOF.test(message)) return new ResolutionError('unverifiable', `the light client refused an answer: ${message}`, true)
-  if (OUT_OF_SYNC.test(message)) return new ResolutionError('not-synced', message)
+  if (OUT_OF_SYNC.test(message)) return new ResolutionError('not-synced', message, false, STALE_RETRY_MS)
   return error
 }
 
@@ -64,4 +67,20 @@ export const CLOCK_AHEAD_REASON = "the newest block looks too old by this comput
 /** What they say when the servers agree this computer's clock is right, so the old block is a server's. */
 export function serverBehindReason (seconds: number): string {
   return `the newest block the servers gave is ${String(seconds)} seconds old, though this computer's clock agrees with theirs, so a server is behind the chain`
+}
+
+/** Why the light client failed to start, as one of these words: what a bug report says in place of Helios's text. */
+export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'wrong-date', 'server-behind', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'sync-timeout', 'proof-failed', 'other'] as const
+export type LightClientFailure = typeof LIGHT_CLIENT_FAILURES[number]
+
+/** `measuredLeadMs`: how far the servers said this computer's clock is behind theirs, when they were asked and could say. */
+export function failureCode (error: unknown, measuredLeadMs: number | undefined, noMainnet: boolean): LightClientFailure {
+  const message = error instanceof Error ? error.message : String(error)
+  if (noMainnet) return 'wrong-chain'
+  if (clockBehind(error)) return 'clock-behind'
+  if (outOfSync(error) !== undefined) return measuredLeadMs === 0 ? 'server-behind' : 'clock-ahead'
+  if (bootstrapMissing(error)) return 'bootstrap-missing'
+  if (bootstrapFetchFailed(error)) return 'bootstrap-unfetched'
+  if (/^syncing took longer than/.test(message)) return 'sync-timeout'
+  return FAILED_PROOF.test(message) ? 'proof-failed' : 'other'
 }

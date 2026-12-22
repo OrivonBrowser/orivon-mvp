@@ -98,14 +98,15 @@ describe('lightClientView', () => {
   it('names a stale checkpoint and what fixes it', () => {
     const view = lightClientView(facts({ checkpoint: { ok: false, problem: 'too-old', source: 'release', ageSeconds: 20 * 86_400 } }), NOW)
     expect(view.state).toBe('failed')
-    expect(view.checkpoint).toMatch(/^No usable checkpoint: the newest checkpoint \(shipped with this release\) is 20 days old, past the 14 days a checkpoint may be\. Opening a \.eth or \.og name asks two beacon servers for a fresh one\. Installing a newer release brings one too/)
+    expect(view.checkpoint).toMatch(/^No usable checkpoint: the newest checkpoint \(shipped with this release\) is 20 days old, past the 14 days a checkpoint may be\. Opening a \.eth or \.og name asks beacon servers for a fresh one\. Installing a newer release brings one too/)
   })
 
   it('says why a fresh checkpoint could not be fetched, in Settings and in the summary the site popover shows', () => {
     const stale = { ok: false, problem: 'too-old', source: 'release', ageSeconds: 20 * 86_400 } as const
     const reasons = {
-      unreachable: /a beacon server did not answer/,
-      malformed: /answer that could not be read/,
+      unreachable: /too few beacon servers answered/,
+      'rate-limited': /limits how often it is asked/,
+      malformed: /answer that could be read/,
       'not-finalized': /not finalized/,
       disagree: /did not give the same answer/,
       future: /dated after this computer's clock, which may be set behind/,
@@ -121,12 +122,22 @@ describe('lightClientView', () => {
     }
   })
 
+  it('names the servers that gave nothing, and why, when a fetch failed or went on without them', () => {
+    const stale = { ok: false, problem: 'too-old', source: 'release', ageSeconds: 20 * 86_400 } as const
+    const silent = [{ name: 'lodestar-mainnet.chainsafe.io', problem: 'rate-limited' }, { name: 'your beacon server', problem: 'unreachable' }] as const
+    expect(lightClientView(facts({ checkpoint: stale, checkpointFetchProblem: 'rate-limited', checkpointSilentServers: silent }), NOW).checkpoint)
+      .toContain('(lodestar-mainnet.chainsafe.io asked to be asked less often, your beacon server did not answer)')
+    const fetched = { ok: true, checkpoint: { root: ROOT, timestamp: NOW / 1000 - 3600 }, source: 'fetched', ageSeconds: 3600, fetchedFrom: ['https://a.example', 'https://b.example'] } as const
+    expect(lightClientView(facts({ checkpoint: fetched, checkpointSilentServers: [silent[1]] }), NOW).checkpoint)
+      .toMatch(/a\.example and b\.example gave the same answer\. your beacon server did not answer\.$/)
+  })
+
   it('says a checkpoint the beacon server would not start the light client from is not used, and what was tried', () => {
     const view = lightClientView(facts({ checkpoint: { ok: false, problem: 'not-served', source: 'release', ageSeconds: 86_400 }, checkpointFetchProblem: 'unreachable' }), NOW)
     expect(view.state).toBe('failed')
-    expect(view.checkpoint).toBe('No usable checkpoint: the beacon server would not start the light client from the newest checkpoint (shipped with this release). A fresh one could not be fetched from the beacon servers: a beacon server did not answer. Installing a newer release brings one too.')
-    expect(view.summary).toBe('Not running: the beacon server would not start it from the checkpoint it was given, and no other is at hand. A fresh one could not be fetched: a beacon server did not answer.')
-    expect(lightClientView(facts({ checkpoint: { ok: false, problem: 'not-served', source: 'release', ageSeconds: 86_400 } }), NOW).checkpoint).toMatch(/\(shipped with this release\)\. Opening a \.eth or \.og name asks two beacon servers for a fresh one\./)
+    expect(view.checkpoint).toBe('No usable checkpoint: the beacon server would not start the light client from the newest checkpoint (shipped with this release). A fresh one could not be fetched from the beacon servers: too few beacon servers answered. Opening a .eth or .og address again asks them again, at most once every 10 seconds. Installing a newer release brings one too.')
+    expect(view.summary).toBe('Not running: the beacon server would not start it from the checkpoint it was given, and no other is at hand. A fresh one could not be fetched: too few beacon servers answered.')
+    expect(lightClientView(facts({ checkpoint: { ok: false, problem: 'not-served', source: 'release', ageSeconds: 86_400 } }), NOW).checkpoint).toMatch(/\(shipped with this release\)\. Opening a \.eth or \.og name asks beacon servers for a fresh one\./)
   })
 
   it('does not call a checkpoint the newest when a newer one was left out for having no bootstrap', () => {
@@ -306,5 +317,29 @@ describe('the servers the person named', () => {
     expect(checkpointProblem(refused, 'no-bootstrap', true)).toMatch(/your beacon server would not start the light client from any recent finalized block/)
     expect(checkpointProblem(refused, 'no-bootstrap')).toMatch(/the beacon server would not start the light client from any recent finalized block/)
     expect(checkpointProblem({ ok: false, problem: 'too-old', source: 'this-install', ageSeconds: 20 * 86_400, skippedUnserved: true }, undefined, true)).toMatch(/^a newer checkpoint has no bootstrap on your beacon server/)
+  })
+})
+
+describe('a checkpoint judged with the clock off', () => {
+  const hour = 3_600_000
+
+  it('says how far the clock is off and whose time judged the checkpoint', () => {
+    expect(lightClientView(facts({ checkpointClockLeadMs: hour }), NOW).checkpoint).toBe("Checkpoint 3 hours old, last verified on this computer. This computer's clock is about 60 minutes behind the beacon servers'; Orivon judged the checkpoint by their time.")
+    expect(lightClientView(facts({ checkpointClockLeadMs: -5 * hour }), NOW).checkpoint).toContain("about 5 hours ahead of the beacon servers'")
+    expect(lightClientView(facts({}), NOW).checkpoint).not.toContain('clock')
+  })
+
+  it('says in plain words that the clock is too far off, and how far, instead of naming the dates', () => {
+    const checkpoint = { ok: false, problem: 'too-old', source: 'release', ageSeconds: 30 * 86_400 } as const
+    const view = lightClientView(facts({ checkpoint, checkpointFetchProblem: 'clock-off', checkpointClockLeadMs: -15 * 24 * hour }), NOW)
+    expect(view.checkpoint).toContain("could not be fetched from the beacon servers: this computer's clock is about 15 days ahead of the beacon servers', more than Orivon makes up for; set it in the system's date and time settings")
+    expect(view.checkpoint).not.toContain('judged the checkpoint')
+    expect(view.summary).toContain('15 days ahead')
+  })
+
+  it('says it too when the checkpoints at hand are all dated after the clock', () => {
+    const view = lightClientView(facts({ checkpoint: { ok: false, problem: 'clock-behind' }, checkpointFetchProblem: 'clock-off', checkpointClockLeadMs: 30 * hour }), NOW)
+    expect(view.checkpoint).toContain("about 30 hours behind the beacon servers'")
+    expect(view.summary).toContain('30 hours behind')
   })
 })

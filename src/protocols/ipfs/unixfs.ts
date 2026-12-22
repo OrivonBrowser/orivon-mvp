@@ -2,7 +2,7 @@
 // blockstore. `/` and a directory serve its `index.html`; a directory without
 // one is answered with a listing of its entries (directory-page.ts), typed as
 // HTML and served at the slash form of its path. A root that is itself one
-// file is served at `/`, typed as HTML when its first bytes say so.
+// file is served at `/`, with the type its first bytes show (sniff.ts).
 
 import { exporter } from 'ipfs-unixfs-exporter'
 import type { UnixFSDirectory, UnixFSEntry } from 'ipfs-unixfs-exporter'
@@ -15,7 +15,7 @@ import type { BlockSource } from './blockstore.js'
 import { LISTING_BUDGET_MS, listDirectory } from './directory-entries.js'
 import { renderDirectoryPage } from './directory-page.js'
 import { readFileRange } from './file-reader.js'
-import { SNIFF_BYTES, looksLikeHtml } from './sniff.js'
+import { SNIFF_BYTES, sniffRootType } from './sniff.js'
 
 const INDEX = 'index.html'
 
@@ -50,8 +50,13 @@ function listingOf (page: Uint8Array, segments: readonly string[]): GatheredFile
   }
 }
 
+/** What a nameless root's first bytes showed, kept by whoever opens one root repeatedly: a seek then fetches only its own blocks. `null`: no type. */
+export interface RootType {
+  seen?: string | null
+}
+
 /** Throws a ResolutionError. Every byte of the returned body was verified before it is yielded. */
-export async function openPath (source: BlockSource, root: CID, pathname: string, range: GatherRange | undefined, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<GatheredFile> {
+export async function openPath (source: BlockSource, root: CID, pathname: string, range: GatherRange | undefined, signal: AbortSignal, onRefusal: (refusal: Refusal) => void, rootType: RootType = {}): Promise<GatheredFile> {
   const segments = pathSegments(pathname)
   if (segments === undefined) throw new ResolutionError('not-found', `${pathname} is not a path this site can hold`)
   const budget = { blocks: 0, bytes: 0 }
@@ -90,12 +95,13 @@ export async function openPath (source: BlockSource, root: CID, pathname: string
     ? readFileRange(node as Parameters<typeof readFileRange>[0], get, start, end, source.limits)
     : (async function * () { if (size > 0) yield (node as Uint8Array).subarray(start, end + 1) })()
   let contentType: string | undefined
-  if (served.length === 0 && size > 0) {
+  if (served.length === 0 && size > 0 && rootType.seen === undefined) {
     const prefix = entry.type === 'file'
       ? await readPrefix(readFileRange(node as Parameters<typeof readFileRange>[0], get, 0, Math.min(SNIFF_BYTES, size) - 1, source.limits), pathname)
       : (node as Uint8Array).subarray(0, SNIFF_BYTES)
-    if (looksLikeHtml(prefix)) contentType = 'text/html; charset=utf-8'
+    rootType.seen = sniffRootType(prefix) ?? null
   }
+  if (served.length === 0) contentType = rootType.seen ?? undefined
   return {
     servedPath: `/${served.join('/')}`,
     size,

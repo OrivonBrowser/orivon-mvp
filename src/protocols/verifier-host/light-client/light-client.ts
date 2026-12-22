@@ -8,14 +8,19 @@ import { ResolutionError } from '../../resolution/records.js'
 import { withTimeout } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
 import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
+import type { ClockLead } from './clock.js'
+import { certificateDates, wrongDateReason } from './cert-dates.js'
 import { checkMainnet, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from './endpoint-mask.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, serverBehindReason } from './helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, outOfSync, serverBehindReason } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
+import { OLD_FINALITY, failoverBeacon } from './beacon-failover.js'
 import { failoverRpc } from './rpc-failover.js'
 import { serverReads } from './server-reads.js'
+import { outcomeOf, ServerTally } from './server-tally.js'
+import type { ServerOutcome, ServerRole } from './server-tally.js'
 import { BLOCK_ROOT_PATTERN } from '../protocol.js'
 import type { FromHost, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
 import type { LightClient } from '../service.js'
@@ -25,6 +30,10 @@ export const SYNC_WAIT_MS = DIRECT_LIGHT_CLIENT_PACE.syncWaitMs
 const SYNC_TIMEOUT_MS = 5 * 60_000
 const FIRST_RETRY_MS = 5_000
 const MAX_RETRY_MS = 5 * 60_000
+/** A load that finds the client failed starts a new attempt at once when the last one ended longer ago than this. */
+export const RETRY_GAP_MS = 5_000
+/** When a page may ask again while the client is still syncing: its load waits for the sync itself. */
+const SYNCING_RETRY_MS = 3_000
 const REFRESH_MS = 60_000
 /** How soon a failed refresh tries again -- much sooner than a full
  * `REFRESH_MS` interval, so a transient RPC blip clears well within its own
@@ -47,7 +56,7 @@ function message (error: unknown): string {
 }
 
 function notSyncedReason (state: LightClientState): string {
-  if (state.state !== 'failed') return 'the light client is still syncing; reload in a moment'
+  if (state.state !== 'failed') return 'the light client is still syncing'
   const retry = state.retryAt === undefined ? '' : `; it tries again in ${String(Math.max(1, Math.ceil((state.retryAt - Date.now()) / 1000)))} s`
   return `the light client failed: ${state.reason}${retry}`
 }
@@ -72,11 +81,10 @@ function installTimerScope (): void {
 interface Lane {
   readonly execution: string
   readonly consensus: string
-  /** Where a request under `consensus` really goes. */
-  readonly realConsensus: string
+  /** A request under `consensus`, asked of the beacon servers in turn. */
+  readonly viaConsensus: WebFetch
   /** The execution RPC, tried endpoint by endpoint; replaced when a server is found to be on another chain. */
   viaExecution: WebFetch
-  readonly fetch: WebFetch
 }
 
 /** `globalThis.fetch` once Helios's requests are told apart by the server they name: one lane per light client. */
@@ -101,7 +109,7 @@ function dispatcher (): Dispatcher {
     const consensus = lanes.find((lane) => request.url === lane.consensus || request.url.startsWith(`${lane.consensus}/`))
     let response: Response
     if (execution !== undefined) response = await execution.viaExecution(request.url, forwarded)
-    else if (consensus !== undefined) response = await consensus.fetch(`${consensus.realConsensus.replace(/\/$/, '')}${request.url.slice(consensus.consensus.length)}`, forwarded)
+    else if (consensus !== undefined) response = await consensus.viaConsensus(request.url, forwarded)
     // Helios is only ever given the names of a lane, so any other address is refused rather than handed to a lane that might send it elsewhere.
     else throw new Error(`the light client asked for ${new URL(request.url).origin}, which no client of this process uses`)
     // Electron's net.fetch leaves url empty; Helios parses it, and throws from inside its WASM, ending the process.
@@ -113,16 +121,32 @@ function dispatcher (): Dispatcher {
   return dispatch
 }
 
-export function startHeliosLightClient (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | TunnelRoute = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE): LightClient {
+export function startHeliosLightClient (config: LightClientConfig, plainFetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | TunnelRoute = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE): LightClient {
   if (!BLOCK_ROOT_PATTERN.test(config.checkpoint)) throw new Error(`not a checkpoint: ${config.checkpoint}`)
   const primary = config.executionRpcs[0]
   if (primary === undefined) throw new Error('no execution RPC configured')
   installTimerScope()
   installHeliosClock()
+  if (config.clockLeadMs !== undefined) setHeliosClockLead(config.clockLeadMs)
+  const dates = certificateDates()
+  const fetch = dates.watch(plainFetch)
   const names = laneNames(route)
   /** The last trouble each execution server was seen in during this attempt to start, by address: a status or a code, never the address or a server's text. */
   const problems = new Map<string, string>()
+  const tally = new ServerTally()
+  let tallyChanged = false
+  const sendTally = (): void => {
+    if (!tallyChanged) return
+    tallyChanged = false
+    report({ type: 'eth-servers', servers: tally.snapshot() })
+  }
+  const noteServer = (role: ServerRole, place: number, outcome: ServerOutcome): void => {
+    const atOnce = tally.note(role, place, outcome)
+    tallyChanged = true
+    if (atOnce) sendTally()
+  }
   const noteProblem = (endpoint: string, problem: string | undefined): void => {
+    noteServer('execution', config.executionRpcs.indexOf(endpoint) + 1, outcomeOf(problem))
     if (problem === undefined) {
       problems.delete(endpoint)
       return
@@ -136,9 +160,19 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     const others = asked.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
     console.error(`[verifier] an execution server (${maskEndpoint(endpoint)}) ${why}${others}`)
   }
+  const beacons = [config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
+  const noteBeaconCooling = (server: string, why: string, forMs: number): void => {
+    const others = beacons.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
+    console.error(`[verifier] a beacon server (${maskEndpoint(server)}) ${why}${others}`)
+  }
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
   const executionFetch = (servers: readonly string[]): WebFetch => failoverRpc(servers, fetch, noteProblem, timing, noteCooling)
-  const lane: Lane = { ...names, realConsensus: config.consensusRpc, viaExecution: executionFetch(asked), fetch }
+  /** A bug report counts each beacon server by its place in the list, as it does the execution servers. An old finality update is an answer: the server was reached and said something true. */
+  const noteBeacon = (server: string, problem: string | undefined): void => {
+    noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
+  }
+  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, noteBeacon)
+  const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
   const earlier = lanes.findIndex((other) => other.execution === lane.execution)
@@ -148,8 +182,15 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
 
   let state: LightClientState = { state: 'starting' }
   let helios: Helios | undefined
-  let markSynced: () => void = () => {}
-  let synced = new Promise<void>((resolve) => { markSynced = resolve })
+  /** Loads waiting for the sync under way: woken when it succeeds or fails. */
+  const waiters = new Set<() => void>()
+  const settle = (): void => {
+    for (const wake of waiters) wake()
+    waiters.clear()
+  }
+  /** The attempt the schedule makes next, while the client is failed, and when the last one ended (monotonic). */
+  let next: { readonly attempt: number, readonly timer: NodeJS.Timeout } | undefined
+  let failedAt = 0
   let lastCheckpoint: string | undefined
   /** The local clock time of the last SUCCESSFUL head read -- not the
    * block's own timestamp, which is chain time and does not move with a
@@ -163,11 +204,14 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   let clockRetried = false
   /** Whether the lead may be wrong and the servers are still to be asked: set by a clock set back, or set forward with a lead lent, or a stall with a lead lent, or a refresh that found the head too old; cleared once they have answered. */
   let recheckDue = false
+  /** Whether the lead lent rests on three operators with none differing (`ClockLead.broad`). */
+  let leadBroad = false
   /** The monotonic time of the last measurement, so a due one is tried at most once a `REFRESH_MS`. */
   let lastMeasuredAt = Number.NEGATIVE_INFINITY
 
   const setState = (next: LightClientState): void => {
     state = next
+    sendTally()
     report({ type: 'status', status: next })
   }
 
@@ -215,10 +259,10 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     consecutiveFailures = 0
     const at = Number(BigInt(head.timestamp)) * 1000
     const lead = heliosClockLead()
-    setState({ state: 'synced', block: Number(BigInt(head.number)), at, ...(lead !== 0 && { clockLeadMs: lead }) })
+    setState({ state: 'synced', block: Number(BigInt(head.number)), at, ...(lead !== 0 && { clockLeadMs: lead, ...(leadBroad && { clockLeadBroad: true as const }) }) })
     // Wakes a request waiting in `provider.request` the moment a refresh
     // recovers from a downgrade, instead of after its full SYNC_WAIT_MS.
-    markSynced()
+    settle()
   }
 
   /** Never changes state, on success or failure -- a checkpoint is a bonus
@@ -263,7 +307,6 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
           if (!(insideGrace && consecutiveFailures < 2) && state.state === 'synced') {
             // A stall while a lead is lent may be the lead's fault, and a head that looks too old may be a clock that has drifted ahead.
             if (heliosClockLead() !== 0 || outOfSync(error) !== undefined) recheckDue = true
-            synced = new Promise<void>((resolve) => { markSynced = resolve })
             setState({ state: 'syncing', since: Date.now() })
           }
           scheduleRefresh(client, REFRESH_RETRY_MS)
@@ -283,19 +326,20 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   /** Asks the servers this client talks to for the time, and sets the lead to what they said: 0 takes it back. `undefined`, with the lead kept, when they cannot tell. */
   const measureLead = async (): Promise<number | undefined> => {
     lastMeasuredAt = performance.now()
-    let lead: number | undefined
+    let measured: ClockLead | undefined
     try {
-      lead = await measureClockLead([config.consensusRpc, ...config.executionRpcs], fetch)
+      measured = await measureClockLead([config.consensusRpc, ...config.executionRpcs], fetch)
     } catch {
-      lead = undefined
+      measured = undefined
     }
     // The jump check starts from the moment of this measurement, so a clock set between it and the next refresh is seen.
     clockJump()
-    if (lead !== undefined) {
-      setHeliosClockLead(lead)
+    if (measured !== undefined) {
+      setHeliosClockLead(measured.ms)
+      leadBroad = measured.broad
       recheckDue = false
     }
-    return lead
+    return measured?.ms
   }
 
   /** Asks the servers again when the lead may be wrong: the system clock was set back (whatever the lead), or set forward or woke up with a lead lent, or a measurement is still due. A measurement that could not be made keeps the lead and is tried again at most once a `REFRESH_MS`: the network may simply be down, as after the computer wakes. */
@@ -337,16 +381,32 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         }
       }
       const delay = Math.min(FIRST_RETRY_MS * 2 ** attempt, MAX_RETRY_MS)
-      synced = new Promise<void>((resolve) => { markSynced = resolve })
       // Plain words stand in for Helios's text where the clock may be the cause and the servers could not say; where they say it is right, a head too old is a server's.
       const plain = behind && measured === undefined ? CLOCK_BEHIND_REASON : ahead && measured === undefined ? CLOCK_AHEAD_REASON : ahead && measured === 0 ? serverBehindReason(headAgeSeconds) : undefined
       const trouble = ownTrouble()
-      const reason = plain ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
+      // A certificate refused for its dates is why nothing answered, whatever Helios made of it.
+      const wrongDate = dates.dateLooksWrong()
+      const reason = wrongDate ? wrongDateReason() : plain ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
-      const theirs = plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
-      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }) })
-      setTimeout(() => { void run(attempt + 1) }, delay).unref()
+      const theirs = !wrongDate && plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
+      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code: wrongDate ? 'wrong-date' : failureCode(error, measured, noMainnet), ...(measured !== undefined && { clockLeadMs: measured }) })
+      failedAt = performance.now()
+      const timer = setTimeout(() => {
+        next = undefined
+        void run(attempt + 1)
+      }, delay)
+      timer.unref()
+      next = { attempt: attempt + 1, timer }
+      settle()
     }
+  }
+  /** Makes the scheduled attempt now: for a load, when the last one ended more than `RETRY_GAP_MS` ago, and at once when `atOnce`. */
+  const retryNow = (atOnce = false): void => {
+    if (next === undefined || (!atOnce && performance.now() - failedAt < RETRY_GAP_MS)) return
+    const { attempt, timer } = next
+    clearTimeout(timer)
+    next = undefined
+    void run(attempt)
   }
   let begun = false
   const begin = (): void => {
@@ -357,18 +417,35 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   if (pace.startAfterMs <= 0) begin()
   else setTimeout(begin, pace.startAfterMs).unref()
 
+  const notSynced = (): ResolutionError => {
+    // A server of another chain stays one however often it is asked, so that failure does not pass by itself.
+    const retryInMs = state.state !== 'failed' ? SYNCING_RETRY_MS : noMainnet || state.retryAt === undefined ? undefined : Math.max(0, state.retryAt - Date.now())
+    return new ResolutionError('not-synced', notSyncedReason(state), false, retryInMs)
+  }
+  const isSynced = (): boolean => helios !== undefined && state.state === 'synced'
+  /** Starts what a load needs started, and resolves when the client has synced, has failed, or the load has waited long enough. */
+  const awaitSync = async (): Promise<void> => {
+    begin()
+    retryNow()
+    if (state.state !== 'starting' && state.state !== 'syncing') return
+    let wake: () => void = () => {}
+    const settled = new Promise<void>((resolve) => { wake = resolve })
+    waiters.add(wake)
+    await withTimeout(settled, pace.syncWaitMs, 'syncing').catch(() => {})
+    waiters.delete(wake)
+  }
+
   return {
     status: () => state,
+    ready: () => isSynced() ? undefined : awaitSync().then(() => { if (!isSynced()) throw notSynced() }),
+    retryNow,
     // Through the lane's own failover, as a request of Helios's goes: the servers now in use, which a start that finds one on another chain changes.
     serverReads: serverReads(() => lane.viaExecution, names.execution, clean),
     provider: {
       request: async (args) => {
-        begin()
-        // A failed client retries on its own schedule, so waiting here would only delay the answer.
-        if (state.state === 'starting' || state.state === 'syncing') await withTimeout(synced, pace.syncWaitMs, 'syncing').catch(() => {})
+        if (!isSynced()) await awaitSync()
         const client = helios
-        const now = state
-        if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', notSyncedReason(now))
+        if (client === undefined || state.state !== 'synced') throw notSynced()
         try {
           return await client.request(args)
         } catch (error) {

@@ -49,6 +49,14 @@ function escapeHtml (text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
 }
 
+/** The soonest a page loads again, so that it never spins. */
+const RELOAD_FLOOR_SECONDS = 3
+
+/** When the page loads again for a failure that passes by itself in `retryInMs`: just after it, so that the attempt has begun. */
+export function reloadSeconds (retryInMs: number): number {
+  return Math.max(RELOAD_FLOOR_SECONDS, Math.ceil(retryInMs / 1000) + 1)
+}
+
 /** What a page offers when the person's own node could not serve the site: one load through public gateways, `href` being the link that says yes. */
 export interface GatewayOffer {
   readonly href: string
@@ -61,15 +69,20 @@ function offerWords (tunnelled: boolean): string {
 }
 const OFFER_SETTINGS = 'To read IPFS from public gateways every time, choose it in Settings under Web3 (IPFS source).'
 
-export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer): { status: number, html: string } {
+export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer, reloadAfter?: number): { status: number, html: string } {
   const { status, title, lead } = PAGES[page]
+  // A meta refresh is a navigation to this very address, which the policy above allows and which adds no history entry.
+  const reloads = reloadAfter !== undefined && MAY_PASS.has(page)
+  const refresh = reloads ? `<meta http-equiv="refresh" content="${String(reloadAfter)}">` : ''
+  // Only the light client's wait is certain to end; content may never arrive.
+  const waits = !reloads ? '' : page === 'not-synced' ? '<p>This page opens by itself as soon as it can.</p>' : '<p>Orivon tries again by itself in a moment.</p>'
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
   const retry = MAY_PASS.has(page) ? '<p><a class="retry" href="">Try again</a></p>' : ''
   const gateways = offer === undefined ? '' : `<p>${escapeHtml(offerWords(offer.tunnelled))}</p><p><a class="retry" id="load-through-gateways" href="${escapeHtml(offer.href)}">Load through public gateways</a></p><p class="detail">${escapeHtml(OFFER_SETTINGS)}</p>`
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">${refresh}<title>${escapeHtml(title)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
-<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${gateways}${retry}</body></html>
+<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${gateways}${waits}${retry}</body></html>
 `
   return { status, html }
 }

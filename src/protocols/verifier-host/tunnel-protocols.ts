@@ -4,6 +4,7 @@
 // traffic does not betray the site; otherwise the site's IPFS is read from gateways, through the tunnel, only after the
 // person's yes. A tunnel that is down fails every fetch; nothing here has another way out to fall back to.
 
+import { correctedNow } from './light-client/clock.js'
 import { defineProtocol } from '../protocol.js'
 import type { Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
@@ -46,18 +47,19 @@ function refusedSwarm (): Protocol {
   const gatherer: DataGatherer = {
     id: 'swarm',
     supports: (records) => records.some((record) => record.pointer.kind === 'swarm'),
-    mount: async () => { throw new ResolutionError('unavailable', SWARM_NOT_TUNNELLED) }
+    mount: async () => { throw Object.assign(new ResolutionError('unavailable', SWARM_NOT_TUNNELLED), { lasting: true }) }
   }
   return defineProtocol(SWARM, { resolvers: createSwarmAddressResolvers(), gatherers: [gatherer] })
 }
 
 /** The proven provider and the server reads of a light client that starts at its first request, so a host that serves no tunnel-profile `.eth` or `.og` name never syncs a second one. */
-function lazyClient (start: () => LightClient): { provider: Eip1193Provider, servers: Eip1193Provider } {
+function lazyClient (start: () => LightClient): { provider: Eip1193Provider, servers: Eip1193Provider, ready: () => Promise<void> | undefined } {
   let client: LightClient | undefined
   const started = (): LightClient => (client ??= start())
   return {
     provider: { request: async (args) => await started().provider.request(args) },
-    servers: { request: async (args) => await started().serverReads.request(args) }
+    servers: { request: async (args) => await started().serverReads.request(args) },
+    ready: () => started().ready?.()
   }
 }
 
@@ -78,16 +80,16 @@ function startNames (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
   const reach = lightClientFetch(lightClient, fetch, deps.localFetch, 'the light client')
   // The refusal depends on the config alone, so the shared client has already reported it to the shell (protocols.ts).
   if ('off' in reach) return ethereumNames(config, deps, { off: `the Ethereum servers set in Settings cannot be used: ${reach.off}` })
-  const { provider, servers } = lazyClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
+  const { provider, servers, ready } = lazyClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
-  return ethereumNames(config, deps, { provider, ccipRequest, servers })
+  return ethereumNames(config, deps, { provider, ccipRequest, servers, ready })
 }
 
 function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean): Protocol {
   const dohFetch = allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS')
   const gatewayFetch = allowlisted([...config.gateways, ...config.ipnsNameServices], fetch, 'the IPFS gatherer')
-  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route }
+  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route, ipnsNow: correctedNow }
   const viaGateways = {
     fetch: async (url: string, init: Parameters<Fetch>[1]) => await gatewayFetch(url, init),
     gateways: config.gateways,

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost, LightClientConfig } from '../../protocol.js'
-import { REFRESH_RETRY_MS, SYNC_WAIT_MS, startHeliosLightClient } from '../light-client.js'
+import { REFRESH_RETRY_MS, RETRY_GAP_MS, SYNC_WAIT_MS, startHeliosLightClient } from '../light-client.js'
+import { reloadSeconds } from '../../serve/error-pages.js'
 import type { LightClient } from '../../service.js'
 import { heliosClockLead, resetHeliosClock } from '../clock.js'
 import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, serverBehindReason } from '../helios-errors.js'
@@ -161,7 +162,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     let finish: () => void = () => {}
     helios.waitSynced = async () => await new Promise<void>((resolve) => { finish = resolve })
     vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
-    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 40_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 40_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
     await vi.advanceTimersByTimeAsync(10)
     let answer: string | undefined
     void client.provider.request({ method: 'eth_chainId' }).then(() => { answer = 'answered' }, (error: unknown) => { answer = `failed: ${(error as Error).message}` })
@@ -175,7 +176,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
   it('with a start delay, waits to sync until a request needs it or the delay is over, whichever comes first', async () => {
     const helios = fakeHelios()
     vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
-    const later = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
+    const later = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
     await vi.advanceTimersByTimeAsync(59_000)
     expect(createHeliosProvider).not.toHaveBeenCalled()
     expect(later.status().state).toBe('starting')
@@ -184,7 +185,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     await synced(later)
 
     vi.mocked(createHeliosProvider).mockClear()
-    const asked = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
+    const asked = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
     await vi.advanceTimersByTimeAsync(1_000)
     expect(createHeliosProvider).not.toHaveBeenCalled()
     const answered = asked.provider.request({ method: 'eth_chainId' })
@@ -266,6 +267,13 @@ describe('startHeliosLightClient -- a computer whose clock is behind the chain',
     expect(heliosClockLead()).toBeGreaterThan(88_000)
     expect(heliosClockLead()).toBeLessThan(92_000)
     expect(client.status()).toMatchObject({ state: 'synced', clockLeadMs: heliosClockLead() })
+  })
+
+  it('starts with the lead main measured, so that the first poll is judged by it', async () => {
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const client = startHeliosLightClient({ ...CONFIG, clockLeadMs: -3_600_000 }, serversAhead(0), () => {})
+    expect(heliosClockLead()).toBe(-3_600_000)
+    await synced(client)
   })
 
   it('does not touch a client whose clock is right: no lead, no second start, nothing reported', async () => {
@@ -681,5 +689,95 @@ describe('startHeliosLightClient -- a second client for the tunnel', () => {
     await expect(globalThis.fetch('https://elsewhere.example/')).rejects.toThrow(/no client of this process uses/)
     expect(direct).not.toHaveBeenCalled()
     expect(tunnel).not.toHaveBeenCalled()
+  })
+})
+
+describe('startHeliosLightClient -- a load that finds it syncing or failed', () => {
+  /** A client whose every start fails until `behaviour.up`. */
+  function failing (): { client: LightClient, up: () => void, starts: () => number } {
+    let up = false
+    vi.mocked(createHeliosProvider).mockImplementation(async () => {
+      if (!up) throw new Error('no network')
+      return fakeHelios() as never
+    })
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {})
+    return { client, up: () => { up = true }, starts: () => vi.mocked(createHeliosProvider).mock.calls.length }
+  }
+  /** Far enough in for the next scheduled attempt to be 40 s away. */
+  async function backedOff (starts: () => number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(35_100)
+    expect(starts()).toBe(4)
+  }
+
+  it('tries again at once, and waits for that attempt, when the last one ended a while ago', async () => {
+    const { client, up, starts } = failing()
+    await backedOff(starts)
+    up()
+    await vi.advanceTimersByTimeAsync(RETRY_GAP_MS + 100)
+    expect(starts()).toBe(4)
+    const answer = client.provider.request({ method: 'eth_chainId' })
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(answer).resolves.toBe('0x1')
+    expect(starts()).toBe(5)
+  })
+
+  it('does not try again for a load right after a failed attempt, and says when the next one is', async () => {
+    const { client, starts } = failing()
+    await backedOff(starts)
+    const refused = client.provider.request({ method: 'eth_chainId' }).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(10)
+    const error = await refused as { failure: string, retryInMs: number }
+    expect(starts()).toBe(4)
+    expect(error.failure).toBe('not-synced')
+    expect(error.retryInMs).toBeGreaterThan(30_000)
+    expect(error.retryInMs).toBeLessThanOrEqual(40_000)
+  })
+
+  it('adds no attempt for a page that reloads itself when its failure said it would', async () => {
+    const { client, starts } = failing()
+    await backedOff(starts)
+    const ask = async (): Promise<{ retryInMs: number }> => {
+      const refused = client.provider.request({ method: 'eth_chainId' }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(10)
+      return await refused as { retryInMs: number }
+    }
+    const { retryInMs } = await ask()
+    await vi.advanceTimersByTimeAsync(reloadSeconds(retryInMs) * 1000)
+    expect(starts()).toBe(5)
+    await ask()
+    expect(starts()).toBe(5)
+  })
+
+  it('tries again at once when the computer comes back online', async () => {
+    const { client, up, starts } = failing()
+    await backedOff(starts)
+    up()
+    client.retryNow?.(true)
+    await synced(client)
+    expect(starts()).toBe(5)
+  })
+
+  it('answers a waiting load as soon as the attempt fails, not after the whole wait', async () => {
+    const { client, starts } = failing()
+    await backedOff(starts)
+    await vi.advanceTimersByTimeAsync(RETRY_GAP_MS + 100)
+    let outcome: string | undefined
+    void client.ready?.()?.then(() => { outcome = 'ready' }, (error: unknown) => { outcome = (error as { failure: string }).failure })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(outcome).toBe('not-synced')
+  })
+
+  it('has nothing to wait for once synced, and fails a wait that ends with no sync, asking again in a few seconds', async () => {
+    const helios = fakeHelios()
+    let finish: () => void = () => {}
+    helios.waitSynced = async () => await new Promise<void>((resolve) => { finish = resolve })
+    vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {})
+    const waited = client.ready?.()?.catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(SYNC_WAIT_MS + 100)
+    expect(await waited).toMatchObject({ failure: 'not-synced', retryInMs: 3_000 })
+    finish()
+    await synced(client)
+    expect(client.ready?.()).toBeUndefined()
   })
 })

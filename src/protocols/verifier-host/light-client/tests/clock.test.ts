@@ -1,6 +1,6 @@
 import { runInThisContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_LEAD_MS, clockJump, clockLead, heliosClockLead, installHeliosClock, measureClockLead, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { HELIOS_FRAME, MAX_BROAD_LEAD_MS, MAX_LEAD_MS, clockJump, clockLead, correctedNow, heliosClockLead, installHeliosClock, judgeClock, measureClockLead, operatorOf, resetHeliosClock, setHeliosClockLead } from '../clock.js'
 import type { ClockReading } from '../clock.js'
 
 afterEach(() => { resetHeliosClock() })
@@ -75,20 +75,79 @@ describe('measureClockLead', () => {
     return new Response(null, how === 'no-header' ? {} : { headers: { date: new Date(Math.floor((at + how) / 1000) * 1000).toUTCString() } })
   }
 
-  it('asks each origin once with a HEAD and reads their Date headers', async () => {
+  it('asks each origin once with OPTIONS, which is not redirected, and reads their Date headers', async () => {
     const asked: string[] = []
     const fetch = async (url: string, init?: RequestInit): Promise<Response> => { asked.push(`${init?.method ?? 'GET'} ${url}`); return await answering({ 'https://a.example': 30_000, 'https://b.example': 30_000 })(url) }
     const lead = await measureClockLead(['https://a.example/beacon', 'https://b.example', 'https://b.example/other'], fetch, () => at)
-    expect(asked.sort()).toEqual(['HEAD https://a.example/', 'HEAD https://b.example/'])
-    expect(lead).toBeGreaterThan(29_000)
+    expect(asked.sort()).toEqual(['OPTIONS https://a.example/', 'OPTIONS https://b.example/'])
+    expect(lead).toMatchObject({ broad: false })
+    expect(lead?.ms).toBeGreaterThan(29_000)
   })
 
   it('ignores a server that is down or sends no Date header, and needs a majority of those asked to answer', async () => {
     const some = answering({ 'https://a.example': 30_000, 'https://b.example': 'no-header', 'https://c.example': 'down', 'https://d.example': 30_000, 'https://e.example': 30_000 })
-    expect(await measureClockLead(['https://a.example', 'https://b.example', 'https://d.example', 'https://e.example'], some, () => at)).toBeGreaterThan(29_000)
+    expect(await measureClockLead(['https://a.example', 'https://b.example', 'https://d.example', 'https://e.example'], some, () => at)).toMatchObject({ broad: true })
     expect(await measureClockLead(['https://a.example', 'https://b.example', 'https://c.example', 'https://d.example'], some, () => at)).toBeUndefined()
     expect(await measureClockLead(['https://a.example', 'https://b.example', 'https://c.example'], some, () => at)).toBeUndefined()
     expect(await measureClockLead(['https://a.example', 'https://c.example'], some, () => at)).toBeUndefined()
+  })
+})
+
+describe('judgeClock: a lead past a day, and a silent half of the servers', () => {
+  const DAY = 86_400_000
+  const at = 1_800_000_000_000
+  const by = (server: string, ahead: number): ClockReading => ({ ...reading(ahead, at), server })
+  const three = (ahead: number): ClockReading[] => [by('a.one.example', ahead), by('two.example', ahead + 100), by('three.example', ahead - 100)]
+
+  it.each([['behind', 2 * DAY], ['ahead', -2 * DAY], ['weeks behind', 40 * DAY]])('accepts a clock days %s on the word of three operators', (_name, off) => {
+    const lead = judgeClock(three(off), 3)
+    expect(lead?.broad).toBe(true)
+    expect(Math.abs((lead?.ms ?? 0) - off)).toBeLessThan(1_000)
+  })
+
+  it('refuses it from two operators, however many their servers', () => {
+    const two = [by('a.one.example', 2 * DAY), by('b.one.example', 2 * DAY), by('two.example', 2 * DAY)]
+    expect(judgeClock(two, 3)).toBeUndefined()
+    expect(judgeClock([by('one.example', 2 * DAY), by('two.example', 2 * DAY)], 2)).toBeUndefined()
+  })
+
+  it('refuses it while any server that answered differs', () => {
+    expect(judgeClock([...three(2 * DAY), by('four.example', 0)], 4)).toBeUndefined()
+  })
+
+  it('refuses it from servers it cannot name, and past what any certificate allows', () => {
+    expect(judgeClock([reading(2 * DAY), reading(2 * DAY), reading(2 * DAY)], 3)).toBeUndefined()
+    expect(judgeClock(three(MAX_BROAD_LEAD_MS + DAY), 3)).toBeUndefined()
+  })
+
+  it('takes three agreeing operators of six servers asked, where half stayed silent', () => {
+    expect(clockLead(three(-90_000), 6)).toBeLessThan(-89_000)
+    expect(judgeClock(three(-90_000), 6)?.broad).toBe(true)
+  })
+
+  it('does not take three answers of six from two operators, or with one against them', () => {
+    expect(clockLead([by('a.one.example', 90_000), by('b.one.example', 90_000), by('two.example', 90_000)], 6)).toBeUndefined()
+    expect(clockLead([...three(90_000), by('four.example', 0)], 8)).toBeUndefined()
+  })
+
+  it('keeps the majority rule for a person\'s own servers, up to a day', () => {
+    expect(judgeClock([by('10.0.0.1', 3_600_000), by('10.0.0.2', 3_600_000)], 2)).toMatchObject({ broad: false })
+    expect(MAX_LEAD_MS).toBe(DAY)
+  })
+
+  it('knows one operator by its registrable domain, and an address by itself', () => {
+    expect(operatorOf('ethereum-rpc.publicnode.com')).toBe(operatorOf('ethereum-beacon-api.publicnode.com'))
+    expect(operatorOf('eth.rpc.blxrbdn.com')).toBe('blxrbdn.com')
+    expect(operatorOf('127.0.0.1')).toBe('127.0.0.1')
+  })
+})
+
+describe('correctedNow', () => {
+  it('is this computer\'s time, with the lead added where one is lent', () => {
+    installHeliosClock()
+    expect(Math.abs(correctedNow() - Date.now())).toBeLessThan(1_000)
+    setHeliosClockLead(2 * 86_400_000)
+    expect(correctedNow() - Date.now()).toBeGreaterThan(2 * 86_400_000 - 1_000)
   })
 })
 
@@ -160,10 +219,29 @@ describe('the clock lent to Helios', () => {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0]) { setHeliosClockLead(bad); expect(heliosClockLead()).toBe(0) }
     setHeliosClockLead(-90_000)
     expect(heliosClockLead()).toBe(-90_000)
-    setHeliosClockLead(MAX_LEAD_MS * 3)
-    expect(heliosClockLead()).toBe(MAX_LEAD_MS)
-    setHeliosClockLead(-MAX_LEAD_MS * 3)
-    expect(heliosClockLead()).toBe(-MAX_LEAD_MS)
+    setHeliosClockLead(MAX_BROAD_LEAD_MS * 3)
+    expect(heliosClockLead()).toBe(MAX_BROAD_LEAD_MS)
+    setHeliosClockLead(-MAX_BROAD_LEAD_MS * 3)
+    expect(heliosClockLead()).toBe(-MAX_BROAD_LEAD_MS)
+  })
+})
+
+describe('HELIOS_FRAME', () => {
+  it.each([
+    '    at __wbg_now (/home/u/orivon/node_modules/@a16z/helios/dist/lib.mjs:1340:12)',
+    '    at __wbg_now (C:\\orivon\\node_modules\\@a16z\\helios\\dist\\lib.mjs:1340:12)',
+    '    at __wbg_now (/opt/Orivon/resources/app.asar/out/main/chunks/helios-CQeWAfuu.js:1340:12)',
+    '    at __wbg_now (C:\\Users\\u\\AppData\\Local\\Programs\\Orivon\\resources\\app.asar\\out\\main\\chunks\\helios-AbC12_x.js:1340:12)'
+  ])('takes Helios\'s own frame: %s', (frame) => {
+    expect(HELIOS_FRAME.test(frame)).toBe(true)
+  })
+
+  it.each([
+    '    at now (/opt/Orivon/resources/app.asar/out/main/verifier-host.js:10:5)',
+    '    at now (/opt/Orivon/resources/app.asar/out/main/chunks/lib-CQeWAfuu.js:1340:12)',
+    '    at now (/opt/Orivon/resources/app.asar/out/main/chunks/index-BdwBrm6N.js:2:1)'
+  ])('leaves every other frame the true time: %s', (frame) => {
+    expect(HELIOS_FRAME.test(frame)).toBe(false)
   })
 })
 

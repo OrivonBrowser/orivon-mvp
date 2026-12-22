@@ -7,14 +7,20 @@ import type { CheckpointChoice } from '../checkpoint.js'
 const ROOT = `0x${'a'.repeat(64)}`
 const ok: CheckpointChoice = { ok: true, checkpoint: { root: ROOT, timestamp: 0 }, source: 'release', ageSeconds: 3600 }
 const orivon = effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })
-const renewal = (choice: CheckpointChoice, problem?: 'no-bootstrap') => ({ chooseForStart: () => choice, problem: () => problem })
+const renewal = (choice: CheckpointChoice, problem?: 'no-bootstrap') => ({ chooseForStart: () => choice, problem: () => problem, clockLeadMs: () => undefined })
 
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('lightClientConfig', () => {
   it('gives Orivon\'s servers and the checkpoint, and says nothing of a person\'s servers, while the person named none', async () => {
     const config = await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(ok), servers: orivon })
-    expect(config).toEqual({ lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: ROOT } })
+    expect(config).toEqual({ lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, consensusFallbackRpcs: DEFAULT_ENDPOINTS.consensusFallbackRpcs, checkpoint: ROOT } })
+  })
+
+  it('hands the host the lead main has measured, and none when the clock is right or nothing was measured', async () => {
+    const config = async (lead: number | undefined) => (await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: { ...renewal(ok), clockLeadMs: () => lead }, servers: orivon })).lightClient
+    expect((await config(-3_599_000))?.clockLeadMs).toBe(-3_599_000)
+    for (const lead of [0, undefined]) expect(await config(lead)).not.toHaveProperty('clockLeadMs')
   })
 
   it('gives the person\'s servers in place of Orivon\'s, names which fields are theirs, and names the local ones', async () => {
@@ -44,7 +50,7 @@ describe('lightClientConfig', () => {
     let renewed = false
     const renewing = Promise.resolve().then(() => { renewed = true })
     let choseAfter = false
-    await lightClientConfig({ switchedOff: false, renewing, renewal: { chooseForStart: () => { choseAfter = renewed; return ok }, problem: () => undefined }, servers: orivon })
+    await lightClientConfig({ switchedOff: false, renewing, renewal: { chooseForStart: () => { choseAfter = renewed; return ok }, problem: () => undefined, clockLeadMs: () => undefined }, servers: orivon })
     expect(choseAfter).toBe(true)
   })
 
@@ -68,5 +74,12 @@ describe('lightClientConfig', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: renewal(ok), servers: effectiveEthServers({ choice: 'custom', rpcs: 'https://rpc.example.com/x', beacon: '' }) })
     expect(log).not.toHaveBeenCalled()
+  })
+
+  it('says when a checkpoint may be had later, and nothing of the kind for a clock too far off or a client switched off', async () => {
+    const later = (problem?: 'clock-off') => ({ chooseForStart: () => ({ ok: false as const, problem: 'clock-behind' as const }), problem: () => problem, clockLeadMs: () => undefined, retryAt: () => 1234 })
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later(), servers: orivon })).lightClientOffRetryAt).toBe(1234)
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later('clock-off'), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
+    expect((await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: later(), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
   })
 })

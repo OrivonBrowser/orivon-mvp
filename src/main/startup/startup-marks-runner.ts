@@ -1,10 +1,8 @@
 // This process's one set of start-up marks (startup-marks.ts) on the real clock, and the line it prints.
 // Imports nothing from electron and does almost nothing when loaded, so start.ts may import it ahead of the lock.
-import { createStartupMarks, startupLine } from './startup-marks.js'
-import type { HookPhase, StartupFacts, StartupMark, StartupRecord } from './startup-marks.js'
-
-/** The line waits this long for the first tab, then prints what exists. */
-const LINE_CAP_MS = 60_000
+import { LOG_MESSAGE_LIMIT } from '../diagnostics/log-ring.js'
+import { createStartupMarks, STARTUP_LINE_CAP_MS, startupLine } from './startup-marks.js'
+import type { CompiledFrom, HookPhase, StartupFacts, StartupMark, StartupRecord } from './startup-marks.js'
 
 const marks = createStartupMarks({
   perfNow: () => performance.now(),
@@ -24,7 +22,7 @@ function tell (listener: () => void): void {
 function printLine (): void {
   if (printed) return
   printed = true
-  console.log(startupLine(marks.record()))
+  console.log(startupLine(marks.record(), LOG_MESSAGE_LIMIT))
   for (const listener of lineListeners.splice(0)) tell(listener)
 }
 
@@ -49,9 +47,13 @@ export function describeStartup (facts: StartupFacts): void {
   marks.setFacts(facts)
 }
 
+export function noteStartupCompiled (from: CompiledFrom): void {
+  marks.setCompiled(from)
+}
+
 /** Prints the line after the cap if the start is not complete by then: a start that never completes is the one to measure. Never keeps the process alive. */
 export function printStartupLineAtCap (): void {
-  setTimeout(printLine, LINE_CAP_MS).unref()
+  setTimeout(printLine, STARTUP_LINE_CAP_MS).unref()
 }
 
 /** The record as it stands, late marks included: what a problem report carries. */
