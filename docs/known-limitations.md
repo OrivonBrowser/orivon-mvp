@@ -94,13 +94,14 @@ servers for data. None of them is trusted to be right; each of them sees what it
 - **The light client contacts Ethereum servers while `.eth` names are in use.** It starts when a
   `.eth` address is typed or opened and stops about ten minutes after the last one. It also runs
   once, two minutes after launch, when its newest checkpoint is more than seven days old. It
-  follows the chain through `ethereum-beacon-api.publicnode.com` (`lodestar-mainnet.chainsafe.io` for a request that one fails; with the first unreachable, no
-  `.eth` name loads) and four RPCs
+  follows the chain through `ethereum-beacon-api.publicnode.com` (`lodestar-mainnet.chainsafe.io` for a request that one refuses, fails or stops part way. That covers
+  single requests only: with the first server blocked or down, no `.eth` name loads, `open-questions.md` A253) and four RPCs
   (`eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top`, `ethereum-json-rpc.stakely.io`), or through the
   servers you name in Settings > Web3. When the checkpoint it came with and the
-  one it stored are both over 14 days old (or the beacon server answers 404 to the bootstrap of the one in use), it first asks `ethereum-beacon-api.publicnode.com` and
-  `lodestar-mainnet.chainsafe.io` for a fresh one and uses it only if both give the same answer; if they do not,
-  or one cannot be reached, no `.eth` name loads until a newer release is installed or they agree.
+  one it stored are both over 14 days old (or the beacon server answers 404 to the bootstrap of the one in use), it first asks `ethereum-beacon-api.publicnode.com`,
+  `lodestar-mainnet.chainsafe.io` and `mainnet-checkpoint-sync.stakely.io` for a fresh one and uses it only if two give
+  the same answer and none differs; if two cannot be reached, no `.eth` name loads until a newer release is installed
+  or they answer. It also needs a beacon server that serves the light client's bootstrap.
 - **Opening a name tells those RPCs the name.** The IPFS gateways (`ipfs.orbitor.dev`,
   `ipfs.filebase.io`, `trustless-gateway.link`) learn the content you fetch, and for some names
   `name.web3.storage`, a DNS-over-HTTPS resolver (`cloudflare-dns.com`, `dns.google`) or a server
@@ -114,8 +115,8 @@ servers for data. None of them is trusted to be right; each of them sees what it
   home network over `http` sends its key in the clear on that network.
 - **Servers can withhold, not lie.** A server can refuse to answer or answer slowly. It cannot
   hand you a wrong name record or a wrong byte without the check failing. The light client's root
-  of trust is a chain checkpoint shipped with each release, or one fetched from two beacon servers that agreed
-  (`ADR-0092`).
+  of trust is a chain checkpoint shipped with each release, or one fetched at run time that two of three servers
+  named (`ADR-0092`, `ADR-0121`).
 - `ORIVON_ETH_LIGHT_CLIENT=off` switches the light client off for a run; no `.eth` name loads
   then.
 

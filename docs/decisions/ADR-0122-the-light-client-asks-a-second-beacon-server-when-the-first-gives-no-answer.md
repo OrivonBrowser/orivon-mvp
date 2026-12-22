@@ -1,4 +1,4 @@
-# ADR-0121: The light client asks a second beacon server when the first gives no answer
+# ADR-0122: The light client asks a second beacon server when the first gives no answer
 
 - **Status:** accepted. Amends [`ADR-0031`](ADR-0031-helios-is-the-light-client.md)
 - **Date:** 2026-12-21
@@ -43,9 +43,9 @@ availability, never trust.
   arrive from the first server. With the first server unreachable, no `.eth` name loads (`open-questions.md` A253).
 - The fallback learns the computer's address and when the light client runs, but only when the first server gives no answer.
 - On a network that lets a server's headers and first bytes through and then stops, the first start waits 5 s more.
-- A checkpoint fetch still asks the first beacon server for the bootstrap of the root it takes
-  ([`ADR-0098`](ADR-0098-a-checkpoint-is-the-first-block-of-a-finalized-epoch-that-the-consensus-server-bootstraps.md)), and the
-  clock measurement still asks the servers it did: a longer list would make its majority harder to reach where some are blocked.
+- A checkpoint fetch asks the fallback for the bootstrap of the root it takes when the first server gives none
+  ([`ADR-0098`](ADR-0098-a-checkpoint-is-the-first-block-of-a-finalized-epoch-that-the-consensus-server-bootstraps.md)). The
+  clock measurement asks the servers it did: a longer list would make its majority harder to reach where some are blocked.
 
 ## Reversibility
 

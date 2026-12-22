@@ -700,7 +700,7 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
   unreachable? Helios reads the newest block from `finality_update` alone, and `lodestar-mainnet.chainsafe.io`, the
   fallback, renews it only when finality advances.
 - **Why it matters:** where the first server is blocked or down, no `.eth` name opens.
-- **Options:** a beacon relay Orivon runs; Nimbus's plain-HTTP server (recent and keyless, safe since answers are
+- **Options:** accept a head up to a fixed age while on the fallback; a beacon relay Orivon runs; Nimbus's plain-HTTP server (recent and keyless, safe since answers are
   verified, but egress would have to allow it); a Helios that reads `optimistic_update` (0.12.2 does not).
 - **Who decides:** owner
 - **Blocks:** `.eth` names where the first beacon server is unreachable

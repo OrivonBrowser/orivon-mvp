@@ -1,6 +1,6 @@
 # ADR-0031: Helios is the light client, admitted as a WebAssembly dependency
 
-- **Status:** accepted; [`ADR-0100`](ADR-0100-the-person-may-name-their-own-ethereum-servers.md) amends which servers it asks: Orivon's by default, the person's own instead when they name them. Amended by [`ADR-0121`](ADR-0121-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)
+- **Status:** accepted; [`ADR-0100`](ADR-0100-the-person-may-name-their-own-ethereum-servers.md) amends which servers it asks: Orivon's by default, the person's own instead when they name them. Amended by [`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)
 - **Date:** 2026-09-24
 - **Type:** architecture / security
 - **Decided by:** owner, for a light client proving `.eth` names and starting at launch
@@ -67,7 +67,7 @@ shell restarts the host with backoff.
   beacon traffic, from launch until quit.
 - **Only one keyless HTTPS beacon API passed** (`ethereum-beacon-api.publicnode.com`), so the light
   client asks it first and a second server when a request to it fails, which does not cover it being unreachable
-  ([`ADR-0121`](ADR-0121-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)). The
+  ([`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)). The
   execution side fails over across its RPCs, per request.
 - **Every bump is a review**: the four wrappers above rest on strings and behaviours of `0.11.1`,
   and `src/protocols/verifier-host/light-client/tests/live-ens.test.ts` (opt-in, live) is the check that they still hold.
