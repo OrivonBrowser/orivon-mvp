@@ -3,10 +3,10 @@
 // bigint of THORChain's own units (eight decimals whatever the asset), never a number. A request that is not well formed is
 // refused here, before anything is sent.
 
-import { ATTEMPT_MS, createBoundedFetch } from './bounded-fetch.js'
-import type { BoundedCall, BoundedFetch } from './bounded-fetch.js'
+import { ATTEMPT_MS, createBoundedFetch } from '../bounded-fetch.js'
+import type { BoundedCall, BoundedFetch } from '../bounded-fetch.js'
 
-export { ATTEMPT_MS, MAX_RESPONSE_BYTES } from './bounded-fetch.js'
+export { ATTEMPT_MS, MAX_RESPONSE_BYTES } from '../bounded-fetch.js'
 
 export type ThornodeFetch = BoundedFetch
 

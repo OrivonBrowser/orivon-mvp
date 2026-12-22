@@ -84,9 +84,9 @@ const PAYMENTS = join(SRC, 'payments')
  * file is named, and no other package imports anything of `src/payments/`.
  */
 const PAYMENTS_EXCEPTION: Readonly<Record<string, readonly string[]>> = {
-  boltz: ['bolt11.js', 'clients/bounded-fetch.js'],
+  boltz: ['bolt11.js', 'bounded-fetch.js'],
   wallet: ['bolt11.js', 'units.js'],
-  thorchain: ['clients/bounded-fetch.js', 'fees.js', 'types.js', 'units.js']
+  thorchain: ['bounded-fetch.js', 'fees.js', 'types.js', 'units.js']
 }
 
 /** Every relative import of `file` that resolves into `folder`, as the path inside it and the specifier as written. */
