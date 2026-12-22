@@ -150,7 +150,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   const retryInMs = error instanceof ResolutionError ? error.retryInMs : undefined
   const reloadAfter = retryInMs === undefined ? undefined : reloadSeconds(retryInMs)
   const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed, reloadAfter)
-  res.writeHead(status, errorPageHeaders(page, { reloadAfter, sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
+  res.writeHead(status, errorPageHeaders(page, { ...(reloadAfter === undefined ? {} : { reloadAfter }), sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
 }
 
 /**
