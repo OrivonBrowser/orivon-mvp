@@ -9,6 +9,7 @@ import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
 import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/build/bundles/chunk-check-worker-bundle.js'
+import { heliosChunk, heliosManualChunks } from './scripts/build/bundles/helios-chunk.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -220,7 +221,7 @@ function bundledReleaseNotes (): ReturnType<typeof releaseNotes> {
 
 export default defineConfig({
   main: {
-    plugins: [shimTypeScript(), chunkCheckWorker(), licenceNotices(root)],
+    plugins: [shimTypeScript(), chunkCheckWorker(), heliosChunk(), licenceNotices(root)],
     esbuild: shimEsbuild,
     // Maps the virtual specifiers electron-chrome-extensions-lib.d.ts
     // declares to the real vendored files, for BUNDLING only -- tsc never
@@ -263,7 +264,8 @@ export default defineConfig({
           'verifier-host': resolve(root, 'src/protocols/verifier-host/entry.ts'),
           'local-node-host': resolve(root, 'src/protocols/local-node/entry.ts'),
           'nym-tunnel-host': resolve(root, 'src/protocols/nym-tunnel/entry.ts')
-        }
+        },
+        output: { manualChunks: heliosManualChunks }
       },
       // Every dependency is bundled into the entry that imports it; only `electron` and the Node builtins stay
       // external (docs/development/packaging.md section Bundled dependencies).
