@@ -63,13 +63,15 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
   const crashSelect = h('select', { className: 'select', id: 'report-crash' })
   const what = h('textarea', { className: 'textarea', id: 'report-what', rows: 6, placeholder: 'What were you doing, what did you expect, what happened instead?' })
   const contact = h('input', { className: 'text', id: 'report-contact', type: 'text', placeholder: 'An email address or a handle, if you want an answer' })
-  const diagnostics = box('report-diagnostics', 'Technical details', 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, how often the network service restarted, how many cookies were kept in step between tunnelled and normal browsing (a count, never a cookie), settings that are switches or choices, and the crashes recorded here. No page addresses and nothing you typed.')
+  const diagnostics = box('report-diagnostics', 'Technical details', 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, how often the network service restarted, how many cookies were kept in step between tunnelled and normal browsing (a count, never a cookie), settings that are switches or choices, the crashes recorded here, and why .eth names do or do not open (states, codes and counts, never which names). No page addresses and nothing you typed.')
   const log = box('report-log', 'Recent log', 'The last lines Orivon wrote about what it was doing. A line can name a page or a file Orivon was working with. Your home folder is replaced by ~.')
   const page = box('report-page', 'The crashed page\'s address', 'Which page was open in the tab that crashed.')
   const dump = box('report-dump', 'The crash dump', 'A memory snapshot of the crashed process. It may hold fragments of pages that were open.')
   const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row)
   const raw = h('pre', { className: 'raw-body', id: 'report-preview', tabIndex: 0, textContent: '' })
   const rawSize = h('span', { className: 'hint', id: 'report-size' })
+  const ethList = h('ul', { className: 'eth-words' })
+  const ethWords = h('div', { id: 'report-eth', hidden: true }, h('p', { className: 'hint', textContent: 'About .eth names, in plain words:' }), ethList)
   const copyButton = h('button', { className: 'btn', type: 'button', id: 'report-copy', textContent: 'Copy as text' })
   const sendButton = h('button', { className: 'btn primary', type: 'button', id: 'report-send', textContent: 'Send report' })
   const status = h('div', { role: 'status', id: 'report-status' })
@@ -116,6 +118,7 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
       h('div', { className: 'field' }, h('span', { textContent: 'What to include' }), includes)),
     h('details', { className: 'raw', id: 'report-whole' },
       h('summary', { textContent: 'Show the whole report' }),
+      ethWords,
       h('div', { className: 'raw-head' }, rawSize),
       raw),
     h('div', { className: 'actions' }, copyButton, sendButton),
@@ -193,6 +196,9 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
     dump.row.hidden = crash === undefined || crash.dumpBytes === null
     dump.input.checked = choices.dump
     dump.label.textContent = crash?.dumpBytes == null ? 'The crash dump' : `The crash dump (${formatSize(crash.dumpBytes)})`
+    const eth = preview?.eth ?? []
+    ethWords.hidden = eth.length === 0
+    replaceChildren(ethList, ...eth.map((line) => h('li', { textContent: line })))
     raw.textContent = preview?.text ?? ''
     rawSize.textContent = preview === null ? '' : `${formatSize(preview.bytes)} as sent`
     sendButton.disabled = !state.canSend

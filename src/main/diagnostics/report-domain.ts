@@ -14,6 +14,7 @@ import type { AdapterReading } from './webgpu-state.js'
 import type { LogSource } from './diagnostics-service.js'
 import { eraseReport, FAILURE_TEXT, sendReport } from './report-channel.js'
 import type { Post } from './report-channel.js'
+import { ethNamesWords } from './eth-names-facts.js'
 import { buildPayload, cut, isSendable, LIMITS, previewText, wireBody } from './report-payload.js'
 import type { ReportChoices, ReportPayload } from './report-payload.js'
 import { reportMarkdown } from './report-text.js'
@@ -177,7 +178,8 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
         }
         case 'preview': {
           const { payload, bytes } = await build(entry, asChoices(request['choices'], deps.crashes), false)
-          return { text: previewText(payload), sendable: isSendable(payload), bytes }
+          const eth = payload.diagnostics === null ? [] : ethNamesWords(payload.diagnostics.ethNames)
+          return { text: previewText(payload), sendable: isSendable(payload), bytes, eth }
         }
         case 'send': {
           const choices = asChoices(request['choices'], deps.crashes)
