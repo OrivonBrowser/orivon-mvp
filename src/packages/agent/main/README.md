@@ -20,7 +20,4 @@ had, `agent.orivon.invalid`, to the storage of the address its host has now.
 
 ## Design notes
 
-The browser writes the new storage from a page of its own rather than handing the agent's page a file to import: the agent's pages ask the
-network for nothing, their own origin included, and keep it that way. The old storage is cleared only when the records read back from the
-new one are the records read from the old one. A conversation the new address already holds is kept; a workspace or counts it already holds
-that differ stop the move, and the old data stays.
+In [`DESIGN.md`](DESIGN.md).
