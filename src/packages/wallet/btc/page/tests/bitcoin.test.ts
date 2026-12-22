@@ -144,8 +144,9 @@ async function keysOf (site: Site, asks: readonly KeyAsk[]): Promise<unknown> {
   if (asks.every((ask) => ask.path === 'site:network')) return [{ role: 'network', format: format('p2wpkh', await site.network()) }]
   const given = await site.given()
   return asks.flatMap((ask) => {
-    const role = ask.path.slice('site:'.length)
-    const at = given.addresses.findIndex((entry) => entry.purpose === role)
+    // By role for the address the site was given, by path for another of its own.
+    const role = ask.path.startsWith('site:') ? ask.path.slice('site:'.length) : 'named'
+    const at = role === 'named' ? given.scripts.findIndex((entry) => entry.path === ask.path) : given.addresses.findIndex((entry) => entry.purpose === role)
     const script = given.scripts[at]
     const address = given.addresses[at]
     return script === undefined || address === undefined ? [] : [{ role, path: script.path, publicKey: script.publicKey, format: format(address.addressType, given.network) }]

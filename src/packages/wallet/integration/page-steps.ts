@@ -9,7 +9,8 @@
 // - `value` of `answer` is plain-wire of the result; `error` is JSON `{ code, message, data? }`; `rows` is JSON `[{ code, group }]`; `target` is JSON `{ code, fn, args }` with `args` the
 //   plain-wire list of arguments; `state` of an `answer` or `events` step is plain-wire of what the page is told now, merged over what the browser holds as told.
 // - A `keys` step names a role as its path (`site:payment`): the browser answers `[{ role, path, publicKey, format? }]` for the keys of the address the site was given, leaving out a
-//   role the wallet cannot fill. A Crypto cannot name those paths, since it is not told them.
+//   role the wallet cannot fill. Another key of the site is named by its path, worked out from the first one's: the browser answers it, with the role `named`, only when it is the one
+//   another address list of the person's gives this site.
 import type { PlainValue } from '../../../wallet/crypto.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 

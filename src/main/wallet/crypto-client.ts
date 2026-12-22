@@ -235,7 +235,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
     }
   }
   const failed = (reason: CryptoRefusal = 'failed'): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
-  const broke = (reason: string): { readonly ok: false, readonly reason: CryptoRefusal } => {
+  const struck = (reason: string): { readonly ok: false, readonly reason: CryptoRefusal } => {
     deps.strike(reason)
     return failed()
   }
@@ -264,6 +264,8 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
   }
 
   function askedOf (reply: Fields, from: SigningSource, about: About): Asked {
+    // A call asked before any address is read only finds out whether it needs one: an answer that does not fit is no answer, and the call is asked again with the address.
+    const broke = (reason: string): ReturnType<typeof failed> => from.path === '' ? failed() : struck(reason)
     const kind: unknown = reply['kind'] ?? 'sign'
     const allowed = typeof kind === 'string' && Object.hasOwn(REPLY, kind) ? REPLY[kind] as readonly string[] : undefined
     if (allowed === undefined || !onlyKeys(reply, allowed)) return broke('answered a field the standard does not give that kind of answer')
@@ -374,9 +376,9 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
         const reason = reply['reason']
         return failed(typeof reason === 'string' && FINISH_REFUSALS.includes(reason) ? reason as CryptoRefusal : 'failed')
       }
-      if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return broke('answered a field the result does not have')
+      if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return struck('answered a field the result does not have')
       const result = text(reply['result'], MAX_RULES_TEXT) ? decodePlain(reply['result'], MAX_RULES_TEXT) : undefined
-      return result === undefined ? broke('answered a result that is not plain data') : { ok: true, result }
+      return result === undefined ? struck('answered a result that is not plain data') : { ok: true, result }
     },
 
     async codeId (subject) {

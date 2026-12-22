@@ -65,7 +65,8 @@ export function createDoorKeys (deps: DoorKeyDeps): DoorKeys {
       return at.ok ? [at.address] : []
     })
     for (const ask of paths) {
-      const at = beside.find((each) => each.path === ask.path && each.scheme === ask.scheme)
+      // The key is read under the scheme the person's Account gives that list, whatever the Crypto wrote beside the path.
+      const at = beside.find((each) => each.path === ask.path)
       const key = at === undefined ? null : await keyAt('named', at, signal)
       if (key !== null) found.push(key)
     }
