@@ -6,7 +6,15 @@
 event id are written out in the page, so the fixture needs nothing from `src/`. `window.cryptoState()` counts what it was asked and
 `window.cryptoBehaviour({ wrongAddress, otherPath, extraField, noFacts, chips })` makes it dishonest or unable to read, for a spec that watches an install
 refuse it or the browser refuse what it answers; `chips` (off unless asked) makes `read` answer four danger chips, for a spec that watches how the sheet draws them.
-The Account signs and the browser checks the signature against the key before the Crypto is asked to finish, so the fixture only builds the signed event from a signature it is given.
+
+Asked with an `about`, as the one provider of the crypto codes asks, it answers each call by its kind (the addresses or the key itself, a cipher call, several requests, a record, a signing
+request with its words and the keys that sign), gives a risk with each reading, and answers `bad-signature` for a signature that is not the Account's. Its declaration takes the doors a spec hands
+in (`page`), and `pageScript` the code that answers them: `test/integrations/fixture-doors.ts` hands the browser's own Crypto's, so the page's name is served by the fixture once it is the Crypto
+that answers.
+
+It also lies late and in words, for the specs that hold the browser to what a Crypto may not do: `wrongReading` words a note as something else, `foreignWords` explains a call under the name of a
+score provider that gave it none, `latePrepareMs` and `lateFinishMs` answer late. `testCoin` is a door of its own (`TEST_DOOR` in `site.mjs`) whose requests walk into the browser's limits
+(`files/crypto.js` says each), and `window.cryptoState()` counts its steps (`pageCalls`) and keeps the bytes `read` was handed (`readPayloads`).
 
 `site.mjs` returns the files as a map and as the files of a site that offers the Crypto, with the options a spec varies: the starting
 behaviour (written to `behaviour.js` as `window.cryptoDefaults`), the id, the name and the codes the declaration names.

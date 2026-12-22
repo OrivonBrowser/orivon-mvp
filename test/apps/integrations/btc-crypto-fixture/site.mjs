@@ -17,18 +17,18 @@ export function testBtcCryptoFiles () {
   return siteFiles(ROOT)
 }
 
-/** The declaration of the Crypto. @param {{ id?: string, name?: string, codes?: string[] }} [options] */
-export function testBtcCrypto ({ id = TEST_BTC_CRYPTO.id, name = TEST_BTC_CRYPTO.name, codes = [...TEST_BTC_CRYPTO.codes] } = {}) {
-  return { type: 'crypto', id, name, codes, hosting: 'page', entry: 'index.html' }
+/** The declaration of the Crypto. @param {{ id?: string, name?: string, codes?: string[], page?: readonly object[] }} [options] */
+export function testBtcCrypto ({ id = TEST_BTC_CRYPTO.id, name = TEST_BTC_CRYPTO.name, codes = [...TEST_BTC_CRYPTO.codes], page } = {}) {
+  return { type: 'crypto', id, name, codes, hosting: 'page', entry: 'index.html', ...(page === undefined ? {} : { page }) }
 }
 
 /**
  * The files of a site that offers the Crypto.
- * @param {{ version?: string, appId?: string, behaviour?: Record<string, boolean> } & Parameters<typeof testBtcCrypto>[0]} [options] `appId` is the package name the manifest declares
+ * @param {{ version?: string, appId?: string, pageScript?: string, behaviour?: Record<string, boolean | number> } & Parameters<typeof testBtcCrypto>[0]} [options] `appId` is the package name the manifest declares, `pageScript` the code its pages' doors are answered with (`page` names the doors)
  * @returns {Record<string, string>} path -> content
  */
-export function testBtcCryptoSiteFiles ({ version = '1.0.0', appId = 'bitcoin.fixture.example', behaviour = {}, ...crypto } = {}) {
-  const files = { ...testBtcCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)}\n` }
+export function testBtcCryptoSiteFiles ({ version = '1.0.0', appId = 'bitcoin.fixture.example', behaviour = {}, pageScript = '', ...crypto } = {}) {
+  const files = { ...testBtcCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)}\n${pageScript}` }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
