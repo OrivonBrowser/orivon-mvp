@@ -41,8 +41,8 @@ export interface AgentPanelDeps {
   readonly work: AgentWork
   /** The agent that comes with the browser is granted nothing until the person says: `ensureGrants` asks, in `window`, what it may use if they have not answered. */
   readonly builtIn?: { readonly ensureGrants: (window: ShellWindow) => Promise<unknown> }
-  /** Lets the built-in agent's panel save its workspace as a folder. An installed agent's panel is given nothing of the kind. */
-  readonly folders?: FolderExporter
+  /** Lets an agent's panel save its files as a folder the person picks. */
+  readonly folders: FolderExporter
 }
 
 /** One window's panel of the agent. */
@@ -165,15 +165,11 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
           stackedByOwner: true,
           // The side panel places the page below its frame; nothing here puts it in the window.
           placement: () => null,
-          ...(page.builtIn && deps.folders !== undefined
-            ? {
-                preload: {
-                  path: join(import.meta.dirname, '../preload/agent-panel.js'),
-                  arguments: [`${AGENT_PANEL_URL_ARGUMENT}${page.url}`],
-                  beforeLoad: (contents: Electron.WebContents) => { deps.folders?.attach(contents, page.url, window) }
-                }
-              }
-            : {}),
+          preload: {
+            path: join(import.meta.dirname, '../preload/agent-panel.js'),
+            arguments: [`${AGENT_PANEL_URL_ARGUMENT}${page.url}`],
+            beforeLoad: (contents) => { deps.folders.attach(contents, page.url, window) }
+          },
           onClosed: (reason) => { ended(window, entry, reason) }
         })
       } catch (error) {

@@ -64,8 +64,6 @@ function packageImports (file: string): Array<{ name: string, rest: string, spec
  * Each file is named. The list may only shrink: a file that stops importing the agent leaves it, and no file is added.
  */
 const CORE_IMPORTS_OF_THE_AGENT: readonly string[] = [
-  'main/agent-panel/folder-export-channel.ts',
-  'main/agent-panel/folder-export.ts',
   'main/builtin-agent/assemble.ts',
   'main/builtin-agent/delete-data.ts',
   'main/builtin-agent/facts-seam.ts',
@@ -76,7 +74,7 @@ const CORE_IMPORTS_OF_THE_AGENT: readonly string[] = [
   'main/diagnostics/agent-task-text.ts',
   'main/diagnostics/builtin-agent-reading.ts',
   'main/diagnostics/report-domain.ts',
-  'main/integrations/builtins/ai-agent.ts',
+  'main/integrations/builtins/ai-agent.ts'
 ]
 
 const PAYMENTS = join(SRC, 'payments')

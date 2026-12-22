@@ -1,8 +1,8 @@
 import { join, sep, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MAX_FILE_BYTES, MAX_WORKSPACE_FILES } from '../../../packages/agent/integration/workspace/bounds.js'
 import { isInside, planExport, saveToFolder } from '../folder-export.js'
 import type { EntryKind, FolderFs } from '../folder-export.js'
+import { MAX_FILE_BYTES, MAX_SAVE_FILES } from '../folder-rules.js'
 
 const files = (...paths: string[]): { path: string, text: string }[] => paths.map((path) => ({ path, text: `text of ${path}` }))
 const refusal = (input: unknown): string => {
@@ -12,23 +12,23 @@ const refusal = (input: unknown): string => {
 }
 
 describe('the files that may be saved as a folder', () => {
-  it('are a list of files the workspace could hold, and come back as they were sent', () => {
+  it('are a list of files within the bounds, and come back as they were sent', () => {
     expect(planExport(files('index.html', 'css/site.css', 'a/b/c/d.txt'))).toEqual({ ok: true, files: files('index.html', 'css/site.css', 'a/b/c/d.txt') })
     expect(planExport([{ path: 'a.txt', text: '', extra: 'dropped' }])).toEqual({ ok: true, files: [{ path: 'a.txt', text: '' }] })
   })
 
-  it('are refused when they are not a list, or a list of nothing, or more than a workspace holds', () => {
+  it('are refused when they are not a list, or a list of nothing, or more than one save holds', () => {
     for (const input of [undefined, null, 'a.txt', 7, {}, { length: 1 }]) expect(refusal(input), String(input)).toBe('The files to save were not a list.')
-    expect(refusal([])).toBe('The workspace holds no files to save.')
-    expect(refusal(Array.from({ length: MAX_WORKSPACE_FILES + 1 }, (_each, index) => ({ path: `f${String(index)}.txt`, text: '' })))).toContain('and more were sent')
-    expect(planExport(Array.from({ length: MAX_WORKSPACE_FILES }, (_each, index) => ({ path: `f${String(index)}.txt`, text: '' }))).ok).toBe(true)
+    expect(refusal([])).toBe('There are no files to save.')
+    expect(refusal(Array.from({ length: MAX_SAVE_FILES + 1 }, (_each, index) => ({ path: `f${String(index)}.txt`, text: '' })))).toContain('and more were sent')
+    expect(planExport(Array.from({ length: MAX_SAVE_FILES }, (_each, index) => ({ path: `f${String(index)}.txt`, text: '' }))).ok).toBe(true)
   })
 
   it('are refused when a file has no text or no name', () => {
     for (const each of [null, 'a.txt', 7, {}, { path: 'a.txt' }, { text: 'x' }, { path: 3, text: 'x' }, { path: 'a.txt', text: 3 }]) expect(refusal([each]), JSON.stringify(each)).toBe('A file to save had no name or no text.')
   })
 
-  it('are refused for each kind of name the workspace refuses, with words that never repeat the name', () => {
+  it('are refused for each kind of name a save refuses, with words that never repeat the name', () => {
     const names = ['', '..', '../x', 'a/../x', 'a/..', '/x', '\\x', 'a\\b', 'C:x', 'C:/x', 'a//b', 'a/', './', 'a/./b', 'CON', 'con.txt', 'a/NUL', 'LPT1.log', 'x.', 'x ', 'a/b./c', 'a<b', 'a:b', 'a|b', 'a?b', 'a*b', 'a"b', 'a\nb', 'a\u0000b', 'a\u202eb', 'x'.repeat(65), 'a/'.repeat(6) + 'f', 'x'.repeat(121)]
     for (const name of names) {
       const words = refusal([{ path: name, text: 'x' }])
@@ -37,10 +37,15 @@ describe('the files that may be saved as a folder', () => {
     }
   })
 
-  it('are refused when a name is not written the way the workspace writes names', () => {
-    expect(refusal([{ path: './a.txt', text: 'x' }])).toBe('A file has a name that is not written the way the workspace writes names.')
-    expect(refusal([{ path: 'e\u0301.txt', text: 'x' }])).toBe('A file has a name that is not written the way the workspace writes names.')
+  it('are refused when a name is not in its plain form', () => {
+    expect(refusal([{ path: './a.txt', text: 'x' }])).toBe('A file has a name that is not in its plain form: composed characters, and no ./ in front.')
+    expect(refusal([{ path: 'e\u0301.txt', text: 'x' }])).toBe('A file has a name that is not in its plain form: composed characters, and no ./ in front.')
     expect(planExport([{ path: '\u00e9.txt', text: 'x' }]).ok).toBe(true)
+  })
+
+  it('are refused for a name or a text of any length, with the same words', () => {
+    expect(refusal([{ path: 'a'.repeat(5_000_000), text: 'x' }])).toContain('at most 120 characters')
+    expect(refusal([{ path: 'a.txt', text: 'x'.repeat(5_000_000) }])).toContain('at most 128 KiB')
   })
 
   it('are refused when two files share a name, or names that one computer keeps as one, or a name that is a folder of another', () => {
