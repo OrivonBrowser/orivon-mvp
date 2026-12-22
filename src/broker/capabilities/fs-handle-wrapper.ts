@@ -153,8 +153,9 @@ export function createFileHandleWrapper ({ handleTable, ledger }: FileHandleWrap
        * that needs a real lock instead, because THAT charge must never be
        * an under-estimate.
        *
-       * A handle opened to append grows by every byte it writes: the
-       * position it names is not where they go, so it charges none of them.
+       * A handle opened to append grows by every byte it writes, and is charged
+       * for each: the position it names is not where they go, so a charge worked
+       * out from it would miss them.
        */
       write: async (opts) => {
         const growth = fields.appends === true
