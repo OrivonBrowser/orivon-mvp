@@ -40,12 +40,17 @@ async function startEcho (): Promise<{ readonly port: number, readonly from: num
 async function associate (endpoint: Endpoint): Promise<{ readonly udp: DgramSocket, readonly relayPort: number, readonly end: () => void }> {
   const udp = createSocket('udp4')
   await new Promise<void>((resolve) => { udp.bind(0, '127.0.0.1', resolve) })
+  const client = new SocksClient({
+    proxy: { host: '127.0.0.1', port: endpoint.port, type: 5, userId: ALICE, password: endpoint.secret },
+    command: 'associate',
+    destination: { host: '127.0.0.1', port: udp.address().port },
+    timeout: 60_000
+  })
   try {
-    const { socket, remoteHost } = await SocksClient.createConnection({
-      proxy: { host: '127.0.0.1', port: endpoint.port, type: 5, userId: ALICE, password: endpoint.secret },
-      command: 'associate',
-      destination: { host: '127.0.0.1', port: udp.address().port },
-      timeout: 60_000
+    const { socket, remoteHost } = await new Promise<{ socket: { destroy: () => void }, remoteHost?: { port: number } }>((resolve, reject) => {
+      client.once('established', resolve)
+      client.once('error', reject)
+      client.connect()
     })
     return { udp, relayPort: remoteHost?.port ?? 0, end: () => { socket.destroy(); udp.close() } }
   } catch (error) {
