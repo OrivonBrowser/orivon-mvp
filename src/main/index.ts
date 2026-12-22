@@ -38,7 +38,7 @@ import { disableDnsPrefetching } from './privacy/dns-prefetch-switch.js'
 import { readSettingBeforeReady } from './settings/settings-file.js'
 import { chromeUserAgent } from './shell/user-agent.js'
 import { planIntro } from './shell/intro-state.js'
-import { whatsNewDue } from './info/whats-new-runner.js'
+import { readWhatsNew } from './info/whats-new-runner.js'
 import { setTelemetryOn, telemetryRenewal, welcomeOffersTelemetry } from '../telemetry/runner.js'
 import { firstWindowOptions } from './shell/first-window.js'
 import { seedClosedStack } from './session-restore/restore.js'
@@ -258,6 +258,9 @@ export function boot (runtime: Runtime): void {
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
     // Read beside the wiring below; awaited where the first of them is needed.
     const loads = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
+    // What the first window opens on, read now so that nothing waits for it later: both only read the profile. A private session has neither.
+    const introRead = runtime.isPrivate ? undefined : planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } })
+    const newsRead = runtime.isPrivate ? undefined : readWhatsNew(app.getPath('userData'))
     // Wires every window's tab lifecycle into the extensions library (extensionsSubsystem.afterReady already constructed it, above) and
     // hands its icon requests the chrome view's own session.
     attachExtensionShell(ctx, shell, session.fromPartition(SHELL_PARTITION))
@@ -449,8 +452,8 @@ export function boot (runtime: Runtime): void {
         // A package tagged for an app opens it, after the welcome screen, on the first run of a new profile.
         const afterWelcome = startFirstRunFlavour(shell, runtime.dir, runtime.launch.kind === 'default', process.argv, process.env, process.execPath)
         const plan = firstWindowOptions({ services: shell, isPrivate: false, argv: process.argv, packaged: app.isPackaged, displays: screen.getAllDisplays(), openWindow: (options) => { createShellWindow(ctx, shell, options) } })
-        const intro = afterWelcome.wrap(plan.intro ?? await planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } }))
-        const firstWindow = createFirstWindow(plan, { intro }, async () => await whatsNewDue(app.getPath('userData')))
+        const intro = afterWelcome.wrap(plan.intro ?? await introRead)
+        const firstWindow = createFirstWindow(plan, { intro }, async () => await (await newsRead)?.() === true)
         afterWelcome.windowOpened(intro)
         // Registered as soon as the window exists: a macOS dock click before the tail has run opens a window of its own.
         app.on('activate', () => {
