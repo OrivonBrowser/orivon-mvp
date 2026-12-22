@@ -199,9 +199,9 @@ function verifierStore (): VerifierStore {
 }
 
 /** The beacon server the light client bootstraps from, and whether it is on this computer or a home network. */
-function consensusOf (): { readonly url: string, readonly local: boolean } {
-  const { consensusRpc, localEndpoints } = ethServers.current()
-  return { url: consensusRpc, local: localEndpoints.includes(consensusRpc) }
+function consensusOf (): { readonly url: string, readonly local: boolean, readonly fallbacks: readonly string[] } {
+  const { consensusRpc, consensusFallbackRpcs, localEndpoints } = ethServers.current()
+  return { url: consensusRpc, local: localEndpoints.includes(consensusRpc), fallbacks: consensusFallbackRpcs }
 }
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
@@ -330,7 +330,7 @@ export function verifierView (): LightClientView {
     ownServers: servers.own,
     ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
     ...(ipfsFromNode(ethTestSeam()) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
-    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: [...renewal.servers(), ...renewal.rootServers()], swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
+    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, consensusFallbackRpcs: servers.consensusFallbackRpcs, checkpointBeaconApis: [...renewal.servers(), ...renewal.rootServers()], swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
   }, Date.now())
 }
 

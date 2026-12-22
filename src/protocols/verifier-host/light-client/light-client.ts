@@ -16,9 +16,10 @@ import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstra
 import { laneNames, publicText } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
+import { OLD_FINALITY, failoverBeacon } from './beacon-failover.js'
 import { failoverRpc } from './rpc-failover.js'
 import { serverReads } from './server-reads.js'
-import { countedFetch, outcomeOf, ServerTally } from './server-tally.js'
+import { outcomeOf, ServerTally } from './server-tally.js'
 import type { ServerOutcome, ServerRole } from './server-tally.js'
 import { BLOCK_ROOT_PATTERN } from '../protocol.js'
 import type { FromHost, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
@@ -76,11 +77,10 @@ function installTimerScope (): void {
 interface Lane {
   readonly execution: string
   readonly consensus: string
-  /** Where a request under `consensus` really goes. */
-  readonly realConsensus: string
+  /** A request under `consensus`, asked of the beacon servers in turn. */
+  readonly viaConsensus: WebFetch
   /** The execution RPC, tried endpoint by endpoint; replaced when a server is found to be on another chain. */
   viaExecution: WebFetch
-  readonly fetch: WebFetch
 }
 
 /** `globalThis.fetch` once Helios's requests are told apart by the server they name: one lane per light client. */
@@ -105,7 +105,7 @@ function dispatcher (): Dispatcher {
     const consensus = lanes.find((lane) => request.url === lane.consensus || request.url.startsWith(`${lane.consensus}/`))
     let response: Response
     if (execution !== undefined) response = await execution.viaExecution(request.url, forwarded)
-    else if (consensus !== undefined) response = await consensus.fetch(`${consensus.realConsensus.replace(/\/$/, '')}${request.url.slice(consensus.consensus.length)}`, forwarded)
+    else if (consensus !== undefined) response = await consensus.viaConsensus(request.url, forwarded)
     // Helios is only ever given the names of a lane, so any other address is refused rather than handed to a lane that might send it elsewhere.
     else throw new Error(`the light client asked for ${new URL(request.url).origin}, which no client of this process uses`)
     // Electron's net.fetch leaves url empty; Helios parses it, and throws from inside its WASM, ending the process.
@@ -155,9 +155,19 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     const others = asked.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
     console.error(`[verifier] an execution server (${maskEndpoint(endpoint)}) ${why}${others}`)
   }
+  const beacons = [config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
+  const noteBeaconCooling = (server: string, why: string, forMs: number): void => {
+    const others = beacons.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
+    console.error(`[verifier] a beacon server (${maskEndpoint(server)}) ${why}${others}`)
+  }
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
   const executionFetch = (servers: readonly string[]): WebFetch => failoverRpc(servers, fetch, noteProblem, timing, noteCooling)
-  const lane: Lane = { ...names, realConsensus: config.consensusRpc, viaExecution: executionFetch(asked), fetch: countedFetch(fetch, (outcome) => { noteServer('consensus', 1, outcome) }) }
+  /** A bug report counts each beacon server by its place in the list, as it does the execution servers. An old finality update is an answer: the server was reached and said something true. */
+  const noteBeacon = (server: string, problem: string | undefined): void => {
+    noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
+  }
+  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, noteBeacon)
+  const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
   const earlier = lanes.findIndex((other) => other.execution === lane.execution)

@@ -28,6 +28,14 @@ describe('effectiveEthServers', () => {
     expect(servers.consensusRpc).toBe(DEFAULT_ENDPOINTS.consensusRpc)
   })
 
+  it("asks Orivon's second beacon server only beside its first, never beside one the person named", () => {
+    expect(effectiveEthServers(orivon).consensusFallbackRpcs).toEqual(DEFAULT_ENDPOINTS.consensusFallbackRpcs)
+    expect(effectiveEthServers(own(INFURA)).consensusFallbackRpcs).toEqual(DEFAULT_ENDPOINTS.consensusFallbackRpcs)
+    expect(effectiveEthServers(own('', 'https://beacon.example.com')).consensusFallbackRpcs).toEqual([])
+    // The same address typed as their own drops the fallback, so the host must start again.
+    expect(sameEthServers(effectiveEthServers(orivon), effectiveEthServers(own('', DEFAULT_ENDPOINTS.consensusRpc)))).toBe(false)
+  })
+
   it('replaces the beacon server alone when only that is set, and drops a trailing slash the light client would double', () => {
     const servers = effectiveEthServers(own('', 'https://beacon.example.com/prefix/'))
     expect(servers.consensusRpc).toBe('https://beacon.example.com/prefix')

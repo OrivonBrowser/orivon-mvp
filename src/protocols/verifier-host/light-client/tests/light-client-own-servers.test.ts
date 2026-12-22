@@ -116,7 +116,7 @@ describe('startHeliosLightClient -- servers the person named', () => {
         if (String(init?.body).includes('eth_chainId') || url !== A) return answerWith('0x1')
         return await new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => { reject(init.signal?.reason) }, { once: true }) })
       }
-      const client = startHeliosLightClient(OWN, fetch as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 0, rpcHedgeMs: 20, rpcAttemptTimeoutMs: 200 })
+      const client = startHeliosLightClient(OWN, fetch as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 0, rpcHedgeMs: 20, rpcAttemptTimeoutMs: 200, beaconSilenceMs: 5_000 })
       await synced(client)
       const ask = async (): Promise<unknown> => {
         const answered = globalThis.fetch(new Request(heliosNames().executionRpc, { method: 'POST', body: rpc }))

@@ -50,6 +50,13 @@ describe('lightClientFetch', () => {
     expect(w.localAsked).toEqual([])
   })
 
+  it('reaches a fallback beacon server, and only the ones named', async () => {
+    const w = world()
+    const fetch = fetchOf(config({ consensusFallbackRpcs: ['https://fallback.beacon'] }), w)
+    expect(await (await fetch('https://fallback.beacon/eth/v1/beacon/headers')).text()).toBe('remote')
+    await expect(fetchOf(config(), w)('https://fallback.beacon/eth/v1/beacon/headers')).rejects.toBeInstanceOf(EgressRefused)
+  })
+
   it('uses the lane\'s fetch alone when no server is local', async () => {
     const w = world()
     const fetch = fetchOf({ executionRpcs: ['https://eth.drpc.org'], consensusRpc: 'https://ethereum-beacon-api.publicnode.com', checkpoint: CHECKPOINT }, w, false)

@@ -1,12 +1,14 @@
-// Helios takes one execution RPC; this gives it several. A JSON-RPC request
-// that fails, or answers with an error, is sent to the next endpoint; one that
-// is slow is hedged by the next, and one that hangs is given up on when
-// another is left to ask or every other has ended. When every endpoint has
-// failed, and one of them in a way it may not repeat a moment later, the
-// endpoints are asked once more. An endpoint that failed is asked after the
-// others until its cooldown ends. Which endpoint answers changes nothing about
-// trust: the light client checks every answer against its proofs, and never
-// sends eth_call, so an error is never an execution revert worth keeping.
+// Helios takes one execution RPC and one beacon server; this gives it several
+// of each. A request that fails, or answers with no usable answer, is sent to
+// the next endpoint; an execution request that is slow is hedged by the next,
+// and an endpoint that hangs is given up on when another is left to ask or
+// every other has ended. When every endpoint has failed, and one of them in a
+// way it may not repeat a moment later, the endpoints are asked once more. An
+// endpoint that failed is asked after the others until its cooldown ends.
+// Which endpoint answers changes nothing about trust: the light client checks
+// every answer against its proofs or the sync committee's signatures, and
+// never sends eth_call, so an error is never an execution revert worth
+// keeping. What a beacon request counts as an answer is `beacon-failover.ts`.
 
 import { GatewayHealth, retryAfterMs } from '../../gateways/gateway-health.js'
 import type { GatewayOutcome } from '../../gateways/gateway-health.js'
@@ -21,6 +23,54 @@ export interface FailoverTiming {
   readonly attemptTimeoutMs: number
   /** The pause before the second pass; `RPC_AGAIN_MS` when absent. */
   readonly againAfterMs?: number
+  /** The time an endpoint is given in the second pass; `attemptTimeoutMs` when absent. */
+  readonly againAttemptTimeoutMs?: number
+}
+
+/** An answer an endpoint gave: its status and its body. */
+export interface Answered {
+  readonly status: number
+  readonly text: string
+}
+
+/** What sets one kind of server apart from another: what is asked of an endpoint, what counts as an answer and how long it is waited on. */
+export interface ServerKind {
+  /** The address asked on `endpoint` for a request the light client made to `url`. */
+  readonly addressOf: (endpoint: string, url: string) => string
+  /** Why an answer is not one to use; `undefined` when it is good. */
+  readonly problem: (response: Response, text: string) => string | undefined
+  /**
+   * Present when the attempt time bounds each silence (before the headers, then between pieces of the body) and not the whole answer,
+   * so that a large answer on a slow line is never dropped and fetched again. An endpoint given up on for a silence is then asked
+   * last at once, for `asideMs`: a network that stops every body part way must cost one wait, not one for each request of a start.
+   */
+  readonly silence?: { readonly asideMs: number }
+  /** Whether `next` takes the place of `previous` as the answer returned when every endpoint fails; the later one always does when absent. */
+  readonly replaces?: (previous: Answered, next: Answered) => boolean
+  /** The error when no endpoint answered and none said why. */
+  readonly nobody: string
+}
+
+/** An execution server: the request goes to the endpoint's own address, and the answer is JSON-RPC with no error in it. */
+const EXECUTION: ServerKind = { addressOf: (endpoint) => endpoint, problem: answerProblem, nobody: 'no execution RPC answered' }
+
+/** The body as text. `heard` is called for each piece, so a caller can tell a slow body from a stopped one; the read stops when `signal` fires. */
+async function readText (response: Response, signal: AbortSignal, heard: (() => void) | undefined): Promise<string> {
+  if (heard === undefined || response.body === null) return await unlessAborted(response.text(), signal)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  try {
+    for (;;) {
+      const { done, value } = await unlessAborted(reader.read(), signal)
+      if (done) return text + decoder.decode()
+      heard()
+      text += decoder.decode(value, { stream: true })
+    }
+  } catch (error) {
+    reader.cancel().catch(() => {})
+    throw error
+  }
 }
 
 /** What `note` hears of an endpoint that was asked and did not answer within the time given. */
@@ -114,6 +164,11 @@ export function problemOf (error: unknown): string {
  * answer.
  */
 export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note: (endpoint: string, problem: string | undefined) => void = () => {}, timing: FailoverTiming = { hedgeAfterMs: RPC_HEDGE_MS, attemptTimeoutMs: RPC_ATTEMPT_TIMEOUT_MS }, cooled?: CoolingNote): WebFetch {
+  return failover(endpoints, fetch, EXECUTION, note, timing, cooled)
+}
+
+/** What `failoverRpc` describes, over any kind of server. */
+export function failover (endpoints: readonly string[], fetch: WebFetch, kind: ServerKind, note: (endpoint: string, problem: string | undefined) => void, timing: FailoverTiming, cooled?: CoolingNote): WebFetch {
   const now = (): number => Date.now()
   const health = new Map(endpoints.map((endpoint) => [endpoint, new GatewayHealth(now)]))
   const record = (endpoint: string, outcome: GatewayOutcome, why = COOLING_WHY[outcome.kind]): void => {
@@ -123,14 +178,22 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
     if (!wasCooling && own.cooling() && why !== undefined) cooled?.(endpoint, why, own.readyAt() - now())
   }
 
+  const setAside = (endpoint: string, forMs: number, why: string): void => {
+    const own = health.get(endpoint)!
+    const wasCooling = own.cooling()
+    own.coolFor(forMs)
+    if (!wasCooling) cooled?.(endpoint, why, own.readyAt() - now())
+  }
+
   return async (url, init) => {
     const callerSignal = init?.signal ?? new AbortController().signal
     let order: string[] = []
     let started = 0
     let running = 0
     let mayDiffer = false
-    let last: Response | undefined
+    let last: { readonly answer: Response, readonly said: Answered } | undefined
     let lastError: unknown
+    let attemptTimeoutMs = timing.attemptTimeoutMs
     const failed = (reason: string): AttemptOutcome<Response> => ({ kind: 'failed', retryable: false, reason })
 
     const attempt = async (endpoint: string, signal: AbortSignal): Promise<AttemptOutcome<Response>> => {
@@ -145,17 +208,24 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
         if (started < order.length || (order.length > 1 && running === 1)) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
-      timer = setTimeout(giveUpIfItPays, timing.attemptTimeoutMs)
+      timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
+      const heard = kind.silence === undefined
+        ? undefined
+        : (): void => {
+            clearTimeout(timer)
+            timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
+          }
       const attemptSignal = AbortSignal.any([signal, timeout.signal])
       const noAnswer = (): AttemptOutcome<Response> => {
-        record(endpoint, { kind: 'timeout' })
+        if (kind.silence === undefined) record(endpoint, { kind: 'timeout' })
+        else setAside(endpoint, kind.silence.asideMs, NO_ANSWER)
         note(endpoint, NO_ANSWER)
         return failed(NO_ANSWER)
       }
       try {
         // Stops waiting the moment the signal fires, even on a fetch that ignores it; nothing is started once it has fired, so no promise is left to reject unheard.
         attemptSignal.throwIfAborted()
-        const pending = fetch(endpoint, { ...init, signal: attemptSignal })
+        const pending = fetch(kind.addressOf(endpoint, url), { ...init, signal: attemptSignal })
         let response: Response
         try {
           response = await unlessAborted(pending, attemptSignal)
@@ -165,15 +235,17 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
           throw error
         }
         headersArrived = true
+        heard?.()
         // The body is read under the same signal: a server that sends its headers and stalls is as hung as one that sends nothing.
         attemptSignal.throwIfAborted()
-        const text = await unlessAborted(response.text(), attemptSignal)
+        const text = await readText(response, attemptSignal, heard)
         const headers = [...response.headers].filter(([name]) => !TRANSPORT_HEADERS.has(name.toLowerCase()))
         const answer = new Response(text, { status: response.status, headers })
         // A constructed Response's url is empty, and Helios's HTTP client parses it: without this it stalls for good.
         Object.defineProperty(answer, 'url', { value: url })
-        last = answer
-        const problem = answerProblem(response, text)
+        const said = { status: response.status, text }
+        if (last === undefined || (kind.replaces?.(last.said, said) ?? true)) last = { answer, said }
+        const problem = kind.problem(response, text)
         const outcome: GatewayOutcome = problem === undefined ? { kind: 'ok', latencyMs: now() - askedAt } : badAnswer(response)
         record(endpoint, outcome)
         mayDiffer = mayDiffer || mayAnswerDifferently(response, outcome)
@@ -213,11 +285,12 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
     if (again) {
       await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
       callerSignal.throwIfAborted()
+      attemptTimeoutMs = timing.againAttemptTimeoutMs ?? timing.attemptTimeoutMs
       result = await pass()
     }
     if (result.kind === 'verified') return result.value
     if (result.kind === 'fatal') throw result.error
-    if (last !== undefined) return last
-    throw lastError instanceof Error ? lastError : new Error('no execution RPC answered')
+    if (last !== undefined) return last.answer
+    throw lastError instanceof Error ? lastError : new Error(kind.nobody)
   }
 }

@@ -36,7 +36,7 @@ export interface RenewalDeps {
   /** Puts the host to sleep and starts it again, so that its configuration is built with the checkpoint now chosen. */
   readonly restartHost: () => void
   /** The beacon server the light client bootstraps from, when the person named one (`local`: it is on this computer or a home network, so a request to it must not go through a proxy or a tunnel). Absent: Orivon's. */
-  readonly consensus?: () => { readonly url: string, readonly local: boolean }
+  readonly consensus?: () => { readonly url: string, readonly local: boolean, readonly fallbacks?: readonly string[] }
   /** Told how each request to one of `servers()` ended, by its place there (from 1): for a bug report. */
   readonly heard?: (place: number, outcome: ServerOutcome) => void
   /** The light client's other servers, asked the time when a lead past a day needs a third operator; `local` names those on this computer or a home network. */
@@ -147,6 +147,12 @@ export class CheckpointRenewal {
     return testBeaconApis()?.[0] ?? this.deps.consensus?.().url ?? DEFAULT_ENDPOINTS.consensusRpc
   }
 
+  /** The beacon servers asked for a bootstrap when `consensusRpc()` gives none, as the light client does; a test's servers stand alone. */
+  private bootstrapFallbacks (): readonly string[] {
+    if (testBeaconApis() !== undefined) return []
+    return this.deps.consensus === undefined ? DEFAULT_ENDPOINTS.consensusFallbackRpcs ?? [] : this.deps.consensus().fallbacks ?? []
+  }
+
   /** The release's own checkpoint; a test build may take it to be older than it is. */
   private shipped (): Checkpoint {
     const days = shippedCheckpointAgeDays()
@@ -237,6 +243,7 @@ export class CheckpointRenewal {
     const started = Date.now()
     const outcome = await fetchAgreedCheckpoint(async (url, heard) => await this.counted(url, beaconJson(url, local, heard)), this.servers(), consensus, Math.floor(Date.now() / 1000), {
       rootOnly: this.rootServers(),
+      bootstrapFallbacks: this.bootstrapFallbacks(),
       unserved: this.unserved,
       otherClocks: async (beacons) => {
         const { urls, local: onThisNetwork } = this.deps.clockServers?.() ?? { urls: [], local: [] }
