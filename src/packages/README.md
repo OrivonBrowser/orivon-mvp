@@ -20,6 +20,7 @@ and its names under `orivon.` are the browser's alone. Core organises integratio
 | `wallet/` | The wallet package, a packet: the Account that keeps recovery phrases in its own storage and signs in its own page, the Cryptos of Ethereum, Bitcoin and Nostr, the address lists and the `bitcoin:` link row |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |
+| `agent/` | The AI agent that comes with the browser: its page scripts, loop, tools and workspace. It has no door yet: the files of core that import it are named in `tests/boundary.test.ts` |
 | `preinstalled.ts` | `PREINSTALLED_PACKETS`: the packets the build pre-installs, one line for each, importing that package's door. It is no package: core imports this list, so no file of core names a packet's package, and it is the one file here that imports other packages |
 | `featured-apps.ts` | `FEATURED_APPS`: the apps Orivon Featured offers, as data (id, name, the address each opens at, one line). It is no package: core imports this list, and it imports nothing |
 | `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |

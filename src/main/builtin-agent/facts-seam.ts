@@ -3,11 +3,11 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { session as electronSession } from 'electron'
-import { AGENT_DECLARATION_ID, AGENT_ORIGIN } from '../../builtin-agent/declaration.js'
+import { AGENT_DECLARATION_ID, AGENT_ORIGIN } from '../../packages/agent/integration/declaration.js'
 import { hostPartition } from '../integration-host/host-partition.js'
-import { LAST_TASK_PARTS, lastTaskCookie, parseLastTask } from '../../builtin-agent/last-task.js'
-import type { LastTask } from '../../builtin-agent/last-task.js'
-import { USAGE_COOKIE } from '../../builtin-agent/usage-cookie.js'
+import { LAST_TASK_PARTS, lastTaskCookie, parseLastTask } from '../../packages/agent/integration/last-task.js'
+import type { LastTask } from '../../packages/agent/integration/last-task.js'
+import { USAGE_COOKIE } from '../../packages/agent/integration/usage-cookie.js'
 
 export async function readUsageCookie (userData: string): Promise<string | undefined> {
   const partition = hostPartition(AGENT_ORIGIN, AGENT_DECLARATION_ID)

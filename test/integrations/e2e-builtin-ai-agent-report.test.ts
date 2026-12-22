@@ -7,7 +7,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-report.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { MAX_INCLUDED_TASK_BYTES } from '../../src/builtin-agent/last-task.js'
+import { MAX_INCLUDED_TASK_BYTES } from '../../src/packages/agent/integration/last-task.js'
 import { TASK_BEGIN, TASK_END } from '../../src/main/diagnostics/agent-task-text.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'

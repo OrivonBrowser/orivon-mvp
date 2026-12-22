@@ -1,8 +1,8 @@
 // The built-in agent's bundle: its files, the manifest that declares the agent, and the pin, made by the same assembly every shipped
 // integration's bundle goes through (`../shipped-bundle/assemble.ts`). The build runs this once and embeds the result in the browser
 // (embedded.ts). Unit tests run it over scripts of their own.
-import { BUILD_WORKER_PATH, AGENT_ORIGIN, AGENT_VERSION, agentManifest } from '../../builtin-agent/declaration.js'
-import { HOST_PAGE, PANEL_CSS, PANEL_PAGE } from '../../builtin-agent/pages.js'
+import { BUILD_WORKER_PATH, AGENT_ORIGIN, AGENT_VERSION, agentManifest } from '../../packages/agent/integration/declaration.js'
+import { HOST_PAGE, PANEL_CSS, PANEL_PAGE } from '../../packages/agent/integration/pages.js'
 import { assembleShipped } from '../shipped-bundle/assemble.js'
 import type { EmbeddedBundle } from '../shipped-bundle/assemble.js'
 

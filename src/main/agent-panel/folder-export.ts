@@ -2,11 +2,11 @@
 // were not to be trusted, and then written only inside the folder the person picked. Nothing is overwritten and a link is never followed. A save
 // that stops part-way removes what it wrote. Pure over an injected file system, so the tests make every refusal happen.
 import * as nodePath from 'node:path'
-import { checkPath } from '../../builtin-agent/workspace/paths.js'
-import { planWrite } from '../../builtin-agent/workspace/plan.js'
-import type { HeldFile } from '../../builtin-agent/workspace/plan.js'
-import { MAX_WORKSPACE_FILES } from '../../builtin-agent/workspace/bounds.js'
-import type { ExportFile } from '../../builtin-agent/protocol.js'
+import { checkPath } from '../../packages/agent/integration/workspace/paths.js'
+import { planWrite } from '../../packages/agent/integration/workspace/plan.js'
+import type { HeldFile } from '../../packages/agent/integration/workspace/plan.js'
+import { MAX_WORKSPACE_FILES } from '../../packages/agent/integration/workspace/bounds.js'
+import type { ExportFile } from '../../packages/agent/integration/protocol.js'
 
 export type ExportPlan =
   | { readonly ok: true, readonly files: readonly ExportFile[] }

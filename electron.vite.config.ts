@@ -12,7 +12,7 @@ import { buildCommit } from './scripts/build/build-commit.js'
 import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE, builtinAgentBundle } from './scripts/build/bundles/builtin-agent-bundle.js'
 import { embedBundle } from './scripts/build/bundles/embed-bundle-plugin.js'
 import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
-import { AGENT_DECLARATION_ID } from './src/builtin-agent/declaration.js'
+import { AGENT_DECLARATION_ID } from './src/packages/agent/integration/declaration.js'
 import { heliosChunk } from './scripts/build/bundles/helios-chunk.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 

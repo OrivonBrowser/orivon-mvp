@@ -3,7 +3,7 @@
 // where an installed agent's come from the pin the person accepted. Everything else a spec carries is the installed agent's: its kind, its network
 // (read from the record, as for every row, and none for a type of the logic class), no background run, a session of its own and the seal that session
 // puts on every page.
-import { AGENT_DECLARATION_ID, AGENT_ORIGIN, AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
+import { AGENT_DECLARATION_ID, AGENT_ORIGIN, AGENT_ROW_ID } from '../../packages/agent/integration/declaration.js'
 import { shippedHost } from '../shipped-bundle/host-spec.js'
 import { embeddedBundle } from './embedded.js'
 

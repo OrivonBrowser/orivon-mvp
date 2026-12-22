@@ -4,7 +4,7 @@
 // it does, and records each as the person read it.
 import type { ElectronApplication, Page } from 'playwright'
 import { bytesToHex } from 'viem'
-import { TEMPLATES } from '../../src/builtin-agent/build/templates.js'
+import { TEMPLATES } from '../../src/packages/agent/integration/build/templates.js'
 import { FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'
 import { writeContenthash } from '../../src/standards/record-writing.js'
 import { carOfDag } from '../../src/packages/ipfs/library/tests/car.test-helpers.js'

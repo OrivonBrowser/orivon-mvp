@@ -9,9 +9,9 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
+import { AGENT_NAME } from '../../src/packages/agent/integration/declaration.js'
 import { READS_START_ON_WORDS } from '../../src/main/integrations/install-prompt.js'
-import { MAX_CONVERSATIONS } from '../../src/builtin-agent/bounds.js'
+import { MAX_CONVERSATIONS } from '../../src/packages/agent/integration/bounds.js'
 import { waitOverlay } from '../support/auth-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations, entryPath, pressArmed } from '../support/integrations-page-support.js'

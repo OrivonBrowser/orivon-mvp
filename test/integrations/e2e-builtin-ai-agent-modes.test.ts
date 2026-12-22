@@ -10,7 +10,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-modes.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { MODE_INSTRUCTIONS } from '../../src/builtin-agent/modes.js'
+import { MODE_INSTRUCTIONS } from '../../src/packages/agent/integration/modes.js'
 import { TASK_BEGIN } from '../../src/main/diagnostics/agent-task-text.js'
 import { AGENT_MODES, MODE_WORDS } from '../../src/main/agent-floor/modes.js'
 import type { AgentMode } from '../../src/main/agent-floor/modes.js'

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AGENT_ROW_ID } from '../../../builtin-agent/declaration.js'
+import { AGENT_ROW_ID } from '../../../packages/agent/integration/declaration.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
 import { rowActionsOf } from '../../integrations/row-actions.js'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_STORED_BYTES } from '../../../builtin-agent/bounds.js'
+import { MAX_STORED_BYTES } from '../../../packages/agent/integration/bounds.js'
 import { assembleBundle } from '../assemble.js'
 import type { EmbeddedBundle } from '../../shipped-bundle/assemble.js'
 import { bundleStateOf, createBuiltInFacts, parseUsage } from '../facts.js'

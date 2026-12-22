@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import { AGENT_DECLARATION, AGENT_DECLARATION_ID, AGENT_ORIGIN, AGENT_ROW_ID } from '../../../builtin-agent/declaration.js'
+import { AGENT_DECLARATION, AGENT_DECLARATION_ID, AGENT_ORIGIN, AGENT_ROW_ID } from '../../../packages/agent/integration/declaration.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import type { HostSource } from '../../integration-host/host-handler.js'

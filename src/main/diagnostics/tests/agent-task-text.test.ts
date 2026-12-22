@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_INCLUDED_TASK_BYTES } from '../../../builtin-agent/last-task.js'
-import type { LastTask } from '../../../builtin-agent/last-task.js'
+import { MAX_INCLUDED_TASK_BYTES } from '../../../packages/agent/integration/last-task.js'
+import type { LastTask } from '../../../packages/agent/integration/last-task.js'
 import { TASK_BEGIN, TASK_END, agentTaskText } from '../agent-task-text.js'
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length

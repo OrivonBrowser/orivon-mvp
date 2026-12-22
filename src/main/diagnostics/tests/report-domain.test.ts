@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import type { CrashRecord } from '../crash-records.js'
-import type { LastTask } from '../../../builtin-agent/last-task.js'
+import type { LastTask } from '../../../packages/agent/integration/last-task.js'
 import { TASK_BEGIN } from '../agent-task-text.js'
 import { buildDiagnostics } from '../diagnostics-facts.js'
 import { wireBody } from '../report-payload.js'

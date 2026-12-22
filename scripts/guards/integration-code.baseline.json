@@ -1,6 +1,5 @@
 {
   "folders": [
-    "src/builtin-agent",
     "src/main/builtin-agent",
     "src/main/payments/executors",
     "src/main/standards/claude-code",

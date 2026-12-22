@@ -10,7 +10,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, it } from 'vitest'
-import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
+import { AGENT_NAME } from '../../src/packages/agent/integration/declaration.js'
 import { keptSpaceOf } from '../../src/packages/ipfs/integration/kept-address.js'
 import { buildDag } from '../../src/packages/ipfs/library/tests/dag.test-helpers.js'
 import { TITLE, shortAddress } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'

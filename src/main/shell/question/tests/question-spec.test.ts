@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_ORIGIN } from '../../../../builtin-agent/declaration.js'
+import { AGENT_ORIGIN } from '../../../../packages/agent/integration/declaration.js'
 import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
 import type { ProviderLook } from '../../../../trust/provider-look.js'
 import { changedSpec, cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChange, type QuestionChoice, type QuestionSpec } from '../question-spec.js'

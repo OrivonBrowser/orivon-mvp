@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_NAME, AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
+import { AGENT_NAME, AGENT_ORIGIN } from '../../../packages/agent/integration/declaration.js'
 import { AGENT_SHOWN, COMES_WITH, shownOrigin } from '../shown-origin.js'
 
 describe('how a question names the agent that comes with the browser', () => {

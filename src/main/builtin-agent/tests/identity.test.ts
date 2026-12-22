@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal, parsePrincipal } from '../../../broker/policy/principal.js'
 import { originFromUrl } from '../../../broker/policy/origin.js'
-import { AGENT_DECLARATION, AGENT_DECLARATION_ID, AGENT_ORIGIN, AGENT_ROW_ID } from '../../../builtin-agent/declaration.js'
+import { AGENT_DECLARATION, AGENT_DECLARATION_ID, AGENT_ORIGIN, AGENT_ROW_ID } from '../../../packages/agent/integration/declaration.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { allowedInPrivateWindows } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'

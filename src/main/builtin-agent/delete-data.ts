@@ -1,6 +1,6 @@
 // Deleting what the built-in agent keeps. Its conversations live in the session of its host, so ending the host with the storage cleared takes
 // them and everything else that session holds; the person's answers about what it may use are theirs and stay. Tied to Electron through the host service.
-import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
+import { AGENT_ROW_ID } from '../../packages/agent/integration/declaration.js'
 import type { SubsystemContext } from '../registry.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { rowActionsOf } from '../integrations/row-actions.js'
