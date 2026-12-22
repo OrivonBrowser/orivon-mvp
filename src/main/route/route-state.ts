@@ -13,6 +13,8 @@ const TAKEN: ReadonlySet<string> = new Set(['off', 'direct', 'held', 'own', 'bro
 
 /** A tunnel Orivon provides itself, as the tunnel pages list them. */
 export type BuiltInTunnel = 'nym' | 'socks5'
+/** The key of the built-in tunnel a build starts on while its packet list names none. */
+export const DEFAULT_BUILT_IN_TUNNEL = 'nym' satisfies BuiltInTunnel
 
 /** What a person set for one origin: a tunnel, or `off` for none. */
 export type TunnelEntry = TunnelKind | 'off'

@@ -49,7 +49,7 @@ export function activeTunnelFailing (rows: () => readonly IntegrationEntry[], he
 export type ProxyTestReply = Socks5Probe | { readonly ok: false, readonly reason: 'no-proxy' } | ({ readonly nym: true } & NymTestResult)
 
 /**
- * Whether a tunnel answers: Nym is brought up, and the person's proxy is sent a SOCKS5 greeting at the address saved in the settings.
+ * Whether a tunnel answers: the built-in one is brought up, and the person's proxy is sent a SOCKS5 greeting at the address saved in the settings.
  * No caller names an address, so a page cannot make main connect anywhere it chooses. Shared by the Settings page and the tunnel menu.
  */
 export async function testTunnel (kind: 'nym' | 'socks5', deps: Pick<RouteDomainDeps, 'proxy' | 'probe' | 'nym' | 'heldToNym'>): Promise<ProxyTestReply> {

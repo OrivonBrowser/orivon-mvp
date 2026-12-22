@@ -9,13 +9,13 @@ import { answerRuleBroken } from '../../broker/transport/use-validation.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
-import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
+import { type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import type { ProofAsk } from '../../integrations/host-protocol.js'
 import { nestedLines, type LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
-import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments, startLookupCount } from './call-rules.js'
+import { answersAlone, checkedAnswer, handedArguments, refusedArguments, startLookupCount } from './call-rules.js'
 import { createAdmission, lackingProvider } from './admission.js'
 import { answeredRefusal, confirmedCall } from './confirmed-call.js'
 import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer } from './error-marks.js'
@@ -30,8 +30,9 @@ import { startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 import { isTunnelKind } from '../route/route-state.js'
 import { createTunnelLackLine } from './tunnel-lack-line.js'
+import { answersGroup, createCandidates, type Declared } from './router-candidates.js'
 
-export { BUCKET_CAPACITY, REFILL_PER_SECOND }
+export { BUCKET_CAPACITY, REFILL_PER_SECOND, answersGroup }
 export { addressHeld, isAddressHeld, isProviderCrash, isUnreadableAnswer, providerCrashed, unreadableAnswer } from './error-marks.js'
 export type { CodeProvider, InternalCallOptions, ProviderContext, ProviderStream, ProviderTable, ServedParties, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 
@@ -39,12 +40,6 @@ export type { CodeProvider, InternalCallOptions, ProviderContext, ProviderStream
 export const MIN_BUDGET_TO_STRIKE_MS = 1_000
 /** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
 const CLOCK_SLACK_MS = 5
-
-/** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
-export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
-  const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
-  return groups === undefined || groups.includes(group)
-}
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
 
@@ -54,17 +49,6 @@ const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 
  * place. Provisional: eight pages the person opens at once is more than one person does; a measured burst of tabs restored at start would settle it.
  */
 export const PAGE_LANE_IN_FLIGHT = 8
-
-interface Declared {
-  readonly moduleCode: string
-  readonly group: string
-  readonly keyed: boolean
-  /** The deadline the function declares; undefined for a function of an Account that declares none, which the browser sets no time for. */
-  readonly deadlineMs: number | undefined
-  readonly spec: FunctionSpec
-  /** The function streams its result. */
-  readonly streams: boolean
-}
 
 interface Admitted {
   readonly module: StandardModule
@@ -94,40 +78,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   /** Provider calls whose work has not ended, per principal and code, and the calls in flight by the principal that made them (what `cancelCallsOf` ends). */
   const { hold, count: running, track, cancel } = createProviderWork(now)
 
-  function declared (code: string, fn: string): Declared | null {
-    const module = registry.lookup(code)
-    if (module === null || !Object.hasOwn(module.functions, fn) || !registry.functionsFor(code).includes(fn)) return null
-    const spec = module.functions[fn]
-    return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs, spec, streams: isStreamResult(spec.result) }
-  }
-
-  /** The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the person's rows with a test build's stand-ins at their turns. A call and the question whether anything answers it read this one list. */
-  function tableFor (code: string, moduleCode: string, group: string, caller: Principal | undefined): readonly CodeProvider[] {
-    return registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.walkFor?.(moduleCode, caller) ?? providers.providersFor(moduleCode, caller)
-  }
-
-  /** The providers that may answer this call, in the order to ask them. */
-  function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
-    const walked = tableFor(code, moduleCode, group, caller)
-    // A call that names its provider asks that row: a test build's stand-in takes its turn in a walk, never the place of a row that is asked by name (a resolver of several namespaces is named for one the stand-in does not serve).
-    const table = only === undefined || registry.isCoreAnswered(code, group) || walked.some((provider) => provider.id === only) ? walked : providers.providersFor(moduleCode, caller)
-    let key: string | null = null
-    let byNamespace = false
-    if (keyed) {
-      const routing = registry.keyOf(code, fn, args)
-      if (routing === null) throw fail('invalid', wordsFor('invalid'))
-      byNamespace = routing.kind === 'namespace'
-      key = byNamespace ? namespaceOf(routing.value) : routing.value.toLowerCase()
-      if (key === null) throw fail('invalid', wordsFor('invalid'))
-    }
-    return table.filter((provider) =>
-      provider.codes.includes(moduleCode) &&
-      answersGroup(provider, moduleCode, group) &&
-      (only === undefined || provider.id === only) &&
-      // The row of `*` serves every name no group of its own covers: only a call that names it (`only`) is for it, so a call that walks the table never reaches it for a name of another group. A key that is no namespace is never `*`.
-      (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key || (only !== undefined && byNamespace && served === '*')))
-    )
-  }
+  const { declared, tableFor, candidates } = createCandidates({ registry, providers })
 
   /** Waits for `work`, the deadline or the end of interest, whichever comes first; a call with no deadline waits for the first and the last. */
   function settle (work: Promise<unknown>, context: CallContext, controller: AbortController, abandoned: AbortSignal): Promise<unknown> {

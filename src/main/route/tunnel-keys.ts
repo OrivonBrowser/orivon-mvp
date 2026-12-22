@@ -9,6 +9,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import type { PacketListing, TunnelCarry } from '../shipped-bundle/packet.js'
+import { DEFAULT_BUILT_IN_TUNNEL } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 
 /** The person's own SOCKS5 address. */
@@ -24,7 +25,7 @@ interface BuildTunnel {
 }
 
 // Stands for the list until it carries the built-in tunnel: it goes when the package that owns it is listed.
-const FALLBACK: BuildTunnel = { key: 'nym', session: 'tunnel-profile', active: true }
+const FALLBACK: BuildTunnel = { key: DEFAULT_BUILT_IN_TUNNEL, session: 'tunnel-profile', active: true }
 
 const isTunnelCarry = (carry: object): carry is TunnelCarry => 'tunnel' in carry && 'session' in carry
 
