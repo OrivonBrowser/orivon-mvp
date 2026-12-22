@@ -155,7 +155,9 @@ function settle<T> (value: T): T {
   const text = JSON.stringify(value)
   if (text === undefined) return value
   const outsidePath = globals.moduleE2eOutsidePath
-  const named = outsidePath === undefined ? text : text.split(outsidePath).join('<outside>/outside.cjs')
+  // The path as a file URL, as JSON writes it (a Windows path has backslashes, which JSON escapes) and as it is.
+  const spellings = outsidePath === undefined ? [] : [[pathToFileURL(outsidePath).href, 'file://<outside>/outside.cjs'], [JSON.stringify(outsidePath).slice(1, -1), '<outside>/outside.cjs'], [outsidePath, '<outside>/outside.cjs']] as const
+  const named = spellings.reduce((seen, [spelling, name]) => seen.split(spelling).join(name), text)
   return JSON.parse(named.split(pagePath).join('/page.js').split(root).join('/')) as T
 }
 
