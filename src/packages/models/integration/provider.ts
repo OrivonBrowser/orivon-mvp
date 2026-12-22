@@ -155,7 +155,7 @@ export function createProvider (deps: ProviderDeps): IntegrationImplementation {
     const asked = store.list().filter(canBeAsked)
     if (asked.length === 0) throw new Error('no connection can answer')
     for (const connection of asked) {
-      for (const model of connection.models) if (!seen.has(model.id)) seen.set(model.id, listedModel(engine, connection.kind, model))
+      for (const model of connection.models) if (!seen.has(model.id)) seen.set(model.id, await listedModel(engine, connection.kind, model))
     }
     return [...seen.values()]
   }

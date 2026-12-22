@@ -4,6 +4,7 @@ import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import type { EngineCall, ModelEngine } from '../engine-port.js'
 import { reportCondition } from './condition.js'
 import { createConnectionStore } from './connection-store.js'
+import { PLAN_KIND } from './connection.js'
 import type { ModelConnection } from './connection.js'
 import { createKeyStore } from './key-store.js'
 import { createModelHealth } from './model-health.js'
@@ -68,6 +69,7 @@ export function startModels (deps: HostDeps): void {
 
   const refresh = (): void => { void service.refreshDue().catch((error: unknown) => { console.warn('asking the services for their models failed', error) }) }
   refresh()
+  void plan?.warm(store.list().filter((connection) => connection.kind === PLAN_KIND).map((connection) => connection.id)).then(changed, () => undefined)
   setInterval(refresh, REFRESH_CHECK_MS)
   changed()
 }

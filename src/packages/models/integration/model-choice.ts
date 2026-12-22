@@ -2,11 +2,9 @@
 // Plain TypeScript over the list a connection offers, whatever route it speaks. The
 // choice is the person's, so a request to change it is checked here against what the connection lists now; a choice kept that the list no longer holds is
 // not an error and is never applied (`runsAs`, `effortOn`).
-import type { EffortLevel, ModelOffer } from '../gui-wire.js'
-
-/** The reasoning efforts a model may be asked to work at, lowest first. */
-export const EFFORT_LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
-export const isEffortLevel = (value: unknown): value is EffortLevel => (EFFORT_LEVELS as readonly unknown[]).includes(value)
+import { isEffortLevel } from '../../../standards/llm/model-types.js'
+import type { EffortLevel } from '../../../standards/llm/model-types.js'
+import type { ModelOffer } from '../gui-wire.js'
 
 /** What is kept of the choice: each field is absent when the person chose none and the connection's own default stands. */
 export interface StoredChoice {

@@ -1,8 +1,8 @@
 // The host's end of the channel to the package's page. An ask is data from a document, so every field is checked here, and a refusal is answered in this file's words.
+import { isEffortLevel } from '../../../standards/llm/model-types.js'
 import { MODELS_CHANNEL, PUSHED } from '../gui-wire.js'
 import type { ModelsAnswer, ModelsState } from '../gui-wire.js'
 import { MAX_ADDRESS, MAX_KEY, MAX_MODELS, MAX_MODEL_ID, MAX_NAME } from './connection.js'
-import { isEffortLevel } from './model-choice.js'
 import type { ModelService, Outcome } from './service.js'
 
 const WORDS: Readonly<Record<string, string>> = {

@@ -4,7 +4,7 @@ import type { ConnectionKind } from '../gui-wire.js'
 
 export type ListedModel = EngineModel & { readonly known?: { readonly id: string, readonly name: string } }
 
-export function listedModel (engine: Pick<ModelEngine, 'knownOf'>, kind: ConnectionKind, model: EngineModel): ListedModel {
-  const known = engine.knownOf(kind, model.id)
+export async function listedModel (engine: Pick<ModelEngine, 'knownOf'>, kind: ConnectionKind, model: EngineModel): Promise<ListedModel> {
+  const known = await engine.knownOf(kind, model.id)
   return { ...model, ...(known === undefined ? {} : { known }) }
 }

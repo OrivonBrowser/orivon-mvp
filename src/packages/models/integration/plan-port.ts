@@ -29,6 +29,8 @@ export interface PlanPort<Tokens extends PlanTokens = PlanTokens> {
   clientIdOf: (connectionId: string) => Promise<string | undefined>
   subjectOf: (connectionId: string) => Promise<string | undefined>
   signInState: (connectionId: string) => 'signed-in' | 'signed-out' | 'unknown'
+  /** Reads what is kept of these connections, so `signInState` knows each. */
+  warm: (connectionIds: readonly string[]) => Promise<void>
   /** Revokes the sign-in at the service. False when the service did not accept it. */
   revoke: (connectionId: string) => Promise<boolean>
   revokeTokens: (tokens: Tokens) => Promise<boolean>

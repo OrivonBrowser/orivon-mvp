@@ -8,6 +8,9 @@ import type { ViewDeps } from './view.js'
 export type ReportFact = number | boolean | string
 export type Report = (facts: Readonly<Record<string, ReportFact>>, detail?: string) => void
 
+/** The most facts a report takes; past it the whole report is dropped. 16 connections of seven facts and three more stay under. */
+const MAX_FACTS = 128
+
 /** A word of a report is at most 48 characters of letters, digits, `.`, `_` and `-`. */
 const word = (text: string): string => text.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 48)
 
@@ -24,6 +27,9 @@ export function factsOf (deps: ViewDeps & { readonly connections: readonly Model
     facts[`${prefix}calls`] = word(Object.entries(used.outcomes).map(([outcome, count]) => `${outcome}.${String(count)}`).join('_') || 'none')
     facts[`${prefix}tokens`] = `${String(used.inputTokens)}.${String(used.outputTokens)}`
     facts[`${prefix}choice`] = word(choiceStatusOf(connection.models, connection))
+    // The signed thinking kept for the connection, as conversations and turns: what tells a call that could carry it from one that could not.
+    const { conversations, turns } = deps.engine.thinkingHeld(connection.id)
+    if (turns > 0 && Object.keys(facts).length < MAX_FACTS) facts[`${prefix}thinking`] = `${String(conversations)}.${String(turns)}`
   })
   return facts
 }

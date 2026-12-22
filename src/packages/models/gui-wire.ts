@@ -2,13 +2,15 @@
 // one origin and one partition, and no other document is on the channel. The page asks with an id and the host answers that id; the host also tells every change under `PUSHED`. The host keeps every
 // value and checks every ask again. A key travels once, in `add`, and no answer or push carries one, an address or a token.
 
+import type { Billing, EffortLevel } from '../../standards/llm/model-types.js'
+import type { ConnectionKind } from './engine/connection-kinds.js'
+
+export type { Billing, ConnectionKind, EffortLevel }
+
 export const MODELS_CHANNEL = 'orivon.models.gui'
 /** The `id` of a message the host sends by itself: the state as it is now. */
 export const PUSHED = ''
 
-export type ConnectionKind = 'openai' | 'anthropic' | 'gemini' | 'xai' | 'openrouter' | 'ollama' | 'openai-compatible' | 'chatgpt-plan'
-export type Billing = 'subscription' | 'per-request' | 'none'
-export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type ConnectionState = 'connected' | 'needs-sign-in' | 'usage-limit' | 'failing'
 
 /** A model a connection offers, with the efforts it takes (none for one that takes no choice of effort). */
