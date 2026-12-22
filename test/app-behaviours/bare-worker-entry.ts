@@ -122,8 +122,8 @@ async function files (): Promise<object> {
 
 const udx = new Map<string, Worker>()
 
-async function udxStart (side: 'server' | 'client', own: number, other: number, size: number): Promise<object> {
-  const worker = start(['udx', side, String(own), String(other), String(size)])
+async function udxStart (side: 'server' | 'client', own: number, other: number, size: number, address = '127.0.0.1'): Promise<object> {
+  const worker = start(['udx', side, String(own), String(other), String(size), address])
   udx.set(side, worker)
   return await worker.next()
 }
@@ -140,6 +140,13 @@ async function udxLater (side: 'server' | 'client', ms: number): Promise<object>
   const worker = udx.get(side) as Worker
   const timeout = new Promise<object>((resolve) => { setTimeout(() => { resolve({ nothing: true, events: worker.events, output: worker.output.join('') }) }, ms) })
   return await Promise.race([worker.next().catch((error: Error) => ({ failed: error.message })), timeout])
+}
+
+async function udxKill (side: 'server' | 'client'): Promise<void> {
+  const worker = udx.get(side) as Worker
+  worker.sidecar.kill('SIGKILL')
+  await worker.closed
+  udx.delete(side)
 }
 
 async function udxStop (side: 'server' | 'client'): Promise<void> {
@@ -163,6 +170,21 @@ async function filesDone (): Promise<object> {
   worker.sidecar.end()
   await worker.closed
   return done
+}
+
+/** The same files written by the page itself, 16 at a time: what the worker's own numbers are read against. */
+async function pageFiles (count: number): Promise<object> {
+  const from = performance.now()
+  await fs.mkdir('by-page', { recursive: true })
+  let next = 0
+  const writer = async (): Promise<void> => {
+    while (next < count) {
+      const at = next++
+      await fs.writeFile(`by-page/${String(at)}.txt`, `file ${String(at)}`)
+    }
+  }
+  await Promise.all(Array.from({ length: 16 }, writer))
+  return { ms: performance.now() - from }
 }
 
 interface Felt { gap: number, frames: number, late: number, worst: number, ms: number }
@@ -218,5 +240,5 @@ function timings (): object {
 const spent = timings()
 
 Object.assign(globalThis, {
-  bareE2e: { talk, idle, kill, round, many, files, udxStart, udxNext, udxLater, udxStop, filesLoad, filesDone, measure, felt: () => measuring?.(), spent: () => spent, isolated: () => globalThis.crossOriginIsolated }
+  bareE2e: { talk, idle, kill, round, many, files, udxStart, udxNext, udxLater, udxStop, udxKill, filesLoad, filesDone, pageFiles, measure, felt: () => measuring?.(), spent: () => spent, isolated: () => globalThis.crossOriginIsolated }
 })

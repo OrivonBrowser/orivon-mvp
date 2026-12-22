@@ -61,14 +61,14 @@ const modes = {
     say({ ready: true })
   },
 
-  // udx <server|client> <own port> <other port> <bytes>: the client sends `bytes` of a known pattern, the server checks them.
+  // udx <server|client> <own port> <other port> <bytes> [bind address]: the client sends `bytes` of a known pattern, the server checks them.
   udx () {
     const [side, own, other, size] = [rest[0], Number(rest[1]), Number(rest[2]), Number(rest[3])]
     try {
       const UDX = require('udx-native')
       const udx = new UDX()
       const socket = udx.createSocket()
-      socket.bind(own, '127.0.0.1')
+      socket.bind(own, rest[4] ?? '127.0.0.1')
       const stream = udx.createStream(side === 'server' ? 1 : 2)
       stream.connect(socket, side === 'server' ? 2 : 1, other, '127.0.0.1')
       const failed = (error) => say({ error: error.message, code: error.code })

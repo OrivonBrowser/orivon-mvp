@@ -26,7 +26,7 @@ if (!HERE) console.log('e2e-app-bare-worker: skipped, set ORIVON_BARE_BUILD and 
 const ORIGIN = 'https://bare-worker-e2e.orivon.test'
 const UNGRANTED = 'https://bare-worker-ungranted-e2e.orivon.test'
 const PLAIN = 'https://bare-worker-plain-e2e.orivon.test'
-const PORTS = ['40011', '40012', '40013']
+const PORTS = ['40011', '40012', '40013', '40014']
 const TITLE = 'bare worker fixture'
 const HTML = `<!doctype html><html><head><title>${TITLE}</title><script src="/app.js"></script></head><body><h1>${TITLE}</h1></body></html>`
 
@@ -119,6 +119,26 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
     { capability: 'udp.send', patterns: PORTS.map((port) => `127.0.0.1:${port}`) }
   ]
 
+  /** Where the page's thread spent its time while `work` ran: the functions with the most own time, idle included. */
+  async function profiled<T> (page: Page, work: () => Promise<T>): Promise<{ result: T, where: string }> {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Profiler.enable')
+    await session.send('Profiler.setSamplingInterval', { interval: 500 })
+    await session.send('Profiler.start')
+    const result = await work()
+    const { profile } = await session.send('Profiler.stop')
+    await session.detach()
+    const own = new Map<string, number>()
+    const names = new Map(profile.nodes.map((node) => [node.id, `${node.callFrame.functionName || '(anonymous)'}${node.callFrame.url === '' ? '' : ` ${node.callFrame.url.split('/').pop() ?? ''}:${node.callFrame.lineNumber}`}`]))
+    profile.samples?.forEach((id, at) => {
+      const name = names.get(id) as string
+      own.set(name, (own.get(name) ?? 0) + (profile.timeDeltas?.[at] ?? 0))
+    })
+    const total = [...own.values()].reduce((sum, time) => sum + time, 0)
+    const top = [...own].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, time]) => `${(100 * time / total).toFixed(0)}% ${name}`)
+    return { result, where: top.join(' | ') }
+  }
+
   beforeAll(async () => {
     files = siteFiles(BUILD as string, WASM as string)
     app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
@@ -143,25 +163,27 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
     expect(result).toEqual({ answered: true, again: false, events: ['exit null SIGTERM', 'close'] })
   }, 90_000)
 
-  it('leaves no Worker and holds no port when its page closes', async () => {
+  it('leaves no Worker when its page closes', async () => {
     const other = await secondTab('?closes')
-    const listening = await call<object>(other, 'udxStart', 'server', 40013, 40012, 1)
-    expect(listening).toEqual({ listening: true })
+    expect(await call(other, 'udxStart', 'server', 40013, 40012, 1)).toEqual({ listening: true })
     expect(other.workers().length).toBeGreaterThan(0)
     const before = await app.evaluate(({ webContents }) => webContents.getAllWebContents().length)
     await closeTab(other)
     expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().length)).toBe(before - 1)
-    const closedAt = Date.now()
-    let again: { listening?: boolean, code?: string } = {}
-    while (Date.now() - closedAt < 20_000) {
-      again = await call(view, 'udxStart', 'server', 40013, 40012, 1)
-      if (again.listening === true) break
-      await call(view, 'udxStop', 'server')
-      await view.waitForTimeout(500)
-    }
-    console.log(`the closed page's port was free again after ${Date.now() - closedAt} ms: ${JSON.stringify(again)}`)
+    expect(await call<Round>(view, 'round')).toMatchObject({ events: ['exit 7 null', 'close'] })
+  }, 120_000)
+
+  // Orivon keeps a socket until its origin's table is dropped, which a closing page does not do (A189 in
+  // docs/decisions/resolved-questions.md), so the port the closed page's worker held stays taken while another tab of the
+  // site is open. `fails` turns red on the day it is freed: make this an ordinary test then.
+  it.fails('frees the UDP port its worker held when its page closes', async () => {
+    const other = await secondTab('?holds')
+    expect(await call(other, 'udxStart', 'server', 40014, 40011, 1)).toEqual({ listening: true })
+    await closeTab(other)
+    await view.waitForTimeout(3_000)
+    const again = await call(view, 'udxStart', 'server', 40014, 40011, 1)
+    await call(view, 'udxKill', 'server')
     expect(again).toEqual({ listening: true })
-    await call(view, 'udxStop', 'server')
   }, 120_000)
 
   it('starts ten times one after the other', async () => {
@@ -192,15 +214,23 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
     }
   }, 180_000)
 
-  it('refuses the UDX port with a plain error to a site that holds no grant for it', async () => {
+  // Without the grant a loopback bind stays private to the program that made it (the host's rule), so what a site may not
+  // do is be reached, or reach another program: a bind on every interface is refused, and nothing crosses.
+  it('refuses a port on the network with a plain error, and carries nothing between workers, for a site that holds no grant', async () => {
     const page = await open(UNGRANTED, manifestFor('ungranted', true, false), [])
-    console.log(`without the grant, the server's bind: ${JSON.stringify(await call(page, 'udxStart', 'server', 40011, 40012, 1))}`)
-    console.log(`without the grant, the client: ${JSON.stringify(await call(page, 'udxStart', 'client', 40012, 40011, 1000))}`)
-    console.log(`without the grant, the client then: ${JSON.stringify(await call(page, 'udxLater', 'client', 8_000))}`)
-    console.log(`without the grant, the server then: ${JSON.stringify(await call(page, 'udxLater', 'server', 3_000))}`)
+    const refused = await call<{ error?: string, code?: string }>(page, 'udxStart', 'server', 40013, 40012, 1, '0.0.0.0')
+    console.log(`without the grant, a bind on every interface: ${JSON.stringify(refused)}`)
+    expect(refused).toEqual({ code: 'EACCES', error: 'permission denied' })
+    await call(page, 'udxKill', 'server')
+    expect(await call(page, 'udxStart', 'server', 40011, 40012, 1000)).toEqual({ listening: true })
+    expect(await call(page, 'udxStart', 'client', 40012, 40011, 1000)).toEqual({ sent: 1000 })
+    const client = await call(page, 'udxLater', 'client', 45_000)
+    const server = await call<{ nothing?: boolean }>(page, 'udxLater', 'server', 1_000)
+    console.log(`without the grant, over loopback: client ${JSON.stringify(client)}, server ${JSON.stringify(server)}`)
+    expect(server.nothing).toBe(true)
     view = await navigateToFixture(app, `${ORIGIN}/`, TITLE)
     await waitForPageGlobal(view, 'bareE2e')
-  }, 120_000)
+  }, 180_000)
 
   it('says why it cannot start in a site that is not cross-origin isolated', async () => {
     const page = await open(PLAIN, manifestFor('plain', false, false), [])
@@ -214,31 +244,32 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
     const size = 20 * 1024 * 1024
     const felt = async (label: string, work: () => Promise<string>): Promise<void> => {
       await call(view, 'measure')
-      const note = await work()
+      const { result: note, where } = await profiled(view, work)
       const result = await call<Felt>(view, 'felt')
       console.log(`${label}: longest task gap ${result.gap.toFixed(0)} ms, ${result.frames} frames in ${result.ms.toFixed(0)} ms, ${result.late} late, worst frame ${result.worst.toFixed(0)} ms. ${note}`)
+      console.log(`${label}, the page thread: ${where}`)
     }
     await felt('idle, 5 s', async () => { await view.waitForTimeout(5_000); return '' })
 
-    const other = await secondTab('?load')
-    try {
-      await felt('udx 20 MB (server in the measured tab)', async () => {
-        await call(view, 'udxStart', 'server', 40011, 40012, size)
-        await call(other, 'udxStart', 'client', 40012, 40011, size)
-        const got = await call<{ received: number, bad: number, ms: number }>(view, 'udxNext', 'server')
-        expect(got).toMatchObject({ received: size, bad: 0 })
-        return `${(size / 1024 / 1024 / (got.ms / 1000)).toFixed(1)} MB/s`
-      })
-      await call(other, 'udxStop', 'client')
-      await call(view, 'udxStop', 'server')
-    } finally {
-      await closeTab(other)
-    }
+    // Both workers in the measured tab, which stays the visible one: a hidden tab draws no frames to count.
+    await felt('udx 20 MB, both workers in this tab', async () => {
+      await call(view, 'udxStart', 'server', 40011, 40012, size)
+      await call(view, 'udxStart', 'client', 40012, 40011, size)
+      const got = await call<{ received: number, bad: number, ms: number }>(view, 'udxNext', 'server')
+      expect(got).toMatchObject({ received: size, bad: 0 })
+      return `${(size / 1024 / 1024 / (got.ms / 1000)).toFixed(1)} MB/s`
+    })
+    await call(view, 'udxStop', 'client')
+    await call(view, 'udxStop', 'server')
 
-    await felt('2,000 files', async () => {
+    await felt('2,000 files by the worker', async () => {
       await call(view, 'filesLoad', 2000)
       const done = await call<{ written: number, ms: number }>(view, 'filesDone')
       expect(done.written).toBe(2000)
+      return `${(2000 / (done.ms / 1000)).toFixed(0)} files/s`
+    })
+    await felt('2,000 files by the page', async () => {
+      const done = await call<{ ms: number }>(view, 'pageFiles', 2000)
       return `${(2000 / (done.ms / 1000)).toFixed(0)} files/s`
     })
   }, 600_000)
