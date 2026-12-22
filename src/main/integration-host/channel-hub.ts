@@ -51,6 +51,8 @@ export interface ChannelHubDeps {
   readonly lacks?: (principal: Principal, code: string, missing: readonly string[]) => void
   /** What the document of `principal` says of how the integration stands (`ChannelDeps.condition`). */
   readonly condition?: (principal: Principal, id: string, words: string | undefined, standing?: true) => void
+  /** What the document of `principal` says a bug report states of it (`ChannelDeps.report`). */
+  readonly report?: (principal: Principal, facts: unknown, detail: unknown) => void
   /** The Account's door, read at every request: the wallet starts after the standards. */
   readonly accountDoor?: () => AccountDoorSeat | undefined
   /** The floors of `principal` when it is an AI agent, from the registry's record of what it is; undefined for any other host. */
@@ -195,6 +197,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       condition: (id, words, standing) => { deps.condition?.(principal, id, words, standing) },
+      report: (facts, detail) => { deps.report?.(principal, facts, detail) },
       connected: adapter.opened,
       account: {
         offers: () => deps.accountDoor?.()?.offers(principal) ?? null,

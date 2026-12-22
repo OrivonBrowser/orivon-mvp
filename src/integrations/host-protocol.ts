@@ -9,6 +9,8 @@ import { isUsableName } from '../standards/type-spec.js'
 import { fractionOf } from '../protocols/resolution/progress.js'
 import { MAX_CONDITION_ID_CHARS, isConditionWords } from './condition-report.js'
 import { isProgressLine } from './progress-line.js'
+import { statementOf } from './report-facts.js'
+import type { ReportFactSet } from './report-facts.js'
 
 /** Most arguments one call carries, the bound `use.call` has. */
 const MAX_ARGS = 16
@@ -157,6 +159,8 @@ export type FromIntegration =
    * or are empty once cleaned, which the browser drops and logs the same way. `standing` is the page's `{ standing: true }`: the report states what is wrong now, and it comes only with words.
    */
   | { readonly type: 'condition', readonly id: string, readonly words?: string, readonly standing?: true }
+  /** `orivonIntegration.report(facts, detail?)`: what a bug report states of the integration. With neither, the page gave a statement that breaks a rule, which the browser logs and drops. */
+  | { readonly type: 'report', readonly facts?: ReportFactSet, readonly detail?: string }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
   /**
@@ -330,6 +334,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (typeof data.words !== 'string' || (data.words !== '' && !isConditionWords(data.words))) return refuse(undefined, 'the words of a condition are plain text of at most 80 characters, or empty')
       if (data.standing === undefined) return { ok: true, message: { type, id: data.id, words: data.words } }
       return data.standing === true ? { ok: true, message: { type, id: data.id, words: data.words, standing: true } } : refuse(undefined, 'a condition is standing as true, or it has no mark')
+    }
+    case 'report': {
+      const extra = keysOnly(data, ['type', 'facts', 'detail'])
+      if (extra !== undefined) return refuse(undefined, extra)
+      if (data.facts === undefined && data.detail === undefined) return { ok: true, message: { type } }
+      const statement = statementOf(data.facts, data.detail)
+      return statement === undefined ? refuse(undefined, 'report facts are within the rules of the report member, or neither facts nor detail is sent') : { ok: true, message: { type, ...statement } }
     }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'failure', 'detail'])

@@ -8,6 +8,7 @@ import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condit
 import { MAX_FAILURE_DETAIL, failureDetailOf, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ProofAsk, RowAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
+import { statementOf } from '../integrations/report-facts.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
 import { createForgetHearing } from './forget-hearing.js'
 import { toOrivonError } from './orivon-error.js'
@@ -71,6 +72,8 @@ export interface HostBridge {
    * characters, and the browser judges the id itself. `standing` is true when the page asked for the report to state what is wrong now; any other value is an ordinary report.
    */
   readonly condition: (id: unknown, words: unknown, standing?: unknown) => void
+  /** What a bug report states of the integration. Whatever it is given: it never throws; a statement that breaks a rule is sent empty, which the browser logs and drops. */
+  readonly report: (facts: unknown, detail: unknown) => void
   /**
    * `CallRow.endpoint.fetch` for the call `serving`, which this document is answering: asks the browser to read a path of the server of the call's row, and resolves to the response as plain data
    * (`{ status, statusText, headers, body }`) for the main world to make a `Response` of. Rejects with the code the browser gave, or `closed` for a call that is not in flight.
@@ -439,6 +442,13 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         if (typeof id !== 'string' || id.length > MAX_CONDITION_ID_CHARS) return
         if (words === undefined) post({ type: 'condition', id })
         else post({ type: 'condition', id, words: conditionWordsOf(words) ?? '', ...(standing === true ? { standing: true as const } : {}) })
+      } catch {
+        // The queue is full or the port is gone: a report is not worth a failure.
+      }
+    },
+    report: (facts, detail) => {
+      try {
+        post({ type: 'report', ...statementOf(facts, detail) })
       } catch {
         // The queue is full or the port is gone: a report is not worth a failure.
       }

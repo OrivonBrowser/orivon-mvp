@@ -198,6 +198,15 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     deps.condition?.(message.id, message.words, message.standing)
   }
 
+  /** What the integration says a bug report states of it, under the same allowance as a condition. */
+  function onFacts (message: Extract<FromIntegration, { type: 'report' }>): void {
+    if (!takeToken()) {
+      failures.note('report', 'limit', 'too many requests, so these report facts were dropped')
+      return
+    }
+    deps.report?.(message.facts, message.detail)
+  }
+
   function onReply (message: Extract<FromIntegration, { type: 'reply' }>): void {
     const held = pending.get(message.id)
     if (held === undefined) {
@@ -417,6 +426,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'forgot': { const heard = forgetting.get(message.id); forgetting.delete(message.id); heard?.(true); return }
       case 'progress': onProgress(message); return
       case 'condition': onCondition(message); return
+      case 'report': onFacts(message); return
       case 'row-fetch': rowFetches.handle(message); return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':

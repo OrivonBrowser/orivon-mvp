@@ -85,7 +85,8 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
   const agentTask = box('report-agent-task', 'The AI agent\'s last task', 'The words you wrote to the agent that comes with Orivon in its latest task, its answer, and each step as the code, the function and how the call ended, added under what you wrote, up to 4 KB. Never what a tool answered or the words between steps. It is shown in full below before anything is sent.')
   const agentShown = h('pre', { className: 'raw-body task-shown', id: 'report-agent-task-text', tabIndex: 0, hidden: true, textContent: '' })
   const agentInstalled = h('p', { className: 'hint', id: 'report-agent-installed', hidden: true, textContent: 'The AI agent in use is one you installed. It keeps its conversation in its own session, and Orivon never reads it, so there is none to include.' })
-  const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row, agentTask.row, agentShown, agentInstalled)
+  const details = h('div', { id: 'report-details' })
+  const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row, agentTask.row, agentShown, agentInstalled, details)
   const raw = h('pre', { className: 'raw-body', id: 'report-preview', tabIndex: 0, textContent: '' })
   const rawSize = h('span', { className: 'hint', id: 'report-size' })
   const plainWords = h('div', { id: 'report-plain', hidden: true })
@@ -198,6 +199,9 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
   let drawnSent = ''
   let shownOutcome: unknown = null
   let drawnChoices = ''
+  let drawnDetails = ''
+  /** A box and the text it adds, for each integration that offers one. Drawn again only when the list changes, so a tick is never undone by a redraw. */
+  let detailRows: ReadonlyArray<{ readonly id: string, readonly row: HTMLElement, readonly input: HTMLInputElement, readonly shown: HTMLElement }> = []
 
   function render (): void {
     const { info, choices, preview, outcome } = state
@@ -232,6 +236,24 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
     const taskShown = choices.agentTask ? preview?.agentTask ?? null : null
     agentShown.hidden = taskShown === null
     agentShown.textContent = taskShown ?? ''
+    const offered = info?.details ?? []
+    const detailKey = JSON.stringify(offered)
+    if (detailKey !== drawnDetails) {
+      drawnDetails = detailKey
+      detailRows = offered.map(({ id, name }) => {
+        const tick = box(`report-detail-${id}`, `Details from ${name}`, 'What this integration would add, in its own words, under what you wrote. It is shown in full below before anything is sent.')
+        const shown = h('pre', { className: 'raw-body task-shown', id: `report-detail-text-${id}`, tabIndex: 0, hidden: true, textContent: '' })
+        tick.input.addEventListener('change', () => { state.set({ details: tick.input.checked ? [...state.choices.details, id] : state.choices.details.filter((each) => each !== id) }) })
+        return { id, row: tick.row, input: tick.input, shown }
+      })
+      replaceChildren(details, ...detailRows.flatMap((each) => [each.row, each.shown]))
+    }
+    for (const each of detailRows) {
+      each.input.checked = choices.details.includes(each.id)
+      const text = each.input.checked ? preview?.details?.find((block) => block.id === each.id)?.text ?? null : null
+      each.shown.hidden = text === null
+      each.shown.textContent = text ?? ''
+    }
     const plain = preview?.plain ?? []
     plainWords.hidden = plain.length === 0
     replaceChildren(plainWords, ...plain.flatMap(({ title, lines }) => [

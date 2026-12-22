@@ -4,6 +4,7 @@ import { MAX_INCLUDED_TASK_BYTES, cutChars } from '../../builtin-agent/last-task
 import type { LastTask, LastTaskCall } from '../../builtin-agent/last-task.js'
 import { AGENT_MODES } from '../../contracts/index.js'
 import { MODE_WORDS } from '../agent-floor/modes.js'
+import { plainLines, quoted } from './quoted-text.js'
 
 export const TASK_BEGIN = '--- AI agent task, included by you ---'
 export const TASK_END = '--- end of the AI agent task ---'
@@ -19,16 +20,8 @@ const ENDED: Readonly<Record<LastTask['state'], string>> = {
 }
 const CALL_WORDS: Readonly<Record<LastTaskCall['outcome'], string>> = { ok: 'ok', error: 'failed', pending: 'not finished', declined: 'declined' }
 
-/** The words cut to `cap` characters, each line after a `> ` so none begins like a mark. */
-const quoted = (text: string, cap: number): string => cutChars(text, cap).split('\n').map((line) => `> ${line}`).join('\n')
-
-/** A kind of line break other than `\n`: a reader that breaks lines on it would find a line that `quoted` did not prefix. */
-const OTHER_BREAKS = /\r\n|[\r\u0085\u2028\u2029\v\f]/g
-// eslint-disable-next-line no-control-regex
-const CONTROLS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g
-
-/** The words with every kind of line break read as `\n` and no other control character left (a tab stays), so the lines `quoted` sees are the lines any reader sees. */
-export const plainLines = (text: string): string => text.replace(OTHER_BREAKS, '\n').replace(CONTROLS, '')
+/** The words cut to `cap` characters and quoted. */
+const cutAndQuoted = (text: string, cap: number): string => quoted(cutChars(text, cap))
 
 /** The task as it is written: the words as plain lines and through `redact`, which sees them whole, before any cut can leave the start of a key or a path in them. */
 function prepared (task: LastTask, redact: (text: string) => string): LastTask {
@@ -54,9 +47,9 @@ function render (task: LastTask, cap: number): string {
     `The task ${task.state === 'running' || task.state === 'paused' ? 'was' : 'ended'}: ${ENDED[task.state]}, ${String(task.tokens)} tokens in ${String(task.steps.length)} ${task.steps.length === 1 ? 'step' : 'steps'}.`,
     ...modeLine(task),
     'You asked:',
-    quoted(task.message, cap),
+    cutAndQuoted(task.message, cap),
     'The agent answered:',
-    task.answer === null ? '(no answer)' : quoted(task.answer, cap),
+    task.answer === null ? '(no answer)' : cutAndQuoted(task.answer, cap),
     ...steps.length === 0 ? [] : ['Steps:', ...steps],
     TASK_END
   ].join('\n')

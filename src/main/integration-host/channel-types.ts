@@ -84,6 +84,8 @@ export interface ChannelDeps extends ChannelAgentDeps {
    * a text of at most 64 characters: the receiver keeps the rules of an id and of the matters one integration may hold, and drops what breaks them. `standing` is set when the report states what is wrong now.
    */
   readonly condition?: (id: string, words: string | undefined, standing?: true) => void
+  /** What the document says a bug report states of the integration (`orivonIntegration.report`); with neither, its statement broke a rule. */
+  readonly report?: (facts: unknown, detail: unknown) => void
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
   /** The document's implementation of a declared code lacks functions of a group it gives in part: the code was refused whole and nothing is routed to it. A group left out whole is no lack. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */
