@@ -39,6 +39,8 @@ export interface CheckDeps {
   readonly nodes?: NodeHosting | undefined
   /** Reads the contracts a name resolver declares through the person's node; absent, they are installed unchecked. See `ConformanceDeps.chain`. */
   readonly chain?: ConformanceDeps['chain']
+  /** See `ConformanceDeps.onePath`. */
+  readonly onePath?: ConformanceDeps['onePath']
   /** The installed integrations, whose declared contracts a new declaration may not repeat and whose Address lists it may not collide with. */
   readonly integrations?: Pick<IntegrationsService, 'entries' | 'grants'>
   /** The declarations the build carries, which start no test host (`ConformanceDeps.carried`). Given only to the pre-install's runner; absent, every declaration is checked as a person's install checks it. */
@@ -98,6 +100,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     invokeFor: deps.invokeFor,
     extraConformance: deps.extraConformance,
     chain: deps.chain,
+    onePath: deps.onePath,
     offeredLists: offeredListsOf(deps.integrations, new Set(items.map((item) => item.id))),
     startNode: nodes === undefined ? undefined : async (declaration, networks) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }

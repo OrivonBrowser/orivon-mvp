@@ -71,6 +71,12 @@ export interface ConformanceDeps {
    * the install as a module's does. Absent, or undefined for a declaration it has no test for, a code is held to its module's vectors alone.
    */
   readonly extraConformance?: ((declaration: Integration, code: string, invoke: ConformanceInvoke) => Promise<ConformanceReport | undefined>) | undefined
+  /**
+   * The installed Crypto alone reads and checks its coin: a Crypto is held to the published addresses of each coin it lists, through `addressFromKey`, and to the vectors of the rules it is asked
+   * through, and no signature; the contracts a name resolver declares are held to what a declaration may claim and no node is asked about their code, which the sheet reads at each use.
+   * Left out, a Crypto is tested with its coin's signing vectors and the node is asked.
+   */
+  readonly onePath?: boolean | undefined
   /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked, and the signing sheet checks them each time. */
   readonly chain?: NameChain | undefined
   /** Of the groups a declaration covers for `code`, the ones its integration gave, which are the ones its vectors are held to: a node that left a group out whole leaves its vectors to whoever answers it. Absent, every group the declaration covers. */
@@ -222,8 +228,9 @@ export async function checkNameContracts (declaration: NameResolutionIntegration
   if (contracts === undefined) return { unchecked: 0 }
   const declared = checkNameCallContracts(contracts, declaration.namespaces, deps.claims ?? [], SUPPORTED_CHAINS)
   if (!declared.ok) return { refusal: contractDeclarationRefused(name, subjectOf(contracts, declared), declarationWhy(declared.reason, declared.by)) }
-  // A declaration the build carries is not held to a node: at a first start none has a proven answer yet, and the signing sheet checks the contracts again each time.
-  if (deps.carried === true) return { unchecked: contracts.length }
+  // A declaration the build carries is not held to a node: at a first start none has a proven answer yet, and the signing sheet checks the contracts again each time. Nor is one
+  // whose Crypto reads them: it reads them at each use.
+  if (deps.carried === true || deps.onePath === true) return { unchecked: contracts.length }
   const reads = deps.chain === undefined ? [] : await readDeclared(contracts, deps.chain, deps.files.origin)
   let unchecked = 0
   for (const [at, entry] of contracts.entries()) {
