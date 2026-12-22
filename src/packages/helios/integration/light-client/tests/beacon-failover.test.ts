@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BEACON_SILENCE_MS, DIRECT_LIGHT_CLIENT_PACE, lightClientPaceOn } from '../pace.js'
 import { DIRECT_ROUTE } from '../../../../../protocols/route-pace.js'
-import { resetHeliosClock, setHeliosClockLead } from '../clock.js'
 import { FINALITY_FRESH_SECONDS, failoverBeacon } from '../beacon-failover.js'
 import { correctedNow, resetHeliosClock, setHeliosClockLead } from '../clock.js'
 
@@ -64,9 +63,8 @@ describe('failoverBeacon', () => {
     expect(s.asked).toEqual([atA, atB])
   })
 
-  const trueNow = Date.now.bind(Date)
   const finality = (ageSeconds: number): Answer => () => {
-    const slot = Math.floor((trueNow() / 1000 - ageSeconds - 1_606_824_023) / 12)
+    const slot = Math.floor((correctedNow() / 1000 - ageSeconds - 1_606_824_023) / 12)
     return new Response(JSON.stringify({ data: { signature_slot: String(slot), finality_branch: [] } }))
   }
   const slotOf = async (response: Response): Promise<number> => Number((await response.json() as { data: { signature_slot: string } }).data.signature_slot)

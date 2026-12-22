@@ -5,7 +5,7 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>restart meets load fixture</title><body>here</body>' }
 const TITLE = 'restart meets load fixture'
@@ -49,13 +49,13 @@ async function killHost (app: ElectronApplication): Promise<boolean> {
 
 async function killedInMidLoad (name: string, kills: number): Promise<void> {
   await runPhase(name, async (check) => {
-    const gateway = await startFixtureGateway({ site: SITE })
+    const gateway = await startNamedGateway({ site: SITE })
     let app: ElectronApplication | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'opens.eth': `ipfs://${gateway.roots['site']!}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'opens.eth': `ipfs://${gateway.roots['site']!}` }), ...ipfsGatewayEnv(gateway) }
       })
       const running = app
       const chrome = await ready(running)

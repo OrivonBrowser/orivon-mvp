@@ -8,6 +8,7 @@ function fakeNode (): { node: PageNode, changed: () => void, moved: () => void }
   const onChange = new Set<() => void>()
   const onEndpoint = new Set<() => void>()
   const node = {
+    state: () => ({ state: 'running' }),
     onChange: (listener: () => void) => { onChange.add(listener); return () => { onChange.delete(listener) } },
     onEndpointChange: (listener: () => void) => { onEndpoint.add(listener); return () => { onEndpoint.delete(listener) } }
   } as unknown as PageNode

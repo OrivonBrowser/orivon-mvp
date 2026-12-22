@@ -448,6 +448,9 @@ export class Sites {
     // What ends the mount: its own deadline, and the caller (or the last of the callers) that no longer waits for it.
     const stopped = stop === undefined ? controller.signal : AbortSignal.any([controller.signal, stop])
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
+    // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
+    const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
+    const order = this.order
     let expired = false
     let stage: MountStage = 'waiting for a free slot'
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
@@ -471,7 +474,6 @@ export class Sites {
       const named = claimed === undefined ? undefined : dnsRecordOf(this.registry.addresses, claimed.claim, claimed.name)
       if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
         stage = 'loading its content'
-      watch.loadingContent()
         watch.loadingContent()
         return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
@@ -482,6 +484,7 @@ export class Sites {
         throw error
       })
       stage = 'loading its content'
+      watch.loadingContent()
       const { site, candidates, askAfter } = await this.registry.walk(resolved.name, resolved.records, {
         order,
         signal: stopped,
