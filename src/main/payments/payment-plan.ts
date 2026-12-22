@@ -1,7 +1,7 @@
 // The routes of an ask, planned and ranked for a sheet: the facilitators the person has on quote the ask, the legs are rated by the Web3 Score
 // of the contract each signature is for, and the person's rules and order rank the result. Planning asks only for pairs and amounts (the
 // planner derives every request from the ask), so what the person holds reaches no facilitator.
-import { LIGHTNING, readDirectAsset } from '../../payments/assets.js'
+import { readDirectAsset } from '../../payments/assets.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import { composeRoutes } from '../../payments/compose.js'
 import type { Facilitator } from '../../payments/facilitator.js'
@@ -46,10 +46,10 @@ export interface PlannedRoutes {
 /** The address of the payee for an asset, or undefined when the page asked to be paid nothing in it. */
 export type PayeeOf = (asset: AssetRef) => string | undefined
 
-/** Whether the route pays an invoice after the invoice has lapsed: one leg is held to the time it is expected to take, several to their worst, since the first has moved the funds by then. */
-function outlastsInvoice (route: Route, until: number, now: number): boolean {
+/** Whether the route pays an accept after it has stopped being good, as an invoice that has lapsed: one leg is held to the time it is expected to take, several to their worst, since the first has moved the funds by then. */
+function outlasts (route: Route, asset: AssetRef, until: number, now: number): boolean {
   const last = route.legs[route.legs.length - 1]
-  return last !== undefined && sameAsset(last.to, LIGHTNING) && now + (route.legs.length > 1 ? route.duration.worst : route.duration.expected) * 1000 >= until
+  return last !== undefined && sameAsset(last.to, asset) && now + (route.legs.length > 1 ? route.duration.worst : route.duration.expected) * 1000 >= until
 }
 
 /**
@@ -75,8 +75,8 @@ export async function planRoutes (services: PlanServices, origin: string, ask: P
       }
     })
   })
-  const until = ask.accepts.find((accept) => sameAsset(accept.asset, LIGHTNING))?.until
-  const inTime = until === undefined ? composed.routes : composed.routes.filter((route) => !outlastsInvoice(route, until, services.now()))
+  const timed = ask.accepts.find((accept) => accept.until !== undefined)
+  const inTime = timed?.until === undefined ? composed.routes : composed.routes.filter((route) => !outlasts(route, timed.asset, timed.until as number, services.now()))
   const unpriced: readonly Unpriced[] = inTime.length === composed.routes.length ? composed.unpriced : [...composed.unpriced, 'invoice-lapses']
   return { routes: await services.scores.rate(inTime, origin), feeShort: composed.feeShort, unpriced }
 }
