@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CACHE_DIR, KEY_FILE, REQUIRED_OUTPUTS, buildOrReuse } from '../build-reuse.mjs'
+import { SHIPPED_FILES } from '../shipped-code.mjs'
 import { GRANT_ENV, inputsRepo, write } from './build-key.test-helpers.js'
 
 type Kind = 'e2e' | 'ordinary'
@@ -115,6 +116,16 @@ describe('buildOrReuse', { timeout: 30_000 }, () => {
     go()
     expect(existsSync(join(root, KEY_FILE))).toBe(false)
     expect(state.lines.join('\n')).toMatch(/changed while the build ran/)
+  })
+
+  it('leaves no compiled code of an earlier package, and reuses the build the package was made from', () => {
+    const root = inputsRepo()
+    const { state, go } = fakeBuilds(root)
+    go('ordinary')
+    for (const file of SHIPPED_FILES) write(root, file, 'of a package\n')
+    go('ordinary')
+    expect(SHIPPED_FILES.filter((file) => existsSync(join(root, file)))).toEqual([])
+    expect(state.runs).toBe(1)
   })
 
   it('builds when an output is missing, rewritten or removed after the build', () => {
