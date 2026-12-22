@@ -25,6 +25,9 @@ const REFUSE = '0x00000000000000000000000000000000000000f4'
 const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
 const DECLINE = '0x00000000000000000000000000000000000000f7'
+/** Addresses whose reading never ends, and whose reading tries to reach what a Worker has none of and answers with what it reached. */
+const SPIN = '0x00000000000000000000000000000000000000e3'
+const REACH = '0x00000000000000000000000000000000000000e4'
 /** Addresses that make the node ask the browser for a balance of its own, with proof asked or not, and record what came back (`nodeState().asked`). */
 const ASK_WITH = '0x00000000000000000000000000000000000000f8'
 const ASK_ONLY = '0x00000000000000000000000000000000000000f9'
