@@ -132,7 +132,8 @@ describe('the release script and the browser', () => {
       [{ [A]: header(ROOT, SLOT, { execution_optimistic: true }), [B]: header() }, SERVED],
       [{ [A]: header('0xabc'), [B]: header('0xabc') }, SERVED],
       [{ [A]: header(OTHER, SLOT + 31), [B]: header(OTHER, SLOT + 31) }, SERVED],
-      [both, { roots: { [SLOT - 32]: EARLIER }, bootstraps: SERVED.bootstraps! }],
+      // A head on the slot would name a block there, so it is put a slot past it.
+      [{ [A]: header(OTHER, SLOT + 1), [B]: header(OTHER, SLOT + 1) }, { roots: { [SLOT - 32]: EARLIER }, bootstraps: SERVED.bootstraps! }],
       [both, { roots: SERVED.roots!, bootstraps: { [EARLIER]: SLOT - 32 } }],
       [both, { roots: SERVED.roots!, bootstraps: { [ROOT]: SLOT - 1, [EARLIER]: SLOT - 32 } }],
       [both, {}],

@@ -15,7 +15,9 @@ import type { BeaconGet, Header, Silence, SilentServer } from './checkpoint-answ
 export { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, RateLimited, blockRootPath, bootstrapPath, headerPath, BOOTSTRAP_SEGMENT } from './checkpoint-answers.js'
 export type { BeaconGet, SilentServer, ToldSilence } from './checkpoint-answers.js'
 
-export type FetchProblem = Silence | 'not-finalized' | 'disagree' | 'future' | 'too-old' | 'clock-off' | 'too-few-servers' | 'no-bootstrap'
+/** Every way an attempt can fail. A bug report names one of these and nothing else (`diagnostics/eth-names-facts.ts`). */
+export const FETCH_PROBLEMS = ['unreachable', 'rate-limited', 'malformed', 'not-finalized', 'disagree', 'future', 'too-old', 'clock-off', 'too-few-servers', 'no-bootstrap'] as const
+export type FetchProblem = typeof FETCH_PROBLEMS[number]
 
 export interface FetchedCheckpoint {
   readonly root: string
