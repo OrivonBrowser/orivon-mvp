@@ -80,14 +80,16 @@ export function payingAddressWords (address: string | undefined): string {
 const UNPRICED_WORDS: Readonly<Record<Unpriced, string>> = {
   'fee-unreadable': 'The network fee could not be read, or is above what is paid here, so no way to pay can be offered.',
   'payee-contract': 'This payee is a contract, which cannot be paid from here through more than one step, so those ways to pay are not offered.',
-  'payee-unreadable': 'Whether this payee is a contract could not be read, so ways to pay it through more than one step are not offered.'
+  'payee-unreadable': 'Whether this payee is a contract could not be read, so ways to pay it through more than one step are not offered.',
+  'invoice-lapses': 'The invoice lapses before some ways to pay it could finish, so those ways are not offered.'
 }
 
 /** The same reasons for the log that orivon://report reads, without the person's words. */
 export const UNPRICED_LOG: Readonly<Record<Unpriced, string>> = {
   'fee-unreadable': 'the network fee could not be read, or is above what is paid here',
   'payee-contract': 'the payee holds code, and a route of several steps cannot be priced for it',
-  'payee-unreadable': 'the code at the payee could not be read, and a route of several steps cannot be priced without it'
+  'payee-unreadable': 'the code at the payee could not be read, and a route of several steps cannot be priced without it',
+  'invoice-lapses': 'the invoice lapses before the way could finish'
 }
 
 /**

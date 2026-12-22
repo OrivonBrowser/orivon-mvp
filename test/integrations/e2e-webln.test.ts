@@ -139,11 +139,19 @@ it('[app:webln-send-payment-opens-the-sheet] answers every unpaid end the same w
   expect(await weblnSettled(site, view)).toEqual({ error: UNREACHABLE_WORDS })
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:webln-send-payment-opens-the-sheet] opens the sheet for an invoice that lapses before any way could finish, offers none and says why', async () => {
+  const { site, view } = await newPaySite(app, chrome, servers, 'webln-lapsing')
+  const sheet = await askToPay(site, view, invoiceOf({ expirySeconds: 50 }), true)
+  expect(await rowsOf(sheet)).toEqual([])
+  expect(await sheet.evaluate(() => document.body.innerText)).toContain('The invoice lapses before some ways to pay it could finish')
+  await pressReject(sheet)
+  expect(await weblnSettled(site, view)).toEqual({ error: DENIED_WORDS })
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:webln-send-payment-opens-the-sheet] refuses an invoice it cannot pay before any question or sheet, in words that say why, and a site turned away is answered denied with no sheet', async () => {
   const { site, view } = await newPaySite(app, chrome, servers, 'webln-refused')
   const cases: Array<[string, string, RegExp]> = [
     ['expired', invoiceOf({ ageSeconds: 7200, expirySeconds: 3600 }), /expired/],
-    ['lapsing before a lockup could confirm', invoiceOf({ expirySeconds: 600 }), /before a Bitcoin payment through Boltz could confirm/],
     ['amountless', invoiceOf({ sats: null }), /no amount/],
     ['the main network on a build run on the Bitcoin regtest', invoiceOf({ network: 'lnbc' }), /another network/],
     ['testnet', invoiceOf({ network: 'lntb' }), /another network/],

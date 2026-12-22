@@ -69,3 +69,32 @@ describe('the network the code of a payee is read on', () => {
     expect(reads.sort((a, b) => a.address.localeCompare(b.address))).toEqual([{ address: MAIN_PAYEE, network: 'mainnet' }, { address: TEST_PAYEE, network: 'sepolia' }])
   })
 })
+
+describe('an invoice that lapses', () => {
+  const BTC = { code: 'BTC_0_1', asset: 'BTC' }
+  const LN = { code: 'LN_0_1', asset: 'BTC' }
+  const plan = async (until: number | undefined, expected: number): Promise<{ routes: number, unpriced: readonly string[] }> => {
+    const swap = quoter('swap', [pair(BTC, LN)], (request) => [quoted(request, { mechanism: 'lightning', input: request.amount, duration: { expected, worst: 90_000 } })], ['lightning'])
+    const services: PlanServices = {
+      facilitators: () => [swap as unknown as Facilitator],
+      supportedAssets: () => [{ asset: BTC, decimals: 8 }, { asset: LN, decimals: 8 }],
+      holdings: async () => [hold(BTC, 10n ** 8n)],
+      rules: () => ({ rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: () => 0n }) }),
+      scores: { rate: async (routes) => routes },
+      now: () => NOW,
+      codeAt: async () => false
+    }
+    const ask = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LN, amount: '0.0001', ...(until === undefined ? {} : { until }) }] }
+    const planned = await planRoutes(services, 'https://shop.eth', ask, new AbortController().signal)
+    return { routes: planned.routes.length, unpriced: planned.unpriced }
+  }
+
+  it('leaves out the way that takes as long as the invoice lasts, and says why', async () => {
+    expect(await plan(NOW + 1_800_000, 1800)).toEqual({ routes: 0, unpriced: ['invoice-lapses'] })
+  })
+
+  it('keeps a way that finishes in time, and every way when the ask carries no expiry', async () => {
+    expect(await plan(NOW + 1_801_000, 1800)).toEqual({ routes: 1, unpriced: [] })
+    expect(await plan(undefined, 1800)).toEqual({ routes: 1, unpriced: [] })
+  })
+})

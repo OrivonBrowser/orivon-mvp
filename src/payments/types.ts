@@ -61,6 +61,8 @@ export interface Holding {
 export interface PaymentAskAccept {
   readonly asset: AssetRef
   readonly amount: string
+  /** When this way to be paid stops being good, in milliseconds since the epoch: an invoice's expiry. A route that ends in it and takes longer is not offered. */
+  readonly until?: number
 }
 
 /** What the page asked, reduced to what planning needs: no addresses, no reference. */
@@ -114,7 +116,7 @@ export type NetworkCost =
   | { readonly kind: 'bitcoin', readonly rate: number, readonly dataBytes?: number }
 
 /** Why a way to pay that the holding covers is not offered, though nothing it holds is short: the network fee could not be read, or the payee cannot be reached by a payment of several steps from here. */
-export const UNPRICED_REASONS = ['fee-unreadable', 'payee-contract', 'payee-unreadable'] as const
+export const UNPRICED_REASONS = ['fee-unreadable', 'payee-contract', 'payee-unreadable', 'invoice-lapses'] as const
 export type Unpriced = (typeof UNPRICED_REASONS)[number]
 
 /** A way to pay left out for the network fee alone: the asset it would have started from, and the asset its fee is paid in (the same, or the coin of the chain). */

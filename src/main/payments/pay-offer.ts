@@ -8,11 +8,10 @@ import { PAY_LIMITS } from '../../contracts/index.js'
 import { hasHidden, VARIATION_SELECTORS } from '../../standards/decoders/hidden-characters.js'
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
-import { BITCOIN_ASSET, ETHEREUM_CODE, ethereumAsset, ETHEREUM_NETWORKS, BITCOIN_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { LIGHTNING, BITCOIN_ASSET, ETHEREUM_CODE, ethereumAsset, ETHEREUM_NETWORKS, BITCOIN_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import { Bolt11Error, decodeBolt11 } from '../../payments/bolt11.js'
 import type { Bolt11Invoice } from '../../payments/bolt11.js'
-import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import { formatUnits, parseUnits } from '../../payments/units.js'
 import type { AssetRef, PaymentAsk, PaymentAskAccept } from '../../payments/types.js'
 
@@ -120,19 +119,20 @@ export function readOffer (request: PaymentRequest, now: number, units: UnitTabl
     if (unpayable !== undefined) return refuse(unpayable)
     if (accept.lightning !== undefined && accept.code !== BITCOIN_CODE) return refuse('a Lightning invoice on a code that is not Bitcoin')
     let lightning: string | undefined
+    let lapsesAt: number | undefined
     if (accept.lightning !== undefined) {
       let invoice: Bolt11Invoice
       try { invoice = decodeBolt11(accept.lightning) } catch (error) { return refuse(error instanceof Bolt11Error ? 'an invoice that is not a BOLT 11 invoice' : 'an invoice that could not be read') }
       const sats = invoiceSats(invoice)
       const agrees = sats !== undefined && unit === 'BTC' && invoice.network === 'bitcoin' && invoice.expiresAt * 1000 > now && sats === price.units
-      if (agrees) lightning = accept.lightning
+      if (agrees) { lightning = accept.lightning; lapsesAt = invoice.expiresAt * 1000 }
     }
     accepts.push({ index, asset, to: accept.to, ...(lightning === undefined ? {} : { lightning }) })
     // Stated in its own asset when the price is in that asset, or a dollar price for a dollar coin.
     const sameAsUnit = unitAsset !== undefined && unitAsset.code === asset.code && unitAsset.asset === asset.asset
     const dollarCoin = unit === 'USD' && asset.code === ETHEREUM_CODE && asset.asset === 'USDC'
     if (sameAsUnit || dollarCoin) priced.push({ asset, amount: value })
-    if (lightning !== undefined) priced.push({ asset: LIGHTNING, amount: formatUnits(price.units, decimals) })
+    if (lapsesAt !== undefined) priced.push({ asset: LIGHTNING, amount: formatUnits(price.units, decimals), until: lapsesAt })
   }
   const offer: PayOffer = {
     amount: { value, unit, decimals },
