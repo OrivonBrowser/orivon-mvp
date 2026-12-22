@@ -64,7 +64,7 @@ export class CutLoads {
 
   private judge (contents: CutContents, load: Load): void {
     // The person has moved on: another load was asked for, or the tab shows something else.
-    if (this.loads.get(contents.id) !== load || contents.isDestroyed() || contents.isLoading() || contents.getURL() !== load.url) return
+    if (contents.isDestroyed() || this.loads.get(contents.id) !== load || contents.isLoading() || contents.getURL() !== load.url) return
     const lost = this.deps.hostsLost()
     // Not by the host: the same one stood through the load and stands now.
     if (lost === load.lostBefore && !this.deps.hostComing()) return
