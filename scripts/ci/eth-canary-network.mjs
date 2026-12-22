@@ -176,7 +176,7 @@ const megabytes = (bytes) => (bytes / 1_000_000).toFixed(2)
 export function blockAges ({ log = [], state } = {}) {
   const refused = [...new Set(log.flatMap((line) => /newest block the servers gave is (\d+) seconds old/.exec(line)?.[1] ?? []))]
   const produced = /produced ([^.]+)/.exec(state ?? '')?.[1]
-  return [refused.length === 0 ? undefined : `refused a block ${refused.join(', ')} s old`, produced === undefined ? undefined : `head produced ${produced}`]
+  return [refused.length === 0 ? undefined : `refused ${refused.length === 1 ? 'a block' : 'blocks'} ${refused.map((age) => `${age} s`).join(' and ')} old`, produced === undefined ? undefined : `head produced ${produced}`]
     .filter((part) => part !== undefined).join('; ')
 }
 

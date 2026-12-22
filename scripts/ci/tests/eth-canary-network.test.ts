@@ -57,6 +57,7 @@ describe('the eth canary\'s network rows', () => {
 
   it('reads how old the blocks were', () => {
     expect(blockAges({ log: ['x the newest block the servers gave is 362 seconds old, though'], state: 'Following the chain: block 1, produced just now.' })).toBe('refused a block 362 s old; head produced just now')
+    expect(blockAges({ log: ['newest block the servers gave is 120 seconds old', 'newest block the servers gave is 168 seconds old'] })).toBe('refused blocks 120 s and 168 s old')
     expect(blockAges({})).toBe('')
   })
 

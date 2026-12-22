@@ -296,6 +296,8 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
     await new Promise((done) => setTimeout(done, POLL_MS))
   }
   const ms = since()
+  // The last file's end is reported a moment after the page stops loading.
+  if (ok) await new Promise((done) => setTimeout(done, 1_000))
   const files = await followed.end()
   const words = ok ? '' : await pageWords(app, site.name)
   const shot = await screenshot(app, site.name, `${site.name}-${String(attempt)}${ok ? '' : '-failed'}.png`)

@@ -195,4 +195,18 @@ A row on a slowed line waits 300 s for the whole page. A `known` mark is removed
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
 
+A row's namespace is made by `setUp` in `eth-canary-network.mjs`, once per row, and removed after it:
+
+| Piece | What it is |
+|---|---|
+| `ethnet` | The namespace the spec, Xvfb and Orivon run in (`inNamespace` enters it as the runner's user). Its `resolv.conf` is `/etc/netns/ethnet/resolv.conf`, naming the runner's upstream DNS server |
+| `veth-eth`, `veth-ns` | The pair joining it to the runner: `veth-eth` (10.213.0.1) outside, `veth-ns` (10.213.0.2) inside, offloads off. All the row's traffic off loopback crosses it, forwarded and masqueraded |
+| `table inet ethnet` | nftables, outside, on the `forward` hook (`ruleset`): the blocks and their counters |
+| `netem` | On `veth-ns` for what leaves, on `veth-eth` for what arrives (`slowDown`) |
+
+A capture or a counter goes on `veth-eth`, from outside, after `setUp` in `runRow` and read before its `tearDown`:
+`tcpdump -i veth-eth -w <folder>/row.pcap` sees each server's address before masquerading, and a chain added to
+`table inet ethnet` counts by address. The table's `link carried` is `veth-eth`'s transmitted bytes: everything sent
+into the namespace, the page's files and all else.
+
 Before publishing a release, run it on the release candidate's branch (Actions > Eth canary > Run workflow).
