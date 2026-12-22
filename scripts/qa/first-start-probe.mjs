@@ -1,11 +1,10 @@
 /**
- * Times how long a packaged Orivon takes to show itself after a click, from outside, so it works on any build
- * (an installed deb, an AppImage, the NSIS install, a mounted or copied dmg app) and on every system.
- *
+ * Times a packaged Orivon from a click to showing itself, from outside: any build on any system.
  * Usage: node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs <executable> [--runs N] [--json <file>]
- *          [--label <text>] [--offline] [--profile <folder>] [--seed <folder>] [-- extra app arguments]
+ *          [--label <text>] [--offline] [--profile <folder>] [--seed <folder>]
+ *          [--bare <electron executable> [--budget]] [-- extra app arguments]
  *
- * Two series of N launches each (default 5), every launch on a throwaway profile and asked to quit when measured:
+ * Two series of N launches each (default 5), each on a throwaway profile and asked to quit when measured:
  *   first start  a new profile each launch, with the welcome screen and defaults a package has, as a first click gets
  *   next start   one profile; a first launch that is not counted, then N launches on it
  * A launch is timed from just before the spawn to the first poll (every 25 ms) that sees the shell page rendered, and
@@ -20,8 +19,9 @@
  * also writes every raw value. `--profile <folder>` asks each counted launch for a CPU profile of its start
  * (ORIVON_STARTUP_PROFILE), `<folder>/first-<n>.cpuprofile` and `<folder>/next-<n>.cpuprofile`, to read with
  * `scripts/qa/startup-profile-summary.mjs`; a profiled start is slower, so profile in a run of its own, not in the one whose times are read.
- * `--seed <folder>` puts that folder's contents into every profile before its first launch (`linkTree`): a copy of a
- * person's `apps` folder (`--seed <copy>` holding `apps/`) times the start of a profile with those apps installed.
+ * `--bare <electron>` times the bare app before each counted launch; `--budget` judges each series against it
+ * (start-budget.mjs), runs a series over budget once more, and exits 1 when both runs are over.
+ * `--seed <folder>` puts that folder's contents (an `apps/` folder, say) into every profile before its first launch.
  */
 import { spawnSync } from 'node:child_process'
 import { closeSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,8 +29,14 @@ import { arch, platform, release, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import {
-  NETWORK_OFF_ENV, QUIET_ENV, STARTUP_TIMEOUT_MS, launchPackaged, stop, waitForBundledExtension, waitForShell
+  NETWORK_OFF_ENV, QUIET_ENV, STARTUP_TIMEOUT_MS, launchPackaged, waitForBundledExtension, waitForShell
 } from '../release/smoke-packaged.mjs'
+import { quit } from './quit-app.mjs'
+import { BUDGET_FACTOR_PACKAGE, withinBudget } from './start-budget.mjs'
+import { launchBare, parseStartupRecord, readProfileLog, waitForRecord } from './start-launch.mjs'
+
+export { browserPid, QUIT_WAIT_MS } from './quit-app.mjs'
+export { parseStartupRecord, readProfileLog }
 
 export const DEFAULT_RUNS = 5
 export const MAX_RUNS = 50
@@ -38,17 +44,15 @@ export const MAX_RUNS = 50
 export const POLL_MS = 25
 /** How long after both are seen the app is given to print its own record: past the app's own cap on the line, 60 s from its start. */
 export const RECORD_WAIT_MS = 65_000
-/** How long a launch is given to quit when asked before it is killed. */
-export const QUIT_WAIT_MS = 15_000
 /** The variable that makes the app write a CPU profile of its start to the file it names (src/main/startup/startup-profile.ts). */
 export const STARTUP_PROFILE_ENV = 'ORIVON_STARTUP_PROFILE'
 
-const USAGE = `usage: node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs <executable> [--runs N] [--json <file>] [--label <text>] [--offline] [--profile <folder>] [--seed <folder>] [-- extra app arguments]`
+const USAGE = `usage: node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs <executable> [--runs N] [--json <file>] [--label <text>] [--offline] [--profile <folder>] [--seed <folder>] [--bare <electron> [--budget]] [-- extra app arguments]`
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * @param {string[]} argv the arguments after the script's name
- * @returns {{ executable: string, runs: number, json: string | undefined, label: string | undefined, offline: boolean, profile: string | undefined, seed: string | undefined, appArgs: string[] }}
+ * @returns {{ executable: string, runs: number, json: string | undefined, label: string | undefined, offline: boolean, profile: string | undefined, seed: string | undefined, appArgs: string[], bare?: string, budget?: boolean }}
  */
 export function parseArgs (argv) {
   const split = argv.indexOf('--')
@@ -59,13 +63,15 @@ export function parseArgs (argv) {
   for (let at = 0; at < own.length; at++) {
     const word = own[at]
     if (word === '--offline') out.offline = true
-    else if (word === '--runs' || word === '--json' || word === '--label' || word === '--profile' || word === '--seed') {
+    else if (word === '--budget') out.budget = true
+    else if (word === '--runs' || word === '--json' || word === '--label' || word === '--profile' || word === '--seed' || word === '--bare') {
       const value = own[++at]
       if (value === undefined) throw new Error(`${word} needs a value`)
       if (word === '--json') out.json = value
       else if (word === '--label') out.label = value
       else if (word === '--profile') out.profile = value
       else if (word === '--seed') out.seed = value
+      else if (word === '--bare') out.bare = value
       else if (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_RUNS) out.runs = Number(value)
       else throw new Error(`--runs takes a whole number from 1 to ${MAX_RUNS}, not ${value}`)
     } else if (word.startsWith('-')) throw new Error(`unknown switch ${word}`)
@@ -73,23 +79,8 @@ export function parseArgs (argv) {
   }
   if (positional.length !== 1) throw new Error(positional.length === 0 ? 'no executable given' : `one executable, not ${positional.length}: ${positional.join(' ')}`)
   out.executable = positional[0]
+  if (out.budget === true && out.bare === undefined) throw new Error('--budget needs --bare: a start is judged against a bare app')
   return out
-}
-
-/**
- * The first `[orivon][startup] {json}` line of the app's output or log file that holds a JSON object, parsed; undefined
- * when there is none yet. A log file's line has `<ISO time> <LEVEL> ` in front.
- */
-export function parseStartupRecord (output) {
-  for (const line of output.split('\n')) {
-    const found = /^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z [A-Z]+ )?\[orivon\]\[startup\] (\{.*\})\s*$/.exec(line.replace(/\r$/, ''))
-    if (found === null) continue
-    try {
-      const record = JSON.parse(found[1])
-      if (record !== null && typeof record === 'object' && !Array.isArray(record)) return record
-    } catch {}
-  }
-  return undefined
 }
 
 /** Every finite number of a record, by its path: `{ a: { b: 3 }, c: 4 }` gives `{ 'a.b': 3, c: 4 }`. */
@@ -174,6 +165,9 @@ export function formatReport (result) {
     const written = [...result.first.runs, ...result.next.runs].filter((run) => run.cpuProfile !== undefined).length
     notes.push(`NOTE CPU profiles: ${written} written to ${result.profileDir}; a profiled start is slower, so these times are not the series' timing`)
   }
+  for (const [title, judged] of Object.entries(result.budget ?? {})) {
+    judged.judgements.forEach((judgement, at) => notes.push(`BUDGET ${title} start${at === 0 ? '' : ' (run again)'}: ${judgement.ok ? 'ok' : 'FAILED'}, ${judgement.message}`))
+  }
   return [heading, formatTable(series.map(({ title, entry }) => ({ title, stats: entry.stats, missing: missingRecords(entry.runs) })), result.runsPerSeries), ...notes, ...failures.map((failure) => `FAILED ${failure}`)].join('\n')
 }
 
@@ -214,20 +208,6 @@ export function appVersionOf (executable) {
   return undefined
 }
 
-/** The text of the profile's current log file, or an empty string while it has none. The app writes it within 250 ms of a line. */
-export function readProfileLog (profile) {
-  try { return readFileSync(join(profile, 'diagnostics', 'logs', 'current.log'), 'utf8') } catch { return '' }
-}
-
-/** Resolves with the app's own record once it has printed or logged one, or null after `waitMs` or once the app has gone. */
-async function waitForRecord (child, output, profile, waitMs) {
-  for (const deadline = Date.now() + waitMs; ; await sleep(50)) {
-    const record = parseStartupRecord(`${output()}\n${readProfileLog(profile)}`)
-    if (record !== undefined) return record
-    if (Date.now() >= deadline || child.exitCode !== null || child.signalCode !== null) return null
-  }
-}
-
 /** One launch on `profile`: its times in ms from the spawn, the app's own record (null when none came), or the reason it failed. `cpuProfile` is the file the app is asked to write its CPU profile to. */
 async function launchOnce (executable, profile, { env, appArgs }, cpuProfile = undefined) {
   const t0 = performance.now()
@@ -247,54 +227,6 @@ async function launchOnce (executable, profile, { env, appArgs }, cpuProfile = u
   }
   const ended = await quit(child)
   return { ...run, ...(cpuProfile !== undefined && existsSync(cpuProfile) ? { cpuProfile } : {}), ended }
-}
-
-/**
- * The browser process among `root` and its descendants: a launcher (a shell script, the AppImage's runtime) can stand
- * between the probe and Electron, and only the browser process takes SIGTERM as a quit. It is the parent of a
- * Chromium helper (an argument `--type=...`) that is no helper itself; `root` when no such process is seen.
- * @param {number} root
- * @param {Array<{ pid: number, ppid: number, args: string }>} table
- */
-export function browserPid (root, table) {
-  const byPid = new Map(table.map((entry) => [entry.pid, entry]))
-  const isHelper = (entry) => entry.args.split(/\s+/).some((arg) => arg.startsWith('--type='))
-  const under = (pid) => {
-    for (let at = byPid.get(pid), steps = 0; at !== undefined && steps < table.length; at = byPid.get(at.ppid), steps++) if (at.pid === root) return true
-    return false
-  }
-  for (const entry of table) {
-    const parent = byPid.get(entry.ppid)
-    if (isHelper(entry) && parent !== undefined && !isHelper(parent) && under(parent.pid)) return parent.pid
-  }
-  return root
-}
-
-/** Every process with its parent and arguments, from `ps`; empty when `ps` cannot be run. */
-function processTable () {
-  const listed = spawnSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' })
-  return (listed.stdout ?? '').split('\n').flatMap((line) => {
-    const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
-    return found === null ? [] : [{ pid: Number(found[1]), ppid: Number(found[2]), args: found[3] }]
-  })
-}
-
-/**
- * Asks the app to quit as a person's quit does (SIGTERM to its browser process, which Electron takes as a quit; on
- * Windows a close without /F), so it saves its session as ended cleanly; kills it only if it is still running after
- * QUIT_WAIT_MS. Whatever a launcher left behind in the launch's process group is killed either way.
- * @returns {Promise<'quit' | 'killed'>}
- */
-async function quit (child) {
-  const gone = () => child.pid === undefined || child.exitCode !== null || child.signalCode !== null
-  if (gone()) return 'quit'
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid)], { stdio: 'ignore' })
-  else try { process.kill(browserPid(child.pid, processTable()), 'SIGTERM') } catch {}
-  for (let waited = 0; !gone() && waited < QUIT_WAIT_MS; waited += 250) await sleep(250)
-  const ended = gone() ? 'quit' : 'killed'
-  await stop(child)
-  if (process.platform !== 'win32') try { process.kill(-child.pid, 'SIGKILL') } catch {}
-  return ended
 }
 
 function removeProfile (profile) {
@@ -341,16 +273,23 @@ function newProfile (prefix, seed) {
   return profile
 }
 
+/** The bare app's launch before a counted one, kept in `into` when the probe was given an Electron to run it on. */
+async function bareBefore (into, { bare, env, appArgs }) {
+  if (bare !== undefined) into.push(await launchBare(bare, { env, args: appArgs }))
+}
+
 /** N launches, each on a new profile. */
 async function firstStartSeries (executable, runs, options) {
   const results = []
+  const bare = []
   for (let at = 1; at <= runs; at++) {
     const profile = newProfile('orivon-first-start-', options.seed)
     const cpuProfile = cpuProfileFile(options.profileDir, 'first', at)
+    await bareBefore(bare, options)
     try { results.push(await launchOnce(executable, profile, options, cpuProfile)) } finally { removeProfile(profile) }
     progress('first start', at, runs, results[at - 1], cpuProfile !== undefined)
   }
-  return { runs: results, stats: seriesStats(results) }
+  return { runs: results, stats: seriesStats(results), ...(options.bare === undefined ? {} : { bare }) }
 }
 
 /** One profile: a launch that is not counted, then N that are. A warm-up that fails ends the series. */
@@ -361,24 +300,37 @@ async function nextStartSeries (executable, runs, options) {
     progress('next start warm-up', 1, 1, warmup)
     if (warmup.error !== undefined) return { warmup, runs: [], stats: {} }
     const results = []
+    const bare = []
     for (let at = 1; at <= runs; at++) {
       const cpuProfile = cpuProfileFile(options.profileDir, 'next', at)
+      await bareBefore(bare, options)
       results.push(await launchOnce(executable, profile, options, cpuProfile))
       progress('next start', at, runs, results[at - 1], cpuProfile !== undefined)
     }
-    return { warmup, runs: results, stats: seriesStats(results) }
+    return { warmup, runs: results, stats: seriesStats(results), ...(options.bare === undefined ? {} : { bare }) }
   } finally {
     removeProfile(profile)
   }
 }
 
 /** The probe's whole result, the object `--json` writes. */
-export async function probe (executable, { runs = DEFAULT_RUNS, label, offline = false, profile, seed, appArgs = [] } = {}) {
+export async function probe (executable, { runs = DEFAULT_RUNS, label, offline = false, profile, seed, appArgs = [], bare, budget = false } = {}) {
   const env = { ...QUIET_ENV, ...(offline ? NETWORK_OFF_ENV : {}) }
   if (profile !== undefined) mkdirSync(profile, { recursive: true })
-  const options = { env, appArgs, profileDir: profile, seed }
-  const first = await firstStartSeries(executable, runs, options)
-  const next = await nextStartSeries(executable, runs, options)
+  const options = { env, appArgs, profileDir: profile, seed, bare }
+  const judged = {}
+  const measure = async (title, series) => {
+    if (!budget) return await series(executable, runs, options)
+    const measured = async () => {
+      const entry = await series(executable, runs, options)
+      return { entry, bare: entry.bare ?? [], records: entry.runs.map((run) => run.record ?? null) }
+    }
+    const { ok, attempts } = await withinBudget(measured, BUDGET_FACTOR_PACKAGE)
+    judged[title] = { ok, factor: BUDGET_FACTOR_PACKAGE, judgements: attempts.map((attempt) => attempt.judgement), ...(attempts.length > 1 ? { rerun: attempts[1].series.entry } : {}) }
+    return attempts[0].series.entry
+  }
+  const first = await measure('first', firstStartSeries)
+  const next = await measure('next', nextStartSeries)
   return {
     date: new Date().toISOString(),
     os: { platform: platform(), release: release(), arch: arch() },
@@ -390,6 +342,7 @@ export async function probe (executable, { runs = DEFAULT_RUNS, label, offline =
     appArgs,
     ...(profile === undefined ? {} : { profileDir: profile }),
     ...(seed === undefined ? {} : { seed }),
+    ...(budget ? { budget: judged } : {}),
     first,
     next
   }
@@ -414,5 +367,6 @@ if (isInvokedDirectly(import.meta.url)) {
     mkdirSync(dirname(options.json), { recursive: true })
     writeFileSync(options.json, `${JSON.stringify(result, null, 2)}\n`)
   }
-  process.exit(anyFailed(result) ? 1 : 0)
+  const overBudget = Object.values(result.budget ?? {}).some((judged) => !judged.ok)
+  process.exit(anyFailed(result) || overBudget ? 1 : 0)
 }

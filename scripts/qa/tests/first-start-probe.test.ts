@@ -14,6 +14,8 @@ import {
 describe('parseArgs', () => {
   it('takes the executable and defaults to five runs', () => {
     expect(parseArgs(['/opt/Orivon/orivon'])).toEqual({ executable: '/opt/Orivon/orivon', runs: 5, json: undefined, label: undefined, offline: false, profile: undefined, appArgs: [] })
+    expect(() => parseArgs(['orivon', '--budget'])).toThrow('--budget needs --bare')
+    expect(parseArgs(['orivon', '--bare', 'electron', '--budget'])).toMatchObject({ bare: 'electron', budget: true })
   })
 
   it('reads the switches in any order and hands everything after -- to the app', () => {
