@@ -6,7 +6,7 @@ import { app, clipboard, net, screen } from 'electron'
 import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { currentOzonePlatform, x11VulkanReading } from '../graphics/x11-vulkan-runner.js'
-import { secureDnsAnswering } from '../privacy/install-privacy-net.js'
+import { secureDnsAnswering, secureDnsHistory } from '../privacy/install-privacy-net.js'
 import { ethNamesReading } from '../verifier/verifier-subsystem.js'
 import { unpackedAppRun } from '../launch/unpacked-app-image.js'
 import { ownFetch } from '../route/own-requests.js'
@@ -114,7 +114,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       settings: reportedSettings((key) => services.settings.get(key))
     },
     ethNames: ethNamesReading(),
-    secureDns: { setting: String(services.settings.get('privacy.secureDns')), answering: secureDnsAnswering() },
+    secureDns: { setting: String(services.settings.get('privacy.secureDns')), answering: secureDnsAnswering(), ...secureDnsHistory() },
     crashes: diagnostics()?.crashes() ?? [],
     startup: startupRecord()
   }

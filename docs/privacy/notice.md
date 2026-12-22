@@ -189,7 +189,10 @@ checkpoint it starts from came from, its age in hours and a fixed word for what 
 whether this computer's clock was measured against the servers' and by how many seconds it is off; for each of Orivon's default
 Ethereum and beacon servers, by its place in the shipped list, how many requests it answered, refused, left unanswered, could not be
 found by name or could not be reached (a server you set yourself is only said to be in use, and nothing is counted for it); the
-secure DNS setting and whether Quad9 or your computer's own DNS answers now; whether IPFS is read from your IPFS node or gateways,
+secure DNS setting and whether Quad9 or your computer's own DNS answers now, for how long and after how many failed tries; for
+the IPFS node and the Swarm node each, whether DNS over HTTPS or your computer's DNS answered it last, how often that changed, how
+many of your computer's answers it dropped as wrong (not a public address, or a certificate for another name) and whether DNS over
+HTTPS is resting; whether IPFS is read from your IPFS node or gateways,
 what the node is doing, a fixed word for why it is not running, and how many peers it has; and how many `.eth` pages opened or failed
 in this run (at the name or at the content), with the last failure's fixed code and how long it took. Never a name, an address or a
 server you set. In every part of a report, the path of your home

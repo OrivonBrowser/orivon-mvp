@@ -18,7 +18,8 @@ describe('ethNamesFacts', () => {
       clock: { measured: true, secondsBehind: 31 },
       ownServers: { execution: false, consensus: false },
       servers: [{ role: 'execution', place: 2, answered: 3, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }],
-      secureDns: DNS,
+      secureDns: { ...DNS, forSeconds: null, failedTries: null },
+      nodeDns: { ipfs: { lastAnswer: 'system', changes: 3, notPublic: 2, wrongCertificate: 1, resting: true }, swarm: null },
       ipfsNode: { source: 'node', state: 'ready', reason: null, peers: 12 },
       pageLoads: { opened: 1, failedAtName: 2, failedAtContent: 0, last: { at: 'name', code: 'not-synced', ms: 20_004 } }
     })
@@ -36,14 +37,22 @@ describe('ethNamesFacts', () => {
         { role: secret, place: 1, answered: 1 },
         { role: 'checkpoint', place: secret, answered: secret, refused: secret, silent: 0, nameNotFound: 0, unreachable: 0, url: secret }
       ],
+      nodeDns: { ipfs: { lastAnswer: secret, changes: secret, notPublic: secret, wrongCertificate: secret, resting: secret, host: secret }, swarm: { lastAnswer: 'system', address: secret } },
       ipfsNode: { source: secret, state: secret, reason: `the IPFS node's file x is missing from ${secret}`, peers: secret },
       pageLoads: { opened: secret, failedAtName: secret, failedAtContent: secret, last: { at: secret, code: secret, ms: secret, host: secret } },
       extra: secret
     } as unknown as EthNamesReading
-    const out = ethNamesFacts(hostile, { setting: secret, answering: secret })
+    const out = ethNamesFacts(hostile, { setting: secret, answering: secret, forSeconds: secret as unknown as number, failedTries: secret as unknown as number })
     const text = `${JSON.stringify(out)}\n${ethNamesWords(out).join('\n')}`
     expect(text).not.toMatch(/secret|mine|ann|abc123|https/)
     expect(out.ipfsNode.reason).toBe('files-missing')
+  })
+
+  it('says how each node looks names up, and since when the browser answers as it does', () => {
+    const words = ethNamesWords(ethNamesFacts(FACTS.ethNames, { ...DNS, forSeconds: 40, failedTries: 1 }))
+    expect(words).toContain('Secure DNS: set to quad9Fallback; answering now: system, for 40 s after 1 failed try.')
+    expect(words).toContain("IPFS node's DNS: last answered by this computer's DNS, changed 3 times; this computer's answers dropped as wrong: 3 (not a public address: 2, certificate for another name: 1); DNS over HTTPS is resting now.")
+    expect(words).toContain("Swarm node's DNS: nothing seen.")
   })
 
   it('says nothing of a server the person set', () => {
