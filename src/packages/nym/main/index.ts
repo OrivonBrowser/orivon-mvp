@@ -1,0 +1,32 @@
+// The one door core uses to reach the Nym package's main side: it keeps the level of privacy for private windows and carries what an earlier
+// version kept. It passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/nym/ is imported from outside it
+// but that listing, which the build's list of packets reads in plain Node.
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
+import { NYM_ID } from '../declaration.js'
+import { NYM_PACKET } from '../listing.js'
+import { PRIVACY_KEY } from '../settings.js'
+import { carryEarlierNym } from './carry.js'
+import type { CarryDeps } from './carry.js'
+import { createPreference } from './preference-file.js'
+import type { PreferenceInputs } from './preference-file.js'
+
+export { NYM_PACKET }
+
+/** Lends the hidden page the level the profile's preference file holds, and keeps what the page tells of it. */
+export function installNymPackage (inputs: PreferenceInputs): void {
+  const principal = integrationPrincipal(originOf(NYM_PACKET), NYM_ID)
+  if (principal === null) return
+  const preference = createPreference(inputs)
+  lendHostValues(principal, (): Record<string, string> => {
+    const level = preference.read()
+    return level === undefined ? {} : { [PRIVACY_KEY]: level }
+  })
+  lendHostReport(principal, (report) => { preference.keep(report[PRIVACY_KEY]) })
+}
+
+/** Carries what an earlier version kept of Nym into the package's rows, once the standards install has put them there. */
+export function carryNym (isPrivate: boolean, deps: CarryDeps): void {
+  if (!isPrivate) carryEarlierNym(deps)
+}
