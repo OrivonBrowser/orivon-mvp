@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { curatedTexts } from '../../../../../../scripts/build/bundles/agent-build-data.js'
 import { CURATED_SET, CURATED_SPECIFIERS, checkCurated } from '../curated-set.js'
 
-const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
+const ROOT = fileURLToPath(new URL('../../../../../../', import.meta.url))
 
 describe('the curated set', () => {
   it('names each package once, with a reason, and the version that is installed', () => {

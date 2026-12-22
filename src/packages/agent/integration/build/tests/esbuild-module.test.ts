@@ -6,7 +6,7 @@ import { esbuildWasmPacked } from '../../../../../../scripts/build/bundles/agent
 import { ESBUILD_LIBRARY, loadEsbuildModule } from '../esbuild-module.js'
 import { sha256Hex } from '../verify.js'
 
-const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
+const ROOT = fileURLToPath(new URL('../../../../../../', import.meta.url))
 const wasm = readFileSync(`${ROOT}node_modules/esbuild-wasm/esbuild.wasm`)
 const packed = (bytes: Uint8Array): string => gzipSync(bytes).toString('base64')
 
