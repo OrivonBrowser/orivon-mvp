@@ -140,8 +140,7 @@ describe('a call to the integration', () => {
     const r = rig()
     r.channel.receive({ type: 'report', facts: { 'calls.ok': 2 }, detail: 'words' })
     r.channel.receive({ type: 'report' })
-    expect(r.facts).toEqual([{ facts: { 'calls.ok': 2 }, detail: 'words' }, { facts: undefined, detail: undefined }])
-    expect(r.strikes).toEqual([])
+    expect([r.facts, r.strikes]).toEqual([[{ facts: { 'calls.ok': 2 }, detail: 'words' }, { facts: undefined, detail: undefined }], []])
   })
 
   it('refuses report facts that break a rule when a message carries them, as a strike', () => {
