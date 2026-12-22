@@ -19,7 +19,7 @@ function setup (answer: ReadAnswer | ((question: ComposedQuestion) => Promise<Re
   const reads = createAgentReads({
     now: () => 1_000,
     view,
-    builtIn: (principal) => principal === AGENT,
+    believesWords: (principal) => principal === AGENT,
     ask: async (question) => {
       asked.push(question)
       return typeof answer === 'function' ? await answer(question) : answer
@@ -62,7 +62,7 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     expect(asked.map((question) => question.shown)).toEqual([composed, composed, 'https://pages.example/composed?d=2'])
   })
 
-  it('reads without a question the addresses in the person\'s own words, as the agent that comes with the browser keeps them, and not the model\'s', async () => {
+  it('reads without a question the addresses in the person\'s own words, as they are kept for an agent believed about them, and not the model\'s', async () => {
     const { reads, asked, read } = setup('refuse')
     reads.asked(AGENT, { code: 'LLM_0_1', fn: 'respond', args: [request('c1',
       { role: 'user', text: 'Summarise https://news.example/today?edition=eu and www.blog.example/post' },
@@ -76,7 +76,7 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     expect(asked.map((question) => question.shown)).toEqual(['https://blog.example/post', 'https://model.example/its-own?d=1', 'https://tool.example/in-a-result'])
   })
 
-  it('takes the person\'s words from the agent that comes with the browser only, never from one an installed integration is', async () => {
+  it('takes the person\'s words from an agent believed about them only, never from any other', async () => {
     const { reads, asked, read } = setup('refuse')
     reads.asked(INSTALLED, { code: 'LLM_0_1', fn: 'respond', args: [request('c1', { role: 'user', text: 'read https://news.example/today' })] })
     expect(await reads.admit(read('https://news.example/today', { agent: INSTALLED, caller: INSTALLED }))).toBe(false)
@@ -173,13 +173,13 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
   })
 
   it('takes a question that could not be asked as a no', async () => {
-    const reads = createAgentReads({ now: () => 1, view, builtIn: () => false, ask: async () => { throw new Error('no window') } })
+    const reads = createAgentReads({ now: () => 1, view, believesWords: () => false, ask: async () => { throw new Error('no window') } })
     expect(await reads.admit({ agent: AGENT, caller: AGENT, kind: 'ipfs', key: readKey(CID), shown: `ipfs://${CID}`, target: 'the IPFS network', signal: new AbortController().signal })).toBe(false)
     expect(reads.counts().declined).toEqual({ ipfs: 1 })
   })
 
   it('ends the question that is open at a Stop, and the ones waiting behind it, as closed, and sends nothing on', async () => {
-    const reads = createAgentReads({ now: () => 1, view, builtIn: () => false, ask: async (_question, signal) => await new Promise<ReadAnswer>((resolve) => { signal.addEventListener('abort', () => { resolve('dismissed') }, { once: true }) }) })
+    const reads = createAgentReads({ now: () => 1, view, believesWords: () => false, ask: async (_question, signal) => await new Promise<ReadAnswer>((resolve) => { signal.addEventListener('abort', () => { resolve('dismissed') }, { once: true }) }) })
     const call = (path: string): Promise<boolean> => reads.admit({ agent: AGENT, caller: AGENT, kind: 'page', key: `k${path}`, shown: `https://pages.example/${path}`, target: 'https://pages.example', signal: new AbortController().signal })
     const open = call('a')
     const waiting = call('b')
@@ -252,6 +252,6 @@ describe('a call of an AI agent that sends an address out', () => {
     const { reads, asked } = setup('allow')
     const host = 'integration:https://resolver.example#resolver'
     await reads.admitCall(AGENT, call({ caller: host, code: 'SWARM_0_2', fn: 'get', args: ['cd'.repeat(32)] }))
-    expect(asked[0]).toMatchObject({ caller: host, kind: 'swarm' })
+    expect(asked[0]).toMatchObject({ caller: host, kind: 'bzz' })
   })
 })

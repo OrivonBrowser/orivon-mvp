@@ -1,12 +1,12 @@
 // The rule for what an AI agent reads: an address or reference the browser itself showed the agent in this run is read without a question, and
 // one the model composed asks the person, once, with the address in full. What the browser showed is every answer it gave the agent (the address a
-// page ended at, the links and references in its text, a name's records, a content id it returned) and, for the agent that comes with the browser,
+// page ended at, the links and references in its text, a name's records, a content id it returned) and, for an agent the browser believes about them,
 // the addresses in the person's own words. It lives in memory and ends with the run. In Auto the person has chosen not to be asked about it. No Electron: the question is handed in.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { keysIn, MAX_ANSWER_CHARS, type Named } from './address-keys.js'
 import { composedReadAsks, DEFAULT_AGENT_MODE, type AgentMode } from './modes.js'
-import { addressReadOf, type ReadKind, type ReadShapes } from './read-calls.js'
+import { addressReadOf, PAGE, type ReadKind, type ReadShapes } from './read-calls.js'
 import { createSeenRecord } from './seen-record.js'
 
 export type { ReadKind }
@@ -37,8 +37,8 @@ export interface AgentReadsDeps {
   readonly now: () => number
   /** The modules that define the codes, which say where in a call its address is. */
   readonly view: ReadShapes
-  /** Whether `principal` is the agent that comes with the browser, whose conversation holds the person's own words. */
-  readonly builtIn: (principal: Principal) => boolean
+  /** Whether the `user` messages of `principal`'s requests to its model are taken as the person's own words. Only the agent knows what was typed. */
+  readonly believesWords: (principal: Principal) => boolean
   readonly ask: (question: ComposedQuestion, signal: AbortSignal) => Promise<ReadAnswer>
   /** The person's mode for `agent`, read at each read; left out, every agent is in Manual. */
   readonly mode?: (agent: Principal) => AgentMode
@@ -51,7 +51,7 @@ export interface AgentReadsDeps {
 export type ReadCounts = Readonly<Record<ReadOutcome, Readonly<Record<string, number>>>> & { readonly went?: Readonly<Record<string, number>> }
 
 export interface AgentReads {
-  /** A call the agent sent: the request to its model carries the person's words, which the agent that comes with the browser keeps in its conversation. */
+  /** A call the agent sent: the request to its model carries the person's words, which are kept for an agent the browser believes about them. */
   asked (agent: Principal, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }): void
   /** An answer the browser gave the agent: what it names is shown to it from now on. Returns `value` as it was. */
   heard<T> (agent: Principal, call: { readonly code: string, readonly fn: string }, value: T): T
@@ -177,7 +177,7 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
 
   return {
     asked (agent, call) {
-      if (call.code !== MODEL_CODE || call.fn !== 'respond' || !deps.builtIn(agent)) return
+      if (call.code !== MODEL_CODE || call.fn !== 'respond' || !deps.believesWords(agent)) return
       const words = personsWords(call.args[0])
       if (words === undefined) return
       record.say(agent, words.conversation, words.texts.flatMap((text) => everyKey(keysIn(text, { bare: true }))))
@@ -204,9 +204,9 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
       stops.delete(agent)
     },
     counts () {
-      const of = (outcome: ReadOutcome | 'went'): Record<string, number> => Object.fromEntries((['page', 'ipfs', 'swarm'] as const).flatMap((kind) => {
-        const count = held.get(`${outcome}\n${kind}`) ?? 0
-        return count > 0 ? [[kind, count]] : []
+      const of = (outcome: ReadOutcome | 'went'): Record<string, number> => Object.fromEntries([...held].flatMap(([entry, count]) => {
+        const [how, kind = PAGE] = entry.split('\n')
+        return how === outcome ? [[kind, count]] : []
       }))
       const went = of('went')
       return { accepted: of('accepted'), declined: of('declined'), closed: of('closed'), malformed: of('malformed'), ...(Object.keys(went).length === 0 ? {} : { went }) }

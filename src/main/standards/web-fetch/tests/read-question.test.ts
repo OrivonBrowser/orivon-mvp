@@ -49,9 +49,9 @@ describe('the question when a site asks for itself', () => {
     expect(question.facts?.every((fact) => fact.length <= 120), 'short, so it fits the smallest window').toBe(true)
   })
 
-  it('offers it to no integration and not to the agent that comes with the browser', () => {
+  it('offers it to no integration, an agent among them', () => {
     const helper = readQuestion({ name: 'Page helper', site: 'https://agent.example' }, url)
-    const agent = readQuestion({ name: 'Orivon AI agent', site: 'https://builtin.example', builtIn: true }, url)
+    const agent = readQuestion({ name: 'Orivon AI agent', site: 'https://builtin.example' }, url)
     for (const question of [helper, agent]) {
       expect(question.buttons).toEqual(['Allow', 'Not now'])
       expect(question.facts).toBeUndefined()
@@ -71,14 +71,7 @@ describe('the question when a site asks for itself', () => {
     expect(readCallerOf('internal:agent', () => undefined)).toEqual({ name: '' })
   })
 
-  it('names the agent that comes with the browser by its own name, only where the registry\'s row says so, and never a site by that name', () => {
-    const builtIn = (caller: string): boolean => caller === 'integration:https://builtin.example#agent'
-    const agent = readCallerOf('integration:https://builtin.example#agent', () => 'Orivon AI agent', builtIn)
-    expect(agent).toEqual({ name: 'Orivon AI agent', site: 'https://builtin.example', builtIn: true })
-    expect(readQuestion(agent, url).message).toBe(
-      'Orivon AI agent, which comes with Orivon, wants to read https://pages.example. It will see the page as text, and the website will see the address below.'
-    )
-    expect(readCallerOf('integration:https://agent.example#helper', () => 'Orivon AI agent', builtIn)).toEqual({ name: 'Orivon AI agent', site: 'https://agent.example' })
-    expect(readCallerOf('https://app.example', () => 'Orivon AI agent', () => true)).toEqual({ site: 'https://app.example' })
+  it('never names a site by the name a caller lookup gives', () => {
+    expect(readCallerOf('https://app.example', () => 'Orivon AI agent')).toEqual({ site: 'https://app.example' })
   })
 })

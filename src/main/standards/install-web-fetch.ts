@@ -24,7 +24,6 @@ import type { SubsystemContext } from '../registry.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { BuiltinEnvironment } from './builtin-providers/environment.js'
 import { answeredByMode } from '../agent-floor/answered-by-mode.js'
-import { isBuiltInAgent } from './asker-of.js'
 import { answersFile } from './web-fetch/answers-file.js'
 import { ALLOW, REFUSE_ALL, readCallerOf, readQuestion } from './web-fetch/read-question.js'
 import { createWebFetch, type PersonsAnswer, type ReadQuestion, type WebFetch } from './web-fetch/web-fetch-provider.js'
@@ -36,7 +35,7 @@ const ANSWERS_FILE = 'web-fetch-answers.json'
 async function ask (ctx: SubsystemContext, question: ReadQuestion, signal: AbortSignal): Promise<PersonsAnswer> {
   const contents = question.sender === undefined ? undefined : webContents.fromId(question.sender) ?? undefined
   const nameOf = (caller: Principal): string | undefined => ctx.integrations?.entries().find((entry) => entry.principal === caller)?.name
-  const caller = readCallerOf(question.caller, nameOf, (principal) => isBuiltInAgent(ctx, principal))
+  const caller = readCallerOf(question.caller, nameOf)
   const result = await askQuestion({ contents }, readQuestion(caller, question.url), { signal })
   if (signal.aborted) return 'dismissed'
   if (result.response === ALLOW) return 'allow'

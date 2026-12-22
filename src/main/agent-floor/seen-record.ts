@@ -1,5 +1,5 @@
-// What the browser has shown an AI agent in one run, kept in memory only: the addresses and references of the answers it gave that agent, and, for the
-// agent that comes with the browser, the ones in the person's own words. A read of one of these is not asked about; any other is (`reads.ts`).
+// What the browser has shown an AI agent in one run, kept in memory only: the addresses and references of the answers it gave that agent, and, for an
+// agent it believes about them, the ones in the person's own words. A read of one of these is not asked about; any other is (`reads.ts`).
 import type { Principal } from '../../broker/policy/principal.js'
 
 /** The most addresses and references kept for the answers of one run, and for the person's words; the oldest go first. */
