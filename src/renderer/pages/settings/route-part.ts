@@ -8,7 +8,7 @@ import type { SettingsPart } from './settings-parts.js'
 
 export type Tunnel = TunnelDescription
 
-/** A test's answer: a proxy's greeting, the built-in tunnel's own, or whether an installed tunnel carried a connection. */
+/** A test's answer: a proxy's greeting, or whether an installed tunnel carried a connection. */
 export type TunnelTestResult = ProxyTestResult | { readonly tunnel: true, readonly ok: boolean }
 
 const STATES = ['idle', 'connecting', 'ready', 'failing', 'off', 'missing', 'no-address'] as const

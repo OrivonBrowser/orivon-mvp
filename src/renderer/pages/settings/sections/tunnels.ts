@@ -16,7 +16,7 @@ const SITES = 'Sites'
 /** A setting this window is held to is shown as it is, fixed. */
 const held = (key: SettingKey) => (state: SettingsState): boolean => state.isHeld(key)
 
-/** The line under a row of a private window that always goes through Nym. */
+/** The line under a row of a private window that always goes through one tunnel. */
 export const HELD_LINE = 'This private window always goes through one tunnel, so this is fixed here.'
 export const heldNote = (state: SettingsState): string | null => state.profiles?.tunnel !== undefined ? HELD_LINE : null
 const heldLine = (state: SettingsState): HTMLElement | null => {

@@ -99,7 +99,7 @@ export interface DisplayReading {
 
 /** One card of the Available networks popup, as it shows it: words and a flag, never an address or a message. */
 export interface NetworkReading {
-  /** Which card: `nym`, the name of a node a package of the build carries, or `installed` for any other node. */
+  /** Which card: `nym` for the tunnel kept under that key, the name of a node a package of the build carries, or `installed` for any other node. */
   readonly id: string
   /** The status word on its card: `Running`, `Starting`, `Syncing`, `Asleep`, `Off`, `Not running`, `Needs setup` or `Needs your OK`. */
   readonly status: string
@@ -111,7 +111,7 @@ export interface NetworkReading {
 
 /** One tunnel, as a report states it: a name the build knows, a switch, a fixed word and counts, never a site, an address or a reason. */
 export interface TunnelReading {
-  /** The name of a tunnel a package of the build carries or of the one the build runs itself, `proxy` for the person's own address, or `installed` for any other. */
+  /** The name of a tunnel a package of the build carries, `proxy` for the person's own address, or `installed` for any other. */
   readonly id: string
   readonly on: boolean
   /** One of `idle`, `connecting`, `ready`, `failing`, `off`, `missing`, `no-address`. */
