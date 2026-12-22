@@ -82,6 +82,18 @@ const node = nodeDeclaration('node', ['IPFS_0_1'])
 const wallet = cryptoDeclaration('wallet', ['BTC_0_1'])
 
 describe('the integrations a private session starts with', () => {
+  it('leaves an installed Crypto behind by default, and takes the names pages find it by all the same', () => {
+    install(wallet, 'BTC_0_1')
+    mkdirSync(join(from, 'integrations'), { recursive: true })
+    writeFileSync(join(from, 'integrations', 'page-doors.json'), '{"version":1,"doors":[]}')
+
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+
+    // The session's own registry has no Crypto, so it can declare no name of its own: the names must travel as a file.
+    expect(open(into, true).entries().filter((entry) => entry.type === 'crypto' && !entry.builtIn)).toEqual([])
+    expect(readFileSync(join(into, 'integrations', 'page-doors.json'), 'utf8')).toBe('{"version":1,"doors":[]}')
+  })
+
   it('are the installed ones whose switch is on, with their record and the code grants of their own principal', () => {
     install(node, 'IPFS_0_1', { allow: true })
     expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
