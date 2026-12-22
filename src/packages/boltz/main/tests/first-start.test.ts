@@ -65,14 +65,14 @@ describe('the Boltz packet at a profile\'s first start', () => {
     expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key, name: entry.name }))).toEqual([{ id: ROW_ID, type: 'network-node', key: BOLTZ_CODE, name: BOLTZ_NODE_NAME }])
   })
 
-  it('records the grants an Add records: the type and the browser\'s own payments in the record, the one server in the broker\'s ledger, nothing seeded', async () => {
+  it('records the grants an Add records: the type in the record, the one server in the broker\'s ledger, nothing seeded', async () => {
     const { made } = await firstStart()
     const principal = integrationPrincipal(ORIGIN, BOLTZ_DECLARATION_ID) ?? ''
     const record = made.integrations.grants.get(principal)
     expect(record).toBeDefined()
     const grants = (record?.grants ?? []).map((grant) => ({ id: grant.id, on: grant.on, optional: grant.optional }))
-    expect(grants.map((grant) => grant.id)).toEqual(['network-node', 'browser-calls'])
-    expect(grants.find((grant) => grant.id === 'browser-calls')).toEqual({ id: 'browser-calls', on: true, optional: false })
+    // The code is any site's to ask for, so answering the browser's payments is no grant of its own.
+    expect(grants).toEqual([{ id: 'network-node', on: true, optional: false }])
     // The server is a capability kind: the broker's ledger holds it under the principal, over the one pattern the declaration names and none beyond.
     expect((await made.broker.app.grants(principal)).map(({ capability, patterns }) => ({ capability, patterns }))).toEqual([{ capability: 'https.connect', patterns: [BOLTZ_SERVER] }])
     expect(grants.every((grant) => grant.on)).toBe(true)

@@ -98,7 +98,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'FACILITATOR_0_1.prepare': 'writes',
   'FACILITATOR_0_1.status': 'free',
   'FACILITATOR_0_2.quote': 'free',
-  'FACILITATOR_0_2.check': 'free',
+  'FACILITATOR_0_2.check': 'writes',
   'FACILITATOR_0_2.prepare': 'writes',
   'FACILITATOR_0_2.status': 'free',
   'FACILITATOR_0_2.next': 'free',
