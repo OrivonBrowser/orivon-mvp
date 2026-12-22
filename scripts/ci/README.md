@@ -161,7 +161,9 @@ the workflow, the live spec, these scripts or the default servers' test. It is n
 - **from source**, one job per system: the e2e build, then `eth-canary.mjs`, which runs
   [`test/web3/e2e-eth-live.test.ts`](../../test/web3/e2e-eth-live.test.ts) under each setting in turn, each on a fresh
   profile. The table of seconds or failures is in the run's summary; each setting's `result.json`, screenshots, the
-  words of the page, Settings' light client and checkpoint rows and the verifier's log lines are in the artifact.
+  words of the page, Settings' light client and checkpoint rows and the verifier's log lines are in the artifact. A try that did
+  not open also keeps the address bar, every page's address and words, their pictures and the last 200 lines of the log,
+  and the table says how many first tries failed, which a second try that opens would otherwise hide.
 - **network**: one job builds once and uploads the build, the local nodes' files and the bundled extension; then up to
   eight runners at a time each take at most two rows of `eth-canary-network.mjs`, one real load a row on a fresh
   profile, with no retry and nothing pressed. A last job puts every row in one table. It uses a named network

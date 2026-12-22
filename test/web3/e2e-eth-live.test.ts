@@ -60,6 +60,18 @@ interface Attempt {
   /** What the page said, when the site did not show. */
   readonly words: string
   readonly screenshot?: string
+  /** What a try that did not open left behind. */
+  readonly evidence?: Evidence
+}
+
+interface Evidence {
+  /** What the address bar says. */
+  readonly address: string
+  /** Every page but the shell's own: during a load that hangs, the tab may still show the page before. */
+  readonly pages: ReadonlyArray<{ url: string, title: string, loading: boolean, words: string }>
+  readonly screenshots: readonly string[]
+  /** The last lines of the main process's log. */
+  readonly log: readonly string[]
 }
 
 interface Result {
@@ -207,8 +219,29 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
   const ms = since()
   const words = ok ? '' : await pageWords(app, site.name)
   const shot = await screenshot(app, site.name, `${site.name}-${String(attempt)}${ok ? '' : '-failed'}.png`)
+  const evidence = ok ? undefined : await keepEvidence(app, `${site.name}-${String(attempt)}-failed`)
   const slowest = ok && ms > SLOW_MS ? await slowestFiles(app, site.name) : undefined
-  return { ok, ms, steps, title, words, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }) }
+  return { ok, ms, steps, title, words, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }), ...(evidence === undefined ? {} : { evidence }) }
+}
+
+/** Everything that says why a try did not open, each part bounded in time: a hung page must not take the rest with it. */
+async function keepEvidence (app: ElectronApplication, name: string): Promise<Evidence> {
+  const within = async <T>(work: Promise<T>, otherwise: T): Promise<T> => await Promise.race([work.catch(() => otherwise), new Promise<T>((done) => setTimeout(done, 10_000, otherwise))])
+  const address = await within(activeTabInfo(findChrome(app)).then((tab) => tab.address ?? ''), '')
+  const pages = await within(app.evaluate(async ({ webContents }) => await Promise.all(webContents.getAllWebContents()
+    .filter((contents) => !contents.isDestroyed() && !contents.getURL().startsWith('orivon-shell:'))
+    .map(async (contents) => {
+      const read = contents.executeJavaScript('document.body === null ? "" : document.body.innerText') as Promise<string>
+      const words = await Promise.race([read.catch(() => ''), new Promise<string>((done) => setTimeout(done, 3_000, 'the page did not answer'))])
+      return { url: contents.getURL(), title: contents.getTitle(), loading: contents.isLoading(), words: words.replace(/\s+/g, ' ').trim().slice(0, 600) }
+    }))), [])
+  const screenshots: string[] = []
+  await mkdir(OUT, { recursive: true })
+  for (const [index, page] of app.windows().filter((candidate) => !candidate.url().startsWith('orivon-shell:')).entries()) {
+    const file = `${name}-page-${String(index + 1)}.png`
+    if (await page.screenshot({ path: join(OUT, file), timeout: 10_000 }).then(() => true, () => false)) screenshots.push(file)
+  }
+  return { address, pages, screenshots, log: mainOutput(app).split('\n').slice(-200) }
 }
 
 /** The light client's state and checkpoint, as Settings > Web3 says them. */
@@ -229,7 +262,8 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
       for (const site of waiting) {
         const tried = await visit(app, site, attempt)
         result.sites.find((entry) => entry.name === site.name)?.attempts.push(tried)
-        console.log(`[eth live] ${SETTING} ${site.name} try ${String(attempt)}: ${JSON.stringify(tried)}`)
+        // The evidence's log lines were printed as they came.
+        console.log(`[eth live] ${SETTING} ${site.name} try ${String(attempt)}: ${JSON.stringify({ ...tried, evidence: tried.evidence && { ...tried.evidence, log: undefined } })}`)
         if (!tried.ok) failed.push(site)
         await save()
       }
