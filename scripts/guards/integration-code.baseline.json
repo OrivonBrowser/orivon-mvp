@@ -370,7 +370,6 @@
     "src/wallet/compat/eip1193.ts": 20,
     "src/wallet/compat/sats-connect.ts": 18,
     "src/wallet/crypto.ts": 2,
-    "src/wallet/policy/connect-policy.ts": 1,
     "src/wallet/policy/sign-screening.ts": 9,
     "src/wallet/sign-payloads/btc.ts": 2,
     "src/wallet/sign-payloads/digest.ts": 4,

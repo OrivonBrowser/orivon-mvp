@@ -1,6 +1,6 @@
 // Making an installed Crypto the one that answers a coin. A Crypto decides what the person signs for every site that uses the coin, so
 // it takes the place of the active one only on the person's answer, a second press, and only when every site already connected to the
-// coin would keep its address. The Crypto it replaces stays installed and idle, one click back. Going back to the build's own Crypto
+// coin would keep its address (compared with the build's own, or where `onePath` with the Crypto it replaces). The Crypto it replaces stays installed and idle, one click back. Going back to the build's own Crypto
 // asks nothing: it is the one the person already trusts.
 import { INSTALLABLE_CRYPTO_CODES } from '../../integrations/dependency-graph.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
@@ -26,6 +26,8 @@ export interface CryptoReplaceDeps {
   readonly turnedOff: (entry: IntegrationEntry) => boolean
   /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not or could not be checked, or undefined. */
   readonly changesAddressOf: (row: IntegrationEntry) => Promise<AddressProblem | undefined>
+  /** The installed Crypto alone reads and checks its coin: an address that would move is told against the Crypto being replaced. */
+  readonly onePath?: boolean
 }
 
 const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
@@ -78,7 +80,7 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
       const problem = await deps.changesAddressOf(row)
       if (problem?.kind === 'unchecked') return { ok: false, reason: 'failed', detail: `Orivon could not check the address of ${problem.site}; unlock your wallet and try again. ${replaced.name} stays.` }
-      if (problem !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${problem.site} differently from Orivon, so ${replaced.name} stays.` }
+      if (problem !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${problem.site} differently from ${deps.onePath === true ? replaced.name : 'Orivon'}, so ${replaced.name} stays.` }
     }
     const changed = deps.service.change((entries) => replaceActive(entries, ref))
     return changed.ok ? { ok: true } : { ok: false, reason: changed.reason }

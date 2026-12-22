@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { communityRequestRefusal } from '../integration-crypto.js'
+import { siteCoinRequestRefusal } from '../site-coin-request.js'
 
 const OWN = "m/44'/9999'/0'/0/0"
 
-describe('what a coin a site defined may ask an Account to sign', () => {
+describe.each([
+  ['by the build\'s handlers', communityRequestRefusal],
+  ['by coins.json alone', siteCoinRequestRefusal]
+])('what a coin a site defined may ask an Account to sign, read %s', (_how, refusal) => {
   it('lets a digest be signed at a path no coin of Orivon\'s uses', () => {
-    expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path: OWN })).toBeUndefined()
-    expect(communityRequestRefusal({ payloadType: 'digest-schnorr', path: "m/44'/9999'/7'/1/3" })).toBeUndefined()
+    expect(refusal({ payloadType: 'digest-ecdsa', path: OWN })).toBeUndefined()
+    expect(refusal({ payloadType: 'digest-schnorr', path: "m/44'/9999'/7'/1/3" })).toBeUndefined()
   })
 
   it.each([
@@ -18,17 +22,17 @@ describe('what a coin a site defined may ask an Account to sign', () => {
     ['btc-bip137'],
     ['nostr-event']
   ])('refuses %s, which only the coin\'s own Crypto in Orivon builds', (payloadType) => {
-    const words = communityRequestRefusal({ payloadType, path: OWN })
+    const words = refusal({ payloadType, path: OWN })
     expect(words).toContain(payloadType)
     expect(words).toMatch(/^A coin a site defines cannot/)
   })
 
   it('refuses a payload type Orivon has no handler for', () => {
-    expect(communityRequestRefusal({ payloadType: 'made-up', path: OWN })).toMatch(/made-up/)
+    expect(refusal({ payloadType: 'made-up', path: OWN })).toMatch(/made-up/)
   })
 
   it('refuses the digest of an official address, so the transaction hash of the main address cannot be signed as a digest', () => {
-    const words = communityRequestRefusal({ payloadType: 'digest-ecdsa', path: "m/44'/60'/0'/0/0" })
+    const words = refusal({ payloadType: 'digest-ecdsa', path: "m/44'/60'/0'/0/0" })
     expect(words).toContain("m/44'/60'/0'/0/0")
   })
 
@@ -50,25 +54,25 @@ describe('what a coin a site defined may ask an Account to sign', () => {
     ["m/44'/1237'/0'/0/0", 'NIP-06'],
     ["m/44'/1237'/12'/0/0", 'NIP-06']
   ])('refuses %s (%s) with any digest type', (path) => {
-    expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path })).toContain(path)
-    expect(communityRequestRefusal({ payloadType: 'digest-schnorr', path })).toContain(path)
+    expect(refusal({ payloadType: 'digest-ecdsa', path })).toContain(path)
+    expect(refusal({ payloadType: 'digest-schnorr', path })).toContain(path)
   })
 
   it('says in words that a legacy Bitcoin key belongs to a coin Orivon supports itself, so a site\'s coin cannot have a sighash of a legacy input signed there', () => {
     for (const path of ["m/44'/0'/0'/0/0", "m/49'/1'/0'/0/0"]) {
-      expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path })).toBe(`A coin a site defines cannot sign at ${path}: that key belongs to a coin Orivon supports itself.`)
+      expect(refusal({ payloadType: 'digest-ecdsa', path })).toBe(`A coin a site defines cannot sign at ${path}: that key belongs to a coin Orivon supports itself.`)
     }
   })
 
   it('lets a coin of another chain keep its own BIP-44 and BIP-49 keys, which Bitcoin\'s reserved accounts do not reach', () => {
     for (const path of ["m/44'/2'/0'/0/0", "m/44'/145'/0'/0/0", "m/49'/2'/0'/0/0", "m/49'/60'/0'/0/0"]) {
-      expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path }), path).toBeUndefined()
+      expect(refusal({ payloadType: 'digest-ecdsa', path }), path).toBeUndefined()
     }
   })
 
   it('refuses a path that is not a path, and the root', () => {
     for (const path of ['', 'm', 'x/1', "m/44'/60'/0'/0/0/", "m/4294967296", 'm/1/{*}']) {
-      expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path })).toBeDefined()
+      expect(refusal({ payloadType: 'digest-ecdsa', path })).toBeDefined()
     }
   })
 })
