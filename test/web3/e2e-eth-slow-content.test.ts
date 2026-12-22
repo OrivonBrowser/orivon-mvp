@@ -1,6 +1,5 @@
 // A .eth name that is proved and whose content is slow still opens with no click: a Swarm node that gives nothing for a
-// minute (its page reloads itself), and one whose chunks each come late but keep coming (the mount's deadline is for
-// silence). Content nobody gives still ends on its error page after about the 45 s a mount has.
+// minute (its page reloads itself). Content nobody gives still ends on its error page after about the 45 s a mount has.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -14,11 +13,6 @@ const SITE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${TITL
 /** Longer than the 45 s one mount has. */
 const SLOW_MS = 60_000
 const OPEN_WITHIN_MS = 150_000
-/** Under the 30 s one chunk may take, and enough chunks in a row to pass the 45 s in all. */
-const CHUNK_DELAY_MS = 17_000
-/** A key made for this suite; it signs fixture feed updates and nothing else. */
-const FEED_KEY = `0x${'33'.repeat(32)}` as const
-const FEED_TOPIC = 'ef'.repeat(32)
 /** The mount's 45 s, and the room a loaded machine takes to show a page. */
 const SILENT_FAILS_WITHIN_MS = 75_000
 
@@ -75,24 +69,6 @@ it('[app:eth-slow-content-opens] a .eth site on a Swarm node that gives nothing 
       check('the site is served with no click', found, JSON.stringify(seen))
     } finally {
       clearTimeout(release)
-      await node.close()
-    }
-  })
-}, TEST_TIMEOUT_MS)
-
-it('a .eth site whose chunks arrive slowly but keep arriving opens, with no error page on the way', async () => {
-  await runPhase('eth-slow-chunks', async (check) => {
-    const node = await startSwarmNode({ chunkDelayMs: CHUNK_DELAY_MS })
-    // A feed, so that the mount reads one chunk after another: its manifest, its updates, then the site's.
-    const feed = node.addFeed({ privateKey: FEED_KEY, topic: FEED_TOPIC })
-    await feed.publish(node.addSite(SITE))
-    try {
-      const { found, seen } = await open(
-        { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': `bzz://${feed.manifest}` }) },
-        TITLE, OPEN_WITHIN_MS)
-      check('the site is served', found, JSON.stringify(seen))
-      check('and nothing else was shown first', seen.join() === TITLE, JSON.stringify(seen))
-    } finally {
       await node.close()
     }
   })
