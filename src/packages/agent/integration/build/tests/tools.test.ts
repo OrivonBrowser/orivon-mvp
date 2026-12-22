@@ -15,7 +15,7 @@ import { checkCurated } from '../curated-set.js'
 import { runBuild } from '../run.js'
 import { createBuildTools } from '../tools.js'
 
-const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
+const ROOT = fileURLToPath(new URL('../../../../../../', import.meta.url))
 
 afterAll(async () => { await esbuild.stop() })
 
