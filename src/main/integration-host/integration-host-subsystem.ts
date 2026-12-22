@@ -427,6 +427,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         },
         onFork: (observer) => { observers.push(observer) },
         launch: async () => {
+          // Web pages, which this waits for, may give up on the putting back: what it brings is read again when it ends, so a later revocation is measured from it.
+          ctx.integrationInstall?.putBack?.then(settleGrants).catch((error: unknown) => { warn(`[integration-host] reading the grants once the installed integrations were put back failed: ${String(error)}`) })
           settleGrants()
           settleBackground()
           await kept.launch()
