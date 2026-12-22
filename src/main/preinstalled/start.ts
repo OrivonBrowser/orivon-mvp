@@ -169,7 +169,7 @@ export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly 
     const declared = declaredBy(listed.site, files)
     return {
       ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
-      ...(deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true || listed.fromBuild === undefined ? {} : { carriedByBuild: cameWithBuildOf(origin, declared, listed.fromBuild.describe) })
+      ...(deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true || listed.fromBuild !== true ? {} : { carriedByBuild: cameWithBuildOf(origin, declared) })
     }
   }
   return moves === undefined ? preinstallerOf(deps).run() : moveCarriedCopies({ ...deps, moves, vouched }).then(async () => await preinstallerOf(deps).run())
