@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LookupAddress } from '../../../contracts/index.js'
 import type { Dial } from '../../../broker/broker-contracts.js'
-import { DOH_PAUSE_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
+import { DOH_PAUSE_MS, DOH_PAUSE_STEPS_MS, PATIENT_QUERY_TIMEOUT_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
 import { createNodeNet } from '../node-net.js'
 
 const CLOUDFLARE = 'https://cloudflare-dns.com/dns-query'
@@ -327,5 +327,69 @@ describe('a node with no system resolver (it runs through a tunnel)', () => {
 
   it('cannot be made with no endpoint at all', () => {
     expect(() => createNodeLookup({ endpoints: [], fetch: async () => await Promise.reject(new Error('never')) })).toThrow(/needs DNS-over-HTTPS endpoints/)
+  })
+})
+
+describe('a system resolver that filters', () => {
+  const REAL_ADDRESS = '104.18.1.1'
+  const FILTER = '85.38.30.19'
+
+  /** DoH answers only from the query after the first A and AAAA pair on, as a line that was slow for one moment does. */
+  function late (systemAnswer: string, certifies?: (address: string, hostname: string) => Promise<boolean | undefined>): { lookup: (hostname: string) => Promise<readonly LookupAddress[]>, asked: number[] } {
+    const asked: number[] = []
+    let queries = 0
+    const lookup = createNodeLookup({
+      endpoints: [CLOUDFLARE],
+      fetch: async (url) => {
+        asked.push(queries += 1)
+        if (queries <= 2) throw new Error('timed out')
+        const parsed = new URL(url)
+        return dnsJson(parsed.searchParams.get('name') ?? '', parsed.searchParams.get('type') as 'A' | 'AAAA', { 'svc.example': { A: [[REAL_ADDRESS, 60]] } })
+      },
+      system: async () => [{ address: systemAnswer, family: 'IPv4' }],
+      ...(certifies !== undefined && { certifies })
+    })
+    return { lookup, asked }
+  }
+
+  it('drops an answer of 127.0.0.1 and asks DNS-over-HTTPS again, though it is paused', async () => {
+    const { lookup, asked } = late('127.0.0.1')
+    expect(await lookup('svc.example')).toEqual([{ address: REAL_ADDRESS, family: 'IPv4' }])
+    expect(asked).toHaveLength(4)
+    expect(PATIENT_QUERY_TIMEOUT_MS).toBeGreaterThan(4000)
+  })
+
+  it('drops a public address whose certificate is for another name', async () => {
+    const seen: string[] = []
+    const { lookup } = late(FILTER, async (address, hostname) => { seen.push(`${address} ${hostname}`); return false })
+    expect(await lookup('svc.example')).toEqual([{ address: REAL_ADDRESS, family: 'IPv4' }])
+    expect(seen).toEqual([`${FILTER} svc.example`])
+  })
+
+  it('keeps an answer whose certificate is right, or cannot be had', async () => {
+    for (const verdict of [true, undefined]) {
+      const { lookup, asked } = late(FILTER, async () => verdict)
+      expect(await lookup('svc.example')).toEqual([{ address: FILTER, family: 'IPv4' }])
+      expect(asked).toHaveLength(2)
+    }
+  })
+
+  it('leaves a name unresolved rather than giving the filter\'s address when DNS-over-HTTPS stays silent', async () => {
+    const lookup = createNodeLookup({ endpoints: [CLOUDFLARE], fetch: async () => { throw new Error('timed out') }, system: async () => [{ address: '127.0.0.1', family: 'IPv4' }] })
+    await expect(lookup('svc.example')).rejects.toThrow('could not resolve svc.example')
+  })
+
+  it('tries DNS-over-HTTPS again after a few seconds, and only later at the longest wait', async () => {
+    const { lookup, requests, down, clock } = harness({ 'svc.example': { A: [[REAL_ADDRESS, 60]] } }, { 'other.example': ['104.18.2.2'] }, [CLOUDFLARE])
+    down.add(new URL(CLOUDFLARE).origin)
+    for (const pause of [...DOH_PAUSE_STEPS_MS, DOH_PAUSE_MS]) {
+      const before = requests.length
+      await lookup('other.example')
+      expect(requests.length).toBe(before + 2)
+      clock.now += pause - 1
+      await lookup('other.example')
+      expect(requests.length).toBe(before + 2)
+      clock.now += 2
+    }
   })
 })

@@ -21,7 +21,9 @@ import { httpsState } from './https-state.js'
 import { createNetHandlers } from './net-handlers.js'
 import { applySecureDns, configureResolver, effectiveSecureDns, needsResolverCall, reapplyResolver, secureDnsForcedOff } from './secure-dns.js'
 import { onResolverHold, resolverHeld } from './resolver-hold.js'
-import { PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS, createQuad9Fallback, probeWithin } from './secure-dns-fallback.js'
+import { PROBE_NAME, createQuad9Fallback, probeWithin } from './secure-dns-fallback.js'
+import { askQuad9 } from './quad9-ask.js'
+import { ownFetch } from '../route/own-requests.js'
 import type { Quad9Fallback } from './secure-dns-fallback.js'
 import type { SecureDnsValue } from './secure-dns.js'
 import { createStorageAccessAsker } from './storage-access.js'
@@ -40,7 +42,8 @@ const PLAIN_ADDRESS = (url: string): boolean => url.startsWith('http://')
 function quad9FallbackFor (app: App): Quad9Fallback {
   return createQuad9Fallback({
     configure: (options) => { configureResolver(app, options) },
-    probe: async () => await probeWithin(async (host, options) => await net.resolveHost(host, options), PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS),
+    probe: async (timeoutMs) => await probeWithin(async (host, options) => await net.resolveHost(host, options), PROBE_NAME, timeoutMs),
+    ask: async (timeoutMs) => await askQuad9(ownFetch(async (url, init) => await net.fetch(url, init)), timeoutMs),
     clearCaches: async () => { await Promise.all(websiteSessions().map(async (target) => { await target.clearHostResolverCache() })) },
     online: () => net.online,
     reconnected: announceNetworkReturn,
@@ -49,6 +52,11 @@ function quad9FallbackFor (app: App): Quad9Fallback {
       const timer = setInterval(task, ms)
       timer.unref()
       return () => { clearInterval(timer) }
+    },
+    after: (task, ms) => {
+      const timer = setTimeout(task, ms)
+      timer.unref()
+      return () => { clearTimeout(timer) }
     }
   })
 }
@@ -113,7 +121,7 @@ export const installPrivacyNet: ShellInstaller = {
       const value = dns()
       if (value === 'off') return 'system'
       if (value !== 'quad9Fallback') return value
-      return quad9First?.mode() === 'fallback' ? 'system' : 'quad9'
+      return quad9First?.mode() === 'fallback' ? 'system-quad9-silent' : 'quad9'
     }
     const applyDns = (): void => {
       quad9First?.stop()

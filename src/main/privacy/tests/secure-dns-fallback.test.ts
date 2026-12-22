@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createQuad9Fallback, ONLINE_POLL_MS, probeWithin, QUAD9_CHECK_MS, QUAD9_PROBE_TIMEOUT_MS } from '../secure-dns-fallback.js'
+import { createQuad9Fallback, ONLINE_POLL_MS, probeWithin, QUAD9_CHECK_MS, QUAD9_PATIENT_TIMEOUT_MS, QUAD9_PROBE_TIMEOUT_MS, QUAD9_RETRY_MS } from '../secure-dns-fallback.js'
 import type { Quad9FallbackDeps } from '../secure-dns-fallback.js'
 import { secureDnsOptions } from '../secure-dns.js'
 
@@ -12,7 +12,8 @@ function harness (initial: { answers: boolean, online?: boolean }) {
   const calls: string[] = []
   const logs: string[] = []
   const ticks: Array<{ task: () => void, ms: number, cancelled: boolean }> = []
-  const deps: { -readonly [K in keyof Quad9FallbackDeps]: Quad9FallbackDeps[K] } = {
+  // `ask` and `after` are set below.
+  const deps = {
     configure: (options) => { calls.push(options.secureDnsMode === 'secure' ? 'secure' : 'fallback') },
     probe: async () => { calls.push('probe'); return state.answers },
     clearCaches: async () => { calls.push('clear') },
@@ -23,10 +24,32 @@ function harness (initial: { answers: boolean, online?: boolean }) {
       ticks.push(tick)
       return () => { tick.cancelled = true }
     }
+  } as { -readonly [K in keyof Quad9FallbackDeps]: Quad9FallbackDeps[K] }
+  const waiting: Array<{ task: () => void, at: number, cancelled: boolean }> = []
+  let clock = 0
+  deps.ask = async () => { calls.push('ask'); return state.answers }
+  deps.after = (task, ms) => {
+    const timer = { task, at: clock + ms, cancelled: false }
+    waiting.push(timer)
+    return () => { timer.cancelled = true }
   }
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await Promise.resolve() }
   const fire = async (ms: number): Promise<void> => { for (const tick of ticks) if (tick.ms === ms && !tick.cancelled) tick.task(); await settle() }
-  return { state, calls, logs, ticks, deps, settle, fire }
+  /** Lets `ms` pass, running each one-shot timer as it falls due. */
+  const pass = async (ms: number): Promise<void> => {
+    const until = clock + ms
+    await settle()
+    for (;;) {
+      const due = waiting.filter((timer) => !timer.cancelled && timer.at <= until).sort((a, b) => a.at - b.at)[0]
+      if (due === undefined) break
+      due.cancelled = true
+      clock = due.at
+      due.task()
+      await settle()
+    }
+    clock = until
+  }
+  return { state, calls, logs, ticks, deps, settle, fire, pass }
 }
 
 describe('createQuad9Fallback', () => {
@@ -55,27 +78,54 @@ describe('createQuad9Fallback', () => {
     expect(h.calls).toEqual(['secure', 'clear', 'fallback'])
   })
 
-  it('returns to secure mode and drops the cached answers when Quad9 answers again, on the periodic check', async () => {
+  it('ends the fallback at once when Quad9 answers late, at 4 s', async () => {
+    const h = harness({ answers: false })
+    const patience: number[] = []
+    h.deps.ask = async (timeoutMs) => { patience.push(timeoutMs); h.calls.push('ask'); return timeoutMs >= 4000 }
+    h.deps.probe = async (timeoutMs) => { h.calls.push('probe'); return timeoutMs >= 4000 }
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.pass(0)
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'fallback', 'ask', 'secure', 'probe', 'clear'])
+    expect(patience).toEqual([QUAD9_PATIENT_TIMEOUT_MS])
+    expect(guard.mode()).toBe('secure')
+  })
+
+  it('asks a blocked Quad9 five times in the first five minutes, and never sets the resolver to wait on it again', async () => {
     const h = harness({ answers: false })
     createQuad9Fallback(h.deps).start()
-    await h.settle()
+    await h.pass(5 * 60_000)
+    expect(h.calls.filter((call) => call === 'ask')).toHaveLength(5)
+    expect(h.calls.filter((call) => call === 'secure')).toHaveLength(1)
+    expect(h.calls.filter((call) => call === 'probe')).toHaveLength(1)
+    expect(h.logs).toHaveLength(1)
+    await h.pass(QUAD9_CHECK_MS)
+    expect(h.calls.filter((call) => call === 'ask')).toHaveLength(6)
+  })
+
+  it('returns to secure mode within seconds when Quad9 is back after 10 s', async () => {
+    const h = harness({ answers: false })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.pass(QUAD9_RETRY_MS[1] ?? 0)
     h.calls.length = 0
     h.logs.length = 0
     h.state.answers = true
-    await h.fire(QUAD9_CHECK_MS)
-    expect(h.calls).toEqual(['secure', 'probe', 'clear'])
+    await h.pass(QUAD9_RETRY_MS[2] ?? 0)
+    expect(h.calls).toEqual(['ask', 'secure', 'probe', 'clear'])
     expect(h.logs).toHaveLength(1)
+    expect(guard.mode()).toBe('secure')
   })
 
-  it('tries secure mode out for the check and goes back, with no further line, while Quad9 still does not answer', async () => {
+  it('goes back to the fallback when Quad9 answers directly and not through the resolver, and waits longer', async () => {
     const h = harness({ answers: false })
+    h.deps.ask = async () => { h.calls.push('ask'); return true }
     createQuad9Fallback(h.deps).start()
-    await h.settle()
+    await h.pass(0)
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'fallback', 'ask', 'secure', 'probe', 'fallback'])
     h.calls.length = 0
-    h.logs.length = 0
-    await h.fire(QUAD9_CHECK_MS)
-    expect(h.calls).toEqual(['secure', 'probe', 'fallback'])
-    expect(h.logs).toEqual([])
+    await h.pass((QUAD9_RETRY_MS[1] ?? 0) - 1)
+    expect(h.calls).toEqual([])
   })
 
   it('goes back to the fallback when a periodic check in secure mode fails', async () => {
@@ -112,7 +162,7 @@ describe('createQuad9Fallback', () => {
     h.state.online = true
     h.state.answers = true
     await h.fire(10_000)
-    expect(h.calls).toEqual(['secure', 'probe', 'clear'])
+    expect(h.calls).toEqual(['ask', 'secure', 'probe', 'clear'])
     h.calls.length = 0
     await h.fire(10_000)
     expect(h.calls, 'already online').toEqual([])
@@ -138,6 +188,8 @@ describe('createQuad9Fallback', () => {
     await h.settle()
     expect(h.calls).toEqual(['secure', 'clear', 'probe'])
     expect(h.ticks.every((tick) => tick.cancelled)).toBe(true)
+    await h.pass(QUAD9_CHECK_MS)
+    expect(h.calls).not.toContain('ask')
   })
 })
 

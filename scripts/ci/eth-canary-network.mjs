@@ -12,11 +12,12 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createSocket } from 'node:dgram'
 import { Resolver, lookup } from 'node:dns/promises'
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
-import { userInfo } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
+import { FILTERED, FILTER_ADDRESS, FILTER_NAME } from './eth-canary-filter.mjs'
 import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
@@ -44,9 +45,10 @@ const NARROW = 'the page is there to read, and its files are still arriving when
 
 /**
  * One row is one load. `block` is what the network refuses, `netem` how slow it is, `gone` a total loss that begins
- * when the page asks for its first file, `known` why a row is expected to fail today.
+ * when the page asks for its first file, `filtered` a provider whose DNS answers some names wrongly (eth-canary-filter.mjs),
+ * `known` why a row is expected to fail today.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
- *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, known?: string }>}
+ *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: boolean, known?: string }>}
  */
 export const ROWS = [
   { id: 'plain' },
@@ -65,6 +67,9 @@ export const ROWS = [
   { id: 'gone-45s', gone: 45, known: 'files asked for while the network is gone are not all asked for again in time' },
   { id: 'delay-300', netem: { delayMs: 300 } },
   { id: 'delay-600-loss-2', netem: { delayMs: 600, lossPct: 2 }, known: 'the IPFS node gives up on files a slow, lossy line has not delivered' },
+  { id: 'filtered-dns', filtered: true },
+  { id: 'filtered-dns-slow', filtered: true, netem: { delayMs: 600, lossPct: 2 }, known: 'the IPFS node gives up on files a slow, lossy line has not delivered' },
+  { id: 'filtered-dns-quad9', filtered: true, block: { drop: ['dns.quad9.net'] } },
   { id: 'rate-1024', netem: { rateKbit: 1024 } },
   { id: 'rate-512', netem: { rateKbit: 512 }, known: NARROW },
   { id: 'ahead-1h-quad9-chainsafe', clockSeconds: 3600, block: { drop: ['dns.quad9.net', BEACON_2] } },
@@ -147,6 +152,7 @@ export function notApplied (row, probe) {
   const through = (probe.blocked ?? []).filter(({ got, refused }) => got === 'connected' || (refused === true && got !== 'ECONNREFUSED'))
   if (through.length > 0) return `not blocked as asked: ${through.map(({ address, got }) => `${address} ${got}`).join(', ')}`
   if (row.block?.udp === true && (probe.udpOther !== 'no answer' || probe.udpResolver !== 'answered')) return `UDP: another server ${probe.udpOther}, the resolver ${probe.udpResolver}`
+  if (row.filtered === true && probe.filtered !== FILTER_ADDRESS) return `the DNS filter did not answer: ${probe.filtered}`
   const delay = row.netem?.delayMs
   if (delay !== undefined && probe.controlMs < delay * 0.8) return `a connection took ${probe.controlMs} ms, under the ${delay} ms added`
   return undefined
@@ -288,6 +294,27 @@ function setUp (resolver) {
   }
 }
 
+/**
+ * Starts the filtering provider beside the namespace and makes it the namespace's DNS server. Its two addresses are the
+ * runner's end of the link, so a row's blocks, which act on what is forwarded, never meet it. Returns how to stop it.
+ */
+async function filterDns (upstream) {
+  const folder = mkdtempSync(join(tmpdir(), 'dns-filter-'))
+  const [certificate, key] = [join(folder, 'cert.pem'), join(folder, 'key.pem')]
+  sh(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', `/CN=${FILTER_NAME}`, '-addext', `subjectAltName=DNS:${FILTER_NAME}`, '-keyout', key, '-out', certificate])
+  sudo(['ip', 'addr', 'add', `${FILTER_ADDRESS}/32`, 'dev', OUTER])
+  sudo(['tee', `/etc/netns/${NS}/resolv.conf`], { input: `nameserver ${OUTER_IP}\n` })
+  const child = spawn('sudo', [process.execPath, 'scripts/ci/eth-canary-filter.mjs', upstream, OUTER_IP, certificate, key], { stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise((done, fail) => {
+    child.stdout.once('data', done)
+    child.once('close', (status) => { fail(new Error(`the DNS filter ended at once (${status})`)) })
+  })
+  return () => {
+    sudo(['kill', String(child.pid)], { optional: true })
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
 function slowDown (netem) {
   const { up, down } = netemArgs(netem)
   if (spawnSync('sudo', ['modprobe', 'sch_netem']).status !== 0) sudo(['sh', '-c', 'apt-get update && apt-get install -y "linux-modules-extra-$(uname -r)" && modprobe sch_netem'])
@@ -328,13 +355,14 @@ function askUdp (server) {
 }
 
 /** Run inside the namespace: what can be reached from there. */
-async function probe ({ drop, reject, udp, resolver, timeoutMs }) {
+async function probe ({ drop, reject, udp, filtered, resolver, timeoutMs }) {
   const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
     .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
   const started = performance.now()
   const control = await dial(CONTROL_HOST, 443, 20_000)
   const controlMs = Math.round(performance.now() - started)
   const extra = udp ? { udpResolver: await askUdp(resolver), udpOther: await askUdp(resolver === '1.1.1.1' ? '9.9.9.9' : '1.1.1.1') } : {}
+  if (filtered) extra.filtered = await lookup(Object.keys(FILTERED)[0], { family: 4 }).then((found) => found.address, (error) => error.code)
   return { blocked, control, controlMs, ...extra }
 }
 
@@ -375,6 +403,7 @@ async function runRow (row, out) {
   rmSync(folder, { recursive: true, force: true })
   const timers = []
   const startedAt = Date.now()
+  let stopFilter = () => {}
   const started = performance.now()
   const trueNow = () => startedAt + (performance.now() - started)
   const offBy = () => Math.round(Number(sh([process.execPath, '-p', 'Date.now()'])) - trueNow() - row.clockSeconds * 1000)
@@ -385,8 +414,9 @@ async function runRow (row, out) {
     const reject = await addressesOf(block.reject ?? [])
     setUp(resolver)
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
+    if (row.filtered === true) stopFilter = await filterDns(resolver)
     if (row.netem !== undefined) slowDown(row.netem)
-    const reached = probeInside({ drop, reject, udp: block.udp === true, resolver, timeoutMs: 4000 })
+    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered === true, resolver, timeoutMs: 4000 })
     outcome.probe = reached
     outcome.notApplied = notApplied(row, reached)
     if (outcome.notApplied !== undefined) return outcome
@@ -446,6 +476,7 @@ async function runRow (row, out) {
       sh([file, ...args], { optional: true })
       for (const [restore, restoreArgs] of clockRestoreCommands('linux')) sh([restore, ...restoreArgs], { optional: true })
     }
+    stopFilter()
     tearDown()
   }
   return outcome
