@@ -84,6 +84,8 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       else bridge.condition(idText, wordsText)
     } catch { /* a report never fails what the page was doing */ }
   }
+  /** `orivonIntegration.report(facts, detail?)`: this browser keeps no facts, so whatever it is given is dropped. Never throws and returns nothing. */
+  const report = (): void => {}
   /**
    * A call's `progress`: hands the text and the fraction to the bridge, which cleans, cuts, paces and sends them. It is the same function whether the browser
    * listens or not, returns nothing and never throws, whatever it is given; only text is passed on, cut here to 1,024 characters (the bridge reads at most
@@ -412,5 +414,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, use: useFor(undefined) }), enumerable: true })
     return
   }
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, unsent, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, report, refusal, limit, unavailable, unsent, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

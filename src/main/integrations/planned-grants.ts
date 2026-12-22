@@ -10,7 +10,7 @@ import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GR
 import { offerCapability } from '../consent/capability-row.js'
 import { browserCallsOf } from './browser-calls.js'
 import { CAPABILITY_GRANT_PREFIX, capabilityGrantId } from './capability-grant-id.js'
-import { accountKindWords } from './capability-words.js'
+import { accountKindWords, nativeWords } from './capability-words.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import type { StandardsRead } from './planned-uses.js'
@@ -61,7 +61,7 @@ const ROW_VERSION = '0.0.0'
 
 /**
  * One required row for each kind the declaration lists in `capabilities`, in the words a site's prompt uses for the same kind (an Account's
- * USB devices and camera in the words of an Account, with a line under them) and with the one risk table's risk for the patterns the declaration
+ * USB devices and camera in the words of an Account, and the programs it runs by their titles, each with a line under them) and with the one risk table's risk for the patterns the declaration
  * names. A kind the declaration's own limits would not let be granted draws no row.
  */
 export function capabilityRowsOf (declaration: Integration): readonly PlannedGrant[] {
@@ -70,8 +70,8 @@ export function capabilityRowsOf (declaration: Integration): readonly PlannedGra
   return (Object.keys(patternSetFromCapabilities(declaration.capabilities)) as CapabilityKind[]).flatMap((kind): PlannedGrant[] => {
     const offer = offerCapability(manifest, kind)
     if (offer === undefined) return []
-    const account = declaration.type === 'account' ? accountKindWords(kind, offer.patterns) : undefined
-    return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: account?.words ?? offer.message, optional: false, own: true, capability: kind, ...(account === undefined ? {} : { detail: account.detail }) }]
+    const own = kind === 'native.run' ? nativeWords(declaration.capabilities?.native?.programs ?? []) : declaration.type === 'account' ? accountKindWords(kind, offer.patterns) : undefined
+    return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: own?.words ?? offer.message, optional: false, own: true, capability: kind, ...(own === undefined ? {} : { detail: own.detail }) }]
   })
 }
 

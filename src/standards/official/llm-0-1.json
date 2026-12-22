@@ -2,7 +2,7 @@
   "format": "orivon-standard/1",
   "code": "LLM_0_1",
   "kind": "network-node",
-  "nodeKind": "other",
+  "nodeKind": "model",
   "title": "AI model",
   "waitWords": "your AI model",
   "description": "Ask a language model the person has connected to answer a conversation, and read the answer as it is written.",
@@ -61,8 +61,24 @@
             },
             "images": {
               "kind": "boolean"
+            },
+            "known": {
+              "kind": "object",
+              "fields": {
+                "id": {
+                  "kind": "string",
+                  "maxLength": 128
+                },
+                "name": {
+                  "kind": "string",
+                  "maxLength": 128
+                }
+              }
             }
-          }
+          },
+          "optional": [
+            "known"
+          ]
         },
         "maxItems": 64
       },
@@ -322,7 +338,7 @@
     }
   },
   "behaviour": {
-    "text": "models answers the models this provider can use now, at most 64. respond takes one request and streams the answer. The request holds the whole conversation, since the provider keeps nothing the caller relies on; conversationId only lets it reuse a cache. input ends with a user or tool message. A user message holds text and image parts, an assistant message text and toolCall parts, and a tool message the text or image parts of one result with the toolCallId it answers. A tool is a name of letters, digits, _ and -, a description, and its parameters as a JSON Schema written as text. The whole request is at most 1 MiB, images included, so a caller that holds more keeps the latest pictures. A request that breaks these rules is invalid, and a provider says so before it connects anywhere; so is one that asks a model for what it cannot do (tools, images). A provider that cannot answer now, because it is not connected, is out of plan usage, or does not serve the model asked for, answers unavailable before its first item, so the next provider is asked; a stream that fails after an item is not continued elsewhere. Items: text and reasoning carry text; toolCall carries a whole call (id, name, arguments as JSON text); usage carries the tokens used so far. The stream ends with a stopReason and the total usage: end, tool (the model wants the calls it made answered), length (the output limit or the context ran out), refused, or cancelled (stopped on the provider's side, not by the caller). A text item carries text, a toolCall item an id, a name and arguments, and a usage item its usage; the shape language cannot say it, so a consumer treats any other item as a fault of the provider. A call counts the tokens its final value reports; one ending without a report counts what it could have used: maxOutputTokens (8192 if left out, the most then allowed), a token per byte of the request as JSON, 50000 per image, what the provider adds to each call, and at least the last usage item.",
+    "text": "models answers the models this provider can use now, at most 64. A model may carry known, the public id and name its maker gives it, filled by a provider that knows which model it serves, so that the browser can offer one model that several providers serve as one. respond takes one request and streams the answer. The request holds the whole conversation, since the provider keeps nothing the caller relies on; conversationId only lets it reuse a cache. input ends with a user or tool message. A user message holds text and image parts, an assistant message text and toolCall parts, and a tool message the text or image parts of one result with the toolCallId it answers. A tool is a name of letters, digits, _ and -, a description, and its parameters as a JSON Schema written as text. The whole request is at most 1 MiB, images included, so a caller that holds more keeps the latest pictures. A request that breaks these rules is invalid, and a provider says so before it connects anywhere; so is one that asks a model for what it cannot do (tools, images). A provider that cannot answer now, because it is not connected, is out of plan usage, or does not serve the model asked for, answers unavailable before its first item, so the next provider is asked; a stream that fails after an item is not continued elsewhere. Items: text and reasoning carry text; toolCall carries a whole call (id, name, arguments as JSON text); usage carries the tokens used so far. The stream ends with a stopReason and the total usage: end, tool (the model wants the calls it made answered), length (the output limit or the context ran out), refused, or cancelled (stopped on the provider's side, not by the caller). A text item carries text, a toolCall item an id, a name and arguments, and a usage item its usage; the shape language cannot say it, so a consumer treats any other item as a fault of the provider. A call counts the tokens its final value reports; one ending without a report counts what it could have used: maxOutputTokens (8192 if left out, the most then allowed), a token per byte of the request as JSON, 50000 per image, what the provider adds to each call, and at least the last usage item.",
     "vectors": [
       {
         "fn": "respond",

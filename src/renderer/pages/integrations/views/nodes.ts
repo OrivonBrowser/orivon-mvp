@@ -1,4 +1,4 @@
-// The Nodes page: the codes on the left, under the kind of node each is (Price, Network, Chain, Other), and the chosen code on the right with
+// The Nodes page: the codes on the left, under the kind of node each is (Price, Network, Chain, AI model, Other), and the chosen code on the right with
 // what it serves and its providers in the order they are asked. The code is in the address (`/type/network-node?code=ETH_PRICE_0_1`), so
 // one can be linked and Back returns to it; with none, the first listed is chosen. The PATH strip over both reads the chosen code's path.
 // The providers are the generic list's rows, with every control they have there (the grip and the keyboard for the order, the switch, the
@@ -23,6 +23,7 @@ const KIND_ICONS: Readonly<Record<NodeKind, () => SVGSVGElement>> = {
   price: coinsIcon,
   network: networkTreeIcon,
   chain: webIcon,
+  model: cpuIcon,
   other: cpuIcon
 }
 

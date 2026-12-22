@@ -19,7 +19,7 @@ export type ModuleKind = typeof MODULE_KINDS[number]
  * What a network node is, for the page that lists them: a price feed, the node of a network the person reaches through
  * their own computer (IPFS, Swarm), the node of a chain, or anything else.
  */
-export const NODE_KINDS = ['price', 'network', 'chain', 'other'] as const
+export const NODE_KINDS = ['price', 'network', 'chain', 'model', 'other'] as const
 export type NodeKind = typeof NODE_KINDS[number]
 
 /** What a function may do beyond computing: nothing, touch local state, reach a network, or reach an Account. */
@@ -155,6 +155,20 @@ export interface FunctionSpec {
   readonly effect: FunctionEffect
   /** In a metered group: this function spends nothing and is neither counted nor refused past the budget (a list of the models on offer). */
   readonly unmetered?: true
+  /** This function sends an address out, so the browser can ask about one an AI agent wrote before it goes. */
+  readonly sends?: SendsSpec
+}
+
+/** Which arguments of a function hold the address it sends out, how the address reads and who receives it. */
+export interface SendsSpec {
+  /** The argument that holds the address: a web address, a content id or a reference. */
+  readonly address: string
+  /** The argument that holds a path inside what the address names. */
+  readonly path?: string
+  /** The scheme the address is shown under (`ipfs`, `bzz`). Left out, the address is a web address, read as it is written. */
+  readonly scheme?: string
+  /** Who receives the address, in words ("the IPFS network"). */
+  readonly to: string
 }
 
 export interface DecoderVector {

@@ -31,6 +31,7 @@ import { readBrowserReads } from './browser-reads.js'
 import { readDevices } from './devices.js'
 import { readEmbed } from './embed.js'
 import { readMedia } from './media.js'
+import { readNative } from './native-capability.js'
 import { readPresenceCapabilities } from './presence-capabilities.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isAny, isRecord, optionalStringArray, reject } from './manifest.js'
 
@@ -50,7 +51,7 @@ const MAX_CURVES = 8
 /** capability-api.md's open item A9, point 1: privileged ports denied outright, at every tier. */
 const MIN_UNPRIVILEGED_PORT = 1024
 
-const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'fetch', 'integrations', 'install', 'devices', 'protocols']
+const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'fetch', 'integrations', 'install', 'devices', 'native', 'protocols']
 const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']
 const TCP_KEYS = ['connect', 'listen', 'router', 'askConnect']
 const UDP_KEYS = ['bind', 'send']
@@ -452,7 +453,7 @@ function readIdCapability (raw: unknown, path: string): IdCapability {
 
 /** Who the `capabilities` are read for: a site's manifest, or an integration's declaration (`./integration-capabilities.ts`). */
 export interface CapabilitiesReader {
-  /** Whether the reader is an integration's declaration. Only an integration may declare `net.tcp.router`: a site has no door that opens a port on the router. Omitted, it is a site's. */
+  /** Whether the reader is an integration's declaration. Only an integration may declare `net.tcp.router` and `native`: a site has no door that opens a port on the router or starts a program. Omitted, it is a site's. */
   readonly integration?: boolean
 }
 
@@ -468,6 +469,7 @@ export function readCapabilities (raw: unknown, path: string, reader: Capabiliti
   const webRaw = ownProperty(raw, 'web', isAny)
   const mediaRaw = ownProperty(raw, 'media', isAny)
   const devicesRaw = ownProperty(raw, 'devices', isAny)
+  const nativeRaw = ownProperty(raw, 'native', isAny)
   const protocols = optionalStringArray(raw, path, 'protocols', MAX_PROTOCOLS, (scheme, i) => {
     validateSchemeName(scheme, `${path}.protocols[${i}]`)
   })
@@ -479,6 +481,11 @@ export function readCapabilities (raw: unknown, path: string, reader: Capabiliti
   if (webRaw !== undefined) result.web = readWeb(webRaw, `${path}.web`)
   if (mediaRaw !== undefined) result.media = readMedia(mediaRaw, `${path}.media`)
   if (devicesRaw !== undefined) result.devices = readDevices(devicesRaw, `${path}.devices`)
+  // Refused before it is read: a site's manifest learns nothing of what a program's description must hold.
+  if (nativeRaw !== undefined) {
+    if (reader.integration !== true) reject(`${path}.native is refused: only an integration's declaration may run a program, and a site's manifest declares none`)
+    result.native = readNative(nativeRaw, `${path}.native`)
+  }
   Object.assign(result, readBrowserReads(raw, path))
   if (protocols !== undefined) result.protocols = protocols
   if (reader.integration !== true && result.net?.tcp?.router !== undefined) {

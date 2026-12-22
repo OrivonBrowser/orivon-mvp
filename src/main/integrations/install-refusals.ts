@@ -15,6 +15,7 @@ export type RefusalCode =
   | 'unknown-integration'
   | 'unsafe-origin'
   | 'not-runnable'
+  | 'not-a-model'
   | 'no-page'
   | 'cycle'
   | 'wrong-kind'
@@ -157,6 +158,9 @@ export const unsafeOrigin = (origin: string): Refusal =>
 
 export const notRunnable = (type: IntegrationType): Refusal =>
   refusal('not-runnable', `This version of Orivon cannot run ${TYPE_WORDS[type]} integrations yet.`)
+
+export const programNotForAModel = (name: string): Refusal =>
+  refusal('not-a-model', `${name} asks to run a program on this computer, which only an AI model's integration may.`)
 
 export const noPage = (name: string): Refusal =>
   refusal('no-page', `${name} names no page to run, so it cannot be added.`)
