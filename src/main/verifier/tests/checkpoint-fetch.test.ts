@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from '../checkpoint.js'
 import { CheckpointFetcher, FIRST_BACKOFF_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, SLOTS_PER_EPOCH, fetchAgreedCheckpoint, readFinalizedHeader } from '../checkpoint-fetch.js'
-import type { FetchOutcome } from '../checkpoint-fetch.js'
+import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
 
 const A = 'https://a.example'
 const B = 'https://b.example'
@@ -420,6 +420,13 @@ describe('CheckpointFetcher', () => {
     expect(f.mayAttempt()).toBe(true)
   })
 
+  it('ends the wait when the clock is set back past any wait there is', async () => {
+    const { fetcher: f, clock } = fetcher([failure, failure])
+    await f.renew()
+    clock.now -= MAX_BACKOFF_MS
+    expect(f.mayAttempt()).toBe(true)
+  })
+
   it('leaves no failure behind from an attempt that began before a reset', async () => {
     let release: (outcome: FetchOutcome) => void = () => {}
     const { fetcher: f } = fetcher([new Promise<FetchOutcome>((resolve) => { release = resolve })])
@@ -429,5 +436,61 @@ describe('CheckpointFetcher', () => {
     expect(await attempt).toEqual(failure)
     expect(f.lastProblem()).toBeUndefined()
     expect(f.mayAttempt()).toBe(true)
+  })
+})
+
+describe('fetchAgreedCheckpoint by the servers\' time', () => {
+  const HOUR = 3600
+  /** The finalized head is thirteen minutes old by real time. */
+  const REAL_NOW = slotTimestamp(SLOT) + 780
+
+  /** As `servers`, each server's `Date` header being its own entry of `clocks`, in seconds. */
+  function dated (clocks: Record<string, number>, localNow: number, world: World = SERVED): BeaconGet {
+    const get = servers({ [A]: header(), [B]: header() }, world)
+    return async (url, heard) => {
+      const server = Object.keys(clocks).find((s) => url.startsWith(s))
+      if (server !== undefined) heard?.({ serverMs: clocks[server]! * 1000, sentAt: localNow * 1000, receivedAt: localNow * 1000 })
+      return await get(url)
+    }
+  }
+
+  async function fetchAt (localNow: number, clocks: Record<string, number> = { [A]: REAL_NOW, [B]: REAL_NOW }): Promise<{ outcome: FetchOutcome, leads: number[] }> {
+    const leads: number[] = []
+    const outcome = await fetchAgreedCheckpoint(dated(clocks, localNow), [A, B], A, localNow, { onLead: (leadMs) => leads.push(leadMs) })
+    return { outcome, leads }
+  }
+
+  it('uses the checkpoint when this computer\'s clock is an hour behind the servers\'', async () => {
+    const { outcome, leads } = await fetchAt(REAL_NOW - HOUR)
+    expect(outcome).toMatchObject({ ok: true, checkpoint: { root: ROOT, slot: SLOT } })
+    expect(leads).toEqual([HOUR * 1000 + 500])
+  })
+
+  it('uses a checkpoint a clock ahead would call too old', async () => {
+    const real = slotTimestamp(SLOT) + MAX_CHECKPOINT_AGE_SECONDS - HOUR
+    const { outcome } = await fetchAt(real + 20 * HOUR, { [A]: real, [B]: real })
+    expect(outcome).toMatchObject({ ok: true })
+  })
+
+  it.each([['ahead of', 15 * 24 * HOUR], ['behind', -15 * 24 * HOUR]])('says how far off a clock fifteen days %s the servers\' is, past what is made up for', async (_side, off) => {
+    const { outcome, leads } = await fetchAt(REAL_NOW + off)
+    expect(outcome).toEqual({ ok: false, problem: 'clock-off', leadMs: -off * 1000 })
+    expect(leads).toEqual([])
+  })
+
+  it('does not let servers move the age limit past the cap: an old head with a date a month back is refused', async () => {
+    const real = slotTimestamp(SLOT) + 30 * 24 * HOUR
+    const { outcome } = await fetchAt(real, { [A]: REAL_NOW, [B]: REAL_NOW })
+    expect(outcome).toMatchObject({ ok: false, problem: 'clock-off' })
+  })
+
+  it.each([
+    ['disagree on the time', { [A]: REAL_NOW, [B]: REAL_NOW + 600 }],
+    ['send no date', {}],
+    ['are one with a date and one without', { [A]: REAL_NOW }]
+  ])('judges by this computer\'s clock when the servers %s', async (_name, clocks) => {
+    const { outcome, leads } = await fetchAt(REAL_NOW - HOUR, clocks as Record<string, number>)
+    expect(outcome).toEqual({ ok: false, problem: 'future' })
+    expect(leads).toEqual([])
   })
 })

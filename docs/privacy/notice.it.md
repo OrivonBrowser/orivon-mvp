@@ -197,7 +197,16 @@ degli aggiornamenti, il light client di Ethereum e se interroga i server di Oriv
 `ipfs://` (il tuo nodo IPFS o i gateway pubblici), se il servizio di ricerca IPFS e il nodo Swarm
 sono attivi, l'apertura degli indirizzi `.eth.limo` come nomi `.eth`, quale tunnel è scelto, se il tunnel Nym integrato è attivo, e se tutto passa dal tunnel), mai un indirizzo o una
 cartella; e gli ultimi dieci problemi registrati da
-Orivon (tipo, ora, processo, motivo, codice di uscita), senza i loro messaggi o indirizzi. In ogni
+Orivon (tipo, ora, processo, motivo, codice di uscita), senza i loro messaggi o indirizzi; e perché i nomi `.eth` si aprono o no su questo computer: lo stato del light client di Ethereum, una parola fissa per il motivo
+dell'ultimo avvio fallito, quante volte è fallito e quanto ha impiegato per la prima sincronizzazione; da dove viene il checkpoint di
+partenza, la sua età in ore e una parola fissa per ciò che non va in esso o nell'ultimo tentativo di scaricarne uno; se l'orologio del
+computer è stato confrontato con quello dei server e di quanti secondi differisce; per ciascuno dei server Ethereum e beacon predefiniti
+di Orivon, secondo il posto nell'elenco distribuito, quante richieste ha soddisfatto, rifiutato, lasciato senza risposta, quante volte il
+suo nome non è stato trovato o non è stato raggiungibile (di un server impostato da te si dice solo che è in uso, senza contare nulla);
+l'impostazione del DNS sicuro e se ora risponde Quad9 o il DNS del tuo computer; se IPFS è letto dal tuo nodo IPFS o dai gateway, che cosa
+fa il nodo, una parola fissa per cui non è in funzione e quanti peer ha; e quante pagine `.eth` si sono aperte o non aperte in questa
+esecuzione (al nome o al contenuto), con il codice fisso dell'ultimo errore e la sua durata. Mai un nome, un indirizzo o un server impostato
+da te. In ogni
 parte di una segnalazione, il percorso della tua cartella home è sostituito da `~`.
 
 **Perché, e con quale base giuridica.** Per trovare e correggere il problema che segnali. Il tuo

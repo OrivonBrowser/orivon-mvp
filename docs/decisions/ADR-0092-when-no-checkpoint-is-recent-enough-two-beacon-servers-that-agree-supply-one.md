@@ -17,7 +17,10 @@ each, made together through Orivon's own request path (`ownFetch`, so a tunnel a
 6 s limit, when the verifier host starts (a `.eth` name typed or opened) and not before. The answer is refused
 when a server is unreachable, answers with something that is not a header, says the block is not finalized,
 or when the two differ; and when the agreed slot is dated more than 15 minutes after this computer's clock
-(`FUTURE_TOLERANCE_SECONDS`) or is itself older than the limit. After a refusal the servers are not asked again
+(`FUTURE_TOLERANCE_SECONDS`) or is itself older than the limit. Both dates are judged by the two servers' own
+time, read from the `Date` header of these same answers, when the two agree that this computer's clock is off by at
+most 24 hours (the light client's `clockLead` rule); otherwise by this computer's clock. The cap is what bounds how
+far the two servers can move the age limit. After a refusal the servers are not asked again
 for 5 minutes, then 10, doubling to an hour, and at most one attempt runs at a time. A refusal leaves the "too
 old" state as it is, with its reason named in Settings. A fetched checkpoint is shown in Settings with its date and
 the servers that gave it, until the light client stores a newer one of its own after a sync.

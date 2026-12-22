@@ -25,7 +25,9 @@ import { CONSENT_PATH, GatewayConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { checkLeaf, expectedLeafOf, sliceChunks } from './leaf-check.js'
+import { failedLoadingContent } from './sites.js'
 import type { SiteSource } from './sites.js'
+import type { EthPageLoad } from '../protocol.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
@@ -315,7 +317,7 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
   }
 }
 
-async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: ServeRoutes, consent: GatewayConsent, shell: ShellRelay | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: ServeRoutes, consent: GatewayConsent, shell: ShellRelay | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number, onEthPage?: (load: EthPageLoad) => void): Promise<void> {
   const host = hostOf(req, registry.addresses)
   if (host === undefined || (registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
@@ -359,6 +361,7 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
   let root: string | undefined
   let servedByNode = false
   const partition = partitionOf(req, host)
+  const loaded = ethPageWatch(onEthPage, registry.addresses, req, host, left.signal)
   try {
     const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req))
     root = site.root.cid
@@ -372,6 +375,7 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
     }
     // Before any file is opened: an unchanged root answers with no gateway asked.
     if (req.headers['if-none-match'] === etag) {
+      loaded()
       res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
       return
     }
@@ -417,9 +421,29 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
       return
     }
     await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan)
+    // A body that was cut after its head was sent is not an opened page.
+    if (!res.destroyed && res.statusCode < 400) loaded()
   } catch (error) {
+    loaded(error, root !== undefined)
     if (res.headersSent) res.destroy()
     else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'))
+  }
+}
+
+/**
+ * Tells `note` how a load of a `.eth` page ends, once: `opened` when its response went out, else the failure and whether the
+ * name or its content failed. A load the person left says nothing.
+ */
+function ethPageWatch (note: ((load: EthPageLoad) => void) | undefined, addresses: ProtocolAddresses, req: IncomingMessage, host: string, left: AbortSignal): (error?: unknown, proven?: boolean) => void {
+  if (note === undefined || !isDocumentLoad(req) || addresses.servedName(host)?.namespace !== '.eth') return () => {}
+  const began = performance.now()
+  let told = false
+  return (error, proven) => {
+    if (told || left.aborted) return
+    told = true
+    const ms = Math.round(performance.now() - began)
+    if (error === undefined) note({ type: 'eth-page', result: 'opened', ms })
+    else note({ type: 'eth-page', result: proven === true || failedLoadingContent(error) ? 'content' : 'name', failure: error instanceof ResolutionError ? error.failure : 'unavailable', ms })
   }
 }
 
@@ -431,13 +455,13 @@ interface ReadPlan {
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
-export function createVerifierServer (registry: ProtocolRegistry, sites: SiteSource, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: GatewayConsent = new GatewayConsent(), shell?: ShellRelay): Server {
+export function createVerifierServer (registry: ProtocolRegistry, sites: SiteSource, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: GatewayConsent = new GatewayConsent(), shell?: ShellRelay, onEthPage?: (load: EthPageLoad) => void): Server {
   // One budget for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
   const budget = new BufferBudget()
   return createServer({ key: certificate.keyPem, cert: certificate.certPem }, (req, res) => {
     // A rejection left unobserved would end the host process, and with it every protocol's page.
-    handle(registry, sites, routes, consent, shell, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
+    handle(registry, sites, routes, consent, shell, req, res, budget, bufferedResponseDeadlineMs, onEthPage).catch((error: unknown) => {
       console.error('[verifier] request failed:', error)
       if (res.headersSent) res.destroy()
       else res.writeHead(500, { 'content-type': 'text/plain' }).end('the verifier failed on this request')

@@ -1,8 +1,9 @@
 // A release whose own checkpoint has aged out renews it at run time: opening a .eth name asks two beacon servers for
 // the finalized block, uses the first block of its epoch if they agree on it and the first server serves its bootstrap,
 // and Settings says where the checkpoint came from. When they disagree it is not used, Settings says why, and the
-// servers are not asked again for a while. The beacon servers are two loopback fixtures named by the test build; the
-// release's checkpoint is taken to be 30 days old.
+// servers are not asked again for a while. With the servers' time an hour ahead of this computer's, the checkpoint is judged
+// by theirs and Settings says so. The beacon servers are two loopback fixtures named by the test build; the release's
+// checkpoint is taken to be 30 days old.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
@@ -24,13 +25,16 @@ const ROOT_HEAD = `0x${'e'.repeat(64)}`
 
 interface Beacon { readonly server: Server, readonly origin: string, readonly seen: string[] }
 
+/** How far the beacon servers' time is ahead of this computer's in the last case: what a computer an hour behind sees. */
+const HOUR_AHEAD_MS = 3_600_000
+
 /**
- * A beacon server whose finalized head is the last slot of an epoch about an hour before now, and whose block at that
+ * A beacon server, its clock `aheadMs` ahead of this computer's (its `Date` header says so), whose finalized head is the last slot of an epoch about an hour before now, and whose block at that
  * epoch's first slot is `root`, served as a bootstrap too. It records the paths asked; anything else is a 404.
  */
-async function startBeacon (root: string): Promise<Beacon> {
+async function startBeacon (root: string, aheadMs = 0, behindSeconds = 3600): Promise<Beacon> {
   const seen: string[] = []
-  const head = Math.floor((Date.now() / 1000 - 3600 - GENESIS_SECONDS) / 12) | 31
+  const head = Math.floor(((Date.now() + aheadMs) / 1000 - behindSeconds - GENESIS_SECONDS) / 12) | 31
   const first = head - 31
   const answers = new Map<string, unknown>([
     ['/eth/v1/beacon/headers/finalized', { execution_optimistic: false, finalized: true, data: { root: ROOT_HEAD, canonical: true, header: { message: { slot: String(head) } } } }],
@@ -40,6 +44,7 @@ async function startBeacon (root: string): Promise<Beacon> {
   const server = createServer((request, response) => {
     const url = request.url ?? ''
     seen.push(url)
+    response.setHeader('date', new Date(Date.now() + aheadMs).toUTCString())
     const answer = answers.get(url)
     if (answer === undefined) response.writeHead(404, { 'content-type': 'application/json' }).end('{"message":"not found"}')
     else response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
@@ -121,6 +126,32 @@ it('uses nothing when the servers disagree, says why, and does not ask them agai
       await typeEthAddress(app, 'another-name.eth')
       await delay(ABSENCE_SETTLE_MS)
       check(`a second name opened within the wait asks nobody again (${String(a.seen.length)}, ${String(b.seen.length)})`, a.seen.length === 3 && b.seen.length === 2)
+      expect(said).toBe(true)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      a.server.close()
+      b.server.close()
+    }
+  })
+}, 120_000)
+
+it('uses a checkpoint dated by the servers\' time when this computer\'s clock is an hour behind it, and says so', async () => {
+  await runPhase('checkpoint-fetch-clock-behind', async (check) => {
+    // The head is some thirteen minutes old by the servers' clock, so about 47 minutes in the future by this computer's.
+    const a = await startBeacon(ROOT_A, HOUR_AHEAD_MS, 800)
+    const b = await startBeacon(ROOT_A, HOUR_AHEAD_MS, 800)
+    let app: ElectronApplication | undefined
+    try {
+      app = await launch([a, b])
+      await waitFor(() => app?.windows().length === 2)
+      await waitForAddressBarStable(findChrome(app))
+      await typeEthAddress(app, 'checkpoint-fetch.eth')
+      await waitFor(() => a.seen.length === 3 && b.seen.length === 2, 20_000)
+      const settings = await openWeb3Settings(app)
+      let row = ''
+      const said = await waitFor(async () => { row = await checkpointRow(settings); return /fetched while a \.eth or \.og name was opened/.test(row) }, 20_000)
+      check(`the checkpoint is fetched and used (${row})`, said && !/No usable checkpoint/.test(row))
+      check(`Settings says the clock is an hour behind (${row})`, /This computer's clock is about (59|60|61) minutes behind the beacon servers'; Orivon judged the checkpoint by their time\./.test(row))
       expect(said).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)

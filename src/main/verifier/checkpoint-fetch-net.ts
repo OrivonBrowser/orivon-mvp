@@ -3,6 +3,7 @@
 // network, straight over Node's sockets instead, never a proxy or a tunnel. Tied to Electron through `net`; the rule that decides
 // what the answers are worth is checkpoint-fetch.ts.
 
+import type { ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
 import { ownFetch } from '../route/own-requests.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
@@ -21,16 +22,20 @@ let localFetch: ReturnType<typeof createLocalRpcFetch> | undefined
  * Rejects when the server cannot be reached or answers with an error status, with `NotFoundAnswer` on a 404, and with
  * `MalformedAnswer` when the body is not JSON or is too large. `local` is the address of the person's beacon server when it is
  * on this computer or their home network: a request under it is made by the local fetch, which refuses any other address. The
- * errors name the server masked, because its address may hold a key.
+ * errors name the server masked, because its address may hold a key. `heard` is told the answer's `Date` header, when it has
+ * one, with when the request left and the answer came.
  */
-export async function beaconJson (url: string, local?: string): Promise<unknown> {
+export async function beaconJson (url: string, local?: string, heard?: (reading: ClockReading) => void): Promise<unknown> {
   const init = {
     headers: { accept: 'application/json' },
+    // A cached answer would carry the time it was made, not the server's time now.
+    cache: 'no-store',
     redirect: 'error',
     credentials: 'omit',
     signal: AbortSignal.timeout(BEACON_TIMEOUT_MS)
   } as const
   let response: Response
+  const sentAt = Date.now()
   if (local !== undefined && url.startsWith(local)) {
     localFetch ??= createLocalRpcFetch()
     response = await localFetch(url, init)
@@ -38,6 +43,8 @@ export async function beaconJson (url: string, local?: string): Promise<unknown>
     const { net } = await import('electron')
     response = await ownFetch(async (target, options) => await net.fetch(target, options))(url, init)
   }
+  const serverMs = Date.parse(response.headers.get('date') ?? '')
+  if (Number.isFinite(serverMs)) heard?.({ serverMs, sentAt, receivedAt: Date.now() })
   const shown = displayEndpoint(url)
   if (response.status === 404) throw new NotFoundAnswer(`${shown} answered 404`)
   if (!response.ok) throw new Error(`${shown} answered ${String(response.status)}`)

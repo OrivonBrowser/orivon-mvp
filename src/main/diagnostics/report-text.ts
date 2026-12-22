@@ -1,5 +1,6 @@
 // "Copy as text": the report as Markdown for a GitHub issue. It leaves out the contact address, which has no
 // place on a public page, and the dump, which is binary; the rest is what the preview shows.
+import { ethNamesWords } from './eth-names-facts.js'
 import type { ReportPayload } from './report-payload.js'
 
 /** A code fence longer than any run of backticks inside the text, so the text cannot close it early. */
@@ -23,6 +24,7 @@ export function reportMarkdown (payload: ReportPayload): string {
     if (crash.stack !== '') parts.push(details('Stack', fenced(crash.stack)))
   }
   if (payload.page !== null) parts.push(`Page: ${payload.page}`)
+  if (payload.diagnostics !== null) parts.push('## .eth names', ethNamesWords(payload.diagnostics.ethNames).map((line) => `- ${line}`).join('\n'))
   if (payload.diagnostics !== null) parts.push(details('Technical details', fenced(JSON.stringify(payload.diagnostics, null, 2), 'json')))
   if (payload.log !== null) parts.push(details(`Recent log (${payload.log.length} lines)`, fenced(payload.log.join('\n'))))
   return `${parts.join('\n\n')}\n`

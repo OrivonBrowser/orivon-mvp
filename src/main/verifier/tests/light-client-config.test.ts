@@ -7,7 +7,7 @@ import type { CheckpointChoice } from '../checkpoint.js'
 const ROOT = `0x${'a'.repeat(64)}`
 const ok: CheckpointChoice = { ok: true, checkpoint: { root: ROOT, timestamp: 0 }, source: 'release', ageSeconds: 3600 }
 const orivon = effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })
-const renewal = (choice: CheckpointChoice, problem?: 'no-bootstrap') => ({ chooseForStart: () => choice, problem: () => problem })
+const renewal = (choice: CheckpointChoice, problem?: 'no-bootstrap') => ({ chooseForStart: () => choice, problem: () => problem, clockLeadMs: () => undefined })
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -44,7 +44,7 @@ describe('lightClientConfig', () => {
     let renewed = false
     const renewing = Promise.resolve().then(() => { renewed = true })
     let choseAfter = false
-    await lightClientConfig({ switchedOff: false, renewing, renewal: { chooseForStart: () => { choseAfter = renewed; return ok }, problem: () => undefined }, servers: orivon })
+    await lightClientConfig({ switchedOff: false, renewing, renewal: { chooseForStart: () => { choseAfter = renewed; return ok }, problem: () => undefined, clockLeadMs: () => undefined }, servers: orivon })
     expect(choseAfter).toBe(true)
   })
 

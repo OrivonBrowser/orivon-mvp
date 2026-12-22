@@ -54,7 +54,8 @@ export const ADAPTER_WAIT_MS = 3_000
 export class ReportState {
   info: ReportInfo | null = null
   failed = false
-  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number } | null = null
+  /** `eth`: the `.eth` facts of the report in plain words, empty without the technical details. */
+  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number, readonly eth?: readonly string[] } | null = null
   outcome: Outcome | null = null
   sending = false
   readonly choices: Choices = { crashId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false }
@@ -127,7 +128,7 @@ export class ReportState {
   async refreshPreview (): Promise<void> {
     const seq = ++this.previewSeq
     try {
-      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number } | undefined
+      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number, eth?: string[] } | undefined
       if (seq !== this.previewSeq) return
       this.preview = reply ?? null
     } catch {
