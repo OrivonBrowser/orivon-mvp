@@ -375,8 +375,11 @@ describe('a system resolver that filters', () => {
   })
 
   it('leaves a name unresolved rather than giving the filter\'s address when DNS-over-HTTPS stays silent', async () => {
-    const lookup = createNodeLookup({ endpoints: [CLOUDFLARE], fetch: async () => { throw new Error('timed out') }, system: async () => [{ address: '127.0.0.1', family: 'IPv4' }] })
-    await expect(lookup('svc.example')).rejects.toThrow('could not resolve svc.example')
+    const silent = async (): Promise<Response> => { throw new Error('timed out') }
+    const misnamed = createNodeLookup({ endpoints: [CLOUDFLARE], fetch: silent, system: async () => [{ address: FILTER, family: 'IPv4' }], certifies: async () => false })
+    await expect(misnamed('svc.example')).rejects.toMatchObject({ code: 'unreachable' })
+    const loopback = createNodeLookup({ endpoints: [CLOUDFLARE], fetch: silent, system: async () => [{ address: '127.0.0.1', family: 'IPv4' }] })
+    await expect(loopback('svc.example')).rejects.toMatchObject({ code: 'denied' })
   })
 
   it('tries DNS-over-HTTPS again after a few seconds, and only later at the longest wait', async () => {

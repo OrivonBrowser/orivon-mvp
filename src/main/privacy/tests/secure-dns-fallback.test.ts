@@ -12,8 +12,15 @@ function harness (initial: { answers: boolean, online?: boolean }) {
   const calls: string[] = []
   const logs: string[] = []
   const ticks: Array<{ task: () => void, ms: number, cancelled: boolean }> = []
-  // `ask` and `after` are set below.
-  const deps = {
+  const waiting: Array<{ task: () => void, at: number, cancelled: boolean }> = []
+  let clock = 0
+  const deps: { -readonly [K in keyof Quad9FallbackDeps]: Quad9FallbackDeps[K] } = {
+    ask: async () => { calls.push('ask'); return state.answers },
+    after: (task, ms) => {
+      const timer = { task, at: clock + ms, cancelled: false }
+      waiting.push(timer)
+      return () => { timer.cancelled = true }
+    },
     configure: (options) => { calls.push(options.secureDnsMode === 'secure' ? 'secure' : 'fallback') },
     probe: async () => { calls.push('probe'); return state.answers },
     clearCaches: async () => { calls.push('clear') },
@@ -24,14 +31,6 @@ function harness (initial: { answers: boolean, online?: boolean }) {
       ticks.push(tick)
       return () => { tick.cancelled = true }
     }
-  } as { -readonly [K in keyof Quad9FallbackDeps]: Quad9FallbackDeps[K] }
-  const waiting: Array<{ task: () => void, at: number, cancelled: boolean }> = []
-  let clock = 0
-  deps.ask = async () => { calls.push('ask'); return state.answers }
-  deps.after = (task, ms) => {
-    const timer = { task, at: clock + ms, cancelled: false }
-    waiting.push(timer)
-    return () => { timer.cancelled = true }
   }
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await Promise.resolve() }
   const fire = async (ms: number): Promise<void> => { for (const tick of ticks) if (tick.ms === ms && !tick.cancelled) tick.task(); await settle() }

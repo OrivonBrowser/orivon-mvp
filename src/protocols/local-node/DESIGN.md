@@ -18,6 +18,6 @@ hostnames, HTTP providers), never the sites a person visits.
 address or with its own server. When the system resolver was used and gave an address that is not public, or the server
 at its first address on port 443 presents a certificate for another name (`name-certificate.ts`; the chain and dates are
 not judged, and a server that offers no TLS there is left alone), `node-dns.ts` asks DNS-over-HTTPS again with 10 s for
-each endpoint, paused or not, and leaves the name unresolved when that fails too. A name with no dot is left as the
+each endpoint, paused or not, and gives no address when that fails too. A name with no dot is left as the
 system resolver gave it. This adds one TLS handshake per name, only while DoH does not answer. A tunnelled node has no
 system resolver and none of this.

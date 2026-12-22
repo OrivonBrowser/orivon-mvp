@@ -110,7 +110,7 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     try {
       return await ask(hostname, PATIENT_QUERY_TIMEOUT_MS)
     } catch {
-      throw fail('unreachable', `could not resolve ${hostname}`)
+      throw open ? fail('unreachable', `could not resolve ${hostname}`) : fail('denied', 'the node reaches public addresses only')
     }
   }
 
