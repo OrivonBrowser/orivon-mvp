@@ -169,6 +169,9 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  *   helper and unprivileged user namespaces disabled), the launch throws
  *   a clear error instead of returning a window-less app or hanging -- see
  *   waitForShellWindow's SHELL_WINDOW_WAIT_MS bound below.
+ * @param {string} [options.profileParent] An existing folder the fresh profile is made in, for a spec about the
+ *   profile's own path (letters outside ASCII, very long); the system's temporary folder otherwise, which is where
+ *   Chromium's own temporary files stay.
  * @param {(app: import('playwright').ElectronApplication) => void} [options.onLaunch] Called with the app as
  *   soon as Playwright has it, before any wait here, for a spec that listens to windows from their first load.
  * @param {boolean} [options.chrome] Default true: before returning, wait until the shell's chrome view is
@@ -214,6 +217,7 @@ export async function launchElectron ({
   chrome = true,
   webReady = true,
   freshDefaultBrowserAsk = false,
+  profileParent,
   onLaunch
 } = {}) {
   const env = { ...process.env, ...envOverrides }
@@ -283,7 +287,7 @@ export async function launchElectron ({
   if (reuseProfile !== undefined && !isOwnTempProfile(reuseProfile)) {
     throw new Error(`reuseProfile must be a profile directory this process made and kept, got ${reuseProfile}`)
   }
-  const userDataDir = reuseProfile ?? await mkdtemp(join(tmpdir(), 'orivon-test-'))
+  const userDataDir = reuseProfile ?? await mkdtemp(join(profileParent ?? tmpdir(), 'orivon-test-'))
   if (env['ORIVON_TELEMETRY_HOME'] === undefined) env['ORIVON_TELEMETRY_HOME'] = join(userDataDir, 'telemetry-home')
   // The importer lists another browser's profile where one exists: a launch looks in a home that holds none, never in
   // the machine's own, so what it shows does not depend on who runs it.

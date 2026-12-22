@@ -4,13 +4,19 @@
 // what the answers are worth is checkpoint-fetch.ts.
 
 import type { ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
+import type { WebFetch } from '../../protocols/verifier-host/egress.js'
 import { ownFetch } from '../route/own-requests.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
-import { BOOTSTRAP_SEGMENT, MalformedAnswer, NotFoundAnswer } from './checkpoint-fetch.js'
+import { BOOTSTRAP_SEGMENT, MalformedAnswer, NotFoundAnswer, RateLimited } from './checkpoint-fetch.js'
 
-/** One request's whole time to answer; a whole attempt is cut off at `ATTEMPT_DEADLINE_MS` however many requests it makes. */
-export const BEACON_TIMEOUT_MS = 6_000
+/**
+ * One request's whole time to answer; a whole attempt is cut off at `ATTEMPT_DEADLINE_MS` however many requests it makes.
+ * A satellite or poor mobile link, with round trips of 600 ms and lost packets, spends several seconds on the name lookup,
+ * the handshakes and their retransmissions before the answer starts. A silent server does not cost this long when others
+ * agree (`GRACE_MS`).
+ */
+export const BEACON_TIMEOUT_MS = 15_000
 /** A finalized header is about a kilobyte: anything far beyond that is not one. */
 export const MAX_ANSWER_BYTES = 64 * 1024
 /** A bootstrap carries a 512-key sync committee and is about 55 kilobytes. */
@@ -44,9 +50,12 @@ export async function beaconJson (url: string, local?: string, heard?: (reading:
     response = await ownFetch(async (target, options) => await net.fetch(target, options))(url, init)
   }
   const serverMs = Date.parse(response.headers.get('date') ?? '')
-  if (Number.isFinite(serverMs)) heard?.({ serverMs, sentAt, receivedAt: Date.now() })
+  if (Number.isFinite(serverMs)) heard?.({ serverMs, sentAt, receivedAt: Date.now(), server: new URL(url).hostname })
   const shown = displayEndpoint(url)
   if (response.status === 404) throw new NotFoundAnswer(`${shown} answered 404`)
+  if (response.status === 429) throw new RateLimited(`${shown} answered 429`, retryAfterMs(response.headers.get('retry-after')))
+  // A checkpoint server says 500 "block not found" for a slot it has no block for.
+  if (response.status === 500 && url.endsWith('/root') && (await readCapped(response, MAX_ANSWER_BYTES)).includes('block not found')) throw new NotFoundAnswer(`${shown} has no block there`)
   if (!response.ok) throw new Error(`${shown} answered ${String(response.status)}`)
   const text = await readCapped(response, url.includes(BOOTSTRAP_SEGMENT) ? MAX_BOOTSTRAP_BYTES : MAX_ANSWER_BYTES)
   try {
@@ -54,6 +63,26 @@ export async function beaconJson (url: string, local?: string, heard?: (reading:
   } catch {
     throw new MalformedAnswer(`${shown} did not answer with JSON`)
   }
+}
+
+/** The fetch a clock reading of a light client's server is made with: the same path as `beaconJson`, a server in `local` straight over Node's sockets. */
+export function clockFetch (local: readonly string[]): WebFetch {
+  const localOrigins = new Set(local.map((url) => new URL(url).origin))
+  return async (url, init) => {
+    const options = { ...init, cache: 'no-store', redirect: 'error', credentials: 'omit' } as const
+    if (localOrigins.has(new URL(url).origin)) {
+      localFetch ??= createLocalRpcFetch()
+      return await localFetch(url, options)
+    }
+    const { net } = await import('electron')
+    return await ownFetch(async (target, sent) => await net.fetch(target, sent))(url, options)
+  }
+}
+
+/** A `Retry-After` given in seconds; a date is left to the default wait. */
+function retryAfterMs (header: string | null): number | undefined {
+  const seconds = header === null ? Number.NaN : Number(header.trim() || Number.NaN)
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined
 }
 
 async function readCapped (response: Response, limit: number): Promise<string> {

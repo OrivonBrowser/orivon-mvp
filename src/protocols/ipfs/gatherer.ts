@@ -20,6 +20,7 @@ import type { RoutePace } from '../route-pace.js'
 import { followPointer } from './pointers.js'
 import type { PointerResolvers } from './pointers.js'
 import { openPath } from './unixfs.js'
+import type { RootType } from './unixfs.js'
 import { checkCidAccepted } from './verify-block.js'
 
 export interface IpfsGathererOptions {
@@ -29,6 +30,8 @@ export interface IpfsGathererOptions {
   readonly ipnsNameServices?: readonly string[] | (() => readonly string[])
   readonly resolveTxt: ResolveTxt
   readonly ipnsSequences: SequenceStore
+  /** The time IPNS records are judged by (`IpnsSources.now`). */
+  readonly ipnsNow?: () => number
   readonly limits?: Partial<IpfsLimits>
   /**
    * `gateways` is the one node Orivon runs on this computer, not public gateways: its mounts say so, a bad answer
@@ -99,7 +102,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
   const resolversFor = (fetch: Fetch): PointerResolvers => ({
     ipns: async (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => {
       const named = options.ipnsNameServices
-      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [] }, options.ipnsSequences, limits, signal, onRefusal)
+      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [], ...(options.ipnsNow !== undefined && { now: options.ipnsNow }) }, options.ipnsSequences, limits, signal, onRefusal)
       // A node that found no record answers the same for as long as it remembers the miss, as it does for a block.
       return limits.blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(limits.blockRetry, pool.route), () => pool.now(), signal)
     },
@@ -125,6 +128,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       }
       const pointers: PointerStep[] = [{ step: 'contenthash', name, pointer: record.pointer, provenance: record.provenance }, ...steps]
       let failedResource: string | undefined
+      const rootType: RootType = {}
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
       const noteFailure = (error: unknown, path: string): never => {
@@ -140,7 +144,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         async open (path, range, openSignal = signal, behind = false) {
           let file
           try {
-            file = await openPath(behind ? source.behind() : source, root, path, range, openSignal, onRefusal)
+            file = await openPath(behind ? source.behind() : source, root, path, range, openSignal, onRefusal, rootType)
           } catch (error) {
             return noteFailure(error, path)
           }

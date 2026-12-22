@@ -16,6 +16,8 @@ export interface EthServerValues {
 export interface EthServers {
   readonly executionRpcs: readonly string[]
   readonly consensusRpc: string
+  /** Orivon's other beacon servers, asked when the one above gives no answer; none beside one the person named. */
+  readonly consensusFallbackRpcs: readonly string[]
   /** Of the two above, the ones on this computer or a home network: reached directly, never through a proxy or a tunnel. */
   readonly localEndpoints: readonly string[]
   /** Which field is the person's. A field they left empty stays Orivon's. */
@@ -30,13 +32,14 @@ export function effectiveEthServers (values: EthServerValues): EthServers {
   const beacon = values.choice === 'custom' ? values.beacon.trim().replace(/\/+$/, '') : ''
   const executionRpcs = rpcs.length > 0 ? rpcs : DEFAULT_ENDPOINTS.executionRpcs
   const consensusRpc = beacon !== '' ? beacon : DEFAULT_ENDPOINTS.consensusRpc
+  const consensusFallbackRpcs = beacon !== '' ? [] : DEFAULT_ENDPOINTS.consensusFallbackRpcs
   const localEndpoints = [...new Set([...executionRpcs, consensusRpc].filter((url) => isLocalLiteral(new URL(url).hostname)))]
-  return { executionRpcs, consensusRpc, localEndpoints, own: { execution: rpcs.length > 0, consensus: beacon !== '' } }
+  return { executionRpcs, consensusRpc, consensusFallbackRpcs, localEndpoints, own: { execution: rpcs.length > 0, consensus: beacon !== '' } }
 }
 
 /** Whether a request would go to the same servers, in the same order: what decides that the host must start again. */
 export function sameEthServers (a: EthServers, b: EthServers): boolean {
-  return a.consensusRpc === b.consensusRpc && a.executionRpcs.length === b.executionRpcs.length && a.executionRpcs.every((url, index) => url === b.executionRpcs[index])
+  return a.consensusRpc === b.consensusRpc && a.consensusFallbackRpcs.join() === b.consensusFallbackRpcs.join() && a.executionRpcs.length === b.executionRpcs.length && a.executionRpcs.every((url, index) => url === b.executionRpcs[index])
 }
 
 /**

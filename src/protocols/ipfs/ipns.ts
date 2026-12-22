@@ -68,6 +68,8 @@ async function readNameServiceRecord (origin: string, key: string, fetch: Fetch,
 }
 
 export interface IpnsSources {
+  /** The time a record's validity is judged by: this computer's, corrected by a measured lead where one is known. Absent: this computer's. */
+  readonly now?: () => number
   readonly pool: GatewayPool
   /** Asked after the gateways: some names publish their record only there. */
   readonly nameServices: readonly string[]
@@ -106,6 +108,24 @@ async function gatewaysToAsk (pool: GatewayPool, timeoutMs: number, signal: Abor
   return after.length > 0 ? after : pool.usable()
 }
 
+/**
+ * `ipnsValidator`, with the record's end of life judged by `now`. The package reads this computer's clock, and checks the
+ * validity last, so its "expired" means everything else passed; it is judged again here either way, so a record the
+ * local clock still allows is refused when `now` is past it.
+ */
+async function checkRecord (routingKey: Uint8Array, bytes: Uint8Array, now: () => number): Promise<void> {
+  try {
+    await ipnsValidator(routingKey, bytes)
+  } catch (error) {
+    if ((error as { name?: unknown }).name !== 'RecordExpiredError') throw error
+  }
+  if (!(Date.parse(unmarshalIPNSRecord(bytes).validity) >= now())) throw new RecordExpired('record has expired')
+}
+
+class RecordExpired extends Error {
+  override readonly name = 'RecordExpiredError'
+}
+
 /** Returns the highest sequence among the records verified within `IPNS_SETTLE_GRACE_MS` of the first (sooner once
  * no source is left to ask). Throws a ResolutionError: `unverifiable` once a source has lied or every
  * record offered is older than one seen before, otherwise `unavailable`. */
@@ -129,7 +149,7 @@ export async function resolveIpnsKey (
       return { kind: 'failed', retryable: false, reason: (error as Error).message }
     }
     try {
-      await ipnsValidator(routingKey, bytes)
+      await checkRecord(routingKey, bytes, sources.now ?? Date.now)
     } catch (error) {
       const name = (error as { name?: unknown }).name
       if (typeof name === 'string' && FORGED.has(name)) {

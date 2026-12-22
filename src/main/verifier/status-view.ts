@@ -4,11 +4,12 @@
 
 import { MAX_CHECKPOINT_AGE_SECONDS } from './checkpoint.js'
 import type { CheckpointChoice } from './checkpoint.js'
-import type { FetchProblem } from './checkpoint-fetch.js'
+import type { FetchProblem, ToldSilence } from './checkpoint-fetch.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import type { LightClientState } from '../../protocols/verifier-host/protocol.js'
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
+import { wrongDateReason } from '../../protocols/verifier-host/light-client/cert-dates.js'
 import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
 
 export interface LightClientView {
@@ -44,6 +45,8 @@ export interface VerifierFacts {
   readonly checkpoint: CheckpointChoice | undefined
   /** Why the last try to fetch a fresh checkpoint failed, until one succeeds. */
   readonly checkpointFetchProblem?: FetchProblem
+  /** The beacon servers the last try got nothing from. */
+  readonly checkpointSilentServers?: readonly ToldSilence[]
   /** How far this computer's clock is behind the beacon servers', negative when ahead, as measured for the checkpoint. */
   readonly checkpointClockLeadMs?: number
   readonly hostDown: string | undefined
@@ -58,6 +61,8 @@ export interface VerifierFacts {
   readonly endpoints: {
     readonly executionRpcs: readonly string[]
     readonly consensusRpc: string
+    /** Beacon servers asked when the one above gives no answer. */
+    readonly consensusFallbackRpcs?: readonly string[]
     /** The servers asked together for a fresh checkpoint when the release's and the stored one are both too old. */
     readonly checkpointBeaconApis?: readonly string[]
     readonly gateways: readonly string[]
@@ -69,7 +74,7 @@ export interface VerifierFacts {
   }
 }
 
-const ORIVONS_SERVERS: ReadonlySet<string> = new Set([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc])
+const ORIVONS_SERVERS: ReadonlySet<string> = new Set([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc, ...DEFAULT_ENDPOINTS.consensusFallbackRpcs])
 
 /** An Ethereum server as Settings lists it. One of Orivon's own is public and shows whole; any other is masked, because an address the person typed may hold a key. */
 const listedServer = (url: string): string => ORIVONS_SERVERS.has(url) ? url : displayEndpoint(url)
@@ -91,16 +96,25 @@ function age (seconds: number): string {
 
 const SOURCE_WORDS = { release: 'shipped with this release', 'this-install': 'last verified on this computer', fetched: 'fetched from beacon servers' } as const
 
+const SILENCE_WORDS = { unreachable: 'did not answer', 'rate-limited': 'asked to be asked less often', malformed: 'gave an answer that could not be read' } as const
+
+const silences = (silent: readonly ToldSilence[]): string => silent.map(({ name, problem }) => `${name} ${SILENCE_WORDS[problem]}`).join(', ')
+
+/** `problem` with the servers it is about named, when they are known. */
+const naming = (words: string, silent: readonly ToldSilence[]): string => silent.length === 0 ? words : `${words} (${silences(silent)})`
+
 /** Why a try to fetch a fresh checkpoint came to nothing, as the end of a sentence. `ownBeacon`: the beacon server the light client bootstraps from is the person's. */
-function fetchFailure (problem: FetchProblem, ownBeacon: boolean, leadMs?: number): string {
+function fetchFailure (problem: FetchProblem, ownBeacon: boolean, leadMs?: number, silent: readonly ToldSilence[] = []): string {
   switch (problem) {
-    case 'unreachable': return 'a beacon server did not answer'
-    case 'malformed': return 'a beacon server gave an answer that could not be read'
+    case 'unreachable': return naming('too few beacon servers answered', silent)
+    case 'rate-limited': return naming('too few beacon servers answered, because a server limits how often it is asked', silent)
+    case 'malformed': return naming('too few beacon servers gave an answer that could be read', silent)
     case 'not-finalized': return 'a beacon server gave a block that is not finalized'
     case 'disagree': return 'the beacon servers did not give the same answer'
     case 'future': return "the checkpoint the beacon servers gave is dated after this computer's clock, which may be set behind"
     case 'too-old': return "the checkpoint the beacon servers gave is older than a checkpoint may be, which suggests this computer's clock is ahead"
     case 'clock-off': return `this computer's clock is ${leadMs === undefined ? 'far from the beacon servers\'' : `about ${clockOff(leadMs, 'the beacon')}`}, more than Orivon makes up for; set it in the system's date and time settings`
+    case 'wrong-date': return wrongDateReason()
     case 'too-few-servers': return 'fewer than two beacon servers are set'
     case 'no-bootstrap': return `${beaconServer(ownBeacon)} would not start the light client from any recent finalized block`
   }
@@ -131,31 +145,37 @@ function clockOff (leadMs: number, whose = 'the'): string {
 }
 
 function hostsOf (urls: readonly string[]): string {
-  return urls.map((url) => { try { return new URL(url).hostname } catch { return url } }).join(' and ')
+  const hosts = urls.map((url) => { try { return new URL(url).hostname } catch { return url } })
+  return hosts.length < 3 ? hosts.join(' and ') : `${hosts.slice(0, -1).join(', ')} and ${hosts.at(-1) ?? ''}`
 }
+
+/** When a failed fetch is tried again: a person asking ends the wait (checkpoint-renewal.ts). */
+const TRIED_AGAIN = 'Opening a .eth or .og address again asks them again, at most once every 10 seconds'
+
 
 function utcMinute (seconds: number): string {
   return `${new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 
 /** Why no checkpoint can be used, and what fixes it, as one sentence for Settings and the error page. */
-export function checkpointProblem (choice: Extract<CheckpointChoice, { ok: false }>, fetchProblem?: FetchProblem, ownBeacon = false, clockLeadMs?: number): string {
+export function checkpointProblem (choice: Extract<CheckpointChoice, { ok: false }>, fetchProblem?: FetchProblem, ownBeacon = false, clockLeadMs?: number, silent: readonly ToldSilence[] = []): string {
+  if (fetchProblem === 'wrong-date') return fetchFailure(fetchProblem, ownBeacon)
   if (choice.problem === 'clock-behind' && fetchProblem === 'clock-off') return fetchFailure(fetchProblem, ownBeacon, clockLeadMs)
   if (choice.problem === 'clock-behind') return "this computer's clock is behind the checkpoint shipped with this release, so its age cannot be judged. Setting the clock right lets the light client start"
   const tried = fetchProblem === undefined
-    ? 'Opening a .eth or .og name asks two beacon servers for a fresh one'
-    : `A fresh one could not be fetched from the beacon servers: ${fetchFailure(fetchProblem, ownBeacon, clockLeadMs)}`
+    ? 'Opening a .eth or .og name asks beacon servers for a fresh one'
+    : `A fresh one could not be fetched from the beacon servers: ${fetchFailure(fetchProblem, ownBeacon, clockLeadMs, silent)}. ${TRIED_AGAIN}`
   if (choice.problem === 'not-served') return `${beaconServer(ownBeacon)} would not start the light client from the newest checkpoint (${SOURCE_WORDS[choice.source]}). ${tried}. Installing a newer release brings one too`
   if (choice.skippedUnserved === true) return `a newer checkpoint has no bootstrap on ${beaconServer(ownBeacon)}, and the newest one it would start from (${SOURCE_WORDS[choice.source]}) is ${age(choice.ageSeconds)} old, past the ${age(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be. ${tried}. Installing a newer release brings one too`
   return `the newest checkpoint (${SOURCE_WORDS[choice.source]}) is ${age(choice.ageSeconds)} old, past the ${age(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be. ${tried}. Installing a newer release brings one too; if this computer's clock is wrong, setting it right may be enough`
 }
 
-function checkpointLine (choice: CheckpointChoice | undefined, fetchProblem: FetchProblem | undefined, ownBeacon: boolean, leadMs: number | undefined): string {
+function checkpointLine (choice: CheckpointChoice | undefined, fetchProblem: FetchProblem | undefined, ownBeacon: boolean, leadMs: number | undefined, silent: readonly ToldSilence[]): string {
   if (choice === undefined) return 'No checkpoint chosen.'
-  if (!choice.ok) return `No usable checkpoint: ${checkpointProblem(choice, fetchProblem, ownBeacon, leadMs)}.`
+  if (!choice.ok) return `No usable checkpoint: ${checkpointProblem(choice, fetchProblem, ownBeacon, leadMs, silent)}.`
   const judged = leadMs === undefined || fetchProblem === 'clock-off' ? '' : ` This computer's clock is about ${clockOff(leadMs, 'the beacon')}; Orivon judged the checkpoint by their time.`
   if (choice.source === 'fetched' && choice.fetchedFrom !== undefined) {
-    return `Checkpoint ${age(choice.ageSeconds)} old, dated ${utcMinute(choice.checkpoint.timestamp)}. It was fetched while a .eth or .og name was opened, because none stored here was recent enough; ${hostsOf(choice.fetchedFrom)} gave the same answer.${judged}`
+    return `Checkpoint ${age(choice.ageSeconds)} old, dated ${utcMinute(choice.checkpoint.timestamp)}. It was fetched while a .eth or .og name was opened, because none stored here was recent enough; ${hostsOf(choice.fetchedFrom)} gave the same answer.${silent.length === 0 ? '' : ` ${silences(silent)}.`}${judged}`
   }
   return `Checkpoint ${age(choice.ageSeconds)} old, ${SOURCE_WORDS[choice.source]}.${judged}`
 }
@@ -166,7 +186,7 @@ function summaryOf (facts: VerifierFacts, now: number): { state: LightClientView
   if (facts.switchedOff) return { state: 'off', summary: 'Switched off. No .eth or .og name can be verified, so none loads.' }
   if (facts.checkpoint !== undefined && !facts.checkpoint.ok) {
     const ownBeacon = facts.ownServers?.consensus === true
-    const note = (facts.checkpoint.problem !== 'clock-behind' || facts.checkpointFetchProblem === 'clock-off') && facts.checkpointFetchProblem !== undefined ? ` A fresh one could not be fetched: ${fetchFailure(facts.checkpointFetchProblem, ownBeacon, facts.checkpointClockLeadMs)}.` : ''
+    const note = (facts.checkpoint.problem !== 'clock-behind' || facts.checkpointFetchProblem === 'clock-off' || facts.checkpointFetchProblem === 'wrong-date') && facts.checkpointFetchProblem !== undefined ? ` A fresh one could not be fetched: ${fetchFailure(facts.checkpointFetchProblem, ownBeacon, facts.checkpointClockLeadMs, facts.checkpointSilentServers)}.` : ''
     const refused = facts.checkpoint.problem === 'not-served' || (facts.checkpoint.problem === 'too-old' && facts.checkpoint.skippedUnserved === true)
     return { state: 'failed', summary: refused ? `Not running: ${beaconServer(ownBeacon)} would not start it from the checkpoint it was given, and no other is at hand.${note}` : `Not started: it needs a recent checkpoint to start from.${note}` }
   }
@@ -195,13 +215,13 @@ export function lightClientView (facts: VerifierFacts, now: number): LightClient
     ...(head !== undefined && { block: head.block, headAt: head.at }),
     ...(facts.checkpoint?.ok === true && { checkpointAgeSeconds: facts.checkpoint.ageSeconds }),
     ...(facts.checkpoint?.ok === true && facts.checkpoint.source === 'fetched' && { checkpointFetched: true as const }),
-    checkpoint: checkpointLine(facts.checkpoint, facts.checkpointFetchProblem, facts.ownServers?.consensus === true, facts.checkpointClockLeadMs),
+    checkpoint: checkpointLine(facts.checkpoint, facts.checkpointFetchProblem, facts.ownServers?.consensus === true, facts.checkpointClockLeadMs, facts.checkpointSilentServers ?? []),
     about: ABOUT,
     ...(facts.swarmNode !== undefined && { swarmNode: swarmNodeView(facts.swarmNode) }),
     ...(facts.ipfsNode !== undefined && { ipfsNode: ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService) }),
     endpoints: [
       { label: facts.ownServers?.execution === true ? 'Your Ethereum RPCs' : 'Ethereum RPCs', urls: facts.endpoints.executionRpcs.map(listedServer) },
-      { label: facts.ownServers?.consensus === true ? 'Your beacon server' : 'Beacon API', urls: [listedServer(facts.endpoints.consensusRpc)] },
+      { label: facts.ownServers?.consensus === true ? 'Your beacon server' : 'Beacon API', urls: [facts.endpoints.consensusRpc, ...(facts.endpoints.consensusFallbackRpcs ?? [])].map(listedServer) },
       ...(facts.endpoints.checkpointBeaconApis === undefined ? [] : [{ label: 'Beacon servers for a fresh checkpoint, asked only when none is recent enough', urls: facts.endpoints.checkpointBeaconApis }]),
       ...(facts.ipfsNode === undefined
         ? [{ label: 'IPFS gateways', urls: facts.endpoints.gateways }]

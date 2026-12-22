@@ -206,8 +206,9 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
     if (parsed.protocol !== 'https:') throw new Error(`direct fetch only reaches https, not ${parsed.protocol}`)
     if (parsed.port !== '' && !fixture) throw new Error(`direct fetch only reaches port 443, not ${parsed.port}`)
     const method = (init?.method ?? 'GET').toUpperCase()
-    const allowed = allowPost ? 'GET/HEAD/POST' : 'GET/HEAD'
-    if (method !== 'GET' && method !== 'HEAD' && !(allowPost && method === 'POST')) throw new Error(`direct fetch only supports ${allowed}, not ${method}`)
+    const allowed = allowPost ? 'GET/HEAD/OPTIONS/POST' : 'GET/HEAD/OPTIONS'
+    // OPTIONS is what a clock is read with (light-client/clock.ts).
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && !(allowPost && method === 'POST')) throw new Error(`direct fetch only supports ${allowed}, not ${method}`)
     if (addresses.length === 0) throw new Error('direct fetch given no pinned address')
     const refused = addresses.find((address) => !dialable(address, fixture))
     if (refused !== undefined) throw new Error(`direct fetch refuses to dial ${refused}: not a canonical public unicast address`)

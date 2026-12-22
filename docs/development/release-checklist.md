@@ -238,6 +238,9 @@ forgotten.
       Release workflow refuses a checkpoint over 7 days old, because the app refuses one over 14;
       an install of a release past that fetches a fresh one from two beacon servers when they are
       reachable and agree, and verifies no `.eth` name when they are not.
+- [ ] **The eth canary is green on the release candidate** ([`scripts/ci/README.md`](../../scripts/ci/README.md) section
+      The eth canary): run the workflow on the branch or `main` about to be tagged and read its table. A red row is a
+      computer on which this release would open no `.eth` name; its release jobs speak of the previous release.
 - [ ] **The `.og` census is cut again, just before the tag:** `node scripts/data/og-census/run.mjs --validate` takes about an hour and replaces `src/protocols/og/census.json`; commit it ([`scripts/data/og-census/README.md`](../../scripts/data/og-census/README.md)).
 - [ ] `npm run typecheck && npm test && npm run check:natives && npm run check:contracts` green.
 - [ ] CI green on `main`. The Release workflow's `ublock` job runs the uBlock Origin spec before any package is built; a red one means the Electron this release ships does not run the extension ([`testing.md`](testing.md) section Electron upgrades).

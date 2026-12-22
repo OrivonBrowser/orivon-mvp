@@ -380,3 +380,34 @@ describe('followPointer', () => {
     await expect(followPointer({ kind: 'unsupported', protocol: 'arweave' }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported' })
   })
 })
+
+describe('resolveIpnsKey: a record\'s end of life is judged by the time given', () => {
+  const DAY = 86_400_000
+
+  async function resolveAt (lifetimeMs: number, offsetMs: number, tamper = false): Promise<bigint> {
+    const { key, name } = await ipnsKey()
+    // Signed by another key than the name's, it is no record of this name at all.
+    const signer = tamper ? (await ipnsKey()).key : key
+    const record = marshalIPNSRecord(await createIPNSRecord(signer, `/ipfs/${dag.root.toString()}`, 1n, lifetimeMs))
+    const fetch: Fetch = async () => new Response(record as Uint8Array<ArrayBuffer>)
+    const pool = new GatewayPool([A], 4, Date.now)
+    const found = await resolveIpnsKey(name, fetch, { pool, nameServices: [], now: () => Date.now() + offsetMs }, memorySequenceStore(), LIMITS, signal, () => {})
+    return found.sequence
+  }
+
+  it('takes a record this computer\'s clock calls expired and the time given does not', async () => {
+    await expect(resolveAt(-DAY, -2 * DAY)).resolves.toBe(1n)
+  })
+
+  it('refuses a record the time given is past, though this computer\'s clock allows it', async () => {
+    await expect(resolveAt(DAY, 2 * DAY)).rejects.toThrow(/expired/)
+  })
+
+  it('refuses a record that is expired by both', async () => {
+    await expect(resolveAt(-DAY, 0)).rejects.toThrow(/expired/)
+  })
+
+  it('refuses a broken record that is also expired', async () => {
+    await expect(resolveAt(-DAY, -2 * DAY, true)).rejects.toMatchObject({ failure: 'unverifiable' })
+  })
+})

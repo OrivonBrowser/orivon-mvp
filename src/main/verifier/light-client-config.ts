@@ -3,7 +3,7 @@
 
 import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
 import type { CheckpointChoice } from './checkpoint.js'
-import type { FetchProblem } from './checkpoint-fetch.js'
+import type { FetchProblem, ToldSilence } from './checkpoint-fetch.js'
 import { ethServersLine } from './eth-servers.js'
 import type { EthServers } from './eth-servers.js'
 import { checkpointProblem } from './status-view.js'
@@ -12,7 +12,7 @@ export interface LightClientConfigDeps {
   readonly switchedOff: boolean
   /** The renewal of the checkpoint under way, if one: the choice is made after it ends. */
   readonly renewing: Promise<void> | undefined
-  readonly renewal: { readonly chooseForStart: () => CheckpointChoice, readonly problem: () => FetchProblem | undefined, readonly clockLeadMs: () => number | undefined }
+  readonly renewal: { readonly chooseForStart: () => CheckpointChoice, readonly problem: () => FetchProblem | undefined, readonly clockLeadMs: () => number | undefined, readonly silent?: () => readonly ToldSilence[] }
   readonly servers: EthServers
 }
 
@@ -24,11 +24,12 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
   if (line !== undefined) console.log(`[verifier] ${line}`)
   await deps.renewing
   const choice = deps.renewal.chooseForStart()
-  if (!choice.ok) return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus, deps.renewal.clockLeadMs())}` }
+  if (!choice.ok) return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus, deps.renewal.clockLeadMs(), deps.renewal.silent?.())}` }
   return {
     lightClient: {
       executionRpcs: servers.executionRpcs,
       consensusRpc: servers.consensusRpc,
+      ...(servers.consensusFallbackRpcs.length > 0 && { consensusFallbackRpcs: servers.consensusFallbackRpcs }),
       checkpoint: choice.checkpoint.root,
       ...(servers.localEndpoints.length > 0 && { localEndpoints: servers.localEndpoints }),
       ...(servers.own.execution || servers.own.consensus ? { ownServers: servers.own } : {})
