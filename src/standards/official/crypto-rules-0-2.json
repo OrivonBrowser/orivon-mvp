@@ -684,7 +684,7 @@
                       },
                       "contract": {
                         "kind": "string",
-                        "maxLength": 256
+                        "maxLength": 262144
                       },
                       "siblings": {
                         "kind": "array",
