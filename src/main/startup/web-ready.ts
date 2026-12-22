@@ -8,6 +8,8 @@ let open = false
 let release: () => void = () => {}
 const ready = new Promise<void>((resolve) => { release = resolve })
 exposeWebReady(ready)
+let endTail: () => void = () => {}
+const tailEnded = new Promise<void>((resolve) => { endTail = resolve })
 
 interface Hold {
   readonly what: string
@@ -51,10 +53,16 @@ export function webContentReady (): Promise<void> {
   return ready
 }
 
+/** Settles once the start's tail has ended: every session routed, every extension loaded, every installed app served. A web page may still wait for a hold then; what needs only the tail does not. */
+export function startTailEnded (): Promise<void> {
+  return tailEnded
+}
+
 /** Lets web pages load once every hold is met (`holdWebContent`), and runs what waited for it, in the order it asked. The start calls it once, when the route and the extensions are in place; a second call does nothing. */
 export function openWebContent (): void {
   if (opening) return
   opening = true
+  endTail()
   const letIn = (): void => { open = true; release() }
   const afterHolds = (): void => {
     const delay = webReadyDelayMs()

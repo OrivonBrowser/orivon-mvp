@@ -12,7 +12,7 @@ import { expect } from 'vitest'
 import { clickAddressBarRetrying } from './e2e-helpers.js'
 import { launchElectron } from './launch-electron.mjs'
 import { prepareWindow } from './qa-visual.js'
-import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from './smoke-helpers.mjs'
+import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForChromeView, waitForTab } from './smoke-helpers.mjs'
 
 export const QA_TEST_TIMEOUT_MS = 90_000
 
@@ -53,6 +53,16 @@ export async function launchShell (options: Parameters<typeof launchElectron>[0]
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
   if (options.scheme !== undefined && options.chrome !== false) await prepareWindow(app)
   return { app, chrome: findChrome(app) }
+}
+
+/** A launch that ends with the window, not the page: its chrome has no tab yet when what the first tab shows (a restored session, an address the start was given) waits for the gate on web pages. */
+export async function launchWindowOnly (options: Parameters<typeof launchElectron>[0]): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const app = await launchElectron({ appPath: '.', ...options, args: [HERMETIC_RESOLVER, ...(options?.args ?? [])], chrome: false, webReady: false })
+  // The helper's JSDoc leaves its result typed as undefined: it is the chrome page.
+  const chrome = await waitForChromeView(app) as unknown as Page | undefined
+  if (chrome === undefined) throw new Error('the first window has no chrome view')
+  await chrome.waitForSelector('#address', { state: 'attached' })
+  return { app, chrome }
 }
 
 /** Writes the per-site answers a profile starts with (`site-settings.json`), for a `seedProfile`: `sites` is origin -> kind -> answer. */

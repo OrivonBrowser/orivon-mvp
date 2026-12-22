@@ -10,7 +10,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { html, launchShell, startServer } from '../support/qa-helpers.js'
+import { html, launchShell, launchWindowOnly, startServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, evaluateRetrying, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { siteRows } from '../integrations/preinstalled-support.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
@@ -89,7 +89,7 @@ it('shows the window and opens Settings before any package is added, and loads a
 }, TEST_TIMEOUT_MS)
 
 it('opens the link a start was given, and one a second start hands over, once the package that claims its scheme is added', async () => {
-  const { app, chrome } = await launchShell({ args: [link('start.example')], env: { ORIVON_TEST_PACKETS_HOLD_MS: String(HOLD_MS) }, webReady: false })
+  const { app, chrome } = await launchWindowOnly({ args: [link('start.example')], env: { ORIVON_TEST_PACKETS_HOLD_MS: String(HOLD_MS) } })
   try {
     const userData = profileDirOf(app) as string
     expect(await secondStart([link('second.example')], userData)).toBe(0)

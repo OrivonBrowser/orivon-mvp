@@ -53,7 +53,7 @@ apps sits behind the window instead of in front of it. Until it ends an app is n
 asked "is this origin an app?" would answer "a website". What asks is a tab, a page, a link or a launch, and each is behind the
 gate or the end of the start (`openWebContent` opens it only when the tail ends, a launch request is answered after
 `endStart`); or it is one of the Settings domains that read or change the apps (`apps`, `route`, `privacy`, `sites`), which
-answer only once the gate has opened ([`../pages/after-start-tail.ts`](../pages/after-start-tail.ts)); or it reads the grants on
+answer only once the tail has ended, whatever web pages still wait for ([`../pages/after-start-tail.ts`](../pages/after-start-tail.ts)); or it reads the grants on
 disk beside the live ones (the Settings lists, the watches of a grant change), as it does for an app not opened in this run. The
 serving of an allowed app whose pin never landed is the resume (`../install/first-visit.ts`'s `resume`), the app-install
 subsystem's `afterWindow`, listed after the loader's: it runs after the restore and after the route's and the extensions' tails,
