@@ -3,7 +3,7 @@
 // `setTimeout`; an `AsyncLocalStorage` store that follows `run` into a timer, an interval, an immediate, a tick and a microtask;
 // `AsyncResource#bind`; and `asyncWrapProviders`. Each step returns its own error rather than throwing, so a red test names the
 // call that failed. A case waits for an event, and never for a stretch of the clock. Run under Node 24 itself this file gives the
-// same answers to every case but the ones the spec marks Orivon's (a store that is lost after an `await` or in a `.then`).
+// same answers to every case.
 
 import { AsyncLocalStorage, AsyncResource, asyncWrapProviders, createHook, executionAsyncId, triggerAsyncId } from 'async_hooks'
 import process from 'process'
@@ -281,11 +281,11 @@ async function storage (): Promise<NonNullable<AsyncHooksResults['storage']>> {
   const twoStorages = store.run('one', () => other.run('two', () => ({ first: read(), second: read(other) })))
   const bound = store.run('captured', () => AsyncLocalStorage.bind(() => read()))
   const boundFunction = { called: store.run('elsewhere', () => bound()), outside: read() }
-  const afterAwait = await store.run('lost', async () => {
+  const afterAwait = await store.run('awaited', async () => {
     await Promise.resolve()
     return read()
   })
-  const inThen = await store.run('lost', async () => await Promise.resolve().then(() => read()))
+  const inThen = await store.run('thenned', async () => await Promise.resolve().then(() => read()))
   store.disable()
   const disabled = store.run('after disable', () => read())
   return {

@@ -17,6 +17,7 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`tls-server-takes-sni-callback`** (was `tls-server-refuses-sni-callback-by-name`), **`page-sync-fs-writes-land`**, **`electron-dialog-paths-read-and-write-the-pick`**, **`electron-clipboard-reads-the-pasted-text`**, **`node-fs-stats-glob-readv-and-cp-answer-as-node-does`**, **`fork-runs-module-in-worker`**, **`node-events-on-iterator-listener-limits-and-captured-rejections`**, **`node-vm-contexts-scripts-timeout-and-this-context`**, **`node-module-require-packages-resolve-hooks-typescript-and-source-maps`**, **`node-repl-domain-v8-test-inspector-and-small-modules`**, **`node-async-hooks-create-hook-resources-timers-and-storage`** and **`node-sqlite-sessions-changesets-backup-locking-and-statements`**: reworded. Each row, and its spec, now says what holds with a `@orivon/shim` that has the behaviour and what holds with one that does not, so both are proven. The shim this repository pins is unchanged. Apps change nothing. Recheck: none.
 - **`contracts/handles.ts`**: a file handle opened to append writes at the end of the file whatever `position` or `start` it is given, on every system, and each byte counts against `fs.quotaBytes`. On macOS a write could land over what was in the file. Apps change nothing. Recheck: none.
 - **`eth-page-opens-by-itself`**: reworded to add that a `.eth` page also opens by itself with no checkpoint yet, or after Orivon restarts its verifier under its load (never for a POST). Apps change nothing. Recheck: none.
 - **`contracts/capability-api.ts`**, **`contracts/index.ts`**, **`contracts/ipc.ts`**, **`contracts/limits.ts`**, **`contracts/net-options.ts`** and **`contracts/secure-listen.ts`**: new `orivon.net.listenSecure`, which serves TLS on a listener under the app's own certificate and key, with `SecureListenOptions`, `SecureTcpServer`, `AcceptedSecureSocket`, `AcceptedHandshake` and `LIMITS.secureHandshakeMs`. No app needs to change.
@@ -36,6 +37,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
 - **A new version's first start is faster**: a package ships the compiled form of the browser's main code, which every start of an AppImage now uses too.
 - **The Linux AppImage starts without `libfuse2`, and faster.** Where it cannot mount (no `fuse3` or `fuse`), it says so and names `--appimage-extract-and-run`.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.

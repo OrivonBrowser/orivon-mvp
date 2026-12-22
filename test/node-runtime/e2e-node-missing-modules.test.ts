@@ -21,6 +21,13 @@ import type { NodeTestResults } from './node-test-entry.js'
 import type { SmallModulesResults } from './small-modules-entry.js'
 import type { InspectorResults } from './inspector-entry.js'
 import type { Manifest } from '../../src/contracts/index.js'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { shimRoot } from '../../scripts/build/shim-package.js'
+
+// A shim whose REPL prints page errors as Node's does prints an uncaught error's message alone; an earlier one puts one frame of the stack under it.
+const MESSAGE_ALONE = existsSync(join(shimRoot, 'src/shim/repl/page-errors.ts'))
+const UNDER_AN_ERROR = MESSAGE_ALONE ? '' : '    at <a frame of the stack>\n'
 
 let app: ElectronApplication | undefined
 let repl: ReplResults
@@ -122,13 +129,12 @@ it('[app:node-repl-domain-v8-test-inspector-and-small-modules] repl.start over a
     started: { type: 'object', prompt: 'repl> ', terminal: false }
   })
   expect(repl.multiline, replDetail).toEqual({ opened: '| ', continued: '| ', broken: 'repl> ', after: '2\nrepl> ', whole: 'repl> | | repl> 2\nrepl> ' })
-  // Orivon's: an uncaught `Error` and a `ReferenceError` print one frame of the stack under their message (the place it names is the bundle's,
-  // so it is pinned as `<a frame of the stack>`) where Node's REPL with no terminal prints the message alone, and a syntax error is printed
-  // without the line and the caret Node puts above it.
+  // Orivon's: a syntax error is printed without the line and the caret Node puts above it. An earlier shim also prints one frame of the
+  // stack under an `Error` and a `ReferenceError` (the place it names is the bundle's, so it is pinned as `<a frame of the stack>`).
   expect(repl.errors, replDetail).toEqual({
-    thrown: 'Uncaught Error: boom\n    at <a frame of the stack>\nrepl> ',
+    thrown: `Uncaught Error: boom\n${UNDER_AN_ERROR}repl> `,
     string: "Uncaught 'text'\nrepl> ",
-    missing: 'Uncaught ReferenceError: nothingByThatName is not defined\n    at <a frame of the stack>\nrepl> ',
+    missing: `Uncaught ReferenceError: nothingByThatName is not defined\n${UNDER_AN_ERROR}repl> `,
     errorVariable: "'nothingByThatName is not defined'\nrepl> ",
     afterwards: '42\nrepl> ',
     syntax: "Uncaught SyntaxError: Unexpected token '*'\nrepl> "

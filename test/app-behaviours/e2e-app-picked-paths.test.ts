@@ -6,9 +6,10 @@
 // the picker is the real shell, preload, broker and disk.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-picked-paths.test.ts
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -20,6 +21,8 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js
 import { ABSENCE_SETTLE_MS, delay } from '../support/smoke-helpers.mjs'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
 
+/** Whether the installed shim answers synchronous calls on a picked path, from what it holds of the pick. */
+const picksAnswerAtOnce = existsSync(join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim-electron/picked-sync.ts'))
 const PAGE = '<!doctype html><title>picked paths</title><body><button id="go">go</button><script src="/app.js"></script></body>'
 let server: AppServer
 let scratch: string
@@ -77,13 +80,25 @@ it('[app:electron-dialog-paths-read-and-write-the-pick] [app:user-picked-file-an
       check('[app:electron-dialog-paths-read-and-write-the-pick] showOpenDialog answers a stand-in path under /orivon/picked, never the host path', typeof file['path'] === 'string' && /^\/orivon\/picked\/[0-9a-f]+\/[^/]+$/.test(file['path']) && !String(file['path']).includes(scratch), JSON.stringify(file))
       check('[app:electron-dialog-paths-read-and-write-the-pick] the stand-in path ends in the picked file\'s real name, so path.basename and path.extname work on it, and nothing of the folder above it appears', String(file['path']).endsWith('/My notes (final).v2.txt') && file['base'] === 'My notes (final).v2.txt' && file['ext'] === '.txt' && !String(file['path']).includes('orivon-picked-'), JSON.stringify(file))
       check('[app:electron-dialog-paths-read-and-write-the-pick] stat, readFile and createReadStream on it give the picked file itself', file['size'] === 20 && file['isFile'] === true && file['read'] === 'picked file contents' && file['streamed'] === 'picked file contents', JSON.stringify(file))
-      check('[app:electron-dialog-paths-read-and-write-the-pick] writeFile on it rewrites the file on disk, and nothing was copied into the app\'s files', file['again'] === 'rewritten by the app' && readFileSync(chosen, 'utf8') === 'rewritten by the app' && file['plain'] === 'in the app files', JSON.stringify(file))
+      const sync = file['sync'] as Record<string, unknown>
+      if (picksAnswerAtOnce) {
+        check('[app:electron-dialog-paths-read-and-write-the-pick] statSync, readFileSync and writeFileSync on it read and rewrite the picked file', sync['size'] === 'rewritten by the app'.length && sync['before'] === 'rewritten by the app' && sync['after'] === 'rewritten by a synchronous call' && file['afterSync'] === 'rewritten by a synchronous call', JSON.stringify(file))
+      } else {
+        check('[app:electron-dialog-paths-read-and-write-the-pick] a synchronous call on it fails by saying a pick has no synchronous wire', /^ENOSYS: .*no synchronous wire/.test(String(sync['failed'])) && file['afterSync'] === 'rewritten by the app', JSON.stringify(file))
+      }
+      check('[app:electron-dialog-paths-read-and-write-the-pick] writeFile on it rewrites the file on disk, and nothing was copied into the app\'s files', file['again'] === 'rewritten by the app' && readFileSync(chosen, 'utf8') === (picksAnswerAtOnce ? 'rewritten by a synchronous call' : 'rewritten by the app') && file['plain'] === 'in the app files', JSON.stringify(file))
 
       await stubNativeDialogs(app, { open: [folder] })
       await clickScenario(view, 'openFolder')
       const dir = await results(view, 'openFolder')
       check('[app:electron-dialog-paths-read-and-write-the-pick] a picked folder lists and reads through its stand-in path', JSON.stringify(dir['names']) === JSON.stringify(['a.txt', 'b.txt']) && dir['text'] === 'alpha' && /^\/orivon\/picked\/[0-9a-f]+$/.test(String(dir['root'])), JSON.stringify(dir))
       check('[app:electron-dialog-paths-read-and-write-the-pick] and mkdir, writeFile and createWriteStream inside it land in the real folder', readFileSync(join(folder, 'out', 'deep', 'b.txt'), 'utf8') === 'written into the folder' && readFileSync(join(folder, 'streamed.txt'), 'utf8') === 'streamed into the folder' && JSON.stringify(dir['nested']) === JSON.stringify([['deep', true]]), JSON.stringify({ dir, files: readdirSync(folder) }))
+      const dirSync = dir['sync'] as Record<string, unknown>
+      if (picksAnswerAtOnce) {
+        check('[app:electron-dialog-paths-read-and-write-the-pick] readdirSync and readFileSync inside a picked folder list and read it', JSON.stringify(dirSync['names']) === JSON.stringify(['a.txt', 'b.txt']) && dirSync['text'] === 'alpha', JSON.stringify(dirSync))
+      } else {
+        check('[app:electron-dialog-paths-read-and-write-the-pick] a synchronous call inside a picked folder fails by saying a pick has no synchronous wire', /^ENOSYS: .*no synchronous wire/.test(String(dirSync['failed'])), JSON.stringify(dirSync))
+      }
       const copies = dir['copies'] as { temp: string, intoAppFiles: string, outOfTheFolder: string }
       const tempName = String(copies.temp).split('/').at(-1) ?? ''
       check('[app:electron-dialog-paths-read-and-write-the-pick] copyFile and cp inside the folder land in the real folder, and cp copies a tree from it into the app\'s files', readFileSync(join(folder, 'a-copy.txt'), 'utf8') === 'alpha' && readFileSync(join(folder, 'out-copy', 'deep', 'b.txt'), 'utf8') === 'written into the folder' && copies.intoAppFiles === 'written into the folder', JSON.stringify({ copies, files: readdirSync(folder) }))
@@ -104,9 +119,13 @@ it('[app:electron-dialog-paths-read-and-write-the-pick] [app:user-picked-file-an
         const stream = String(await probe(view, 'staleStream', stale))
         check('[app:electron-dialog-paths-read-and-write-the-pick] after a reload the old path fails as ENOENT and says the pick must be made again, for a call and for a stream', /^ENOENT: .*pick.*(reload|revoked).*pick/i.test(read) && /^ENOENT/.test(stream), `${stale}: ${read} | ${stream}`)
       }
-      check('[app:electron-dialog-paths-read-and-write-the-pick] and the synchronous form fails by saying a pick has no synchronous wire', /^ENOSYS: .*no synchronous wire/.test(String(await probe(view, 'syncRead', stalePaths[0]))))
+      const staleSync = String(await probe(view, 'syncRead', stalePaths[0]))
+      check(picksAnswerAtOnce
+        ? '[app:electron-dialog-paths-read-and-write-the-pick] and the synchronous form fails as ENOENT and says the pick must be made again'
+        : '[app:electron-dialog-paths-read-and-write-the-pick] and the synchronous form fails by saying a pick has no synchronous wire',
+      (picksAnswerAtOnce ? /^ENOENT: .*pick.*(reload|revoked).*pick/i : /^ENOSYS: .*no synchronous wire/).test(staleSync), staleSync)
       await delay(ABSENCE_SETTLE_MS)
-      check('[app:electron-dialog-paths-read-and-write-the-pick] the file the reload left behind is untouched', readFileSync(chosen, 'utf8') === 'rewritten by the app')
+      check('[app:electron-dialog-paths-read-and-write-the-pick] the file the reload left behind is untouched', readFileSync(chosen, 'utf8') === (picksAnswerAtOnce ? 'rewritten by a synchronous call' : 'rewritten by the app'))
     })
   } finally {
     await closeElectron(app)

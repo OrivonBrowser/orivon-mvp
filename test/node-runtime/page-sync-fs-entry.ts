@@ -3,13 +3,23 @@
 
 import * as fs from 'fs'
 
+export interface OpenSync {
+  name?: string | undefined
+  code?: string | undefined
+  fdType?: string
+  written?: number
+  size?: number
+  read?: string
+  asyncSees?: string
+}
+
 export interface PageSyncFsResults {
   readonly twinMembers?: string[]
   readonly twinReachesPage?: boolean
   readonly ops?: Record<string, unknown>
   readonly asyncSees?: Record<string, unknown>
   readonly quota?: { code?: string | undefined, orivonCode?: string | undefined, landed?: boolean }
-  readonly openSync?: { name?: string | undefined, code?: string | undefined }
+  readonly openSync?: OpenSync
   readonly error?: string
 }
 
@@ -51,8 +61,20 @@ async function run (): Promise<PageSyncFsResults> {
   }
   quota.landed = await orivon.fs.stat('big.bin').then(() => true, () => false)
 
-  const openSync: { name?: string | undefined, code?: string | undefined } = {}
-  try { fs.openSync('x.txt', 'w') } catch (error) { openSync.name = (error as Error).name; openSync.code = (error as { code?: string }).code }
+  const openSync: OpenSync = {}
+  try {
+    const fd = fs.openSync('x.txt', 'w+')
+    openSync.fdType = typeof fd
+    openSync.written = fs.writeSync(fd, 'by the page')
+    openSync.size = fs.fstatSync(fd).size
+    const bytes = new Uint8Array(32)
+    openSync.read = new TextDecoder().decode(bytes.subarray(0, fs.readSync(fd, bytes, 0, bytes.length, 0)))
+    fs.closeSync(fd)
+    openSync.asyncSees = new TextDecoder().decode(await orivon.fs.readFile('x.txt'))
+  } catch (error) {
+    openSync.name = (error as Error).name
+    openSync.code = (error as { code?: string }).code ?? String(error)
+  }
 
   return { twinMembers: Object.keys(twin?.fs ?? {}).sort(), twinReachesPage: twin !== undefined, ops, asyncSees, quota, openSync }
 }

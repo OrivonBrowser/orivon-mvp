@@ -68,7 +68,12 @@ export interface WebRequestHandlerHandle {
   readonly remove: () => void
 }
 
+/** Settles when the request may be offered to the handlers; undefined when it may at once. */
+export type BeforeRequestHold = (details: OnBeforeRequestListenerDetails) => Promise<void> | undefined
+
 export interface WebRequestOwner {
+  /** Makes requests wait BEFORE any handler is read, so one that registers during the wait still hears them. One per session. */
+  readonly holdBeforeRequest: (hold: BeforeRequestHold) => void
   readonly onBeforeRequest: (order: number, filter: WebRequestFilter, matches: (url: string) => boolean, run: BeforeRequestHandler) => WebRequestHandlerHandle
   readonly onBeforeSendHeaders: (order: number, filter: WebRequestFilter, matches: (url: string) => boolean, run: BeforeSendHeadersHandler) => WebRequestHandlerHandle
   readonly onHeadersReceived: (order: number, filter: WebRequestFilter, matches: (url: string) => boolean, run: HeadersReceivedHandler) => WebRequestHandlerHandle
@@ -180,16 +185,21 @@ function makeOwner (target: Session): WebRequestOwner {
   const beforeSendHeaders: Array<Registered<OnBeforeSendHeadersListenerDetails, RequestHeadersResult>> = []
   const headersReceived: Array<Registered<OnHeadersReceivedListenerDetails, ResponseHeadersResult>> = []
 
+  let hold: BeforeRequestHold | undefined
+
   function registerBeforeRequest (): void {
-    if (beforeRequest.length === 0) {
+    if (beforeRequest.length === 0 && hold === undefined) {
       target.webRequest.onBeforeRequest(null)
       return
     }
-    target.webRequest.onBeforeRequest(unionFilter(beforeRequest.map((h) => h.filter)), (details, callback) => {
+    const filter = hold === undefined ? unionFilter(beforeRequest.map((h) => h.filter)) : { urls: ['<all_urls>'] }
+    target.webRequest.onBeforeRequest(filter, (details, callback) => {
       const seed: CallbackResponse = {}
-      composeWebRequest(beforeRequest, details, details.url, seed, requestCancelledOrRedirected, (error, handlerOrder) => {
+      const compose = async (): Promise<CallbackResponse> => await composeWebRequest(beforeRequest, details, details.url, seed, requestCancelledOrRedirected, (error, handlerOrder) => {
         logHandlerError('onBeforeRequest', error, handlerOrder)
-      }).then((result) => { callback(result === seed ? {} : result) }, (error: unknown) => {
+      })
+      const held = hold?.(details)
+      ;(held === undefined ? compose() : held.then(compose)).then((result) => { callback(result === seed ? {} : result) }, (error: unknown) => {
         logHandlerError('onBeforeRequest', error, -1)
         callback({})
       })
@@ -259,6 +269,10 @@ function makeOwner (target: Session): WebRequestOwner {
       if (r === null) webRequest.onErrorOccurred(null)
       else webRequest.onErrorOccurred(r.filter, r.listener)
     }),
+    holdBeforeRequest (next) {
+      hold = next
+      registerBeforeRequest()
+    },
     onBeforeRequest (order, filter, matches, run) {
       return addHandler(beforeRequest, { order, matches, run, filter }, registerBeforeRequest)
     },
