@@ -374,7 +374,7 @@
     "src/renderer/pages/settings/sections/developer.ts": 2,
     "src/renderer/pages/settings/sections/integrations.ts": 2,
     "src/renderer/pages/settings/sections/route-test-row.ts": 6,
-    "src/renderer/pages/settings/sections/tunnels.ts": 21,
+    "src/renderer/pages/settings/sections/tunnels.ts": 19,
     "src/renderer/pages/settings/sections/web3.ts": 1,
     "src/renderer/pages/settings/state.ts": 2,
     "src/renderer/pages/settings/web3sites/web3sites-model.ts": 14,
