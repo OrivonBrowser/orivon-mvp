@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { GatewayPool } from '../../gateways/gateways.js'
 import type { Fetch } from '../../gateways/gateways.js'
 import type { Refusal } from '../../resolution/providers.js'
+import { watchMount } from '../../verifier-host/mount-progress.js'
 import type { ChunkDeps } from '../chunk-fetch.js'
 import { feedOf, resolveFeed } from '../feed.js'
 import type { FeedId, FeedIndexStore } from '../feed.js'
@@ -56,7 +57,7 @@ describe('resolveFeed, over /chunks alone', () => {
       expect(resolved.root).toBe(targets[last])
       expect(resolved.step).toEqual({ step: 'swarm-feed', owner: OWNER, topic: TOPIC, index: BigInt(last), target: referenceCid(targets[last]!) })
       expect(store.saved.get(`${OWNER}/${TOPIC}`)).toBe(BigInt(last))
-      expect(probesMade()).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(last + 2)) + 2)
+      expect(probesMade()).toBeLessThanOrEqual(last === 0 ? 2 : 3 * Math.ceil(Math.log2(last + 2)) + 8)
       expect(swarm.requests.some((url) => url.includes('/feeds/'))).toBe(true)
     })
   }
@@ -88,7 +89,7 @@ describe('resolveFeed, over /chunks alone', () => {
     const { deps, targets, probesMade } = await feedWith(20)
     const store = memoryStore({ [`${OWNER}/${TOPIC}`]: 12n })
     expect((await resolveFeed(FEED, deps(), store, signal, noteRefusal)).root).toBe(targets[20])
-    expect(probesMade()).toBeLessThanOrEqual(8)
+    expect(probesMade()).toBeLessThanOrEqual(16)
   })
 
   it('does not serve an older update than the floor when the source holds only the older ones', async () => {
@@ -112,12 +113,13 @@ describe('resolveFeed, over /chunks alone', () => {
 })
 
 describe('resolveFeed, with a /feeds answer as a first guess', () => {
-  it('verifies the guess and probes only one index past it, beside the floor and the index after it', async () => {
+  it('verifies the guess and the index past it, and needs no gap closed', async () => {
     const { deps, targets, swarm, probesMade } = await feedWith(40)
     swarm.feedHints.set(A, (40).toString(16).padStart(16, '0'))
     const resolved = await resolveFeed(FEED, deps(), memoryStore(), signal, noteRefusal)
     expect(resolved.root).toBe(targets[40])
-    expect(probesMade()).toBe(4)
+    // The floor, the index after it, the guess, the one past it, and the doubling steps asked beside them.
+    expect(probesMade()).toBeLessThanOrEqual(14)
   })
 
   it('keeps walking when the guess is behind', async () => {
@@ -146,7 +148,7 @@ describe('resolveFeed, with a /feeds answer as a first guess', () => {
     const { deps, targets, swarm, probesMade } = await feedWith(30)
     swarm.feedHints.set(A, (33).toString(16).padStart(16, '0'))
     expect((await resolveFeed(FEED, deps(), memoryStore(), signal, noteRefusal)).root).toBe(targets[30])
-    expect(probesMade()).toBeLessThanOrEqual(8)
+    expect(probesMade()).toBeLessThanOrEqual(20)
   })
 
   it('ignores a guess that is not hex, and one below the floor', async () => {
@@ -176,7 +178,8 @@ describe('resolveFeed, when an endpoint does not answer', () => {
     const deps: ChunkDeps = { fetch: hanging(swarm.fetch, (url) => url.endsWith(atFour)), pool: new GatewayPool([A, B], 6), limits: fast }
     const store = memoryStore()
     await expect(resolveFeed(FEED, deps, store, signal, noteRefusal)).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('whether') })
-    expect(store.saved.get(`${OWNER}/${TOPIC}`)).not.toBe(3n)
+    // What was found below it is kept; nothing is said of 4.
+    expect(store.saved.get(`${OWNER}/${TOPIC}`)).toBe(3n)
     expect(targets).toHaveLength(5)
   })
 
@@ -195,6 +198,99 @@ describe('resolveFeed, when an endpoint does not answer', () => {
     const atFour = feedSocAddress(OWNER, TOPIC, 4)
     const deps: ChunkDeps = { fetch: async (url, init) => url.endsWith(atFour) ? new Response('unwell', { status: 500 }) : await swarm.fetch(url, init), pool: new GatewayPool([A], 6), limits: fast }
     await expect(resolveFeed(FEED, deps, memoryStore(), signal, noteRefusal)).rejects.toMatchObject({ failure: 'unavailable' })
+  }, 30_000)
+})
+
+/**
+ * `inner` with every chunk answered after `ms`, telling how many requests were made one after another: a request's depth is
+ * one more than the deepest answer that was in when it was made. `aborted` holds the addresses given up on before their answer.
+ */
+function timed (inner: Fetch, ms: (address: string) => number) {
+  let answered = 0
+  const aborted: string[] = []
+  const seen = { rounds: 0 }
+  const fetch: Fetch = async (url, init) => {
+    if (!url.includes('/chunks/')) return await inner(url, init)
+    const address = url.split('/').pop()!
+    const depth = answered + 1
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, ms(address))
+      init.signal.addEventListener('abort', () => { clearTimeout(timer); aborted.push(address); reject(new Error('aborted')) }, { once: true })
+    })
+    answered = Math.max(answered, depth)
+    seen.rounds = answered
+    return await inner(url, init)
+  }
+  return { fetch, aborted, seen }
+}
+
+const at = (index: number): string => feedSocAddress(OWNER, TOPIC, index)
+
+describe('resolveFeed, asking several indexes at once', () => {
+  const fast = { ...DEFAULT_LIMITS, chunkTimeoutMs: 80, hedgeDelayMs: 10 }
+  const depsOf = (fetch: Fetch): ChunkDeps => ({ fetch, pool: new GatewayPool([A], 64), limits: fast })
+
+  it('finds update 112 in a few requests made one after another, giving up on the ones made pointless', async () => {
+    const { chunks, targets } = await feedWith(112)
+    const swarm = fakeSwarm(chunks)
+    // A miss is the slowest answer a node gives.
+    const { fetch, seen, aborted } = timed(swarm.fetch, (address) => chunks.has(address) ? 10 : 30)
+    expect((await resolveFeed(FEED, depsOf(fetch), memoryStore(), signal, noteRefusal)).root).toBe(targets[112])
+    expect(seen.rounds).toBeLessThanOrEqual(5)
+    expect(aborted.length).toBeGreaterThan(0)
+  })
+
+  it('is not failed or delayed by an index below a later update that gives no answer', async () => {
+    const { chunks, targets } = await feedWith(112)
+    const { fetch, aborted } = timed(fakeSwarm(chunks).fetch, (address) => address === at(31) ? 60_000 : 5)
+    const started = Date.now()
+    expect((await resolveFeed(FEED, depsOf(fetch), memoryStore(), signal, noteRefusal)).root).toBe(targets[112])
+    expect(Date.now() - started).toBeLessThan(fast.chunkTimeoutMs * 20)
+    expect(aborted).toContain(at(31))
+  })
+
+  it('is unavailable, asking again first, when the index after the newest update gives no answer', async () => {
+    const { chunks } = await feedWith(12)
+    const swarm = fakeSwarm(chunks)
+    let asks = 0
+    const fetch = hanging(swarm.fetch, (url) => { const silent = url.endsWith(at(13)); if (silent) asks++; return silent })
+    const store = memoryStore()
+    await expect(resolveFeed(FEED, depsOf(fetch), store, signal, noteRefusal)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(asks).toBeGreaterThanOrEqual(2)
+    // What was found on the way stays.
+    expect(store.saved.get(`${OWNER}/${TOPIC}`)).toBe(12n)
+  })
+
+  it('goes on from the updates a cut search had found', async () => {
+    const { chunks, targets } = await feedWith(112)
+    const swarm = fakeSwarm(chunks)
+    const store = memoryStore()
+    const cut = new AbortController()
+    const fetch: Fetch = async (url, init) => {
+      if (url.endsWith(at(113))) cut.abort()
+      return await swarm.fetch(url, init)
+    }
+    await expect(resolveFeed(FEED, depsOf(fetch), store, cut.signal, noteRefusal)).rejects.toMatchObject({ failure: 'unavailable' })
+    const floor = store.saved.get(`${OWNER}/${TOPIC}`)!
+    expect(floor).toBeGreaterThanOrEqual(63n)
+    swarm.requests.length = 0
+    expect((await resolveFeed(FEED, depsOf(swarm.fetch), store, signal, noteRefusal)).root).toBe(targets[112])
+    for (let index = 0; index < Number(floor); index++) expect(swarm.requests.some((url) => url.endsWith(at(index)))).toBe(false)
+  })
+
+  it('records only the newest update when told not to record on the way', async () => {
+    const { chunks } = await feedWith(12)
+    const fetch = hanging(fakeSwarm(chunks).fetch, (url) => url.endsWith(at(13)))
+    const store = memoryStore({ [`${OWNER}/${TOPIC}`]: 2n })
+    await expect(resolveFeed(FEED, depsOf(fetch), store, signal, noteRefusal, false)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(store.saved.get(`${OWNER}/${TOPIC}`)).toBe(2n)
+  })
+
+  it('counts each update found as content arriving for the mount', async () => {
+    const { chunks } = await feedWith(12)
+    const received = vi.fn()
+    await watchMount({ received, waiting: async (work) => await work }, async () => await resolveFeed(FEED, depsOf(fakeSwarm(chunks).fetch), memoryStore(), signal, noteRefusal))
+    expect(received.mock.calls.length).toBeGreaterThanOrEqual(3)
   })
 })
 

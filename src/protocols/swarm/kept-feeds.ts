@@ -57,7 +57,7 @@ export class KeptFeeds {
     const limit = AbortSignal.timeout(this.timeoutMs())
     try {
       await wait(limit)
-      const found = await resolveFeed(feed, this.deps, this.store, limit, () => {})
+      const found = await resolveFeed(feed, this.deps, this.store, limit, () => {}, false)
       if (found.index > from) {
         this.kept.rememberUpdate(partition, feed, found.index, found.chunk)
         this.log?.('swarm: a newer version of a feed was found and is used from the next load')

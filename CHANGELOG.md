@@ -39,6 +39,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- A Swarm site opened for the first time finds the newest version of its feed by asking several indexes together, in a few rounds where it took one round per index, and a search cut short goes on where it stopped.
 - A `.eth` page opened before the network answers, or while Orivon restarts its verifier, now opens by itself instead of being left on a connection-refused page.
 - **A `.eth` page with slow content opens by itself**: the 45 s a load has is now for silence, up to 135 s while bytes arrive; the wait for a starting Swarm or IPFS node is not counted, and the loading screen says Orivon is connecting; a page whose content did not arrive loads again three times before it stops. Content nobody gives fails when it did before.
 - The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.

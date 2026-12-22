@@ -11,6 +11,7 @@ import type { Refusal } from '../resolution/providers.js'
 import { lookUpSoc } from './chunk-fetch.js'
 import type { ChunkDeps } from './chunk-fetch.js'
 import { cacAddress, feedUpdateAddress, isZeroPadding, readSpan, SPAN_BYTES, verifySoc } from './chunk.js'
+import { searchNewest } from './feed-search.js'
 import { referenceCid } from './reference.js'
 
 /** The highest update index seen for each feed, kept across runs: a feed is never read as older than it has been. */
@@ -96,67 +97,23 @@ interface Update {
 
 /**
  * The newest update any endpoint can produce a signed chunk for, never below
- * the highest index seen before. That floor, the index after it and an
- * endpoint's guess are asked at once, so a feed with no new update costs one
- * round; past the floor it jumps to a verified guess, then probes forward by
- * doubling steps until an index has no chunk, and halves the gap, which a
- * guess with no chunk also bounds. A floor whose update is gone does not end
- * the search while a later one is found. Only a 404
- * from every endpoint is the end of the feed: an endpoint that does not answer
- * ends the search as `unavailable`, never as an older update. A chunk that
- * fails its signature is a refusal, as anywhere.
+ * the highest index seen before (`searchNewest` has the order of asking). Only
+ * a 404 from every endpoint is an index with no update: an endpoint that does
+ * not answer ends the search as `unavailable` when its answer was needed,
+ * never as an older update. A chunk that fails its signature is a refusal, as
+ * anywhere.
  */
-async function newestUpdate (feed: FeedId, floor: bigint | undefined, deps: ChunkDeps, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<Update> {
-  let probes = 0
-  const probe = async (index: bigint): Promise<Update | undefined> => {
-    probes++
-    if (probes > deps.limits.maxFeedProbes) throw new ResolutionError('unverifiable', `more than ${String(deps.limits.maxFeedProbes)} probes to find the newest update of a feed`)
-    const soc = await lookUpSoc(feedUpdateAddress(feed.owner, feed.topic, index), deps, signal, onRefusal)
-    return soc === undefined ? undefined : { index, wrapped: soc.wrapped, chunk: soc.chunk }
-  }
-
-  const base = floor ?? 0n
+async function newestUpdate (feed: FeedId, floor: bigint | undefined, deps: ChunkDeps, signal: AbortSignal, onRefusal: (refusal: Refusal) => void, onFound: ((index: bigint) => void) | undefined): Promise<Update> {
   const unneeded = new AbortController()
-  let guess: bigint | undefined
-  const guessing = indexGuess(feed, deps, AbortSignal.any([signal, unneeded.signal])).then((answer) => { guess = answer })
-  const after = probe(base + 1n)
-  after.catch(() => {})
   try {
-    const atFloor = await probe(base)
-    const past = await after
-    if (atFloor !== undefined && past === undefined) return atFloor
-    // An update below the newest can be gone from the network, so a missing floor is not yet the end of the search.
-    let known = past
-    let step = 2n
-    let miss = -1n
-    await guessing
-    if (guess !== undefined && guess > base + 1n) {
-      const guessed = await probe(guess)
-      if (guessed === undefined) {
-        miss = guess
-      } else {
-        known = guessed
-        step = 1n
-      }
-    }
-    if (known === undefined) throw new ResolutionError('unavailable', floor === undefined ? 'no endpoint has an update of this feed' : `no endpoint has update ${String(floor)} of this feed, which was seen before`)
-
-    while (miss < 0n) {
-      const next = await probe(known.index + step)
-      if (next === undefined) {
-        miss = known.index + step
-      } else {
-        known = next
-        step *= 2n
-      }
-    }
-    while (miss - known.index > 1n) {
-      const middle: bigint = known.index + (miss - known.index) / 2n
-      const found = await probe(middle)
-      if (found === undefined) miss = middle
-      else known = found
-    }
-    return known
+    const found = await searchNewest({
+      floor,
+      probe: async (index, probeSignal) => await lookUpSoc(feedUpdateAddress(feed.owner, feed.topic, index), deps, probeSignal, onRefusal),
+      guess: indexGuess(feed, deps, AbortSignal.any([signal, unneeded.signal])),
+      maxProbes: deps.limits.maxFeedProbes,
+      ...(onFound !== undefined && { onFound })
+    }, signal)
+    return { index: found.index, wrapped: found.update.wrapped, chunk: found.update.chunk }
   } finally {
     unneeded.abort()
   }
@@ -182,9 +139,14 @@ export interface ResolvedFeed {
   readonly chunk: Uint8Array
 }
 
-/** Throws a ResolutionError. */
-export async function resolveFeed (feed: FeedId, deps: ChunkDeps, store: FeedIndexStore, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<ResolvedFeed> {
-  const update = await newestUpdate(feed, store.highest(feed.owner, feed.topic), deps, signal, onRefusal)
+/**
+ * With `recordsProgress`, each update found on the way is recorded at once, so a search that is cut goes on from there
+ * next time. Without it only the newest is: for a look made beside an older update the person can still be shown, which
+ * a recorded higher index would take from them. Throws a ResolutionError.
+ */
+export async function resolveFeed (feed: FeedId, deps: ChunkDeps, store: FeedIndexStore, signal: AbortSignal, onRefusal: (refusal: Refusal) => void, recordsProgress = true): Promise<ResolvedFeed> {
+  const record = recordsProgress ? (index: bigint) => { store.record(feed.owner, feed.topic, index) } : undefined
+  const update = await newestUpdate(feed, store.highest(feed.owner, feed.topic), deps, signal, onRefusal, record)
   store.record(feed.owner, feed.topic, update.index)
   const root = targetOf(update.wrapped)
   return { root, step: { step: 'swarm-feed', owner: feed.owner, topic: feed.topic, index: update.index, target: referenceCid(root) }, index: update.index, chunk: update.chunk }
