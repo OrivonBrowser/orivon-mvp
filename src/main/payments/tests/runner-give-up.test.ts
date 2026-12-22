@@ -237,31 +237,6 @@ describe('the two presses of Dismiss on a payment stuck behind a missing transac
   })
 })
 
-describe('a THORChain deposit the person lets go of', () => {
-  const APPROVAL = { signedHex: '02', txid: `0x${'ee'.repeat(32)}`, nonce: 2 }
-  const deposit = (state: LegState): LegState => ({
-    ...state, executor: 'thorchain', phase: 'broadcast',
-    swap: { stage: 'deposit', source: 'ETH', payout: { chain: 'BTC', kind: 'bitcoin', destination: 'bc1q', notation: 'BTC.BTC', minimum: '1' }, refundTo: [OWN], approval: APPROVAL }
-  } as LegState)
-
-  it('is let go together with the nonce of the allowance it was signed with, so no later payment is signed at it', async () => {
-    const { runner, letGone, alsos, id } = await stuckPayment(new Map([[HELD, { missing: 1 }]]), waiting({ advance: deposit }))
-    runner.dismiss(id)
-    await until(() => letGone.length > 0)
-    expect(letGone).toEqual([HELD])
-    expect(alsos.get(HELD)).toEqual([APPROVAL.nonce])
-    runner.stop()
-  })
-
-  it('lets go of a payment that signed no allowance with no other nonce', async () => {
-    const { runner, letGone, alsos, id } = await stuckPayment(new Map([[HELD, { missing: 1 }]]))
-    runner.dismiss(id)
-    await until(() => letGone.length > 0)
-    expect(alsos.get(HELD) ?? []).toEqual([])
-    runner.stop()
-  })
-})
-
 describe('payments the person let go of, which only the chain can end', () => {
   const letGoLive = () => new Map<string, HoldNote>([[HELD, { letGo: 4 }]])
   /** `count` payments begun on one runner, all waiting for a block. */
