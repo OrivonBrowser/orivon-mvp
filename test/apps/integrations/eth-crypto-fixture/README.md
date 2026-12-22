@@ -19,6 +19,11 @@ what it answers; `chips` makes `read` answer four danger chips. `site.mjs`'s `be
 declaration names. `test/integrations/eth-crypto-support.ts` gives a spec the site, its install and Replace (the Crypto made the one that answers Ethereum, as a person does it on
 Integrations > Crypto), and the reads of what its host was asked; `src/main/wallet/tests/eth-crypto-fixture.test.ts` holds the fixture to the vectors and to the libraries the browser uses.
 
+Asked with an `about`, as the one provider of the crypto codes asks, it answers each call by its kind (the addresses or the key itself, a cipher call, several requests, a record, a signing
+request with its words and the keys that sign), gives a risk with each reading, and answers `bad-signature` for a signature that is not the Account's (a transaction or a personal message; typed data is not verified). Its declaration takes the doors a spec hands
+in (`page`), and `pageScript` the code that answers them: `test/integrations/fixture-doors.ts` hands the browser's own Crypto's, so the page's name is served by the fixture once it is the Crypto
+that answers.
+
 **What it depends on.** Nothing at runtime beyond the pages' own files.
 
 **What it must never import.** Anything under `src/`.

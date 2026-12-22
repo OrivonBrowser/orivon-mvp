@@ -13,6 +13,7 @@ import { readByLine } from '../support/confirm-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './channel-support.js'
+import { fixtureDoors } from './fixture-doors.js'
 import { installSiteCrypto, siteCryptoState } from './site-crypto-support.js'
 
 export const BTC_CRYPTO_SITE = 'btccrypto.eth'
@@ -42,7 +43,7 @@ export interface BtcCryptoState {
 
 /** The files of the site that offers the fixture Crypto, with its tree declared as a site's is. */
 export async function btcCryptoSite (options: Parameters<typeof testBtcCryptoSiteFiles>[0] = {}): Promise<Awaited<ReturnType<typeof withDeclaredTree>>> {
-  return await withDeclaredTree(testBtcCryptoSiteFiles(options))
+  return await withDeclaredTree(testBtcCryptoSiteFiles({ ...await fixtureDoors('bitcoin'), ...options }))
 }
 
 /** What the host of the fixture Crypto was asked, as its own page reports it. */

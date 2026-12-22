@@ -90,8 +90,8 @@ function power (base, exponent, modulus) {
   return result
 }
 
-/** The address (20 bytes) of a secp256k1 public key, compressed (33 bytes) or not (65), or null when the bytes are no point of the curve. */
-function addressOfKey (publicKey) {
+/** The point of a secp256k1 public key, compressed (33 bytes) or not (65), or null when the bytes are no point of the curve. */
+function pointOfKey (publicKey) {
   if (!(publicKey instanceof Uint8Array)) return null
   let x
   let y
@@ -109,8 +109,45 @@ function addressOfKey (publicKey) {
   } else {
     return null
   }
+  return [x, y]
+}
+
+/** The address (20 bytes) of a secp256k1 public key, or null when the bytes are no point of the curve. */
+function addressOfKey (publicKey) {
+  const point = pointOfKey(publicKey)
+  if (point === null) return null
   const wide = (value) => bytesOfHex(value.toString(16).padStart(64, '0'))
-  return keccak256(concat(wide(x), wide(y))).slice(12)
+  return keccak256(concat(wide(point[0]), wide(point[1]))).slice(12)
+}
+
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
+const G = [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n]
+const mod = (value, by = P) => ((value % by) + by) % by
+function add (p, q) {
+  if (p === null) return q
+  if (q === null) return p
+  if (p[0] === q[0] && mod(p[1] + q[1]) === 0n) return null
+  const slope = p[0] === q[0] ? mod(3n * p[0] * p[0] * power(2n * p[1], P - 2n, P)) : mod((q[1] - p[1]) * power(mod(q[0] - p[0]), P - 2n, P))
+  const x = mod(slope * slope - p[0] - q[0])
+  return [x, mod(slope * (p[0] - x) - p[1])]
+}
+function multiply (scalar, point) {
+  let result = null
+  for (let k = scalar, base = point; k > 0n; k >>= 1n) { if (k & 1n) result = add(result, base); base = add(base, base) }
+  return result
+}
+
+/** Whether `signature` (r, s and the recovery id, 65 bytes) is the signature of `digest` by `publicKey`. */
+function signedBy (digest, signature, publicKey) {
+  const key = pointOfKey(publicKey)
+  if (key === null || !(signature instanceof Uint8Array) || signature.length !== 65) return false
+  const r = integerOf(signature.slice(0, 32))
+  const s = integerOf(signature.slice(32, 64))
+  const recovery = signature[64] >= 27 ? signature[64] - 27 : signature[64]
+  if (r === 0n || r >= N || s === 0n || s >= N) return false
+  const inverse = power(s, N - 2n, N)
+  const point = add(multiply(mod(integerOf(digest) * inverse, N), G), multiply(mod(r * inverse, N), key))
+  return point !== null && point[0] === r && Number(point[1] & 1n) === recovery
 }
 
 /** The bytes of a non-negative integer with no leading zero (none for zero), as RLP writes one. */
@@ -165,5 +202,5 @@ function unrlp (bytes) {
   return found === null || found.end !== bytes.length ? null : found.item
 }
 
-window.fixtureEthereum = { addressOfKey, bytesOfHex, bytesOfInteger, checksum, concat, hex, integerOf, keccak256, parseAddress, rlp, unrlp }
+window.fixtureEthereum = { addressOfKey, bytesOfHex, bytesOfInteger, checksum, concat, hex, integerOf, keccak256, parseAddress, rlp, signedBy, unrlp }
 })()

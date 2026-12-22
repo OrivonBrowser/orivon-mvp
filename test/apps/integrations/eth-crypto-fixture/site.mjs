@@ -18,18 +18,18 @@ export function testEthCryptoFiles () {
   return siteFiles(ROOT)
 }
 
-/** The declaration of the Crypto. @param {{ id?: string, name?: string, codes?: string[], uses?: Array<{ code: string, why: string }> }} [options] */
-export function testEthCrypto ({ id = TEST_ETH_CRYPTO.id, name = TEST_ETH_CRYPTO.name, codes = [...TEST_ETH_CRYPTO.codes], uses = TEST_ETH_CRYPTO.uses.map((use) => ({ ...use })) } = {}) {
-  return { type: 'crypto', id, name, codes, hosting: 'page', entry: 'index.html', uses }
+/** The declaration of the Crypto. @param {{ id?: string, name?: string, codes?: string[], uses?: Array<{ code: string, why: string }>, page?: readonly object[] }} [options] */
+export function testEthCrypto ({ id = TEST_ETH_CRYPTO.id, name = TEST_ETH_CRYPTO.name, codes = [...TEST_ETH_CRYPTO.codes], uses = TEST_ETH_CRYPTO.uses.map((use) => ({ ...use })), page } = {}) {
+  return { type: 'crypto', id, name, codes, hosting: 'page', entry: 'index.html', uses, ...(page === undefined ? {} : { page }) }
 }
 
 /**
  * The files of a site that offers the Crypto.
- * @param {{ version?: string, appId?: string, behaviour?: Record<string, boolean> } & Parameters<typeof testEthCrypto>[0]} [options] `appId` is the package name the manifest declares
+ * @param {{ version?: string, appId?: string, pageScript?: string, behaviour?: Record<string, boolean | number> } & Parameters<typeof testEthCrypto>[0]} [options] `appId` is the package name the manifest declares, `pageScript` the code its pages' doors are answered with (`page` names the doors)
  * @returns {Record<string, string>} path -> content
  */
-export function testEthCryptoSiteFiles ({ version = '1.0.0', appId = 'ethereum.fixture.example', behaviour = {}, ...crypto } = {}) {
-  const files = { ...testEthCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)}\n` }
+export function testEthCryptoSiteFiles ({ version = '1.0.0', appId = 'ethereum.fixture.example', behaviour = {}, pageScript = '', ...crypto } = {}) {
+  const files = { ...testEthCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)};\n${pageScript}` }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({

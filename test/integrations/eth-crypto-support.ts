@@ -4,6 +4,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { testEthCryptoSiteFiles } from '../apps/integrations/eth-crypto-fixture/site.mjs'
 import { readByLine } from '../support/confirm-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { fixtureDoors } from './fixture-doors.js'
 import { installSiteCrypto, misbehaveSiteCrypto, siteCryptoState } from './site-crypto-support.js'
 
 export const ETH_CRYPTO_SITE = 'ethcrypto.eth'
@@ -26,7 +27,7 @@ export interface EthCryptoState {
 
 /** The files of the site that offers the fixture Crypto, with its tree declared as a site's is. */
 export async function ethCryptoSite (options: Parameters<typeof testEthCryptoSiteFiles>[0] = {}): Promise<Awaited<ReturnType<typeof withDeclaredTree>>> {
-  return await withDeclaredTree(testEthCryptoSiteFiles(options))
+  return await withDeclaredTree(testEthCryptoSiteFiles({ ...await fixtureDoors('ethereum'), ...options }))
 }
 
 /** What the host of the fixture Crypto was asked, as its own page reports it. */
