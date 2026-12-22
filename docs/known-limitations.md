@@ -82,9 +82,10 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   web: DuckDuckGo by default, a short list or your own address in Settings. Suggestions from the
   Web2 engine as you type are off by default; switched on, each pause in typing sends the text,
   and a private window never sends it. The Web3 search gives no suggestions.
-- **Spell-check dictionaries are downloaded from Chromium's dictionary host.** The download happens
-  once per language, the first time that language is used while spell checking is on (Settings,
-  on by default). The request names a language and nothing else.
+- **Spell-check dictionaries are downloaded from Google's dictionary host, `redirector.gvt1.com`.**
+  The download happens once per language, while spell checking is on (Settings, on by default): when
+  you first type in a page, or once the first web page is whole and no tab has been loading for 10 s.
+  The request names a language and nothing else. macOS checks spelling with its own dictionaries.
 
 ## What `.eth` and IPFS reveal
 
