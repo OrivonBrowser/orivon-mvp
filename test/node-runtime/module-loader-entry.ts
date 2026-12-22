@@ -3,7 +3,8 @@
 // and a `require` of the app's CommonJS files, of a package folder with `exports` and `imports`, and of a path the app does not
 // own; `require.resolve` with `paths`; `findPackageJSON`; `Module._load` and `require.cache`; the `MODULE_NOT_FOUND` error;
 // `registerHooks`; `stripTypeScriptTypes`; and `SourceMap`. The page first writes its own CommonJS files into the app's files,
-// which is where the loader reads them from. Each step returns its own error rather than throwing, so a red test names the call
+// which is where the loader reads them from; the package cases run in a second page (`packages()`), at an origin of their own, because
+// the broker gives each origin a budget of file calls. Each step returns its own error rather than throwing, so a red test names the call
 // that failed. Run under Node 24 itself this file gives the same answers to every case but the ones the spec marks Orivon's (an
 // ES module through `require`, a path outside the app's files, `createRequire` of the page's own address and of another
 // address): the folder the files sit in is written `/`, the page's own file `/page.js` and the file outside the app's files
@@ -503,11 +504,11 @@ function refusals (): NonNullable<ModuleResults['refusals']> {
   })
 }
 
+/** Every case but `packages`, which runs in a page of its own: the two together make more file calls than one origin's budget holds. */
 async function run (): Promise<ModuleResults> {
   writeFiles()
   return {
     loading: await attempt(loading),
-    packages: await attempt(packages),
     resolving: await attempt(resolving),
     packageJson: await attempt(packageJson),
     loadAndCache: await attempt(loadAndCache),
@@ -519,6 +520,18 @@ async function run (): Promise<ModuleResults> {
   }
 }
 
-;(globalThis as unknown as { moduleE2e: { run: () => Promise<ModuleResults> } }).moduleE2e = {
-  run: async () => { try { return await run() } catch (error) { return { error: String((error as Error)?.stack ?? error) } } }
+/** The package folder's cases alone, with the app's files written again at this origin. */
+async function runPackages (): Promise<ModuleResults> {
+  writeFiles()
+  return { packages: await attempt(packages) }
+}
+
+/** `step`'s results, or the error that stopped it, as the spec reads them. */
+async function reported (step: () => Promise<ModuleResults>): Promise<ModuleResults> {
+  try { return await step() } catch (error) { return { error: String((error as Error)?.stack ?? error) } }
+}
+
+;(globalThis as unknown as { moduleE2e: { run: () => Promise<ModuleResults>, packages: () => Promise<ModuleResults> } }).moduleE2e = {
+  run: async () => await reported(run),
+  packages: async () => await reported(runPackages)
 }

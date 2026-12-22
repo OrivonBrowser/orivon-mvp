@@ -4,9 +4,10 @@
 // package folder with `exports` and `imports` (conditions, a pattern, a `null` target, the package's own name), `require.resolve`
 // with `paths`, `module.findPackageJSON`, `Module._load` and its cache in `require.cache`, the `MODULE_NOT_FOUND` error with its
 // `code` and `requireStack`, `module.registerHooks` with a `resolve` and a `load` hook that a later `require` meets,
-// `module.stripTypeScriptTypes` in both modes, and `new module.SourceMap(payload)`. One launch runs every case at an origin of
-// its own, and the expected values are the answers Node 24 gives to the same code (the files sit in the app's folder here and in
-// a folder of their own there, and every answer writes that folder as `/`), but for the ones marked Orivon's.
+// `module.stripTypeScriptTypes` in both modes, and `new module.SourceMap(payload)`. One launch runs the package cases at an origin
+// of their own and every other case at a second one (the broker gives each origin a budget of file calls). The expected values are
+// the answers Node 24 gives to the same code (the files sit in the app's folder here and in a folder of their own there, and every
+// answer writes that folder as `/`), but for the ones marked Orivon's.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-node-module.test.ts
@@ -29,17 +30,14 @@ let detail = ''
 /** A folder of the host, outside every app's files, holding a file that sets a flag when something evaluates it. */
 let outsideFolder = ''
 
-beforeAll(async () => {
-  outsideFolder = await mkdtemp(join(tmpdir(), 'orivon-module-outside-'))
-  const outsideFile = join(outsideFolder, 'outside.cjs')
-  await writeFile(outsideFile, "globalThis.moduleE2eOutsideEvaluated = true\nmodule.exports = 'read from outside'\n")
-  app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
-  const origin = 'https://node-module-e2e.orivon.test'
-  const title = 'node module fixture'
+/** The fixture app of `name` at an origin of its own, with the entry bundled as its page script, shown once its `moduleE2e` is set. */
+async function openFixture (name: string, bundle: Uint8Array): Promise<Awaited<ReturnType<typeof navigateToFixture>>> {
+  const origin = `https://${name}.orivon.test`
+  const title = `${name} fixture`
   const manifest: Manifest = {
     orivonApiVersion: 0,
-    id: 'app.orivon.node-module-e2e',
-    name: 'node module e2e fixture',
+    id: `app.orivon.${name}`,
+    name: `${name} fixture`,
     version: '1.0.0',
     entry: 'index.html',
     assets: ['page.js'],
@@ -47,17 +45,31 @@ beforeAll(async () => {
   }
   // The page script is an ES module, so that `import.meta.url` is the page's own address.
   const html = `<!doctype html><html><head><title>${title}</title><script type="module" src="/page.js"></script></head><body><h1>${title}</h1></body></html>`
-  const files = {
-    '/index.html': new TextEncoder().encode(html),
-    '/page.js': await bundleForApp(fileURLToPath(new URL('./module-loader-entry.ts', import.meta.url)), 'esm')
-  }
-  const served = await serveApp(app, origin, manifest, 'fs', files)
-  expect(served, 'the module fixture is granted fs and registered for serving').toEqual({ granted: true, registered: true })
-  const view = await navigateToFixture(app, `${origin}/`, title)
+  const files = { '/index.html': new TextEncoder().encode(html), '/page.js': bundle }
+  const served = await serveApp(app as ElectronApplication, origin, manifest, 'fs', files)
+  expect(served, `the ${name} fixture is granted fs and registered for serving`).toEqual({ granted: true, registered: true })
+  const view = await navigateToFixture(app as ElectronApplication, `${origin}/`, title)
   await waitForPageGlobal(view, 'moduleE2e')
+  return view
+}
+
+beforeAll(async () => {
+  outsideFolder = await mkdtemp(join(tmpdir(), 'orivon-module-outside-'))
+  const outsideFile = join(outsideFolder, 'outside.cjs')
+  await writeFile(outsideFile, "globalThis.moduleE2eOutsideEvaluated = true\nmodule.exports = 'read from outside'\n")
+  app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+  const bundle = await bundleForApp(fileURLToPath(new URL('./module-loader-entry.ts', import.meta.url)), 'esm')
+  interface Entry { moduleE2e?: Record<'run' | 'packages', () => Promise<unknown>> }
+  // The broker gives every origin a budget of file calls (a bucket of 200, refilled at 100 a second) and refuses a call past it
+  // with "this origin is calling too frequently": the package cases run at an origin of their own, and the rest at another.
+  const packagesView = await openFixture('node-module-packages-e2e', bundle)
+  const packagesResults = await evaluateRetrying(packagesView, async () => await (globalThis as unknown as Entry).moduleE2e?.packages(), 120_000) as ModuleResults
+  const view = await openFixture('node-module-e2e', bundle)
   await view.evaluate((path: string) => { (globalThis as unknown as { moduleE2eOutsidePath: string }).moduleE2eOutsidePath = path }, outsideFile)
-  results = await evaluateRetrying(view, async () => await (globalThis as unknown as { moduleE2e?: { run: () => Promise<unknown> } }).moduleE2e?.run(), 120_000) as ModuleResults
-  detail = JSON.stringify(results)
+  const restResults = await evaluateRetrying(view, async () => await (globalThis as unknown as Entry).moduleE2e?.run(), 120_000) as ModuleResults
+  const failed = [restResults, packagesResults].map((part) => part.error).find((error) => error !== undefined)
+  results = { ...restResults, ...packagesResults, ...(failed === undefined ? {} : { error: failed }) }
+  detail = JSON.stringify({ rest: restResults, packages: packagesResults })
 }, 300_000)
 
 // Closing takes longer than the default hook time on a loaded runner.
