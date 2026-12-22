@@ -41,7 +41,9 @@ that does not fit is not offered.
 
 **Every result reaches the model through the one function that wraps it.** The tools return text; `request.ts` wraps every tool
 message, error or not, in the untrusted-data marker, so a page an agent fetched cannot give the model orders. A refusal says what the
-browser said by its code, not by its own words, so a message from a code's provider is never repeated to the model.
+browser said by its code. A call that failed also carries its message, one line of at most 500 characters, so the model can act on why an integration
+could not answer (a node that is not running, a batch that is full). It is inside the same untrusted-data marker, never on the card, and a no of the
+person carries no message.
 
 **The plan tool never decides.** The page hands the steps to `orivonIntegration.agent.plan` unchanged and reports the browser's answer
 to the model: Go ahead is success, Not now or a stopped agent is a result saying the person did not allow it, and the task goes on.
@@ -58,7 +60,7 @@ resolved with the person's no as its answer counts as `declined`, and any other 
 answers their no as a value, so a reader that counted every call that resolved as `ok` would show "done" for what the person refused.
 `declines.ts` lists those answers: the verdicts `declined` (Not now), `dismissed` (the sheet closed), `exclude` and `ask-agent` (the other
 two buttons of the check before publishing, each of which ends with nothing published) of `IPFS_0_2` `provide` and `namePublish` and of
-`SWARM_0_2` `upload`, and the status `declined` of `NAMES_0_2` `setRecord`. A test reads every line against the module it names, and fails
+`SWARM_0_4` `upload` and `uploadStatus`, and the status `declined` of `NAMES_0_2` `setRecord`. A test reads every line against the module it names, and fails
 when an agent code gains a `declined` or `dismissed` the table lacks. A call whose answer matches is `declined` in the counts and on the
 card, and so is a rejection `denied` and a plan the person did not allow; the card says "declined", with the words it already used for a
 refusal under it, and a task that ended on its own with nothing else done reads "Nothing done after 3 steps: you said no", not "Done in 3 steps". The model is
@@ -83,3 +85,9 @@ that keeps files off gives the model neither. Its bounds come from the code's ow
 largest part `importChunk` carries) and the workspace's file count, and a folder past either is refused in words before any call. The model is
 answered with the content id, the number of files and their bytes, and the card with the numbers alone. Each call is counted under the code like
 any other call of it, and the node's answer is held to what was sent (the bytes it counted, the content id it kept) before the folder is called kept.
+
+**`publish_folder` sends the folder as `keep_site` does, as one ustar archive.** `SWARM_0_4` takes a folder as bytes a model cannot write, so the four
+upload functions get no tool of their own. The tool follows an upload that outlasts its call with `uploadStatus`, which waits as long as a call may;
+in a mode that asks, each of those reads is confirmed like any call of the publish group. Once `upload` has been made, a call that ends without an
+answer is never reported as "nothing was published". *Provisional*: a long upload costs a question per status read; a floor that does not gate a status
+read would settle it.

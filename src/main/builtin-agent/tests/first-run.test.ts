@@ -157,8 +157,9 @@ describe('what the question starts with ticked', () => {
       'IPFS_0_2.preview': true,
       'IPFS_0_2.publish': false,
       'IPFS_0_2.address': false,
-      'SWARM_0_2.read': true,
-      'SWARM_0_2.publish': false
+      'SWARM_0_4.read': true,
+      'SWARM_0_4.publish': false,
+      'SWARM_0_4.keep': false
     })
   })
 
@@ -180,7 +181,7 @@ describe('what the question starts with ticked', () => {
   it('records exactly the ticks shown when Allow is pressed', async () => {
     const { first, held } = setup()
     expect(await first.ensure(async (spec) => allow(spec))).toBe('allowed')
-    expect(grantedGroups(held.get(AGENT_PRINCIPAL))).toEqual(['LLM_0_1.respond', 'WEB_FETCH_0_1.read', 'NAMES_0_2.resolve', 'IPFS_0_2.read', 'IPFS_0_2.preview', 'SWARM_0_2.read'])
+    expect(grantedGroups(held.get(AGENT_PRINCIPAL))).toEqual(['LLM_0_1.respond', 'WEB_FETCH_0_1.read', 'NAMES_0_2.resolve', 'IPFS_0_2.read', 'IPFS_0_2.preview', 'SWARM_0_4.read'])
   })
 
   it('records a row the person turned on, and drops one they turned off', async () => {
@@ -190,11 +191,11 @@ describe('what the question starts with ticked', () => {
     const idOf = (row: string): string => question.choices?.[item.grants.length + rows.indexOf(row)]?.id ?? ''
     const adjusted = (spec: QuestionSpec): QuestionResult => {
       const shown = allow(spec).chosen ?? []
-      return { ...allow(spec), chosen: [...shown.filter((id) => id !== idOf('WEB_FETCH_0_1.read')), idOf('SWARM_0_2.publish'), idOf('NAMES_0_2.manage')] }
+      return { ...allow(spec), chosen: [...shown.filter((id) => id !== idOf('WEB_FETCH_0_1.read')), idOf('SWARM_0_4.publish'), idOf('NAMES_0_2.manage')] }
     }
     expect(await first.ensure(async (spec) => adjusted(spec))).toBe('allowed')
-    expect(grantedGroups(held.get(AGENT_PRINCIPAL)).sort()).toEqual(['IPFS_0_2.preview', 'IPFS_0_2.read', 'LLM_0_1.respond', 'NAMES_0_2.manage', 'NAMES_0_2.resolve', 'SWARM_0_2.publish', 'SWARM_0_2.read'])
-    expect(granted).toMatchObject([{ answer: { groups: expect.arrayContaining([{ code: 'SWARM_0_2', groups: ['read', 'publish'] }]) as unknown } }])
+    expect(grantedGroups(held.get(AGENT_PRINCIPAL)).sort()).toEqual(['IPFS_0_2.preview', 'IPFS_0_2.read', 'LLM_0_1.respond', 'NAMES_0_2.manage', 'NAMES_0_2.resolve', 'SWARM_0_4.publish', 'SWARM_0_4.read'])
+    expect(granted).toMatchObject([{ answer: { groups: expect.arrayContaining([{ code: 'SWARM_0_4', groups: ['read', 'publish'] }]) as unknown } }])
   })
 
   it('records every group when the person turns every row on, and the model alone when they turn the rest off', async () => {

@@ -65,13 +65,13 @@ it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allow
       check('a message is answered', await waitFor(async () => (await lastAnswer(panel)) === 'Hello, world', 30_000))
       const asked = (await modelWhen(run, 'a', (state) => state.requests.length >= 1)).requests[0]
       check(`the tools are the workspace's, one for each function of the groups left on, and the plan tool (${JSON.stringify(asked?.tools)})`, asked?.tools.join() === TOOLS_LEFT)
-      check('and none for the Swarm code, nor for keeping files on IPFS, nor for changing where a name points', asked !== undefined && !asked.tools.some((name) => name.startsWith('SWARM_0_2') || name === 'IPFS_0_2__add' || name === 'IPFS_0_2__pin' || name === 'NAMES_0_2__setRecord'))
+      check('and none for the Swarm code, nor for keeping files on IPFS, nor for changing where a name points', asked !== undefined && !asked.tools.some((name) => name.startsWith('SWARM_0_4') || name === 'IPFS_0_2__add' || name === 'IPFS_0_2__pin' || name === 'NAMES_0_2__setRecord'))
       const told = asked?.instructionsFull ?? ''
       check(`the instructions name each group switched off, in the browser's words and with its code, and where the person turns one on (${told.slice(told.indexOf('These groups are off'))})`, [
         'Change where your names point (NAMES_0_2)', 'Keep files on this computer through IPFS (IPFS_0_2)',
-        'Read files from Swarm (SWARM_0_2)', 'Publish files to Swarm (SWARM_0_2)', `the person turns it on in the entry of ${AGENT_NAME} under Integrations in Settings`
+        'Read files from Swarm (SWARM_0_4)', 'Publish files to Swarm (SWARM_0_4)', `the person turns it on in the entry of ${AGENT_NAME} under Integrations in Settings`
       ].every((words) => told.includes(words)))
-      check('and none of a group left on, and the whole code switched off is named as one the agent may not use', ['Read web pages as text', 'Look up names such as bisq.eth', 'Read files from IPFS (', 'Show you a preview', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address'].every((words) => !told.includes(words)) && told.includes('You are not allowed to use SWARM_0_2'))
+      check('and none of a group left on, and the whole code switched off is named as one the agent may not use', ['Read web pages as text', 'Look up names such as bisq.eth', 'Read files from IPFS (', 'Show you a preview', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address'].every((words) => !told.includes(words)) && told.includes('You are not allowed to use SWARM_0_4'))
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)
     } finally {
       await launched?.close()
@@ -176,7 +176,7 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       await waitFor(async () => { counts = (await reportedAgent(app, run!.chrome)).builtIn?.codes ?? null; return counts?.calls['IPFS_0_2']?.invalid === 1 && counts.plans.allowed === 2 }, 30_000)
       check(`the report counts the calls of IPFS_0_2 (${JSON.stringify(counts)})`, JSON.stringify(counts?.calls['IPFS_0_2']) === JSON.stringify({ ok: 2, invalid: 1, denied: 1, failed: 0, declined: 0 }))
       check('and the plans: two allowed, one not', JSON.stringify(counts?.plans) === JSON.stringify({ allowed: 2, declined: 1, failed: 0 }))
-      check('with none of the other codes called', ['WEB_FETCH_0_1', 'NAMES_0_2', 'SWARM_0_2'].every((code) => Object.values(counts?.calls[code] ?? {}).every((count) => count === 0)))
+      check('with none of the other codes called', ['WEB_FETCH_0_1', 'NAMES_0_2', 'SWARM_0_4'].every((code) => Object.values(counts?.calls[code] ?? {}).every((count) => count === 0)))
       const preview = await previewOf(launched)
       check('and the report says nothing of the note, the content id, the reasons or the arguments', preview !== '' && [NOTE, noteCid, docs, WHY, 'Keep the note', 'note.txt'].every((words) => !preview.includes(words)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

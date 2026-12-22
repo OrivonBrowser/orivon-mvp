@@ -29,13 +29,13 @@ export const SITE_TOOLS = 'new_site,build'
 /** The tools the agent offers the model with each request, in the order it offers them: the five of its workspace's files, then the two that make a site. */
 export const WORKSPACE_TOOLS = `${FILE_TOOLS},${SITE_TOOLS}`
 
-/** The tools of its four codes with every group allowed, in the order of the codes and of the functions of each (the tool that keeps a folder follows the functions of the code), and the plan tool, offered after the workspace's. */
+/** The tools of its four codes with every group allowed, in the order of the codes and of the functions of each (the tool that keeps a folder, and the one that publishes one, follow the functions of their code), and the plan tool, offered after the workspace's. */
 export const CODE_TOOLS = [
   'WEB_FETCH_0_1__fetchText',
   'NAMES_0_2__resolve', 'NAMES_0_2__setRecord',
   'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__add', 'IPFS_0_2__pin', 'IPFS_0_2__unpin', 'IPFS_0_2__pins', 'IPFS_0_2__importBegin', 'IPFS_0_2__importChunk', 'IPFS_0_2__importEnd',
   'IPFS_0_2__previewOpen', 'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'keep_site',
-  'SWARM_0_2__get', 'SWARM_0_2__upload', 'SWARM_0_2__feedCreate', 'SWARM_0_2__feedUpdate', 'SWARM_0_2__batches',
+  'SWARM_0_4__get', 'SWARM_0_4__feedGet', 'SWARM_0_4__feedCreate', 'SWARM_0_4__feedUpdate', 'SWARM_0_4__batches', 'SWARM_0_4__pin', 'SWARM_0_4__unpin', 'SWARM_0_4__pins', 'publish_folder',
   'plan'
 ].join()
 
@@ -44,7 +44,7 @@ export const ALL_TOOLS = `${WORKSPACE_TOOLS},${CODE_TOOLS}`
 
 /** The tools the agent offers the model with each request when the person pressed Allow on the first question as it starts: only the groups that read are on, and the plan tool follows the tools of any code. */
 export const READ_TOOLS = [
-  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'SWARM_0_2__get', 'plan'
+  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'SWARM_0_4__get', 'SWARM_0_4__feedGet', 'plan'
 ].join()
 
 /** A step that writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. */

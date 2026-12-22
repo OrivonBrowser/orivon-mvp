@@ -1,5 +1,5 @@
 // What an AI agent's composed address asks when a Swarm node someone else made answers first, from the real shell: the agent that comes with the
-// browser, over the scripted models, with a node page installed and put ahead of the browser's own for SWARM_0_2. A reference the model composed asks the
+// browser, over the scripted models, with a node page installed and put ahead of the browser's own for SWARM_0_4. A reference the model composed asks the
 // person, with the address in full and the agent named as the one that comes with the browser, before the node is asked anything; Allow once reads that
 // address and the node answers it; a reference the person wrote asks nothing, and so does one the node's own answer named; and the report counts the
 // questions and never says an address. A web address has no such stand-in: only the browser answers WEB_FETCH_0_1, and e2e-ai-agent-reads proves it.
@@ -32,7 +32,7 @@ const printing = (record: (name: string, pass: boolean, detail?: string) => void
   record(name, pass, detail)
 }
 
-const GET = 'SWARM_0_2__get'
+const GET = 'SWARM_0_4__get'
 const referenceOf = (words: string): string => createHash('sha256').update(words).digest('hex')
 
 it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agent-question-names-the-agent-that-comes-with-the-browser] a reference the model composed asks the person before a Swarm node someone else made is asked anything, a reference the person wrote or the node named asks nothing, and the question names the agent and not the origin it is served from', async () => {
@@ -71,7 +71,7 @@ it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agen
       check('and the node someone else made is asked nothing while it is open', (await nodeAsked()).length === 0)
       await answerQuestion(app, 'Refuse')
       const refused = await newCard(panel, cards, 'done')
-      check(`Refuse is the call's ordinary refusal (${JSON.stringify(calls(refused))})`, calls(refused).join() === 'SWARM_0_2 get: declined refused: the person did not allow it')
+      check(`Refuse is the call's ordinary refusal (${JSON.stringify(calls(refused))})`, calls(refused).join() === 'SWARM_0_4 get: declined refused: the person did not allow it')
       check('and the node was asked nothing', (await nodeAsked()).length === 0)
 
       // ---- 2. a reference the person wrote asks nothing, and the node someone else made answers it; so does the one its answer named ----
@@ -80,7 +80,7 @@ it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agen
       cards = (await cardsOf(panel)).length
       await say(panel, `Read bzz://${listed}/index.html and what it names`)
       const read = await newCard(panel, cards, 'done')
-      check(`both reads are done with no question (${JSON.stringify(calls(read))})`, calls(read).join('|') === 'SWARM_0_2 get: done|SWARM_0_2 get: done' && await questionGone(app))
+      check(`both reads are done with no question (${JSON.stringify(calls(read))})`, calls(read).join('|') === 'SWARM_0_4 get: done|SWARM_0_4 get: done' && await questionGone(app))
       const answered = (await nodeAsked()).map((ask) => `${ask.fn} ${ask.reference} ${ask.path}`)
       check(`the node someone else made answered both, in order (${JSON.stringify(answered)})`, JSON.stringify(answered) === JSON.stringify([`get ${listed} index.html`, `get ${named} note.txt`]))
       check('and the model was given the note of that node', (await lastRequestOf(3)).includes('the note the node named'))
@@ -95,7 +95,7 @@ it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agen
       check('the same reference asks again, a no having been no more than that', (await readQuestion(again)).detail === `bzz://${composed}/note.txt`)
       await answerQuestion(app, 'Allow once')
       const allowed = await newCard(panel, cards, 'done')
-      check(`the read is done (${JSON.stringify(calls(allowed))})`, calls(allowed).join() === 'SWARM_0_2 get: done')
+      check(`the read is done (${JSON.stringify(calls(allowed))})`, calls(allowed).join() === 'SWARM_0_4 get: done')
       check('by the node someone else made, asked once for it', (await nodeAsked()).filter((ask) => ask.reference === composed).length === 1)
 
       // ---- 4. a reference that cannot be read as one is refused with no question, and the node someone else made is asked nothing ----
@@ -105,7 +105,7 @@ it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agen
       const nodeBefore = (await nodeAsked()).length
       await say(panel, 'Read the file with no name')
       const malformed = await newCard(panel, cards, 'done')
-      check(`the call ends as a refusal of the browser's, not as a failure of the node or a read (${JSON.stringify(calls(malformed))})`, calls(malformed).length === 1 && calls(malformed)[0]?.startsWith('SWARM_0_2 get: declined refused') === true)
+      check(`the call ends as a refusal of the browser's, not as a failure of the node or a read (${JSON.stringify(calls(malformed))})`, calls(malformed).length === 1 && calls(malformed)[0]?.startsWith('SWARM_0_4 get: declined refused') === true)
       check('with no question to the person', await questionGone(app))
       check('and the node someone else made was asked nothing', (await nodeAsked()).length === nodeBefore)
 

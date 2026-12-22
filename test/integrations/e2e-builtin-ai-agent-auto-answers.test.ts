@@ -1,15 +1,17 @@
 // In Auto the browser asks the person nothing about a call the AI agent that comes with it makes, except the Account's and the payment's own sheets,
 // in the real shell over the scripted models and the fixtures of the site journey (the IPFS node and a peer behind its relay, the Swarm node, a chain
 // that holds the person's name) and fixture websites. In Auto the agent reads a website, announces a folder to IPFS and points a Swarm
-// feed at a reference it did not upload with no question and no sheet: the three calls the standards mark (the announce, the making of the feed and its update) ask the person "Allow this?" and Auto answers each; an upload to Swarm by a content id,
-// which Swarm no longer takes, is told where to go and sends the node nothing; a change of the name, which the ENS resolver answers unavailable, ends as a failed call with no sheet.
+// feed at a reference it did not upload with no question and no sheet: the four calls the standards mark (the announce, the upload of the folder to Swarm
+// by the agent's own tool, the making of the feed and its update) ask the person "Allow this?" and Auto answers each; a change of the name, which the
+// ENS resolver answers unavailable, ends as a failed call with no sheet.
 // None of those answers is kept: switched to Manual, the same website and the same folder ask again, and a website the
-// person refused stays refused in Auto. The bug report counts what Auto answered by fixed words, exactly one website read and the three marked calls, and says nothing of the site, the address or the folder.
+// person refused stays refused in Auto. The bug report counts what Auto answered by fixed words, exactly one website read and the four marked calls, and says nothing of the site, the address or the folder.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-auto-answers.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { TITLE, shortAddress } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
 import { AUTO_ANSWERS } from '../../src/standards/agent-modes.js'
+import { buildDag } from '../../src/packages/ipfs/library/tests/dag.test-helpers.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -19,9 +21,10 @@ import { reportedAgent } from './ai-agent-panel-support.js'
 import { pageArgs, pathsAt, trustPages } from './agent-reads-support.js'
 import { AGENT_PRINCIPAL } from './builtin-agent-support.js'
 import { callStep } from './builtin-agent-codes-support.js'
+import { filesOfTar } from './swarm-publish-support.js'
 import { finalStep, startAgent } from './builtin-agent-task-support.js'
 import {
-  BEFORE_HEX, FOLDER, IPFS_WHY, NAME, builtFiles, describedSite, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, reportPreview, sendTask
+  BEFORE_HEX, FOLDER, IPFS_WHY, NAME, builtFiles, describedSite, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, publishStep, reportPreview, sendTask
 } from './builtin-agent-journey-support.js'
 import type { Journey, Sheet } from './builtin-agent-journey-support.js'
 import { HOST_A, HOST_B, HOST_C, startPageServer } from './web-fetch-support.js'
@@ -103,24 +106,25 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
         (callsOf(keeping.card)[0] ?? '').startsWith('keep_site: done kept 2 files') && node.countOf('/orivon/import', 'POST') === 1 && await nobodyAsked())
       const published = await sendTask(journey, panel, [
         callStep('i1', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing it.'),
-        callStep('s1', 'SWARM_0_2__upload', { cid: kept.cid }, 'Uploading it to Swarm.'),
+        publishStep(),
         callStep('x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }, 'Pointing the name.'),
         finalStep('The site is published, but the name could not be changed from here.')
       ], 'Publish it and point site.eth at it')
-      check('nobody was asked: the folder is announced to the peer, and nothing is signed', await nobodyAsked() && await peerHas(journey, kept.cid) && provides(kept.cid) === 1 && swarm.posts('/bzz').length === 0 && chain.mined.length === 0)
+      check('nobody was asked: the folder is announced to the peer and uploaded to Swarm, and nothing is signed', await nobodyAsked() && await peerHas(journey, kept.cid) && provides(kept.cid) === 1 && swarm.posts('/bzz').length === 1 && chain.mined.length === 0)
       const writes = callsOf(published.card)
-      check(`the announce is done, the upload by a content id failed and the change of the name failed, with no sheet (${JSON.stringify(writes)})`,
-        published.sheets.length === 0 && writes.slice(0, 2).join('|') === 'IPFS_0_2 provide: done|SWARM_0_2 upload: failed failed: nothing could answer' && writes[2]?.startsWith('NAMES_0_2 setRecord: failed') === true && chain.contenthashOf(NAME) === BEFORE_HEX)
-      check('Swarm takes no content id: the upload sent the Swarm node nothing and asked nobody', swarm.posts('/bzz').length === 0 && await nobodyAsked() && chain.mined.length === 0)
+      check(`the announce and the upload are done and the change of the name failed, with no sheet (${JSON.stringify(writes)})`,
+        published.sheets.length === 0 && writes[0] === 'IPFS_0_2 provide: done' && (writes[1] ?? '').startsWith('publish_folder: done published 2 files') && writes[2]?.startsWith('NAMES_0_2 setRecord: failed') === true && chain.contenthashOf(NAME) === BEFORE_HEX)
+      const uploaded = filesOfTar(swarm.posts('/bzz')[0]!.body)
+      check('Swarm was sent exactly the files of the folder that was announced', (await buildDag(uploaded)).root.toString() === kept.cid)
 
       // ---- 5. Auto points a Swarm feed at a reference it did not upload, with no question ----
       const feed = await sendTask(journey, panel, [
-        callStep('fc', 'SWARM_0_2__feedCreate', { label: FEED }, 'Making the feed.'),
-        callStep('fu', 'SWARM_0_2__feedUpdate', { label: FEED, reference: OTHER_REFERENCE }, 'Pointing the feed at the other site.'),
+        callStep('fc', 'SWARM_0_4__feedCreate', { label: FEED }, 'Making the feed.'),
+        callStep('fu', 'SWARM_0_4__feedUpdate', { label: FEED, reference: OTHER_REFERENCE }, 'Pointing the feed at the other site.'),
         finalStep('The feed points at it.')
       ], 'Keep a feed called my-site and point it at the other site')
       check(`the feed is made and updated with nothing asked (${JSON.stringify(callsOf(feed.card))})`,
-        callsOf(feed.card).join('|') === 'SWARM_0_2 feedCreate: done|SWARM_0_2 feedUpdate: done' && swarm.posts('/feeds').length === 1 && swarm.posts('/soc/').length === 1 && await nobodyAsked())
+        callsOf(feed.card).join('|') === 'SWARM_0_4 feedCreate: done|SWARM_0_4 feedUpdate: done' && swarm.posts('/feeds').length === 1 && swarm.posts('/soc/').length === 1 && await nobodyAsked())
 
       // ---- 6. Manual asks about the same folder again: Auto remembered no answer ----
       check('the person puts the agent back in Manual', await setMode('manual') === 'manual')
@@ -136,8 +140,8 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       // ---- 7. the report counts what Auto answered by fixed words, and says nothing of the websites, the folders or the token ----
       const reported = await reportedAgent(app, run.chrome)
       const asks = (reported as unknown as { asks?: Asks }).asks
-      check(`Auto answered one website read and the three calls the standards mark, the announce, the making of the feed and its update, each by a fixed word (${JSON.stringify(asks?.autoAnswers)})`,
-        Object.entries(asks?.autoAnswers ?? {}).sort().join('|') === 'confirmed-call,3|website-read,1' && Object.keys(asks?.autoAnswers ?? {}).every((word) => (AUTO_ANSWERS as readonly string[]).includes(word)))
+      check(`Auto answered one website read and the four calls the standards mark, the announce, the upload, the making of the feed and its update, each by a fixed word (${JSON.stringify(asks?.autoAnswers)})`,
+        Object.entries(asks?.autoAnswers ?? {}).sort().join('|') === 'confirmed-call,4|website-read,1' && Object.keys(asks?.autoAnswers ?? {}).every((word) => (AUTO_ANSWERS as readonly string[]).includes(word)))
       // The report already lists the websites the page reader read, by origin and count, as its own record of reads; what these counts add is a few words and numbers.
       const preview = await reportPreview(app)
       const wordsOf = JSON.stringify(asks)
