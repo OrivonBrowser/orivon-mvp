@@ -34,6 +34,16 @@ describe('resolveBundleAtStart', () => {
     expect(vi.mocked(storage.readAsset).mock.calls.map(([, path]) => path)).toEqual(['/.well-known/orivon.json'])
   })
 
+  it('reads no pin when it is given the one already parsed, and resolves it as it would the one it reads', async () => {
+    const { storage, pin } = await installedStorage()
+
+    const resolved = await resolveBundleAtStart(storage, ORIGIN, pin)
+
+    expect(storage.readPin).not.toHaveBeenCalled()
+    expect(resolved).toEqual(await resolveBundleAtStart(storage, ORIGIN))
+    expect(resolved.ok).toBe(true)
+  })
+
   it('does not notice a changed asset, which is the whole-tree verification\'s to find', async () => {
     const { storage } = await installedStorage()
     await storage.writeAsset(ORIGIN, '/app.js', utf8('tampered after pinning'))

@@ -128,7 +128,7 @@ describe('restorePinnedServing', () => {
       return created
     })
     vi.doMock('electron', () => ({ session: { fromPartition } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
 
     const results = await restorePinnedServing(storage)
 
@@ -154,7 +154,7 @@ describe('restorePinnedServing', () => {
       return fakeSession()
     })
     vi.doMock('electron', () => ({ session: { fromPartition } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
 
     const results = await restorePinnedServing(storage)
 
@@ -171,7 +171,7 @@ describe('restorePinnedServing', () => {
     const storage = nodeLoaderStorage(userData)
     const fromPartition = vi.fn()
     vi.doMock('electron', () => ({ session: { fromPartition } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
 
     expect(await restorePinnedServing(storage)).toEqual([])
     expect(fromPartition).not.toHaveBeenCalled()
@@ -452,7 +452,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
 
     // This is the SAME read `capabilities/net.ts`'s real orivon.net.connect/
@@ -474,7 +474,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
     const handler = session.handlers.get('https')
     if (handler === undefined) throw new Error('no handler was registered')
@@ -501,7 +501,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
     const handler = session.handlers.get('https')
     if (handler === undefined) throw new Error('no handler was registered')
@@ -536,7 +536,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
     vi.doMock('../../reach/reach.js', () => ({
       nodeReachDial: () => async (_request: Request, _host: string, _port: number) => new Response('granted bytes', { status: 200 })
     }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
     const handler = session.handlers.get('https')
     if (handler === undefined) throw new Error('no handler was registered')
@@ -564,7 +564,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
 
     expect(broker.app.isRegisteredSync(ORIGIN)).toBe(true)
@@ -584,7 +584,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
     const handler = session.handlers.get('https')
     if (handler === undefined) throw new Error('no handler was registered')
@@ -615,7 +615,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
     const handler = session.handlers.get('https')
     if (handler === undefined) throw new Error('no handler was registered')
@@ -648,7 +648,8 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing, isOriginServedFromCacheSync } = await import('../serve.js')
+    const { isOriginServedFromCacheSync } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
 
     expect(session.calls.handle).toEqual([])
@@ -673,7 +674,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
 
     expect(await broker.app.grants(ORIGIN)).toEqual([])
@@ -695,7 +696,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-    const { restorePinnedServing } = await import('../serve.js')
+    const { restorePinnedServing } = await import('../restore.js')
     await restorePinnedServing(storage, broker)
 
     expect(await broker.app.grants(ORIGIN)).toEqual([])

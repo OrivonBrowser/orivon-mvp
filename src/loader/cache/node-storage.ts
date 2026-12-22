@@ -19,7 +19,7 @@ import { ddocToJson } from '../ddoc-declaration.js'
 import type { AssetStream, LoaderStorage, OpenedAsset } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
 import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
-import { listOriginsWithRecord } from './list-records.js'
+import { listOriginsWithRecord, listRecords } from './list-records.js'
 import { noteIfEarlierForm, whenPinFormatSettled } from './pin-format.js'
 import { renameOver } from './rename-over.js'
 import { parsePending } from '../pending-consent.js'
@@ -394,6 +394,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       // stale file behind, while erring the other way deletes a live one.
       const keepPaths = new Set(keep.map((canonicalPath) => foldForIdentity(resolveAssetPath(root, canonicalPath))))
       const emptied = new Set<string>()
+      let removed = 0
       for (const filePath of await walkFiles(root)) {
         if (keepPaths.has(foldForIdentity(filePath))) continue
         try {
@@ -402,6 +403,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
           // A62), so something else removing the file in between is a race,
           // not an error.
           await rm(filePath, { force: true })
+          removed += 1
           emptied.add(dirname(filePath))
         } catch (error) {
           // A genuine failure here (EPERM, a directory where a file was
@@ -417,6 +419,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       // so a parent skipped as non-empty is reached again from below once its
       // last subdirectory goes.
       for (const dir of emptied) await removeEmptyAncestors(root, dir)
+      return removed
     },
     readAsset: async (origin, path) => {
       let resolved: string
@@ -439,6 +442,12 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       }
     },
     listPinnedOrigins: async () => await listOriginsWithRecord(appsDir, 'pin.json', (parsed) => parsePinRecord(parsed)?.origin),
+    // What `readPin` notes of a pin in the earlier form, noted here too: the restore reads its pins through this list and no other way.
+    listPinned: async () => await listRecords(appsDir, 'pin.json', (parsed, path) => {
+      const pin = parsePinRecord(parsed)
+      if (pin !== null) noteIfEarlierForm('pin', path, parsed)
+      return pin ?? undefined
+    }, (pin) => pin.origin),
     readPending: async (origin) => {
       try {
         const parsed = JSON.parse(await readFile(pendingPath(appsDir, origin), 'utf8')) as unknown

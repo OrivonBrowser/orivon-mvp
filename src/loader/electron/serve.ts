@@ -5,13 +5,13 @@
 // own split (dynamic `import('electron')`, so this module stays importable
 // outside a real Electron process).
 //
-// TWO CALLERS: subsystem.ts's afterWindow calls restorePinnedServing() once,
-// in the start's tail, for every origin listPinnedOrigins() finds on disk -- this is
+// TWO CALLERS: restore.ts's restorePinnedServing(), which subsystem.ts's afterWindow calls once,
+// in the start's tail, for every pin listPinned() finds on disk -- this is
 // what makes "offline first-run keeps working for pre-cached apps"
 // (README.md) true across a restart, with no dependency on the consent-flow
-// UI that does not exist yet (build step 4's other lanes). A future caller
-// that just finished install() may call registerAppOrigin() directly for
-// that one freshly-installed origin, immediately, in the same run.
+// UI that does not exist yet (build step 4's other lanes) -- and an install,
+// which calls registerServingFor() for the one freshly-installed origin,
+// immediately, in the same run.
 //
 // A158 (docs/open-questions.md): serving an origin hydrates its persisted grants from its pinned manifest, which is proven a leaf of
 // the hash-pinned bundle first, BEFORE registering anything that could answer a real request -- so a restored app's FIRST served
@@ -28,7 +28,7 @@ import { checkConnectSecure } from '../../broker/policy/connect-secure.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { createPinCoverageTracker } from '../serve/pin-coverage.js'
 import type { PinCoverageSnapshot } from '../serve/pin-coverage.js'
-import { createAppRequestHandler, fetchThirdParty, resolveBundleAtStart, resolveVerifiedBundle } from '../serve/serve.js'
+import { createAppRequestHandler, fetchThirdParty, resolveVerifiedBundle } from '../serve/serve.js'
 import { createLiveRequestHandler } from '../serve/live-serve.js'
 import { pageLoads } from '../serve/page-loads.js'
 import { watchPageLoads } from './page-load-marks.js'
@@ -46,12 +46,11 @@ import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
 import { reachFoundNameOf, reachIntegrationHost, reachIntegrationOf, reachRouteOf } from './reach-route.js'
-import { clearFullCheckMark, deferTreeVerification, forgetDeferredVerification } from './deferred-verification.js'
+import { clearFullCheckMark, forgetDeferredVerification } from './deferred-verification.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
 import type { ReachSlotPool } from '../reach/slots.js'
 import type { LoaderStorage } from '../cache/storage.js'
-import { parsePinRecord } from '../../broker/policy/pin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 
 /**
@@ -99,9 +98,9 @@ function reachSlotsFor (broker: Broker, origin: string): ReachSlotPool {
 /**
  * Every file (path -> leaf) each origin's pins have served this process.
  * After an update, a page still running the previous bundle may lazily
- * `import()` one of its old hashed chunks; those files stay on disk until
- * the next start prunes them (`restorePinnedServing`), and stay servable
- * until then, checked against the leaf they were pinned with.
+ * `import()` one of its old hashed chunks; those files stay on disk until the prune that follows
+ * the next start (`restore.ts`'s `pruneRestoredApps`) and stay servable for the rest of this run,
+ * checked against the leaf they were pinned with.
  */
 const servedAssets = new Map<string, Map<string, string>>()
 
@@ -116,6 +115,25 @@ function retainedAssets (origin: string, pin: PinRecord): ReadonlyMap<string, st
   const retained = new Map(servedAssets.get(origin))
   for (const asset of pin.assets) retained.delete(asset.path)
   return retained
+}
+
+/** Whether this run still answers for a file `pin` no longer declares (an update landed while the app was open): deleting it would turn a lazily loaded chunk of the build a page still runs into a 404. */
+export function servesSupersededFiles (origin: string, pin: PinRecord): boolean {
+  return retainedAssets(origin, pin).size > 0
+}
+
+/** How many times an install served an origin in this run (`registerServingFor`), and at which count it last did, so the restore can tell an install that served an origin after it listed its pins: the pin it holds for that origin may be the older one. */
+let installServes = 0
+const installServedAt = new Map<string, number>()
+
+/** The count of install servings so far. */
+export function installServesSoFar (): number {
+  return installServes
+}
+
+/** Whether an install served `origin` after the count was `count`. */
+export function servedByInstallAfter (origin: string, count: number): boolean {
+  return (installServedAt.get(origin) ?? 0) > count
 }
 
 /**
@@ -334,27 +352,18 @@ export async function forgetServingFor (origin: string): Promise<void> {
  * Serves `origin` from its pin, after verifying the whole pinned tree: the path of an install (`subsystem.ts`'s `onInstalled`
  * hook, immediately after a fresh install or an update completes within the current run) and of the dev-serve hook. A start uses
  * `restorePinnedServing`, which verifies the tree only when the origin carries a mark (`deferred-verification.ts`), and otherwise
- * before the origin answers its first request. A tree that passes clears the origin's mark.
+ * before the origin answers its first request. A tree that passes clears the origin's mark. `restore` is given by the restore for an
+ * origin marked for a full check: the pin it listed, handed on instead of having it read and parsed again, and the count of install
+ * servings when it listed it.
  */
-export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker, libraries?: LibrarySource): Promise<void> {
-  const resolved = await resolveVerifiedBundle(storage, origin)
+export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker, libraries?: LibrarySource, restore?: { readonly pin: PinRecord, readonly listedAt: number }): Promise<void> {
+  const resolved = await resolveVerifiedBundle(storage, origin, restore?.pin)
+  if (restore !== undefined && servedByInstallAfter(origin, restore.listedAt)) return
   forgetDeferredVerification(origin)
   if (resolved.ok) await clearFullCheckMark(storage, origin)
-  await serveResolved(storage, origin, resolved, broker, libraries)
-}
-
-/**
- * One origin's registration at a start. Its pin is checked against itself and its manifest against the pin, which is all that
- * hydrating its grants and registering it need; the rest of its files are hashed before its handler answers anything
- * (`deferred-verification.ts`). An origin marked as failing that check at an earlier start is verified in full first, as an install is.
- */
-async function restoreServingFor (storage: LoaderStorage, origin: string, broker: Broker | undefined, libraries: LibrarySource | undefined): Promise<void> {
-  if (await storage.readFullCheckMark(origin)) {
-    await registerServingFor(storage, origin, broker, libraries)
-    return
-  }
-  const resolved = await resolveBundleAtStart(storage, origin)
-  await serveResolved(storage, origin, resolved, broker, libraries, resolved.ok ? deferTreeVerification(storage, origin, resolved.pin) : undefined)
+  await serveResolved(storage, origin, resolved, broker, libraries, undefined, restore?.listedAt)
+  // Not for the restore's own call: it is the start's serving, which a later install replaces.
+  if (restore === undefined) installServedAt.set(origin, ++installServes)
 }
 
 /**
@@ -375,8 +384,18 @@ async function restoreServingFor (storage: LoaderStorage, origin: string, broker
  * already sees its real, persisted grants, and that the broker already counts the origin as registered (README.md, "A restored
  * app is a registered app from startup") when its first tab is built. The manifest hydrated from is proven a leaf of the pinned
  * bundle, so what is served and what is granted agree from the first request.
+ *
+ * `listedAt` is given by the restore: an origin an install has served since that count is left as the install made it, asked before
+ * anything is written and again just before the handler is registered.
  */
-async function serveResolved (storage: LoaderStorage, origin: string, resolved: VerifiedBundleResult, broker: Broker | undefined, libraries: LibrarySource | undefined, beforeFirstAnswer?: BeforeFirstAnswer): Promise<void> {
+export async function serveResolved (storage: LoaderStorage, origin: string, resolved: VerifiedBundleResult, broker: Broker | undefined, libraries: LibrarySource | undefined, beforeFirstAnswer?: BeforeFirstAnswer, listedAt?: number): Promise<void> {
+  const leftToInstall = (): boolean => {
+    if (listedAt === undefined || !servedByInstallAfter(origin, listedAt)) return false
+    // The install verified the whole tree, so nothing the restore queued for the older pin is owed.
+    forgetDeferredVerification(origin)
+    return true
+  }
+  if (leftToInstall()) return
   const pinnedManifest = resolved.ok ? resolved.manifest : undefined
   // A damaged cache must not wait out the update-check interval, or answer a
   // 304 for a manifest it no longer holds intact: the next visit checks in full.
@@ -394,7 +413,6 @@ async function serveResolved (storage: LoaderStorage, origin: string, resolved: 
   const pin = resolved.ok ? resolved.pin : null
 
   const tracker = createPinCoverageTracker()
-  coverageTrackers.set(origin, tracker)
   const reachSlots = broker === undefined ? undefined : reachSlotsFor(broker, origin)
 
   const handler = await createAppRequestHandler(
@@ -416,6 +434,8 @@ async function serveResolved (storage: LoaderStorage, origin: string, resolved: 
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
   await prepareAppSessionOrStop(appSession, origin, 'pin', pin === null ? undefined : pin.bundleHash)
+  if (leftToInstall()) return
+  coverageTrackers.set(origin, tracker)
   registerAppOrigin(appSession, origin, handler)
   if (pin !== null) rememberServed(origin, pin)
   notifyAppSessionServed(origin, 'pin')
@@ -429,55 +449,4 @@ async function serveResolved (storage: LoaderStorage, origin: string, resolved: 
  */
 function carriesLiveAuthority (origin: string, broker: Broker | undefined): boolean {
   return isOriginServedFromCacheSync(origin) || broker?.app.hasGrantsSync(origin) === true
-}
-
-/**
- * At start, before any page can still need them: deletes the files earlier
- * pins left behind (install never prunes, see install.ts) and any staging a
- * crash left. A failure is logged; it costs disk, never correctness.
- */
-async function pruneToPin (storage: LoaderStorage, origin: string): Promise<void> {
-  try {
-    const pin = parsePinRecord(await storage.readPin(origin))
-    if (pin !== null) await storage.pruneAssets(origin, pin.assets.map((asset) => asset.path))
-    await storage.sweepStaging(origin)
-  } catch (error) {
-    console.error('[loader] could not prune superseded files at start', origin, error)
-  }
-}
-
-/** One origin's outcome from `restorePinnedServing`, for the caller's own logging/tests. */
-export interface RestoredOrigin {
-  readonly origin: string
-  readonly ok: boolean
-}
-
-/**
- * For every origin `storage` holds a pin for, registers its serving (`restoreServingFor` above). Called once, at startup, so a
- * previously-installed app is served from cache again without waiting for anything to call `Loader.load()` first.
- *
- * Each origin costs its pin and its manifest, not its files: the files are hashed before the origin's first answer of the run, or
- * sooner by `verifyDeferredTrees`. One origin's failure (a corrupted pin, an unreadable manifest) is logged and does not stop the
- * rest -- the same "one bad entry does not take down everything else" stance `runAfterReady` (main/subsystem-run.ts) takes for
- * subsystems, applied here per app instead of per subsystem.
- *
- * An origin hydrates and is served only when its pin and manifest check out (A158), so what is served and what is actually granted
- * agree from the first request.
- */
-export async function restorePinnedServing (storage: LoaderStorage, broker?: Broker, libraries?: LibrarySource): Promise<readonly RestoredOrigin[]> {
-  const origins = await storage.listPinnedOrigins()
-  const results: RestoredOrigin[] = []
-
-  for (const origin of origins) {
-    try {
-      await restoreServingFor(storage, origin, broker, libraries)
-      await pruneToPin(storage, origin)
-      results.push({ origin, ok: true })
-    } catch (error) {
-      console.error('[loader] failed to restore cache-serving for', origin, error)
-      results.push({ origin, ok: false })
-    }
-  }
-
-  return results
 }

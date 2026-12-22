@@ -277,11 +277,13 @@ export function memoryStorage (): MemoryStorage {
     writeAsset: vi.fn(async (origin: string, path: string, content: Uint8Array) => { writeAsset(origin, path, content) }),
     pruneAssets: vi.fn(async (origin: string, keep: readonly string[]) => {
       const forOrigin = assets.get(origin)
-      if (forOrigin === undefined) return
+      if (forOrigin === undefined) return 0
       const keepSet = new Set(keep)
+      let removed = 0
       for (const path of forOrigin.keys()) {
-        if (!keepSet.has(path)) forOrigin.delete(path)
+        if (!keepSet.has(path) && forOrigin.delete(path)) removed += 1
       }
+      return removed
     }),
     // The two serve.ts-era methods, added alongside src/loader/serve/serve.ts --
     // matching the SAME never-throws, undefined-on-anything-else contract
@@ -296,6 +298,14 @@ export function memoryStorage (): MemoryStorage {
         }
       }
       return origins
+    }),
+    listPinned: vi.fn(async () => {
+      const records: PinRecord[] = []
+      for (const [origin, raw] of pins) {
+        const record = parsePinRecord(raw)
+        if (record !== null && appRootDirectoryName(record.origin) === appRootDirectoryName(origin)) records.push(record)
+      }
+      return records
     })
   }
 }

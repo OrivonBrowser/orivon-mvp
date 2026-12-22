@@ -37,6 +37,7 @@ export function embeddedStorage (bundle: EmbeddedBundle): LoaderStorage {
   return {
     readPin: async (origin) => own(origin) ? bundle.pin : undefined,
     listPinnedOrigins: async () => [bundle.origin],
+    listPinned: async () => [bundle.pin],
     readAsset: async (origin, path) => bytesOf(origin, path),
     readAssetStream: async (origin, path) => {
       const bytes = bytesOf(origin, path)

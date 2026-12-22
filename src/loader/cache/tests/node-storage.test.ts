@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { nodeLoaderStorage } from '../node-storage.js'
+import { pinFormatReading } from '../pin-format.js'
 import { appRootDirectoryName } from '../storage.js'
 import { utf8 } from '../../tests/test-helpers.js'
 import { fromBundleTree, parsePinRecord } from '../../../broker/policy/pin.js'
@@ -308,7 +309,7 @@ describe('nodeLoaderStorage', () => {
     await chmod(join(codeRoot, 'locked'), 0o555)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(1)
     const logCalls = logged.mock.calls.length
     logged.mockRestore()
     await chmod(join(codeRoot, 'locked'), 0o755) // so a later run can clean up /tmp
@@ -339,7 +340,7 @@ describe('nodeLoaderStorage', () => {
     await chmod(join(codeRoot, 'sealed'), 0o000)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(1)
     const logCalls = logged.mock.calls.length
     logged.mockRestore()
     await chmod(join(codeRoot, 'sealed'), 0o755) // so a later run can clean up /tmp
@@ -355,7 +356,7 @@ describe('nodeLoaderStorage', () => {
     const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
     const storage = nodeLoaderStorage(userData)
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(0)
   })
 
   // A symlink planted at `code` BEFORE this origin's first install is the
@@ -553,6 +554,46 @@ describe('nodeLoaderStorage', () => {
       const storage = nodeLoaderStorage(userData)
 
       expect(await storage.listPinnedOrigins()).toEqual([])
+    })
+  })
+
+  describe('listPinned', () => {
+    it('is empty when nothing has ever been installed', async () => {
+      const storage = nodeLoaderStorage(await mkdtemp(join(tmpdir(), 'orivon-loader-storage-')))
+
+      expect(await storage.listPinned()).toEqual([])
+    })
+
+    it('hands back each valid pin parsed, for the same origins listPinnedOrigins names, and none of what that list skips', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const storage = nodeLoaderStorage(userData)
+      await storage.writePin(APP, pinRecord())
+      await storage.writePin('https://other.example', pinRecord({ origin: 'https://other.example', bundleHash: 'sha256:' + 'd'.repeat(64) }))
+      const strayDir = join(userData, 'apps', appRootDirectoryName('https://stray.example'))
+      await mkdir(strayDir, { recursive: true })
+      await fsWriteFile(join(strayDir, 'pin.json'), JSON.stringify(pinRecord({ origin: 'https://impersonated.example' })))
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      const pins = await storage.listPinned()
+
+      expect([...pins].sort((a, b) => a.origin.localeCompare(b.origin))).toEqual([
+        parsePinRecord(pinRecord()),
+        parsePinRecord(pinRecord({ origin: 'https://other.example', bundleHash: 'sha256:' + 'd'.repeat(64) }))
+      ])
+      expect(pins.map((pin) => pin.origin).sort()).toEqual([...await storage.listPinnedOrigins()].sort())
+      vi.restoreAllMocks()
+    })
+
+    it('notes a pin in the earlier form as readPin does, so the report counts it', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const storage = nodeLoaderStorage(userData)
+      await storage.writePin('https://earlier-form.example', pinRecord({ origin: 'https://earlier-form.example', schema: 1 }))
+      const before = pinFormatReading().earlierRead
+
+      await storage.listPinnedOrigins()
+      expect(pinFormatReading().earlierRead).toBe(before)
+      await storage.listPinned()
+      expect(pinFormatReading().earlierRead).toBe(before + 1)
     })
   })
 })

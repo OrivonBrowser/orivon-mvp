@@ -55,6 +55,8 @@ import { startFailureText } from './startup/start-failure.js'
 import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
 import { verifyDeferredTrees } from '../loader/electron/serve.js'
+import { pruneRestoredApps } from '../loader/electron/restore.js'
+import { withOriginQueue } from './install/origin-queue.js'
 import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
@@ -466,6 +468,8 @@ export function boot (runtime: Runtime): void {
       { name: 'launcher entries', run: () => { runShellAfterStart(app, shell, ctx, runtime) } },
       { name: 'history retention', run: () => { shell.history.prune() } },
       { name: 'orphaned app partitions', run: internalPages.cleanOrphanedAppPartitions },
+      // The files of earlier builds the installed apps left, removed under each app's own queue so an install or update of it is never met half done (loader/electron/restore.ts). Before the hashing: it only walks file names, so a short run reaches it.
+      { name: 'superseded files of installed apps', run: async () => { await pruneRestoredApps(withOriginQueue) } },
       // Hashes the files of each installed app, one after the other, so the first open of one rarely waits for it (loader/electron/deferred-verification.ts).
       { name: 'installed apps', run: verifyDeferredTrees }
     ])

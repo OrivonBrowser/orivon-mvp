@@ -1,7 +1,7 @@
 # `src/loader/fetch/`: turning a hint into a validated bundle
 
 **What lives here.** `bundle.ts` (`fetchBundle`, the orchestration), `asset.ts` (the one-asset
-fetch and the bounded pool), `budget.ts` (the `Fetch` type, byte cap and idle deadline),
+fetch and the bundle's bounded pool), `bounded.ts` (the bounded pool itself, which the installed apps' restore runs through too), `budget.ts` (the `Fetch` type, byte cap and idle deadline),
 `install-origin.ts` (T12/A46's public-unicast guard), `verifier-origin.ts` (the hosts a protocol
 serves, exempt from that guard and given a longer idle deadline), `content-root.ts` (the root-CID
 request header, and the other headers shared with the verifier: the mark and run secret by which the main process names a page's partition on its own reads, and the header on every page the verifier writes itself), `own-site-request.ts` (whether the browser's Fetch Metadata says a request for a site's host is the site's own, which the verifier's server and the shell's session both ask), `own-read.ts` (the secret that marks the main process's own reads of a host the verifier serves, so the verifier never hands one to the handler of an app served at that name), `update-check.ts` (the update-check interval and conditional-request validators),

@@ -4,8 +4,12 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { appRootDirectoryName } from './storage.js'
 
-/** `originOf` reads the origin a parsed record claims, or undefined for one that is not a record of its kind. */
-export async function listOriginsWithRecord (appsDir: string, fileName: string, originOf: (parsed: unknown) => string | undefined): Promise<readonly string[]> {
+/**
+ * The records of kind `fileName` the apps directory holds, each read and parsed once. `read` turns what a file parsed to into the
+ * record, or undefined for one that is not a record of its kind; `originOf` says which origin a record claims, which must be the one
+ * its folder is named for.
+ */
+export async function listRecords<T> (appsDir: string, fileName: string, read: (parsed: unknown, path: string) => T | undefined, originOf: (record: T) => string): Promise<readonly T[]> {
   let entries
   try {
     entries = await readdir(appsDir, { withFileTypes: true })
@@ -15,12 +19,13 @@ export async function listOriginsWithRecord (appsDir: string, fileName: string, 
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('[loader] failed to list the apps directory', appsDir, error)
     return []
   }
-  const origins: string[] = []
+  const records: T[] = []
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
+    const path = join(appsDir, entry.name, fileName)
     let parsedJson: unknown
     try {
-      parsedJson = JSON.parse(await readFile(join(appsDir, entry.name, fileName), 'utf8'))
+      parsedJson = JSON.parse(await readFile(path, 'utf8'))
     } catch (error) {
       // No file is an install interrupted before the record was written, which is quiet; one that is there and is not JSON is reported.
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') report(appsDir, entry.name, fileName, undefined)
@@ -28,11 +33,16 @@ export async function listOriginsWithRecord (appsDir: string, fileName: string, 
     }
     // Without this cross-check, a record copied or hand-edited into a different app's directory would be handed
     // back as though it belonged there.
-    const origin = originOf(parsedJson)
-    if (origin !== undefined && appRootDirectoryName(origin) === entry.name) origins.push(origin)
+    const record = read(parsedJson, path)
+    if (record !== undefined && appRootDirectoryName(originOf(record)) === entry.name) records.push(record)
     else report(appsDir, entry.name, fileName, parsedJson)
   }
-  return origins
+  return records
+}
+
+/** `listRecords` for the callers that want the origins only: `originOf` reads the origin a parsed record claims, or undefined for one that is not a record of its kind. */
+export async function listOriginsWithRecord (appsDir: string, fileName: string, originOf: (parsed: unknown) => string | undefined): Promise<readonly string[]> {
+  return await listRecords(appsDir, fileName, originOf, (origin) => origin)
 }
 
 /** The files already reported this run, by where they are: the listing runs for every page that counts the installed apps, and a file is said once. */

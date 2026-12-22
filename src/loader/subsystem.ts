@@ -26,7 +26,8 @@
 
 import { electronFetch } from './electron/fetch.js'
 import { electronResolveHost } from './electron/resolve.js'
-import { endLiveFor, registerServingFor, restorePinnedServing, serveLiveFor } from './electron/serve.js'
+import { endLiveFor, registerServingFor, serveLiveFor } from './electron/serve.js'
+import { restorePinnedServing } from './electron/restore.js'
 import { maybeInstallDevServeHook } from './dev-serve.js'
 import { appsDirectoryOf, nodeLoaderStorage } from './cache/node-storage.js'
 import { pinFormatReading, rewritePinFormat } from './cache/pin-format.js'
@@ -36,6 +37,11 @@ import { recordOfPin } from '../broker/policy/pin.js'
 import { configurePinnedRecord, verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
 import { setPinFormatReader } from '../main/diagnostics/pin-format-hook.js'
 import { bundlesRoot } from '../main/integrations/bundle-folder.js'
+import { whenMarked } from '../main/startup/startup-marks-runner.js'
+
+/** Installed apps served again at once until the first window is shown (its first paint is not fought for), and from then on. */
+const RESTORE_WIDTH_BEFORE_WINDOW = 2
+const RESTORE_WIDTH_AFTER_WINDOW = 6
 
 /** What `afterReady` leaves for `afterWindow`: serving every pinned app again. Undefined where `afterReady` did not get this far. */
 let restoreApps: (() => Promise<void>) | undefined
@@ -87,8 +93,9 @@ export const loaderSubsystem: Subsystem = {
     // previously-installed app keeps working offline across a restart with no
     // dependency on the consent-flow UI that triggers a fresh load(). It runs
     // in the start's tail, not here: it can take seconds on a profile with
-    // many apps, and the window needs none of it.
-    restoreApps = async () => { await restorePinnedServing(storage, ctx.broker, ctx.libraries) }
+    // many apps, and the window needs none of it. Several apps at a time,
+    // more once the first window is shown (electron/restore.ts).
+    restoreApps = async () => { await restorePinnedServing(storage, ctx.broker, ctx.libraries, { width: RESTORE_WIDTH_BEFORE_WINDOW, widerTo: RESTORE_WIDTH_AFTER_WINDOW, widenWhen: whenMarked('windowShown') }) }
     // The pins and pending consents written in the earlier form are rewritten once, before any app is served again, in the apps' folders and the integrations' bundle store alike.
     const userData = ctx.app.getPath('userData')
     setPinFormatReader(pinFormatReading)

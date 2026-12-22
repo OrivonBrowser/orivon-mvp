@@ -12,8 +12,8 @@
 // re-parsing it here is not an extra fetch or a second source of truth, and
 // it means ONE function serves both "an app was just installed this run"
 // and "restore serving for an app installed in a PRIOR run" identically --
-// electron/serve.ts's restorePinnedServing calls this with nothing but an
-// origin string from disk.
+// electron/restore.ts's restorePinnedServing calls this with nothing but a
+// pin parsed from disk.
 //
 // THREE FAIL-CLOSED RULES, EACH WITH ITS OWN TEST BELOW: (1) no valid,
 // verified pin -> deny everything; (2) a request whose own origin is not
@@ -283,10 +283,11 @@ function resolvedFrom (pin: PinRecord, bytes: Uint8Array | undefined): VerifiedB
  * `origin`'s pin and manifest once the whole pinned tree has been hashed against disk. Exported so `electron/serve.ts`'s
  * `registerServingFor` runs this ONE verification per origin at an install and hands the SAME result to both
  * `GrantLedger.hydrateFromPinnedManifest` (via `verifiedManifestFor`, kept for its own direct callers/tests) and
- * `createAppRequestHandler`'s own `preResolved` parameter below.
+ * `createAppRequestHandler`'s own `preResolved` parameter below. `known` is a pin the caller already read and parsed (the restore's
+ * list, for an origin it must verify in full); without it the pin is read here.
  */
-export async function resolveVerifiedBundle (storage: LoaderStorage, origin: string): Promise<VerifiedBundleResult> {
-  const pin = parsePinRecord(await storage.readPin(origin))
+export async function resolveVerifiedBundle (storage: LoaderStorage, origin: string, known?: PinRecord): Promise<VerifiedBundleResult> {
+  const pin = known ?? parsePinRecord(await storage.readPin(origin))
   if (pin === null) return { ok: false, reason: NO_BUNDLE }
   if (!await verifyPinnedTree(storage, origin, pin)) return { ok: false, reason: FAILED_VERIFICATION }
   return resolvedFrom(pin, await storage.readAsset(origin, MANIFEST_PATH))
@@ -296,10 +297,11 @@ export async function resolveVerifiedBundle (storage: LoaderStorage, origin: str
  * `resolveVerifiedBundle` for a start: the pin must produce its own bundle hash and the manifest on disk must be the file the pin
  * names, and no other file is read. That is enough to hydrate the origin's grants and register it, because the manifest is then a
  * leaf of the hash-pinned bundle (A137, A158). The rest of the tree is the caller's to verify, with `verifyOnFirstUse`, before the
- * origin answers anything; a result from here says nothing about those files.
+ * origin answers anything; a result from here says nothing about those files. `known` is the pin the restore listed (parsed once,
+ * by the list); without it the pin is read here.
  */
-export async function resolveBundleAtStart (storage: LoaderStorage, origin: string): Promise<VerifiedBundleResult> {
-  const pin = parsePinRecord(await storage.readPin(origin))
+export async function resolveBundleAtStart (storage: LoaderStorage, origin: string, known?: PinRecord): Promise<VerifiedBundleResult> {
+  const pin = known ?? parsePinRecord(await storage.readPin(origin))
   if (pin === null) return { ok: false, reason: NO_BUNDLE }
   if (!await pinHoldsItsBundleHash(pin)) return { ok: false, reason: 'the cached pin does not produce its own bundle hash' }
   const manifestBytes = await readManifestAgainstPin(storage, origin, pin)

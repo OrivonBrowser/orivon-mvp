@@ -58,14 +58,33 @@ so no app session is made before the sessions are routed, and never in front of 
 record, which scales with the profile). It serves an origin that has no pin, which the restore does not list (a consent record
 beside a pin is dropped, never served), so the two never serve one origin; a pin that lands for a resumed app when its download
 ends serves it again as the pin it is. One line says what it cost: `[app-install] <N> allowed apps resumed in <X> ms`, absent
-when none was resumed.
+when none was resumed. Should an install serve a listed origin after the list was read, the restore leaves that
+origin as the install made it, not as the older pin of the list ([`../../loader/electron/restore.ts`](../../loader/electron/restore.ts)).
+
+**The restore serves several apps at once, and its order never matters.** [`restore.ts`](../../loader/electron/restore.ts) lists every pin
+once (parsed there, handed on to each app's registration, never read again) and serves the origins through a bounded pool: two at a
+time until the first window is shown, six after (`whenMarked('windowShown')` in
+[`startup-marks-runner.ts`](startup-marks-runner.ts) is the signal, handed to the loader as a promise it knows nothing more of).
+Two before the window, because an origin waits mostly on the disk and the network service, so a pair saves at most half of
+that time and leaves the main thread to the window's first paint; the window's own cost with many apps is a number of the start-up record
+(`windowShown` minus `firstWindowCreated`), which is how a width that costs the window is found. What each origin touches is its
+own or read whole: its session and handler, its records on disk (one folder each), the maps of the loader and of the website
+workers (keyed by origin), the route's turns (kept per session) and its front (one promise per identity, set before it is awaited),
+the grant ledger's record, and the sets that listeners diff or announce (`servedOrigins`: each change is told synchronously and read
+whole, the verifier host is sent the whole set with a count). The pins' rewrite ends before the restore starts, and no page, tab or
+launch can begin an install of a listed app until the gate opens. So the apps may finish in any order; the results are reported in the
+order of the list, and one origin's failure ends only that origin. The line `[loader] N installed apps served again in X ms, at
+most W at a time` says what it cost, and counts only the apps that are served from their pin. No wait on an origin is bounded:
+after ten seconds one line names the origins not served yet (`[loader] still serving again after 10 s: ...`), so a report shows
+which one holds the gate on web pages.
 
 **What waits for the end of the start, and why those.** A step that runs before `createShellWindow` delays the window directly, and
 on Windows a few calls of the system cost tens of milliseconds each on the main thread. Measured on a hosted runner: the jump list's
 `setUserTasks` 55 ms on every start and 98 ms on a first one, the history file's checkpoint after the retention prune 48 ms and the
 `fsync` of the orphaned-partition cleanup's marker 58 ms, both on a first start. [`after-start.ts`](after-start.ts) holds the
 tasks that need none of the window: the launcher entries (`../os/install-launcher-menu.ts` keeps only the process's id before the
-window, which the taskbar groups by), the retention prune and the orphaned-partition cleanup. Each was read for an order it needs:
+window, which the taskbar groups by), the retention prune, the orphaned-partition cleanup, and the removal of the files earlier
+builds left in the installed apps' folders. Each was read for an order it needs:
 
 - The system keeps the jump list it was last given, and the dock menu is read at a click on the icon, so neither is needed before
   the window.
@@ -76,6 +95,13 @@ window, which the taskbar groups by), the retention prune and the orphaned-parti
   boot it raced the tail and leaned on the pin and folder checks beside it. An app installed between the cleanup's check and its
   `clearData` is as exposed as before, now with the person at the browser, but only a profile that has not yet run the cleanup and
   already holds grants has an app to lose: the marker is written once, and a new profile has no grants.
+- The superseded files are deleted (`pruneRestoredApps`) after the apps are served, one app at a time, each under that app's own
+  origin queue (every queue is entered at once, so a held one delays no other app) and skipped when its pin is no longer the one the restore served or the run still answers for a file the pin dropped.
+  No start serves a superseded file (`retainedAssets` is empty at a start, and an answer is only for a file the pin declares), so
+  the delay costs disk and nothing else, and an install or update of the same origin never has its new files deleted. The task is
+  listed before the hashing of the installed apps' files (`verifyDeferredTrees`), since it only walks file names: a short run
+  reaches it sooner. It waits ten seconds at most for the queues: an app whose queue is still held is pruned when it is freed, and
+  the steps after it go on. A run that ends before an app is reached leaves its files for a later run.
 
 The cookie mirror stays before the window: it decides the cookies of the tunnel profiles for the first page that loads, so it is
 installed before the gate opens (`../route/cookie-mirror/`).
