@@ -34,6 +34,8 @@ export const SETTINGS = [
   { id: 'clock-3m-behind', clockSeconds: -180 },
   { id: 'clock-5m-ahead', clockSeconds: 300 },
   { id: 'clock-1h-behind', clockSeconds: -3600 },
+  { id: 'clock-2d-behind', clockSeconds: -2 * 86_400 },
+  { id: 'clock-2d-ahead', clockSeconds: 2 * 86_400 },
   { id: 'tz-kiritimati', zone: { iana: 'Pacific/Kiritimati', windows: 'Line Islands Standard Time' } },
   { id: 'tz-gmt-minus-12', zone: { iana: 'Etc/GMT+12', windows: 'Dateline Standard Time' } },
   { id: 'locale-th-TH', language: { tag: 'th-TH', calendar: 'buddhist' } },
