@@ -113,7 +113,7 @@ function providedBy (script: string): Map<string, IntegrationImplementation> {
     provide: (code: string, implementation: IntegrationImplementation) => { provided.set(code, implementation) },
     refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' })
   }
-  new Function('window', script)({ orivonIntegration })
+  new Function('window', 'self', script)({ orivonIntegration }, { orivonIntegration })
   return provided
 }
 
