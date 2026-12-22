@@ -86,7 +86,7 @@ async function childWindows (): Promise<Plain> {
     fromContents: BrowserWindow.fromWebContents(child.webContents) === child,
     visible: child.isVisible(),
     children: main.getChildWindows().length,
-    parent: child.getParentWindow()
+    parentIsMain: child.getParentWindow() === main
   }
   let refuse = true
   child.on('close', (event) => { log.push(refuse ? 'close-refused' : 'close'); if (refuse) event.preventDefault() })
@@ -101,6 +101,18 @@ async function childWindows (): Promise<Plain> {
 }
 
 // ---- webContents
+
+/** What a reader of the file sees: its header, its one page and its end. */
+async function pdf (view: BrowserWindow): Promise<Plain> {
+  const text = Buffer.from(await view.webContents.printToPDF({})).toString('latin1')
+  return { header: text.slice(0, 5), pages: text.match(/\/Type\s*\/Page\b/g)?.length ?? 0, ended: text.trimEnd().endsWith('%%EOF') }
+}
+
+async function picture (view: BrowserWindow): Promise<Plain> {
+  const image = await view.webContents.capturePage()
+  const { width, height } = image.getSize()
+  return { empty: image.isEmpty(), sized: width > 0 && height > 0, png: image.toPNG().subarray(1, 4).toString('latin1') }
+}
 
 async function contents (): Promise<Plain> {
   const events: string[] = []
@@ -130,8 +142,8 @@ async function contents (): Promise<Plain> {
     thrown: await rejected(run('throw new RangeError("in the page")')),
     rejects: await rejected(run('Promise.reject(new TypeError("refused in the page"))')),
     inTab: await main.webContents.executeJavaScript('document.querySelector("h1").textContent'),
-    printToPDF: await rejected(view.webContents.printToPDF({})),
-    capturePage: await rejected(view.webContents.capturePage()),
+    pdf: await pdf(view),
+    picture: await picture(view),
     destroyed: false
   }
   await run('document.title = "Changed"')

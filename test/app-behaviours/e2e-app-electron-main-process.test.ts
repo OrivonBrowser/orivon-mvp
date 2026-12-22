@@ -179,8 +179,8 @@ it('[app:electron-first-window-is-the-tab-and-later-ones-are-hidden] the first B
     fromId: true,
     fromContents: true,
     visible: false,
-    children: 0,
-    parent: null,
+    children: 1,
+    parentIsMain: true,
     stayed: true,
     log: ['close-refused', 'close', 'closed'],
     destroyed: true,
@@ -188,8 +188,7 @@ it('[app:electron-first-window-is-the-tab-and-later-ones-are-hidden] the first B
   })
 }, TIMEOUT)
 
-it('[app:electron-web-contents-loads-runs-code-and-refuses-pdf] a window\'s webContents fires the load events, runs code in the page and refuses printToPDF and capturePage by name', async () => {
-  const refused = (name: string): unknown => ({ name: 'ElectronShimError', message: `webContents.${name} is not supported in an Orivon tab: a page cannot make a PDF or a picture of itself, or a heap snapshot.` })
+it('[app:electron-web-contents-loads-runs-code-and-pictures-the-page] a window\'s webContents fires the load events, runs code in the page and answers its PDF and its picture', async () => {
   expect(await el('contents')).toEqual({
     listed: 'a hidden page',
     loadEvents: ['did-start-loading', 'did-start-navigation', 'did-frame-navigate', 'did-navigate', 'dom-ready', 'did-frame-finish-load', 'did-finish-load', 'did-stop-loading'],
@@ -202,8 +201,8 @@ it('[app:electron-web-contents-loads-runs-code-and-refuses-pdf] a window\'s webC
     thrown: { name: 'RangeError', message: 'in the page' },
     rejects: { name: 'TypeError', message: 'refused in the page' },
     inTab: TITLE,
-    printToPDF: refused('printToPDF'),
-    capturePage: refused('capturePage'),
+    pdf: { header: '%PDF-', pages: 1, ended: true },
+    picture: { empty: false, sized: true, png: 'PNG' },
     titles: ['Loaded', 'Changed'],
     destroyed: true
   })
