@@ -75,6 +75,14 @@ describe('what a page is owed', () => {
     expect(await watched({ accounts: [MINE], chain: 1 }, world(), chain)).toEqual({ events: [], told: { accounts: [MINE], chain: 1 } })
   })
 
+  it('owes a page that holds no connection no account, so it learns nothing of the wallet', async () => {
+    const at = world()
+    at.held.clear()
+    at.state.code = 'denied'
+    expect(await watched({ accounts: [], chain: 1 }, at)).toEqual({ events: [], told: { accounts: [], chain: 1 } })
+    expect(at.asks).toEqual([])
+  })
+
   it('reads the accounts as the page\'s own calls, under the page\'s grants', async () => {
     const at = world()
     await watched({ accounts: [MINE], chain: 1 }, at)
