@@ -7,12 +7,9 @@
 // the ones the spec marks Orivon's.
 
 import assert from 'assert'
-import nodeTest, { after, afterEach, before, beforeEach, describe, it, test } from 'node:test'
+import { after, afterEach, before, beforeEach, describe, it, mock, test } from 'node:test'
 import process from 'process'
 import { publish } from './missing-modules-support.js'
-
-// `mock` is read off the module's default export: in Orivon a named import of it does not bundle.
-const { mock } = nodeTest
 
 export interface NodeTestResults {
   /** What the tests did, in the order they did it. */

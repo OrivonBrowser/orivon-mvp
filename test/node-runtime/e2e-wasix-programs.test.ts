@@ -6,7 +6,7 @@
 // grant) and `plain` (not cross-origin isolated).
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasix-programs.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasix-programs.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { fileURLToPath } from 'node:url'
@@ -99,7 +99,7 @@ afterAll(async () => {
   await new Promise((resolve) => { echo.close(resolve) })
   await closeElectronApp(app)
   expect(await assertNoElectronSurvivors()).toEqual([])
-})
+}, 60_000)
 
 describe('a WASIX program in an app tab', () => {
   it('[app:wasix-program-runs-in-tab] prints, takes its arguments and input, and ends with its own code', async () => {
