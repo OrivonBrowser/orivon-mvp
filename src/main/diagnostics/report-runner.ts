@@ -39,6 +39,7 @@ import { confirmCallsReading } from './confirm-each-call-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
 import { sendReading } from './send-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
+import { tunnelReadings } from './tunnel-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
@@ -171,6 +172,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       secureDnsAnswering: secureDnsAnswering()
     },
     networks: networkReadings(),
+    tunnels: tunnelReadings(),
     integrationScores: integrationScoreReadings(),
     integrationHosts: integrationHostsReading(),
     models: modelReadings(),

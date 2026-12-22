@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from '../code-files-forget.js'
-import { CodePartitions, EVERY_PARTITION, codePartition } from '../code-partitions.js'
+import { CodePartitions, everyPartition, codePartition } from '../code-partitions.js'
 import { knownTunnels } from '../../route/tunnel-keys.js'
 
 const PAGE = 'https://page.example'
@@ -33,7 +33,7 @@ const announcedIn = (dir: string): string[] => (JSON.parse(readFileSync(join(dir
 /** Every stamp the browser tells of for the spaces of `principal`, in each partition, on the direct route and on each tunnel's: what a node's page lets go of when it is told of the retirement. */
 function stampsOf (principal: string): Set<string> {
   const stamps = new Set<string>()
-  for (const profile of EVERY_PARTITION) for (const route of ['direct', ...knownTunnels()] as const) stamps.add(partitionStoreKey(SALT, partitionOnRoute(route, codePartition(principal, 0, profile))))
+  for (const profile of everyPartition()) for (const route of ['direct', ...knownTunnels()] as const) stamps.add(partitionStoreKey(SALT, partitionOnRoute(route, codePartition(principal, 0, profile))))
   return stamps
 }
 
@@ -50,7 +50,7 @@ describe('a frame\'s kept files, when the page that framed it is deleted', () =>
     parts.onRetired = (stamp) => { told.push(stamp) }
     const forget = createCodeFilesForgetter({ partitions: () => parts })
     for (const principal of parts.principalsOf(PAGE)) await forget(principal)
-    for (const profile of EVERY_PARTITION) {
+    for (const profile of everyPartition()) {
       expect(parts.generationOf(FRAME, profile)).toBe(0)
       expect(parts.generationOf(PAGE, profile)).toBe(1)
     }
@@ -66,7 +66,7 @@ describe('a frame\'s kept files, when the page that framed it is deleted', () =>
     parts.onRetired = (stamp) => { told.push(stamp) }
     await createOriginProfileForgetter({ partitions: () => parts })(PAGE, 'socks5')
     expect(parts.generationOf(PAGE, 'socks5')).toBe(1)
-    expect(EVERY_PARTITION.map((profile) => parts.generationOf(FRAME, profile))).toEqual(EVERY_PARTITION.map(() => 0))
+    expect(everyPartition().map((profile) => parts.generationOf(FRAME, profile))).toEqual(everyPartition().map(() => 0))
     expect(told.some((stamp) => stampsOf(FRAME).has(stamp))).toBe(false)
   })
 

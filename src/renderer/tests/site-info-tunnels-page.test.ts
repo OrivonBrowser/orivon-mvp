@@ -12,10 +12,11 @@ vi.mock('../site-info/tunnel-view.js', async (importOriginal) => ({
   renderTunnelsPage: (_container: unknown, _info: unknown, model: TunnelListModel, view: TunnelViewState, given: TunnelCallbacks) => { callbacks = given; rows = model.rows; shown = model; shownView = view }
 }))
 
+const { VIEWS, WITH_TOR } = await import('./tunnel-fixtures.js')
 const { createTunnelsPage } = await import('../site-info/tunnels-page.js')
 
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
-const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, nodeNames: ['Alpha', 'Beta'], blocked: {}, proxy: tunnel.proxy, unreadable: false, tabs: [] }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', tunnels: VIEWS, proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
+const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, nodeNames: ['Alpha', 'Beta'], blocked: {}, proxy: tunnel.proxy, unreadable: false, tabs: [], tunnels: VIEWS }
 const infoWith = (patch: Partial<SiteTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => ({
   origin: 'https://example.com', displayOrigin: 'example.com', claimedName: undefined, homeDomain: undefined, update: undefined, asked: true,
   capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel: { ...tunnel, ...patch }, browserTunnel: browser, ...rest
@@ -322,26 +323,25 @@ describe('the switches of Browser-wide', () => {
   })
 
   it('ask first before the installed tunnel is set browser-wide, saying what Orivon\'s own requests then depend on, and set it only on Proceed', async () => {
-    const TOR = { name: 'Tor', origin: 'https://tor.example' }
-    const { bridge, flush } = setup(browserInfo({ via: null, integration: TOR }))
+    const { bridge, flush } = setup(browserInfo({ via: null, tunnels: WITH_TOR }))
     callbacks.onPanel('browser')
-    expect(rows.map((row) => row.kind.id)).toEqual(['nym', 'socks5', 'integration'])
-    callbacks.onToggle('integration', true)
+    expect(rows.map((row) => row.kind.id)).toEqual(['nym', 'socks5', 't-tor'])
+    callbacks.onToggle('t-tor', true)
     await flush()
     expect(bridge.setBrowserTunnel).not.toHaveBeenCalled()
     expect(shown.prompt?.installed).toContain('Orivon\'s own requests depend on Tor')
-    expect(rows.find((row) => row.kind.id === 'integration')?.on, 'the switch shows the move while the question is open').toBe(true)
+    expect(rows.find((row) => row.kind.id === 't-tor')?.on, 'the switch shows the move while the question is open').toBe(true)
     callbacks.onCancel()
     await flush()
     expect(bridge.setBrowserTunnel).not.toHaveBeenCalled()
-    callbacks.onToggle('integration', true)
+    callbacks.onToggle('t-tor', true)
     callbacks.onConfirm()
     await flush()
-    expect(bridge.setBrowserTunnel).toHaveBeenCalledWith('integration')
+    expect(bridge.setBrowserTunnel).toHaveBeenCalledWith('t-tor')
   })
 
   it('ask nothing for a built-in tunnel while the installed one is offered and no tab keeps a choice of its own', async () => {
-    const { bridge, flush } = setup(browserInfo({ via: null, integration: { name: 'Tor', origin: 'https://tor.example' } }))
+    const { bridge, flush } = setup(browserInfo({ via: null, tunnels: WITH_TOR }))
     callbacks.onPanel('browser')
     callbacks.onToggle('nym', true)
     await flush()

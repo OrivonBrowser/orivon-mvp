@@ -17,10 +17,12 @@ import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
+import { isKnownTunnel } from '../route/tunnel-keys.js'
 import type { SiteInfo } from './site-info.js'
 import { foldUseRows, switchedOffUses } from './site-uses.js'
 import { pairsOf } from '../consent/code-row-pairs.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
+import type { TunnelTestReply } from './tunnel-views.js'
 import type { SiteInfoController } from './site-info-controller.js'
 import { scoreFilterBlocks } from '../browsing/score-filter-enforcer.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
@@ -128,18 +130,18 @@ export type SiteInfoCommand =
   | { type: 'setCrossCheck'; on: boolean }
   /** The "Change the order for every site" link: opens Settings at the load order. No argument: this handler is the only place that names where the table is. */
   | { type: 'openLoadOrder' }
-  /** The tunnel of a website or an installed app: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. On the popup of a tab, `shownOrigin` is the website the rows were drawn for: main acts on the one the tab shows now, and refuses a move of that website's entry when the two differ. */
+  /** The tunnel of a website or an installed app: one of the listed tunnels, or none (null). Answers whether it was done, with the popup's info as it is after. On the popup of a tab, `shownOrigin` is the website the rows were drawn for: main acts on the one the tab shows now, and refuses a move of that website's entry when the two differ. */
   | { type: 'setTunnel'; kind: string | null; shownOrigin?: string }
   /** "Always use for this site", on the popup of a tab only: keeps what the panel shows as the website's own choice, or lets it go. No origin to act on: main reads the website from the tab, and refuses when it is not `shownOrigin`, the one the panel was drawn for. */
   | { type: 'setSiteAlways'; on: boolean; shownOrigin: string }
-  /** The tunnel of the whole browser: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. */
+  /** The tunnel of the whole browser: one of the listed tunnels, or none (null). Answers whether it was done, with the popup's info as it is after. */
   | { type: 'setBrowserTunnel'; kind: string | null }
   /** Whether the network nodes follow the tunnel too. Answers whether it was done, with the popup's info as it is after. */
   | { type: 'setNodesTunnel'; on: boolean }
-  /** The address of the person's proxy, typed in the menu: main checks it as Settings does and saves it. Refused in a window held to Nym. */
+  /** The address of the person's proxy, typed in the menu: main checks it as Settings does and saves it. Refused in a window held to a tunnel. */
   | { type: 'setProxyAddress'; text: string }
-  /** Whether a tunnel answers, as Settings' Test asks it: it names no address, main tests the one saved. Answers nothing in a window held to Nym. */
-  | { type: 'testTunnel'; kind: 'nym' | 'socks5' }
+  /** Whether a tunnel answers, as Settings' Test asks it: it names no address, main tests the one saved. Answers nothing in a window held to a tunnel. */
+  | { type: 'testTunnel'; kind: string }
   /** "Delete data" of the local file this popup was opened for: no argument, main reads the key. Answers whether every step succeeded. */
   | { type: 'deleteLocalFile' }
   /** "Review permissions" of an app that was never let in: the question is given back and the tab in front reloads, so the first visit asks again. No argument: main reads the origin. */
@@ -238,7 +240,7 @@ export function registerSiteInfoIpc (
   siteInfoWebContents.ipc.handle(SITE_INFO_COMMAND_CHANNEL, async (
     event: IpcMainInvokeEvent,
     command: SiteInfoCommand
-  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | UseSwitchResult | WalletChoiceResult | AddIntegrationResult | ProxyTestReply | SitePermissionsView | ApplyOutcome> => {
+  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | UseSwitchResult | WalletChoiceResult | AddIntegrationResult | ProxyTestReply | TunnelTestReply | SitePermissionsView | ApplyOutcome> => {
     if (!isFromSiteInfoWindow(event, siteInfoWebContents, popupUrl)) return
 
     switch (command.type) {
@@ -356,7 +358,7 @@ export function registerSiteInfoIpc (
         return
       }
       case 'setTunnel': {
-        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5' && command.kind !== 'integration') return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
+        if (command.kind !== null && !isKnownTunnel(command.kind)) return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
         // A page whose tunnel is its session's (opened through an app's tunnel, or adopted into its session) does not choose here, whatever a popup asks.
         const before = withRoute(await controller.siteInfoFor(origin))
         const ok = before.tunnel?.fixed === undefined && await controller.setTunnel(origin, command.kind)
@@ -366,7 +368,7 @@ export function registerSiteInfoIpc (
         // Only the popup of a tab has it (`./site-info-tab-ipc.ts`): a website's own popup keeps its entry with its switches.
         return
       case 'setBrowserTunnel': {
-        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5' && command.kind !== 'integration') return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
+        if (command.kind !== null && !isKnownTunnel(command.kind)) return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
         const ok = controller.setBrowserTunnel(command.kind)
         return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
       }
@@ -380,7 +382,7 @@ export function registerSiteInfoIpc (
         return { ok: saved === 'ok', ...(saved === 'ok' ? {} : { reason: saved }), info: withRoute(await controller.siteInfoFor(origin)) } satisfies ProxyAddressResult
       }
       case 'testTunnel':
-        return command.kind === 'nym' || command.kind === 'socks5' ? await controller.testTunnel(command.kind) : null
+        return isKnownTunnel(command.kind) ? await controller.testTunnel(command.kind) : null
       case 'reload':
         reloadActiveTab()
         return

@@ -14,9 +14,11 @@ import { webFetchSlot } from '../registry-web-fetch.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
-import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteUpdate } from './site-info.js'
+import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteUpdate } from './site-info.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
-import { nymSwitchedOff, proxyUsers, tunnelFor } from './site-info-tunnel.js'
+import { proxyUsers, tunnelFor, viewSources } from './site-info-tunnel.js'
+import { isOffered, tunnelViews } from './tunnel-views.js'
+import { UNLISTED_BUILD_KEY } from '../route/route-state.js'
 import { rowSourcesOf } from '../verifier/scheme-claims.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { NO_TABS } from './site-info-tab.js'
@@ -51,6 +53,7 @@ import { canTunnel } from '../route/site-partition.js'
 import { isTemporaryRouteSession } from '../route/leaving-routes.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
+import type { TunnelTestReply } from './tunnel-views.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import type { ExtensionLister } from '../extensions/site-reach-runner.js'
 
@@ -92,7 +95,7 @@ export interface ProxySetup {
   /** Saves `text`, as Settings does: refused when the settings hold the choice fixed, invalid when the settings do not take it. */
   readonly save: (text: string) => 'ok' | 'invalid' | 'refused'
   /** Whether the tunnel answers, as Settings' Test asks it. */
-  readonly test: (kind: BuiltInTunnelKind) => Promise<ProxyTestReply>
+  readonly test: (kind: SiteTunnelKind) => Promise<ProxyTestReply | TunnelTestReply>
 }
 
 const NO_PROXY_SETUP: ProxySetup = { address: () => '', save: () => 'refused', test: async () => ({ ok: false, reason: 'no-proxy' }) }
@@ -125,7 +128,7 @@ export interface SiteInfoController {
   tabShownOrigin: (tabId: string) => string
   /**
    * Gives the tab the tunnel `kind` for every website it opens, or none (null), and the website it shows too while that website has an entry of its own (the row moves for good,
-   * ADR-0104): false when it could not be done (the tab is gone, the tunnel cannot be chosen, the settings cannot be read, a window held to Nym, the tab could not move to the session
+   * ADR-0104): false when it could not be done (the tab is gone, the tunnel cannot be chosen, the settings cannot be read, a window held to a tunnel, the tab could not move to the session
    * the choice calls for, the entry could not be changed, or the website has an entry and `shownOrigin` is not the one the tab shows now). A failed move leaves the tab as it was.
    */
   setTabTunnel: (tabId: string, kind: SiteTunnelKind | null, shownOrigin?: string) => Promise<boolean>
@@ -140,7 +143,7 @@ export interface SiteInfoController {
   /** Saves the address of the person's proxy from the menu: refused in a window held to Nym, invalid when it is not host:port. */
   setProxyAddress: (text: string) => 'ok' | 'invalid' | 'refused'
   /** Whether a tunnel answers, as Settings' Test asks it; null in a window held to Nym, which never tests the person's own proxy. */
-  testTunnel: (kind: BuiltInTunnelKind) => Promise<ProxyTestReply | null>
+  testTunnel: (kind: SiteTunnelKind) => Promise<ProxyTestReply | TunnelTestReply | null>
   /** The groups of standard codes `origin` holds, one row each, never folded: what the wallet, the limits and the switches read. Empty for an origin that holds none or is no origin. */
   usesFor: (origin: string) => readonly CodeUseRow[]
   /**
@@ -218,23 +221,25 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const update = updateFor(info.origin)
     const route = ctx.routes?.hub.state(info.origin)
     const tunnel = tunnelOf(info.origin)
-    // What Nym is doing is asked only for an origin whose route is on and leaves through it.
+    // What the build's own tunnel is doing is asked only for an origin whose route is on and leaves through it.
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
-    const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
+    const nym = routedKind === UNLISTED_BUILD_KEY ? ctx.routes?.nym.state() : undefined
     const kind = ctx.routes === undefined ? undefined : routedKind ?? ctx.routes.defaultKind()
     const uses = usesFor(info.origin)
     const wallet = await walletRowsFor(info.origin, formatOriginForDisplay(info.origin), uses)
     // The wallet and the limits read a row for every group; the page draws the rows that say the same thing as one.
-    return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, pinned() !== undefined), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(pinned() === undefined ? {} : { tunnelHeld: pinned() as SiteTunnelKind }), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
+  const pinned = (): SiteTunnelKind | undefined => ctx.privateTunnel ?? undefined // the tunnel a private window is held to
   /** How many tabs, in every window, have the person's proxy as their choice. */
   const proxyTabs = (): number => browser.tabs().filter((tab) => tab.choice === 'socks5').length
   const proxyOf = (routes: Parameters<typeof proxyUsers>[0]): SiteTunnel['proxy'] => ({ address: proxySetup.address(), users: proxyUsers(routes, trustSources.isOriginServedFromCacheSync, proxyTabs()) })
 
   /** The tunnel switches of a website or an installed app; not for a local file or this computer. `lit` is the tunnel the notices are for: the one the page goes through, which a tab's choice can make another than the website's own. */
   function tunnelOf (origin: string, lit?: SiteTunnelKind | null): SiteTunnel | undefined {
-    return ctx.routes === undefined ? undefined : tunnelFor({ routes: ctx.routes, isCachedApp: trustSources.isOriginServedFromCacheSync, proxyAddress: () => proxySetup.address(), proxyTabs, protocolRows: () => ctx.integrations === undefined ? [] : rowSourcesOf(ctx.integrations) }, origin, lit)
+    const views = viewSources(ctx)
+    return ctx.routes === undefined || views === undefined ? undefined : tunnelFor({ routes: ctx.routes, views, isCachedApp: trustSources.isOriginServedFromCacheSync, proxyAddress: () => proxySetup.address(), proxyTabs, protocolRows: () => ctx.integrations === undefined ? [] : rowSourcesOf(ctx.integrations) }, origin, lit)
   }
 
   /** An app with a session of its own keeps its own route; one that runs where websites run has a website's. */
@@ -244,9 +249,10 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const routes = ctx.routes
     // Only a web origin has an entry: nothing of the shell's own (`orivon://`) ever gets one, whatever the loader says it is.
     if (routes === undefined || originFromUrl(origin) !== origin || (!ownsItsSession(origin) && !canTunnel(origin))) return false
-    // A window held to Nym keeps every switch where it is (the store refuses it too).
-    if (ctx.privateTunnel === 'nym' && kind !== 'nym') return false
-    if (kind !== null && (routes.routeSwitch.blockedFor(origin, kind) !== undefined || (kind === 'nym' && nymSwitchedOff(routes)))) return false
+    // A window held to a tunnel keeps every switch where it is (the store refuses it too).
+    if (pinned() !== undefined && kind !== pinned()) return false
+    const sources = viewSources(ctx)
+    if (kind !== null && (routes.routeSwitch.blockedFor(origin, kind) !== undefined || sources === undefined || !isOffered(tunnelViews(sources), kind))) return false
     try {
       await routes.routeSwitch.choose(origin, kind)
     } catch (error) {
@@ -275,7 +281,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const temporary = isTemporaryRouteSession(session)
     if (!temporary && sessionKind === info.tunnel.via) return info
     const tunnel: SiteTunnel = { ...info.tunnel, via: sessionKind, following: false, fixed: temporary ? 'temporary' : 'opened', notices: {} }
-    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
+    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, pinned() !== undefined), ...(sessionKind === UNLISTED_BUILD_KEY ? { nym: routes.nym.state() } : {}) }
   }
 
   const budgets = siteUseBudgets(ctx)
@@ -390,13 +396,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     },
 
     setProxyAddress (text) {
-      if (ctx.routes === undefined || ctx.privateTunnel === 'nym') return 'refused'
+      if (ctx.routes === undefined || pinned() !== undefined) return 'refused'
       const address = text.trim()
       return address.length > 300 || parseProxyAddress(address) === undefined ? 'invalid' : proxySetup.save(address)
     },
 
     async testTunnel (kind) {
-      return ctx.routes === undefined || ctx.privateTunnel === 'nym' ? null : await proxySetup.test(kind)
+      return ctx.routes === undefined || pinned() !== undefined ? null : await proxySetup.test(kind)
     },
 
     tabInfoFor: tabs.tabInfoFor,

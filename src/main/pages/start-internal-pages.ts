@@ -1,5 +1,7 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
+import { tunnelViews } from '../permissions/tunnel-views.js'
+import { viewSources } from '../permissions/site-info-tunnel.js'
 import { app, session, shell } from 'electron'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
@@ -41,7 +43,6 @@ import { appsDomain } from '../permissions/apps-domain.js'
 import { budgetSettings } from '../standards/budget-rows.js'
 import { siteThroughSettings } from '../standards/site-through-settings.js'
 import { thirdPartyTunnelView } from '../permissions/site-info.js'
-import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
 import { installedBareWorkerConsent } from '../consent/bare-worker-consent.js'
@@ -50,7 +51,8 @@ import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import type { AppRoutes } from '../permissions/apps-domain.js'
 import { probeSocks5 } from '../../broker/route/socks5-probe.js'
-import { activeTunnelFailing, routeDomain } from '../route/route-domain.js'
+import { routeDomain, tunnelFactsFor } from '../route/route-domain.js'
+import { defaultTunnelRow } from '../integrations/builtins/tunnels.js'
 import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
@@ -110,7 +112,6 @@ import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
 import { forgetMirroredSites } from '../route/cookie-mirror/mirror-forget.js'
 import { forgetNameLookups } from '../route/name-relay/lookup-forget.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
 import { isWebOrigin } from '../site-settings/site-settings-controller.js'
@@ -187,13 +188,15 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const appRoutes: AppRoutes = {
     stateOf: (origin) => routes.hub.state(origin),
     kindOf: (origin) => routes.hub.kindOf(origin) ?? null,
-    integration: () => thirdPartyTunnelView(routes.activeTunnel()),
+    tunnels: (via) => {
+      const sources = viewSources(ctx)
+      return sources === undefined ? [] : tunnelViews(sources, [via])
+    },
     unreadable: () => routes.hub.unreadable(),
     blockedFor: (origin, kind) => {
       const blocked = routeSwitch.blockedFor(origin, kind)
       if (blocked === 'local') return 'not-cached'
-      const nym = routes.nym.state()
-      return blocked ?? (kind === 'nym' && nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF ? 'nym-off' : undefined)
+      return blocked
     },
     set: (origin, kind) => routeSwitch.choose(origin, kind)
   }
@@ -268,7 +271,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       agentSwitch: { get: () => services.settings.get('ai.agent'), set: (on) => services.settings.set('ai.agent', on).ok },
-      browserTunnel: () => ({ everywhere: routes.everywhere(), kind: routes.defaultKind() }),
+      browserTunnel: () => {
+        const kind = routes.defaultKind()
+        const row = defaultTunnelRow(integrations.entries(), kind)?.id
+        return { everywhere: routes.everywhere(), kind, ...(row === undefined ? {} : { row }) }
+      },
       scoreFilters: {
         isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
         set: (id, on) => {
@@ -387,7 +394,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     apps: afterStartTail(appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), throughBudgets: siteThroughSettings(ctx), changed: announceEntryChange })),
     web3siteData: afterStartTail(web3siteDataDomainFor(services, ctx, appSwitches)),
-    route: afterStartTail(routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), thirdPartyFailing: () => activeTunnelFailing(() => integrations.entries(), health === undefined ? undefined : (entry) => health.healthOf(entry), routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' })),
+    route: afterStartTail(routeDomain({ ...tunnelFactsFor(ctx, services.settings), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, endpoint: ctx.integrationHost === undefined ? undefined : async (principal) => await ctx.integrationHost!.tunnels.endpoint(principal as Principal), settingsUnreadable: () => services.settings.fileUnreadable(), heldToTunnel: () => ctx.privateTunnel !== null })),
     web3: web3Domain({
       loadOrder: () => loadOrderFacts(integrations.entries(), integrations.revocationOf),
       view: verifierView

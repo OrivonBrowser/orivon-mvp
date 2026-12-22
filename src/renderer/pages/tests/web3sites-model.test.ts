@@ -1,27 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { capabilityFailure, domainOf, groupSites, keptWords, nameOf, permissionCount, routeOptions, routeWords, sizeWords, sortSites, storedWords, summaryWords } from '../settings/web3sites/web3sites-model.js'
 import type { SiteRow } from '../settings/web3sites/web3sites-model.js'
+import { OFF_VIEWS, TOR_GONE, VIEWS, WITH_TOR } from '../../tests/tunnel-fixtures.js'
 
-const free = { state: 'off', via: null, blocked: {} } as const
+const free = { state: 'off', via: null, blocked: {}, tunnels: VIEWS } as const
 
 describe('routeWords', () => {
   it('says a site with no tunnel connects as the person does, and why a tunnel cannot be chosen, in words about the person\'s situation', () => {
     expect(routeWords(free)).toBe('Off: this Web3site connects as you do.')
-    expect(routeWords({ ...free, blocked: { socks5: 'no-proxy' } })).toContain('Your proxy has no address yet')
-    expect(routeWords({ ...free, blocked: { nym: 'nym-off' } })).toContain('Nym is switched off')
+    expect(routeWords({ ...free, blocked: { socks5: 'no-proxy' }, tunnels: VIEWS })).toContain('Your proxy has no address yet')
+    expect(routeWords({ ...free, blocked: { nym: 'off' }, tunnels: OFF_VIEWS })).toContain('Nym is switched off')
     expect(routeWords({ ...free, blocked: { nym: 'not-cached', socks5: 'not-cached' } })).toContain('holds on this computer')
     expect(routeWords({ ...free, blocked: { nym: 'not-cached', socks5: 'not-cached' } }).match(/holds on this computer/g)).toHaveLength(1)
   })
 
   it('says a routed site\'s traffic is stopped, never sent directly, when its tunnel is missing or silent, naming the tunnel', () => {
-    expect(routeWords({ state: 'down', via: 'nym', blocked: {} })).toBe('Nym is not answering. This Web3site\'s traffic is stopped, not sent directly.')
-    expect(routeWords({ state: 'down', via: 'socks5', blocked: {} })).toBe('Your proxy is not answering. This Web3site\'s traffic is stopped, not sent directly.')
-    expect(routeWords({ state: 'no-proxy', via: 'socks5', blocked: {} })).toContain('not sent directly')
+    expect(routeWords({ state: 'down', via: 'nym', blocked: {}, tunnels: VIEWS })).toBe('Nym is not answering. This Web3site\'s traffic is stopped, not sent directly.')
+    expect(routeWords({ state: 'down', via: 'socks5', blocked: {}, tunnels: VIEWS })).toBe('Your proxy is not answering. This Web3site\'s traffic is stopped, not sent directly.')
+    expect(routeWords({ state: 'no-proxy', via: 'socks5', blocked: {}, tunnels: VIEWS })).toContain('not sent directly')
   })
 
   it('says in one sentence that the list of routed sites could not be read, whatever the site\'s state', () => {
     for (const state of ['off', 'idle', 'down'] as const) {
-      const words = routeWords({ state, via: null, blocked: {}, unreadable: true })
+      const words = routeWords({ state, via: null, blocked: {}, tunnels: VIEWS, unreadable: true })
       expect(words).toContain('could not read which Web3sites you sent through a tunnel')
       expect(words).toContain('every Web3site goes through your default tunnel')
       expect(words).toContain('restart')
@@ -30,34 +31,33 @@ describe('routeWords', () => {
 
   it('says what a working route means, naming the tunnel and saying that updates are not checked', () => {
     for (const state of ['idle', 'ok'] as const) {
-      const nym = routeWords({ state, via: 'nym', blocked: {} })
+      const nym = routeWords({ state, via: 'nym', blocked: {}, tunnels: VIEWS })
       expect(nym).toContain('leaves through Nym')
       expect(nym).toContain('updates are not checked')
-      expect(routeWords({ state, via: 'socks5', blocked: {} })).toContain('leaves through your proxy')
+      expect(routeWords({ state, via: 'socks5', blocked: {}, tunnels: VIEWS })).toContain('leaves through your proxy')
     }
   })
 
   it('names the tunnel integration a site goes through, and says the same of it as of the others', () => {
-    const tor = { name: 'Tor', origin: 'https://tor.example' }
-    expect(routeWords({ state: 'ok', via: 'integration', blocked: {}, integration: tor })).toContain('leaves through Tor')
-    expect(routeWords({ state: 'down', via: 'integration', blocked: {}, integration: tor })).toBe('Tor is not answering. This Web3site\'s traffic is stopped, not sent directly.')
-    expect(routeWords({ state: 'ok', via: 'integration', blocked: {} }), 'without a name it is still not taken for another tunnel').toContain('leaves through the tunnel you installed')
-    expect(routeWords({ ...free, blocked: { integration: 'no-integration' } })).toContain('No tunnel you installed is switched on')
+    expect(routeWords({ state: 'ok', via: 't-tor', blocked: {}, tunnels: WITH_TOR })).toContain('leaves through Tor')
+    expect(routeWords({ state: 'down', via: 't-tor', blocked: {}, tunnels: WITH_TOR })).toBe('Tor is not answering. This Web3site\'s traffic is stopped, not sent directly.')
+    expect(routeWords({ state: 'ok', via: 't-tor', blocked: {}, tunnels: VIEWS }), 'without a name it is still not taken for another tunnel').toContain('leaves through the tunnel chosen for it')
+    expect(routeWords({ ...free, blocked: { 't-tor': 'no-integration' }, tunnels: WITH_TOR })).toContain('No tunnel you installed is switched on')
+    expect(routeWords({ state: 'ok', via: 't-tor', blocked: { 't-tor': 'missing' }, tunnels: [...VIEWS, TOR_GONE] }), 'a tunnel that is gone stops the site').toBe('Tor is not available, so this Web3site\'s traffic is stopped, not sent directly. Pick another tunnel here.')
   })
 })
 
 describe('the options of the choice', () => {
   it('offers Off, Nym and Your proxy, and holds back a tunnel that cannot be chosen unless the site is on it already', () => {
     expect(routeOptions(free).map((option) => [option.value, option.label, option.disabled])).toEqual([['', 'Off', false], ['nym', 'Nym', false], ['socks5', 'Your proxy', false]])
-    expect(routeOptions({ ...free, blocked: { socks5: 'no-proxy', nym: 'nym-off' } }).map((option) => option.disabled)).toEqual([false, true, true])
-    expect(routeOptions({ state: 'no-proxy', via: 'socks5', blocked: { socks5: 'no-proxy' } }).map((option) => option.disabled), 'it can always be left or kept').toEqual([false, false, false])
+    expect(routeOptions({ ...free, blocked: { socks5: 'no-proxy', nym: 'off' }, tunnels: OFF_VIEWS }).map((option) => option.disabled)).toEqual([false, true, true])
+    expect(routeOptions({ state: 'no-proxy', via: 'socks5', blocked: { socks5: 'no-proxy' }, tunnels: VIEWS }).map((option) => option.disabled), 'it can always be left or kept').toEqual([false, false, false])
   })
 
   it('adds the tunnel integration as the last choice, named with the site it came from, only while one is active', () => {
-    const tor = { name: 'Tor', origin: 'https://tor.example' }
-    expect(routeOptions({ ...free, integration: tor }).map((option) => [option.value, option.label, option.disabled])).toEqual([['', 'Off', false], ['nym', 'Nym', false], ['socks5', 'Your proxy', false], ['integration', 'Tor \u00b7 from https://tor.example', false]])
-    expect(routeOptions({ ...free, integration: tor, blocked: { integration: 'not-cached' } }).map((option) => option.disabled)).toEqual([false, false, false, true])
-    expect(routeOptions({ state: 'ok', via: 'integration', blocked: { integration: 'not-cached' }, integration: tor }).map((option) => option.disabled), 'kept when the site is on it already').toEqual([false, false, false, false])
+    expect(routeOptions({ ...free, tunnels: WITH_TOR }).map((option) => [option.value, option.label, option.disabled])).toEqual([['', 'Off', false], ['nym', 'Nym', false], ['socks5', 'Your proxy', false], ['t-tor', 'Tor \u00b7 from https://tor.example', false]])
+    expect(routeOptions({ ...free, tunnels: WITH_TOR, blocked: { 't-tor': 'not-cached' } }).map((option) => option.disabled)).toEqual([false, false, false, true])
+    expect(routeOptions({ state: 'ok', via: 't-tor', blocked: { 't-tor': 'not-cached' }, tunnels: WITH_TOR }).map((option) => option.disabled), 'kept when the site is on it already').toEqual([false, false, false, false])
   })
 })
 

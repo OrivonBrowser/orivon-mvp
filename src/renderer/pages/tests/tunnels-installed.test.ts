@@ -1,22 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defaultTunnelChoices, failingTunnelNote, installedTunnelNote, switchedOnTunnelNote, tunnels } from '../settings/sections/tunnels.js'
+import { defaultTunnelChoices, defaultTunnelProblem, installedTunnelNote, tunnels } from '../settings/sections/tunnels.js'
+import { drawnTunnels, pageOf, stateWords } from '../settings/sections/route-tunnels.js'
 import { toggleState } from '../settings/rows.js'
 import { RoutePart } from '../settings/route-part.js'
+import type { Tunnel } from '../settings/route-part.js'
 import { SettingsState } from '../settings/state.js'
-import { failingReasonOf, failingTunnelWords, ownRequestsWords, removedOf, removedTunnelWords, switchedOnTunnelWords, thirdPartyOf } from '../shared/tunnel-words.js'
+import { ownRequestsWords } from '../shared/tunnel-words.js'
 import type { Control, Row } from '../settings/model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
-const TOR = { name: 'Tor', origin: 'https://tor.example' }
+const tunnel = (key: string, over: Partial<Tunnel> = {}): Tunnel => ({ key, name: key, row: `row-${key}`, installed: false, isDefault: false, state: 'idle', connections: 0, ...over })
+/** A tunnel whose row is gone, as main lists one. */
+const gone = (over: Partial<Tunnel> = {}): Tunnel => { const { row: _row, ...rest } = tunnel('t-gone', { name: 'A tunnel that was removed', state: 'missing', ...over }); return rest }
+const OWN = tunnel('socks5', { name: 'Your own SOCKS5 address' })
+const TOR = tunnel('t-tor', { name: 'Tor', from: 'https://tor.example', installed: true })
+const VPN = tunnel('t-vpn', { name: 'VPN', from: 'https://vpn.example', installed: true })
 
-interface Page { rows?: unknown[], status?: Record<string, unknown>, kind?: string, proxy?: string }
+interface Page { tunnels?: Tunnel[], kind?: string, proxy?: string }
 
 async function loaded (page: Page = {}): Promise<{ state: SettingsState, set: ReturnType<typeof vi.fn> }> {
   const request = vi.fn(async (domain: string, command?: { type?: string }) => {
     if (domain === 'settings') {
-      return { descriptions: [{ key: 'network.route.kind', kind: 'enum', options: ['nym', 'socks5', 'integration'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address', integration: 'A tunnel you installed' } }], values: { 'network.route.kind': page.kind ?? 'nym', 'network.route.proxy': page.proxy ?? '', 'network.tunnel.everywhere': false }, atStart: {}, held: [] }
+      return { descriptions: [], values: { 'network.route.kind': page.kind ?? 'socks5', 'network.route.proxy': page.proxy ?? '', 'network.tunnel.everywhere': false }, atStart: {}, held: [] }
     }
-    if (domain === 'route') return command?.type === 'list' ? { rows: page.rows ?? [] } : { nym: { state: 'off' }, ...page.status }
+    if (domain === 'route') return command?.type === 'list' ? { rows: [] } : { tunnels: page.tunnels ?? [] }
     if (domain === 'profiles') return { profiles: [], isPrivate: false }
     return {}
   })
@@ -30,63 +37,64 @@ const row = (id: string): Row => tunnels.rows.find((candidate) => candidate.id =
 const choice = (): Extract<Control, { type: 'choice' }> => row('route-kind').control as Extract<Control, { type: 'choice' }>
 
 describe('the default tunnel of Settings, Tunnels', () => {
-  it('offers Nym and the proxy alone while no tunnel is installed and active, whatever the schema lists', async () => {
-    const { state } = await loaded()
-    expect(defaultTunnelChoices(state)).toEqual([{ value: 'nym', label: 'Nym (built in)' }, { value: 'socks5', label: 'Your own SOCKS5 address' }])
+  it('offers every tunnel that is there and on, each named with the site it came from, and none that is off or gone', async () => {
+    const { state } = await loaded({ tunnels: [{ ...OWN, isDefault: true }, TOR, VPN, tunnel('t-off', { state: 'off' }), gone()] })
+    expect(defaultTunnelChoices(state)).toEqual([
+      { value: 'socks5', label: 'Your own SOCKS5 address' },
+      { value: 't-tor', label: 'Tor · from https://tor.example' },
+      { value: 't-vpn', label: 'VPN · from https://vpn.example' }
+    ])
   })
 
-  it('offers the active one as a third choice, named as it named itself with the site it came from', async () => {
-    const { state } = await loaded({ status: { thirdParty: TOR } })
-    expect(defaultTunnelChoices(state).map((option) => option.value)).toEqual(['nym', 'socks5', 'integration'])
-    expect(defaultTunnelChoices(state)[2]?.label).toBe('Tor · from https://tor.example')
+  it('shows the default the setting names even when it is gone, so the choice says what is set', async () => {
+    const { state } = await loaded({ kind: 't-gone', tunnels: [gone({ isDefault: true }), OWN] })
+    expect(defaultTunnelChoices(state)[0]).toEqual({ value: 't-gone', label: 'A tunnel that was removed' })
   })
 
-  it('reads a description of the tunnel that is not one as no tunnel', () => {
-    expect(thirdPartyOf({ name: '', origin: 'https://tor.example' })).toBeNull()
-    expect(thirdPartyOf({ name: 'Tor' })).toBeNull()
-    expect(thirdPartyOf(undefined)).toBeNull()
-    expect(removedOf({ name: 'Tor', builtIn: 'integration' })).toBeNull()
-    expect(removedOf({ name: 'Tor', builtIn: 'nym', stillInstalled: true })).toEqual({ name: 'Tor', builtIn: 'nym', stillInstalled: true })
-  })
-
-  it('does not save the choice of the installed tunnel when it is made: it says first that Orivon\'s own requests depend on it', async () => {
-    const { state } = await loaded({ status: { thirdParty: TOR } })
-    const route = state.part<RoutePart>('route')
-    expect(await choice().intercept?.('nym', state), 'every other choice is saved as made').toBe(false)
-    expect(await choice().intercept?.('integration', state)).toBe(true)
-    expect(route.confirming).toBe(true)
+  it('does not save the choice of an installed tunnel when it is made: it says first that Orivon\'s own requests depend on it', async () => {
+    const { state } = await loaded({ tunnels: [{ ...OWN, isDefault: true }, TOR] })
+    expect(await choice().intercept?.('socks5', state), 'every other choice is saved as made').toBe(false)
+    expect(await choice().intercept?.('t-tor', state)).toBe(true)
+    expect(state.part<RoutePart>('route').confirming).toBe('t-tor')
     expect(ownRequestsWords('Tor')).toContain('Orivon\'s own requests depend on Tor')
     expect(ownRequestsWords('Tor')).toContain('the list that can switch integrations off')
     expect(ownRequestsWords('Tor')).toContain('no other tunnel and no direct connection')
   })
 
   it('has no question once the tunnel is gone, and cancelling it saves nothing', async () => {
-    const { state, set } = await loaded({ status: { thirdParty: TOR } })
+    const { state, set } = await loaded({ tunnels: [TOR] })
     const route = state.part<RoutePart>('route')
-    await choice().intercept?.('integration', state)
-    route.answerThirdParty()
-    expect(route.confirming).toBe(false)
+    await choice().intercept?.('t-tor', state)
+    route.answerInstalled()
+    expect(route.confirming).toBeNull()
     expect(set).not.toHaveBeenCalled()
-    route.askThirdParty()
-    route.thirdParty = null
+    route.askInstalled('t-tor')
+    route.tunnels = []
     expect(installedTunnelNote(state), 'a question about a tunnel that is not there').toBeNull()
-    expect(await choice().intercept?.('integration', state), 'and nothing to ask about').toBe(false)
   })
 
-  it('lets the browser-wide switch be turned on with the installed tunnel as the default and no proxy address set', async () => {
-    const { state } = await loaded({ kind: 'integration', proxy: '' })
+  it('lets the browser-wide switch be turned on with an installed default and no proxy address set', async () => {
+    const { state } = await loaded({ kind: 't-tor', tunnels: [{ ...TOR, isDefault: true }] })
     const everywhere = row('route-everywhere').control as Extract<Control, { type: 'toggle' }>
     expect(toggleState(everywhere, state).disabled).toBe(false)
-    const proxied = await loaded({ kind: 'socks5', proxy: '' })
+    const proxied = await loaded({ kind: 'socks5' })
     expect(toggleState(everywhere, proxied.state).disabled, 'the proxy without an address still cannot carry the browser').toBe(true)
   })
 })
 
-describe('what is said when the installed tunnel went away', () => {
-  it('names it and the built-in tunnel its sites use now', () => {
-    expect(removedTunnelWords({ name: 'Tor', builtIn: 'nym' })).toBe('Tor was removed, so sites use Nym again.')
-    expect(removedTunnelWords({ name: 'Tor', builtIn: 'socks5' })).toBe('Tor was removed, so sites use your proxy again.')
-    expect(removedTunnelWords({ name: 'Tor', builtIn: 'nym', stillInstalled: true })).toBe('Tor is no longer your tunnel, so sites use Nym again.')
+describe('the list of tunnels', () => {
+  it('draws each tunnel that is on, and the default one whatever its state', () => {
+    expect(drawnTunnels([tunnel('a'), tunnel('b', { state: 'off' }), tunnel('c', { state: 'off', isDefault: true })]).map((each) => each.key)).toEqual(['a', 'c'])
+  })
+
+  it('says each state, with why when main says', () => {
+    expect(stateWords(TOR)).toBe('Ready to use')
+    expect(stateWords({ ...TOR, state: 'failing', reason: 'the tunnel\'s code failed' })).toBe('Failing: the tunnel\'s code failed')
+    expect(stateWords({ ...OWN, state: 'no-address' })).toBe('No address set')
+  })
+
+  it('links to the page of the tunnel\'s row in Integrations', () => {
+    expect(pageOf('https://tor.example#relay')).toBe('orivon://settings/integrations/entry/https%3A%2F%2Ftor.example%23relay')
   })
 })
 
@@ -102,72 +110,26 @@ describe('the notice under the default tunnel', () => {
   const stubDocument = (): void => { vi.stubGlobal('document', { createElement: (tag: string) => new Fake(tag), createTextNode: (text: string) => text }) }
   const textOf = (note: unknown): string => (note as Fake).textContent
 
-  it('stays while the default or a site of the list still chose the tunnel that went away, and goes with the last of them', async () => {
-    stubDocument()
-    const removed = { name: 'Tor', builtIn: 'nym' }
-    expect(textOf(installedTunnelNote((await loaded({ kind: 'integration', status: { removed } })).state))).toBe('Tor was removed, so sites use Nym again.')
-    const site = { origin: 'https://news.example', kind: 'site', entry: 'integration', state: 'idle', profile: 'integration', apart: true, apartIn: ['integration'] }
-    expect(textOf(installedTunnelNote((await loaded({ rows: [site], status: { removed } })).state))).toBe('Tor was removed, so sites use Nym again.')
-    expect(installedTunnelNote((await loaded({ kind: 'nym', status: { removed } })).state), 'nothing chose it any more').toBeNull()
-    expect(installedTunnelNote((await loaded({ kind: 'integration' })).state), 'and nothing went away').toBeNull()
+  it('names a default that is failing, off or gone, says nothing goes another way, and says nothing while it works', async () => {
+    const problem = async (over: Partial<Tunnel>): Promise<string | null> => defaultTunnelProblem((await loaded({ kind: 't-tor', tunnels: [{ ...TOR, isDefault: true, ...over }] })).state)
+    expect(await problem({ state: 'failing', reason: 'the tunnel\'s code failed' })).toBe('Tor is failing: the tunnel\'s code failed. Connections that go through it do not open until it carries one again.')
+    expect(await problem({ state: 'off' })).toContain('Tor is switched off. Nothing that goes through your default tunnel connects, and nothing goes another way.')
+    expect(await problem({ state: 'missing' })).toContain('Tor is not available.')
+    expect(await problem({})).toBeNull()
   })
 
-  it('says under the browser-wide switch, before it is pressed, what the installed default makes Orivon\'s own requests depend on', async () => {
+  it('says under the browser-wide switch, before it is pressed, what an installed default makes Orivon\'s own requests depend on', async () => {
     stubDocument()
-    const { state } = await loaded({ kind: 'integration', status: { thirdParty: TOR } })
+    const { state } = await loaded({ kind: 't-tor', tunnels: [{ ...TOR, isDefault: true }] })
     expect(textOf(row('route-everywhere').below?.(state))).toBe(ownRequestsWords('Tor'))
-    expect(row('route-everywhere').below?.((await loaded({ kind: 'nym', status: { thirdParty: TOR } })).state), 'the default is not the installed one').toBeNull()
-    expect(row('route-everywhere').below?.((await loaded({ kind: 'integration', status: { thirdParty: null } })).state), 'and none is installed').toBeNull()
+    expect(row('route-everywhere').below?.((await loaded({ tunnels: [{ ...OWN, isDefault: true }, TOR] })).state), 'the default is not an installed one').toBeNull()
   })
 
-  it('is not shown while a tunnel is active again', async () => {
+  it('gives way to the question before an installed tunnel is made the default', async () => {
     stubDocument()
-    const { state } = await loaded({ kind: 'integration', status: { removed: { name: 'Tor', builtIn: 'nym' }, thirdParty: TOR } })
-    expect(installedTunnelNote(state)).toBeNull()
-  })
-
-  const REASON = 'the tunnel\'s code tried to connect to a local network, and a tunnel reaches public addresses only'
-
-  it('is named with why, under the default tunnel, where the error page of a tab that used it sends the person', async () => {
-    stubDocument()
-    const { state } = await loaded({ kind: 'integration', status: { thirdParty: TOR, thirdPartyFailing: REASON } })
-    expect(textOf(row('route-kind').below?.(state))).toBe(failingTunnelWords('Tor', REASON))
-    expect(failingTunnelWords('Tor', REASON)).toContain(`Tor is failing: ${REASON}.`)
-  })
-
-  it('says under the default tunnel that an installed tunnel which is switched on but is not the default is offered and carries what is sent through it, not what the default is for, and how to make it the default', async () => {
-    stubDocument()
-    const { state } = await loaded({ kind: 'nym', status: { thirdParty: TOR } })
-    expect(textOf(row('route-kind').below?.(state))).toBe(switchedOnTunnelWords('Tor'))
-    expect(switchedOnTunnelWords('Tor')).toContain('Tor is offered in the tunnel button but is not the default tunnel')
-    expect(switchedOnTunnelWords('Tor')).toContain('only when you pick it there')
-    expect(switchedOnTunnelWords('Tor')).toContain('or press Make default in Integrations > Tunnel')
-    expect(switchedOnTunnelNote((await loaded({ kind: 'integration', status: { thirdParty: TOR } })).state), 'once it is the default there is nothing to tell').toBeNull()
-    expect(switchedOnTunnelNote((await loaded({ kind: 'nym' })).state), 'and none is switched on').toBeNull()
-  })
-
-  it('says both under the default tunnel when the switched-on tunnel is failing, the failure first', async () => {
-    stubDocument()
-    const { state } = await loaded({ kind: 'socks5', status: { thirdParty: TOR, thirdPartyFailing: REASON } })
-    const notes = row('route-kind').below?.(state) as unknown as Fake
-    expect(notes.children.map(textOf)).toEqual([failingTunnelWords('Tor', REASON), switchedOnTunnelWords('Tor')])
-  })
-
-  it('says nothing while the tunnel works, or when no tunnel is active, or when the reason is not text', async () => {
-    stubDocument()
-    expect(failingTunnelNote((await loaded({ status: { thirdParty: TOR } })).state)).toBeNull()
-    expect(failingTunnelNote((await loaded({ status: { thirdPartyFailing: REASON } })).state), 'a reason for a tunnel that is not there').toBeNull()
-    expect(failingTunnelNote((await loaded({ status: { thirdParty: TOR, thirdPartyFailing: 7 } })).state)).toBeNull()
-    expect(failingReasonOf('')).toBeNull()
-    expect(failingReasonOf(undefined)).toBeNull()
-    expect(failingReasonOf(REASON)).toBe(REASON)
-  })
-
-  it('gives way to the question before the installed tunnel is made the default', async () => {
-    stubDocument()
-    const { state } = await loaded({ status: { thirdParty: TOR, thirdPartyFailing: REASON } })
-    await choice().intercept?.('integration', state)
+    const { state } = await loaded({ tunnels: [{ ...TOR, isDefault: true, state: 'failing' }, VPN] })
+    await choice().intercept?.('t-vpn', state)
     const asking = row('route-kind').below?.(state) as unknown as Fake
-    expect(textOf(asking.children[0]), 'the question is the confirmation group, whose first line is the words').toBe(ownRequestsWords('Tor'))
+    expect(textOf(asking.children[0])).toBe(ownRequestsWords('VPN'))
   })
 })

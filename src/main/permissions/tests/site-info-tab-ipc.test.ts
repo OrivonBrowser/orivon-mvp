@@ -188,7 +188,7 @@ describe('registerSiteInfoTabIpc', () => {
   it('refuses a value that is not a tunnel without reaching the controller, and answers nothing once the tab is gone', async () => {
     const controller = fakeController()
     register(controller)
-    for (const kind of [undefined, 1, 'true', true, 'tor', 'off', 'direct']) expect(await dispatch({ type: 'setTunnel', kind }), String(kind)).toEqual({ ok: false, info: INFO })
+    for (const kind of [undefined, 1, 'true', true, 'tor', 'off', 'direct', 't-0123456789abcdef']) expect(await dispatch({ type: 'setTunnel', kind }), String(kind)).toEqual({ ok: false, info: INFO })
     expect(controller.setTabTunnel).not.toHaveBeenCalled()
     const gone = fakeController({ tabInfoFor: vi.fn(async () => undefined) })
     register(gone)
@@ -219,7 +219,7 @@ describe('registerSiteInfoTabIpc', () => {
   it('refuses a browser-wide value that is not a tunnel without reaching the controller', async () => {
     const controller = fakeController()
     register(controller)
-    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off', 'direct']) expect(await dispatch({ type: 'setBrowserTunnel', kind }), String(kind)).toEqual({ ok: false, info: INFO })
+    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off', 'direct', 't-0123456789abcdef']) expect(await dispatch({ type: 'setBrowserTunnel', kind }), String(kind)).toEqual({ ok: false, info: INFO })
     expect(controller.setBrowserTunnel).not.toHaveBeenCalled()
   })
 

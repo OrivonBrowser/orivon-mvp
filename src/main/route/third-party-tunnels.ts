@@ -22,8 +22,6 @@ export interface ThirdPartyTunnels {
   on: () => readonly InstalledTunnel[]
   /** Where the server of `principal` listens now, starting it if need be. Rejects, in words, when the integration cannot carry traffic. */
   endpoint: (principal: string) => Promise<IntegrationTunnelEndpoint>
-  /** Whether the integration of `principal` is still installed, switched off or not. Left out, an integration that is not on reads as removed. */
-  installed?: (principal: string) => boolean
   /** Called after anything that can change which integrations are on, or whether one can run. Returns the removal. */
   onChange: (listener: () => void) => () => void
 }

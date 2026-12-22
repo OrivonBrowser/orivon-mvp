@@ -59,9 +59,9 @@ describe('the look of the page in a tab', () => {
     expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'nym' })
   })
 
-  it('is on the tunnel that carries the installed tunnel a tab chose while none is active, and is the installed tunnel\'s own profile\'s health', () => {
-    const r = routes({ kindOf: () => 'nym', sessionTunnel: 'nym', states: { 'orivon-third-party-tunnel-profile': 'down' } })
-    expect(pageTunnelLook(r, page({ choice: 'integration' }))).toEqual({ mark: 'down', via: 'nym' })
+  it('stays on the installed tunnel a tab chose while that tunnel cannot be used, and shows it down', () => {
+    const r = routes({ kindOf: () => 'nym', sessionTunnel: 'integration', states: { 'orivon-third-party-tunnel-profile': 'down' } })
+    expect(pageTunnelLook(r, page({ choice: 'integration' }))).toEqual({ mark: 'down', via: 'integration' })
     expect(r.asked).toEqual(['orivon-third-party-tunnel-profile'])
   })
 

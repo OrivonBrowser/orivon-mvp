@@ -30,7 +30,7 @@ function world (extra: Partial<SubsystemContext> = {}) {
   const standards: StandardsService = createStandardsService()
   standards.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
   const broker: Broker = createBroker(baseDeps({ standards: standards.view }))
-  const ctx = { broker, standards, ...extra } as unknown as SubsystemContext
+  const ctx = { broker, standards, privateTunnel: null, ...extra } as unknown as SubsystemContext
   return { broker, standards, controller: createSiteInfoController(ctx, NO_TRUST) }
 }
 
@@ -45,6 +45,7 @@ function routes (via: 'nym' | 'socks5' | null, following: boolean, tunnelOf?: ()
     store: { stateOf: () => following ? undefined : 'on', entries: () => [] },
     defaultKind: () => 'nym',
     activeTunnel: () => undefined,
+    targetOf: () => ({ host: '127.0.0.1', port: 9050 }),
     nym: { state: () => ({ state: 'ready' }) },
     controller: { tunnelOf: tunnelOf ?? (() => undefined) }
   }) as unknown as SubsystemContext['routes']

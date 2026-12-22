@@ -83,7 +83,7 @@ function fakeLoader (overrides: Partial<Loader> = {}): Loader {
 describe('createSiteInfoController -- the route of a routed app', () => {
   const routesWith = (state: string, proxy: unknown = { host: '127.0.0.1', port: 9050 }): SubsystemContext['routes'] => {
     const kind = proxy === NYM_TARGET ? 'nym' : 'socks5'
-    return ({ hub: { state: () => state, isRouted: () => state !== 'off', kindOf: () => state === 'off' ? undefined : kind, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined }, routeSwitch: { blockedFor: () => undefined, noticeFor: () => 'nym' }, store: { stateOf: () => undefined, entries: () => [] }, defaultKind: () => kind, activeTunnel: () => undefined, proxy: () => proxy, nym: { state: () => ({ state: 'connecting' }) } }) as unknown as SubsystemContext['routes']
+    return ({ hub: { state: () => state, isRouted: () => state !== 'off', kindOf: () => state === 'off' ? undefined : kind, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined }, routeSwitch: { blockedFor: () => undefined, noticeFor: () => 'nym' }, store: { stateOf: () => undefined, entries: () => [] }, defaultKind: () => kind, activeTunnel: () => undefined, proxy: () => proxy, targetOf: () => ({ host: '127.0.0.1', port: 9050 }), nym: { state: () => ({ state: 'connecting' }) } }) as unknown as SubsystemContext['routes']
   }
 
   it('carries the state of the app\'s route, so the popover can say where its traffic goes and when the tunnel is not answering', async () => {
@@ -431,7 +431,6 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     expect(evil?.displayedLevel).toBe(2)
     expect(evil).toMatchObject({ binding: 'other-home', homeDomain: 'app.eth', judgedElsewhere: true })
   })
-
   it('shows a provider\'s Level 4 only at the names its evaluation lists, reading no manifest, and at the content\'s own address', async () => {
     const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
     let manifestReads = 0
@@ -591,6 +590,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
       hub: { state: () => options.via === undefined ? 'off' : 'ok', isRouted: () => options.via !== undefined, kindOf: () => options.via, unreadable: () => options.unreadable === true, isEverywhere: () => options.everywhere === true, profileFor: () => undefined },
       store: { stateOf: () => options.own === true ? options.via ?? 'off' : undefined, entries: () => options.entries ?? [] },
       defaultKind: () => options.defaultKind ?? 'socks5',
+      targetOf: (kind: string) => kind === 'socks5' && options.blocked?.socks5 === 'no-proxy' ? undefined : { host: '127.0.0.1', port: 9050 },
       activeTunnel: () => undefined,
       controller: { tunnelOf: () => options.sessionKind },
       nym: { state: () => options.nymOff === true ? { state: 'unavailable', cause: 'other', reason: NYM_SWITCHED_OFF } : { state: 'off' } },
@@ -607,7 +607,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
 
   it('offers both tunnels for an ordinary website, with nothing chosen and what the popover needs to ask first', async () => {
     const info = await controllerWith(routesFor({ notices: { nym: 'nym', socks5: 'socks5' } })).siteInfoFor(SITE)
-    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, nodeOnly: false, unreadable: false, defaultKind: 'socks5', proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
+    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, nodeOnly: false, unreadable: false, defaultKind: 'socks5', tunnels: [expect.objectContaining({ key: 'nym', name: 'Nym' }), expect.objectContaining({ key: 'socks5', name: 'Your proxy' })], proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
   })
 
   it('says which tunnel the site goes through, whether that is its own choice or the default, and names the direct profile when giving the tunnel up would move it there', async () => {
@@ -638,7 +638,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
 
   it('says why a tunnel cannot be chosen: the proxy has no address, Nym is switched off, an app\'s files are not held here', async () => {
     expect((await controllerWith(routesFor({ blocked: { socks5: 'no-proxy' } })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ socks5: 'no-proxy' })
-    expect((await controllerWith(routesFor({ nymOff: true })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'nym-off' })
+    expect((await controllerWith(routesFor({ nymOff: true })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'off' })
     expect((await controllerWith(routesFor({ blocked: { nym: 'not-cached', socks5: 'not-cached' } }), AS_APP).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'not-kept', socks5: 'not-kept' })
     expect((await controllerWith(routesFor({ unreadable: true, via: 'nym' })).siteInfoFor(SITE)).tunnel?.unreadable).toBe(true)
   })
@@ -747,6 +747,7 @@ describe('createSiteInfoController -- the proxy set from the menu', () => {
     hub: { state: () => 'off', isRouted: () => false, kindOf: () => undefined, unreadable: () => false, isEverywhere: () => extra['everywhere'] === true, profileFor: () => undefined },
     store: { stateOf: () => undefined, entries: () => extra['entries'] ?? [] },
     defaultKind: () => extra['defaultKind'] ?? 'nym',
+    targetOf: () => ({ host: '127.0.0.1', port: 9050 }),
     activeTunnel: () => undefined,
     controller: { tunnelOf: () => undefined },
     nym: { state: () => ({ state: 'off' }) },
@@ -796,4 +797,3 @@ describe('createSiteInfoController -- the proxy set from the menu', () => {
     expect(await controller(undefined, proxy).testTunnel('nym')).toBeNull()
   })
 })
-

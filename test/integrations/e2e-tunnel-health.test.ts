@@ -119,7 +119,7 @@ it('[tunnel-health] a tunnel whose connections are refused is failing after thre
       const settingsSay = async (shot?: string): Promise<string | null> => {
         const page = await openSettings(running, chrome, '/tunnels')
         await page.waitForSelector('#row-route-kind select')
-        const note = page.locator('#route-installed-failing')
+        const note = page.locator('.tunnel-row', { hasText: NAME }).locator('p.problem')
         const found = await waitFor(async () => await note.count() > 0, 3_000)
         if (shot !== undefined) await shoot(page, shot)
         return found ? await note.textContent() : null
@@ -142,7 +142,7 @@ it('[tunnel-health] a tunnel whose connections are refused is failing after thre
       const note = await settingsSay('settings-tunnels-failing')
       const rows = await openIntegrations(running, chrome, '/type/tunnel')
       await shoot(rows, 'integrations-tunnel-failing')
-      check(`(3) Settings > Tunnels names the tunnel and why (${String(note)})`, note !== null && note.startsWith(`${NAME} is failing: ${LAN}.`))
+      check(`(3) Settings > Tunnels names the tunnel and why (${String(note)})`, note === `Failing: ${LAN}`)
 
       // Another reason is told while it goes on failing.
       await attempt(endpoint, 'self.relay.test', 80)

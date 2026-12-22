@@ -206,7 +206,7 @@ describe('the path of a site that has no tunnel of its own', () => {
 
   it('is no tunnel while the whole browser is not sent through one, whichever row is marked Default', () => {
     for (const rows of [[nym, proxy], [{ ...nym, state: 'idle' as const }, proxy, acme({ state: 'on' })]]) {
-      const path = browserPath(rows, { browserTunnel: { everywhere: false, kind: 'nym' } })
+      const path = browserPath(rows, { browserTunnel: { everywhere: false, kind: 'nym', row: NYM_ID } })
       expect(read(path?.chips ?? [])).toEqual(['cause: You open any site', `miss: ${NO_TUNNEL_WORDS}`])
       expect(path?.words).toBe(`You open any site, ${NO_TUNNEL_WORDS}.`)
     }
@@ -214,24 +214,24 @@ describe('the path of a site that has no tunnel of its own', () => {
   })
 
   it('goes through the default tunnel the setting names once the whole browser is sent through a tunnel', () => {
-    expect(read(browserPath([nym, proxy], { browserTunnel: { everywhere: true, kind: 'nym' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Nym mixnet', 'answer: your traffic goes through it'])
-    expect(read(browserPath([{ ...nym, state: 'idle' }, { ...proxy, state: 'on' }], { browserTunnel: { everywhere: true, kind: 'socks5' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Your proxy', 'answer: your traffic goes through it'])
+    expect(read(browserPath([nym, proxy], { browserTunnel: { everywhere: true, kind: 'nym', row: NYM_ID } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Nym mixnet', 'answer: your traffic goes through it'])
+    expect(read(browserPath([{ ...nym, state: 'idle' }, { ...proxy, state: 'on' }], { browserTunnel: { everywhere: true, kind: 'socks5', row: SOCKS5_ID } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Your proxy', 'answer: your traffic goes through it'])
   })
 
-  it('reads the installed tunnel only while the setting names it, and the built-in one the setting names while the installed one is only switched on', () => {
+  it('reads the default tunnel\'s row and no other, however many are switched on', () => {
     const switchedOn = [{ ...nym, state: 'idle' as const }, proxy, acme({ state: 'on' })]
-    expect(read(browserPath(switchedOn, { browserTunnel: { everywhere: true, kind: 'integration' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Acme tunnel', 'answer: your traffic goes through it'])
-    expect(read(browserPath(switchedOn, { browserTunnel: { everywhere: true, kind: 'nym' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Nym mixnet', 'answer: your traffic goes through it'])
+    expect(read(browserPath(switchedOn, { browserTunnel: { everywhere: true, kind: 't-1', row: 'https://acme.example#relay' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Acme tunnel', 'answer: your traffic goes through it'])
+    expect(read(browserPath([nym, proxy, acme({ state: 'off' })], { browserTunnel: { everywhere: true, kind: 't-1', row: 'https://acme.example#relay' } })?.chips ?? [])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
   })
 
   it('does not draw a failing tunnel as carrying, nor one Orivon turned off, nor a default no row stands for', () => {
     const failing = acme({ state: 'on', health: { status: 'failing', reason: 'the exit is full' } })
-    const path = browserPath([nym, proxy, failing], { browserTunnel: { everywhere: true, kind: 'integration' } })
+    const path = browserPath([nym, proxy, failing], { browserTunnel: { everywhere: true, kind: 't-1', row: 'https://acme.example#relay' } })
     expect(read(path?.chips ?? [])).toEqual(['cause: You open any site', 'step: Acme tunnel', 'miss: Acme tunnel is failing'])
     expect(path?.words).toBe('You open any site, Acme tunnel is failing.')
     expect(path?.chips.map((chip) => chip.lit)).toEqual([true, false, false])
-    expect(read(browserPath([nym, proxy, acme({ state: 'on', turnedOff: 'revoked' })], { browserTunnel: { everywhere: true, kind: 'integration' } })?.chips ?? [])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
-    expect(read(browserPath([nym, proxy], { browserTunnel: { everywhere: true, kind: 'integration' } })?.chips ?? [])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
+    expect(read(browserPath([nym, proxy, acme({ state: 'on', turnedOff: 'revoked' })], { browserTunnel: { everywhere: true, kind: 't-1', row: 'https://acme.example#relay' } })?.chips ?? [])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
+    expect(read(browserPath([nym, { ...proxy, state: 'on' as const }], { browserTunnel: { everywhere: true, kind: 't-gone' } })?.chips ?? [])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
   })
 })
 

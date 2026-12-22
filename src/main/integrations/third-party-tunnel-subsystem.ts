@@ -1,7 +1,7 @@
-// The registry's side of the third-party tunnel: which installed tunnel integrations are on, handed to the routes as the
-// `ThirdPartyTunnels` they ask, and the check that lets `network.route.kind` be set to `integration` only while one is. A private
-// session sees the registry's copy, which holds the tunnel integrations the person allowed there and no others; one held to Nym
-// has none. Must be listed after integrationsSubsystem and integrationHostSubsystem, and after routeSubsystem.
+// The registry's side of the installed tunnels: which tunnel integrations are on, handed to the routes as the
+// `ThirdPartyTunnels` they ask, and the check that lets `network.route.kind` be set to `integration` only while its tunnel is on. A private
+// session sees the registry's copy, which holds the tunnel integrations the person allowed there and no others; one held to a
+// tunnel is offered that one alone. Must be listed after integrationsSubsystem and integrationHostSubsystem, and after routeSubsystem.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationTunnelEndpoint } from '../route/integration-tunnel-server.js'
 import type { InstalledTunnel, ThirdPartyTunnels } from '../route/third-party-tunnels.js'
@@ -19,7 +19,7 @@ export interface TunnelServers {
   stopWhere: (stopped: (principal: Principal) => boolean) => Promise<void>
 }
 
-/** No tunnel integration: a private window held to Nym, or a process whose registry did not start. */
+/** No tunnel integration: a process whose registry did not start. */
 export const NO_THIRD_PARTY_TUNNELS: ThirdPartyTunnels = {
   on: () => [],
   endpoint: async () => { throw new Error('no tunnel integration is available here') },
@@ -39,7 +39,6 @@ export function thirdPartyTunnelsOf (integrations: Pick<IntegrationsService, 'en
       if (servers === undefined) throw new Error('the tunnel integration cannot be started')
       return await servers.endpoint(principal)
     },
-    installed: (principal) => integrations.entries().some((row) => row.principal === principal),
     onChange: (listener) => {
       const changed = (): void => {
         // A tunnel that is not on carries nothing: its server, and the connections through it, end with that.
@@ -61,10 +60,13 @@ export function createThirdPartyTunnelSubsystem (): Subsystem {
     afterReady: (ctx) => {
       const { routes, integrations } = ctx
       if (routes === undefined) return
-      const tunnels = integrations === undefined || ctx.privateTunnel === 'nym'
+      const found = integrations === undefined
         ? NO_THIRD_PARTY_TUNNELS
         : thirdPartyTunnelsOf(integrations, ctx.integrationHost?.tunnels, (message) => { console.warn(`[third-party-tunnel] ${message}`) })
-      stopCheck = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || tunnels.on().length > 0)
+      // A window held to a tunnel is offered that one and no other.
+      const held = ctx.privateTunnel
+      const tunnels = held === null ? found : { ...found, on: () => found.on().filter((tunnel) => tunnel.key === held) }
+      stopCheck = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || routes.activeTunnel() !== undefined)
       followInstalledTunnels(() => integrations?.entries().flatMap((row) => row.type === 'tunnel' && row.principal !== undefined ? [row.principal] : []) ?? [])
       routes.followThirdPartyTunnels(tunnels)
       if (integrations !== undefined) installThirdPartyTunnelSeam(integrations, routes)

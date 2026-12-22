@@ -2,7 +2,6 @@
 // carries a tunnel choice sends the websites it opens by the choice (ADR-0101), so the page's tunnel is the choice's, whatever
 // its own origin would have been on. Electron-free: the session a page runs in arrives as an opaque object.
 import { canTunnel } from '../route/site-partition.js'
-import { carriedNow } from '../route/site-routes.js'
 import { profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
 import type { RouteHub } from '../route/route-hub.js'
 import type { RouteController } from '../route/route-controller.js'
@@ -35,7 +34,7 @@ export function pageTunnelLook (routes: LookRoutes, page: PageFacts): TunnelLook
   const { hub } = routes
   const byTab = page.choice !== undefined && !page.temporary && canTunnel(page.origin) && !hub.isApp(page.origin)
   const kept = byTab ? tunnelForTab(page.choice, page.origin, hub.profileFor(page.origin)) : undefined
-  const own = !byTab ? hub.kindOf(page.origin) : page.choice === 'direct' && kept !== undefined ? hub.kindOf(page.origin) : carriedNow(kept, hub.kindOf)
+  const own = !byTab ? hub.kindOf(page.origin) : page.choice === 'direct' && kept !== undefined ? hub.kindOf(page.origin) : kept
   // The health is the profile's own: the installed tunnel's, even while the built-in tunnel carries it.
   const profile = page.choice === 'direct' ? own : kept
   const state = !byTab ? hub.state(page.origin) : own === undefined || profile === undefined ? 'off' : hub.state(profileOrigin(profile))

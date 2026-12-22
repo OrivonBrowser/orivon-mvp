@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
@@ -26,7 +26,6 @@ const BANK_TITLE = 'Bank <b>tab</b>'
 const PROMPT = 'You are setting this tunnel browser-wide, but some tabs will keep using their tab-specific tunnel.'
 
 let dir: string
-let moduleDir: string
 let configFile: string
 let bank: { port: number, close: () => Promise<void> }
 const cleanups: Array<() => Promise<void> | void> = []
@@ -35,10 +34,6 @@ const bankUrl = (): string => `http://127.0.0.1:${String(bank.port)}/`
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-browser-wide-tunnel-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   const server: Server = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end(`<!doctype html><title>${BANK_TITLE.replace(/</g, '&lt;')}</title><body>bank</body>`) })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   bank = { port: (server.address() as AddressInfo).port, close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) } }
@@ -55,7 +50,7 @@ afterAll(async () => {
 
 async function start (settings: Record<string, unknown> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   return await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: settings })) }
   })

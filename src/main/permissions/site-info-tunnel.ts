@@ -1,32 +1,65 @@
-// The tunnel part of what the site-info popover is told about a website or an installed app: the tunnel it goes through, why each
-// other tunnel cannot be chosen now, which choice needs the storage notice first, and, while the tunnel integration the person made
-// active exists, that integration as a third tunnel. Read from the routes; nothing here changes them.
+// The tunnel part of what the site-info popover is told about a website or an installed app: the tunnel it goes through, the
+// tunnels it can be sent through, why one cannot be chosen now and which choice needs the storage notice first. Read from the
+// routes; nothing here changes them.
 
 import type { SubsystemContext } from '../registry.js'
-import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { canTunnel } from '../route/site-partition.js'
 import { cookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { integrationLabel } from '../../protocols/scheme-claims.js'
 import { rowsOfClaim } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
-import { thirdPartyTunnelView } from './site-info.js'
-import type { BuiltInTunnelKind, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, TunnelRemoved } from './site-info.js'
+import type { SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from './site-info.js'
+import type { TunnelView } from '../route/tunnel-view.js'
+import { offReason, tunnelViews } from './tunnel-views.js'
+import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
+import { UNLISTED_BUILD_KEY } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
+import type { Routes, TunnelViewSources } from './tunnel-views.js'
 
-export type Routes = NonNullable<SubsystemContext['routes']>
+export type { Routes } from './tunnel-views.js'
 
-const BUILT_IN: readonly BuiltInTunnelKind[] = ['nym', 'socks5']
-
-/** The person switched Nym off in Settings, so nothing can be sent through it until it is switched on again. */
-export function nymSwitchedOff (routes: Routes): boolean {
+/** The build's own tunnel, while no installed row answers to its key. */
+export function buildView (routes: Pick<Routes, 'nym'>): TunnelView {
   const nym = routes.nym.state()
-  return nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF
+  const name = 'Nym'
+  const base = { key: UNLISTED_BUILD_KEY, name, connections: 0 }
+  switch (nym.state) {
+    case 'unavailable': return { ...base, state: nym.reason === NYM_SWITCHED_OFF ? 'off' : 'failing', reason: nym.reason === NYM_SWITCHED_OFF ? offReason(name) : nym.reason }
+    case 'failed': return { ...base, state: 'failing', reason: nym.reason }
+    case 'connecting': return { ...base, state: 'connecting' }
+    case 'ready': return { ...base, state: 'ready' }
+    default: return { ...base, state: 'idle' }
+  }
 }
 
-/** Why each built-in tunnel cannot be chosen for a tab or the whole browser: the proxy has no address, Nym is switched off. */
-export function builtInBlocked (routes: Routes): SiteTunnel['blocked'] {
-  return { ...(routes.targetOf('socks5') === undefined ? { socks5: 'no-proxy' as const } : {}), ...(nymSwitchedOff(routes) ? { nym: 'nym-off' as const } : {}) }
+/** The sources of the views of this process, or undefined while routes are not running. */
+export function viewSources (ctx: Pick<SubsystemContext, 'routes' | 'integrations' | 'integrationHost' | 'privateTunnel'>): TunnelViewSources | undefined {
+  const { routes, integrations } = ctx
+  if (routes === undefined) return undefined
+  return {
+    routes,
+    build: () => buildView(routes),
+    ...(integrations === undefined ? {} : { entries: () => integrations.entries() }),
+    conditionOf: (principal) => ctx.integrationHost?.tunnelHealth.conditionOf(principal),
+    ...(ctx.privateTunnel === null || ctx.privateTunnel === undefined ? {} : { held: ctx.privateTunnel })
+  }
+}
+
+/** The name the person reads for the tunnel `key`, or undefined for none. */
+export function tunnelNameOf (ctx: Parameters<typeof viewSources>[0], key: TunnelKind | null): string | undefined {
+  const sources = viewSources(ctx)
+  return key === null || sources === undefined ? undefined : tunnelViews(sources, [key]).find((view) => view.key === key)?.name
+}
+
+/** Why each listed tunnel cannot be chosen for a tab or the whole browser: the proxy has no address, the tunnel is off or gone. */
+export function viewsBlocked (views: readonly TunnelView[]): SiteTunnel['blocked'] {
+  const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'off' | 'missing' } = {}
+  for (const view of views) {
+    if (view.state === 'no-address') blocked[view.key] = 'no-proxy'
+    if (view.state === 'off' || view.state === 'missing') blocked[view.key] = view.state
+  }
+  return blocked
 }
 
 /** What goes through the person's proxy now: the sites and apps that picked it, `tabs` tabs whose choice it is, and the whole browser when it is on the proxy. */
@@ -41,20 +74,10 @@ export function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boo
   return { sites, apps, tabs, everything: routes.hub.isEverywhere() && routes.defaultKind() === 'socks5' }
 }
 
-/** The tunnel integration's fall back, for an origin whose own pick it was and that no integration carries now. */
-function removedFor (routes: Routes, origin: string): TunnelRemoved | undefined {
-  if (routes.activeTunnel() !== undefined || routes.store.stateOf(origin) !== 'integration') return undefined
-  const fallback = routes.routeSwitch.fallback()
-  return fallback === undefined ? undefined : { ...fallback, builtIn: builtInCarrier(routes) }
-}
-
-/** The built-in tunnel that carries what the third-party tunnel would, read now: the person can change the default after a removal. */
-export function builtInCarrier (routes: Routes): BuiltInTunnelKind {
-  return routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym'
-}
-
 export interface TunnelSources {
   readonly routes: Routes
+  /** What the listed tunnels are read from (`viewSources`). */
+  readonly views: TunnelViewSources
   /** Whether `origin` is an installed app whose files are held here. */
   readonly isCachedApp: (origin: string) => boolean
   /** The address of the person's proxy as saved, '' when none. */
@@ -91,15 +114,13 @@ export function tunnelFor (sources: TunnelSources, origin: string, lit?: SiteTun
   const { routes } = sources
   const subject = sources.isCachedApp(origin) ? 'app' : 'site'
   if (subject === 'site' && !canTunnel(origin)) return undefined
-  const integration = thirdPartyTunnelView(routes.activeTunnel())
-  const kinds: readonly SiteTunnelKind[] = integration === undefined ? BUILT_IN : [...BUILT_IN, 'integration']
   const own = routes.hub.kindOf(origin) ?? null
   const via = lit === undefined ? own : lit
-  const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'nym-off' | 'not-kept' } = {}
+  const tunnels = tunnelViews(sources.views, [own, via])
+  const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'off' | 'missing' | 'not-kept' } = { ...viewsBlocked(tunnels) }
   const notices: { -readonly [choice in SiteTunnelKind | 'off']?: SiteTunnelProfile } = {}
-  for (const kind of kinds) {
-    const why = routes.routeSwitch.blockedFor(origin, kind)
-    if (why === 'no-proxy' || why === 'not-cached') blocked[kind] = why === 'no-proxy' ? 'no-proxy' : 'not-kept'
+  for (const { key: kind } of tunnels) {
+    if (routes.routeSwitch.blockedFor(origin, kind) === 'not-cached') blocked[kind] = 'not-kept'
     if (kind !== via) {
       const moves = routes.routeSwitch.noticeFor(origin, kind)
       if (moves !== undefined) notices[kind] = moves
@@ -109,8 +130,6 @@ export function tunnelFor (sources: TunnelSources, origin: string, lit?: SiteTun
     const leaves = routes.routeSwitch.noticeFor(origin, null)
     if (leaves !== undefined) notices.off = leaves
   }
-  if (nymSwitchedOff(routes)) blocked.nym = 'nym-off'
-  const removed = removedFor(routes, origin)
   const nodeOnly = nodeOnlyBy(origin, sources.protocolRows ?? (() => []))
   return {
     via: own,
@@ -124,8 +143,7 @@ export function tunnelFor (sources: TunnelSources, origin: string, lit?: SiteTun
     ...(nodeOnly === undefined ? {} : { nodeOnlyBy: nodeOnly }),
     unreadable: routes.hub.unreadable(),
     defaultKind: routes.defaultKind(),
-    ...(integration === undefined ? {} : { integration }),
-    ...(removed === undefined ? {} : { removed }),
+    tunnels,
     proxy: { address: sources.proxyAddress(), users: proxyUsers(routes, sources.isCachedApp, sources.proxyTabs()) }
   }
 }

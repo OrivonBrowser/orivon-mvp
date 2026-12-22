@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TabState } from '../../main/shell/tabs.js'
 import type { ChromeContext } from '../chrome/context.js'
 import { CHROME_MODULES } from '../chrome/modules.js'
-import { TAB_CHOICE_NOTE, TAB_TUNNEL_NOTES, TUNNEL_BUTTON_LABEL, TUNNEL_NOTES, createTunnelButton, tunnelButtonLook } from '../chrome/tunnel-button.js'
+import { TAB_CHOICE_NOTE, TAB_TUNNEL_NOTES, TUNNEL_BUTTON_LABEL, TUNNEL_NOTES, createTunnelButton, tunnelButtonLook as lookWithName } from '../chrome/tunnel-button.js'
+
+/** The name main sends with a tunnel's key. */
+const nameOf = (via: string | null): string | undefined => via === 'nym' ? 'Nym' : via === 'socks5' ? 'Your proxy' : undefined
+const tunnelButtonLook = (...[tab, tunnel, via = null, byTab = false]: [Parameters<typeof lookWithName>[0], Parameters<typeof lookWithName>[1], (string | null)?, boolean?]): ReturnType<typeof lookWithName> => lookWithName(tab, tunnel, via, byTab, nameOf(via))
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -32,6 +36,12 @@ describe('the tunnel button look', () => {
     expect(tunnelButtonLook(site, 'down', 'socks5').label).toBe('Tunnels. Your proxy is not answering, so this page\'s traffic is stopped')
     expect(tunnelButtonLook(site, null, 'nym').label, 'a direct page names no tunnel').toBe(TUNNEL_BUTTON_LABEL)
   })
+
+  it('names an installed tunnel by the name main sends, on a page and on a new tab', () => {
+    expect(lookWithName(site, 'on', 't-0123456789abcdef', false, 'Relay tunnel').label).toBe('Tunnels. This page goes through Relay tunnel')
+    expect(lookWithName(site, 'down', 't-0123456789abcdef', false, 'Relay tunnel').label).toBe('Tunnels. Relay tunnel is not answering, so this page\'s traffic is stopped')
+    expect(lookWithName(newTab, 'on', 't-0123456789abcdef', false, 'Relay tunnel').label).toBe('Tunnels. Sites you open in this tab go through Relay tunnel')
+  })
 })
 
 function mount (active: TabState | undefined) {
@@ -49,7 +59,7 @@ function mount (active: TabState | undefined) {
   const ctx = { shell, activeTab: () => active, anchorFor: () => ({ x: 1, y: 2, width: 3, height: 4 }) } as unknown as ChromeContext
   const module = createTunnelButton()
   module.init(ctx)
-  return { button, attrs, shell, ctx, render: (tunnel: 'on' | 'down' | null, tunnelVia: 'nym' | 'socks5' | null = null, tunnelByTab = false) => { module.render?.({ tunnel, tunnelVia, tunnelByTab } as never, ctx) }, listeners }
+  return { button, attrs, shell, ctx, render: (tunnel: 'on' | 'down' | null, tunnelVia: 'nym' | 'socks5' | null = null, tunnelByTab = false) => { module.render?.({ tunnel, tunnelVia, tunnelByTab, tunnelName: nameOf(tunnelVia) } as never, ctx) }, listeners }
 }
 
 describe('the tunnel button look on a new tab', () => {

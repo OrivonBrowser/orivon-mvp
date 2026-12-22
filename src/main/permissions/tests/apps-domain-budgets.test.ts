@@ -10,7 +10,7 @@ import { appsDomain } from '../apps-domain.js'
 const CALLER = {} as InternalCaller
 const SITE = 'https://chat.eth'
 const ROW: BudgetRow = { code: 'LLM_0_1', group: 'respond', words: 'AI model (respond)', unit: 'tokens', budget: 200_000, used: 5, refused: 0, usage: '5 of 200,000 tokens used today', after: 'tokens a day', min: 1, max: MAX_DAILY_BUDGET }
-const NO_ROUTES: Parameters<typeof appsDomain>[0]['routes'] = { stateOf: () => 'off' as const, kindOf: () => null, unreadable: () => false, blockedFor: () => undefined, integration: () => undefined, set: () => {} }
+const NO_ROUTES: Parameters<typeof appsDomain>[0]['routes'] = { stateOf: () => 'off' as const, kindOf: () => null, unreadable: () => false, blockedFor: () => undefined, tunnels: () => [], set: () => {} }
 
 function setup (budgets?: BudgetSettings) {
   const domain = appsDomain({

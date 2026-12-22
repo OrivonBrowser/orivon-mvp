@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { shoot } from '../support/auth-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
@@ -224,10 +224,6 @@ describe('with the whole browser on Nym and a domain found for the proxy', () =>
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'orivon-found-domain-fence-e2e-'))
-    const moduleDir = join(dir, 'module')
-    mkdirSync(moduleDir)
-    writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-    writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
     real = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>reached-through-nym</title><body>reached</body>') })
     await new Promise<void>((resolve) => { real.listen(0, '127.0.0.1', resolve) })
     socks = await startSocks5Fixture({ refuseUnmapped: true })
@@ -238,7 +234,7 @@ describe('with the whole browser on Nym and a domain found for the proxy', () =>
     writeFileSync(configFile, JSON.stringify({ failStart: false, log: logFile, targets: { [`${ON_NYM}:80`]: { host: '127.0.0.1', port: (real.address() as AddressInfo).port } } }))
     const address = `127.0.0.1:${String(socks.port)}`
     const launched = await launchShell({
-      env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+      env: { ...(await standInTunnel(configFile)).env },
       seedProfile: async (userDataDir) => {
         writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.route.proxy': address } }))
         seedFoundDomains(userDataDir, [{ domain: '.tunnelled', carrier: { kind: 'socks5', address } }])

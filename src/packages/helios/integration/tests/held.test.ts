@@ -41,7 +41,7 @@ describe('the choice of servers a browser holds, as the page reads it', () => {
   })
 
   it('names what the page says in place of saving', () => {
-    expect(HELD_WORDS).toBe("This private window goes through Nym and asks Orivon's servers only: your own servers cannot be set here.")
+    expect(HELD_WORDS).toBe("This private window goes through one tunnel and asks Orivon's servers only: your own servers cannot be set here.")
   })
 })
 

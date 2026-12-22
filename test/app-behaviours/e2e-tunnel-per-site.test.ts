@@ -14,7 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -48,10 +48,6 @@ const nymLog = (): string[] => readFileSync(logFile, 'utf8').split('\n').filter(
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-tunnel-per-site-e2e-'))
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   decoyNym = await host('direct-nym')
   decoyProxy = await host('direct-proxy')
   realNym = await host('through-nym')
@@ -64,7 +60,7 @@ beforeAll(async () => {
   cleanups.push(async () => { await decoyNym.close(); await decoyProxy.close(); await realNym.close(); await realProxy.close(); await socks.close() }, () => { rmSync(dir, { recursive: true, force: true }) })
 
   const launched = await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${NYM_SITE} 127.0.0.1, MAP ${PROXY_SITE} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => {
       // Nym is the choice for everything with none of its own; the proxy address is saved beside it.

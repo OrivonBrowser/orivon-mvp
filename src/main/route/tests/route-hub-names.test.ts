@@ -71,7 +71,7 @@ describe('a tunnel front and a host on the integration path', () => {
   })
 
   it.each<[string, string, TunnelKind]>([['Nym', NYM_PROFILE_ORIGIN, 'nym'], ['the proxy', PROXY_PROFILE_ORIGIN, 'socks5'], ['the third-party tunnel', THIRD_PARTY_PROFILE_ORIGIN, 'integration']])('tells a tunnel profile\'s front which tunnel it is: %s', async (_name, identity, tunnel) => {
-    const { hub, opened } = setup({ everywhere: () => false, thirdPartyPending: () => false, activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' })
+    const { hub, opened } = setup({ everywhere: () => false, tunnelPrincipal: () => 'integration:https://tunnel.example#t' })
     await statusOf(await hub.front(identity), 'shop.orv:443')
     expect(opened.map((open) => open.tunnel)).toEqual([tunnel])
   })

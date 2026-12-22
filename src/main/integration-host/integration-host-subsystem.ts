@@ -91,6 +91,8 @@ export interface IntegrationHost extends HostPool {
   readonly limiter: ControlLimiter
   /** The loopback SOCKS5 server of each tunnel integration that carries something now, over the streams its host opens. */
   readonly tunnels: IntegrationTunnels
+  /** How many connections the tunnel integration of `principal` carries now. */
+  readonly tunnelConnections: (principal: string) => number
   /** Whether the connections a tunnel integration is asked to open are being refused, and why: what its row says while it is, read when the row's health is asked. */
   readonly tunnelHealth: Pick<TunnelConditions, 'conditionOf' | 'onChange'>
   /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
@@ -469,6 +471,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
         },
         limiter,
         tunnels,
+        tunnelConnections: (principal) => {
+          const adapter = made.adapterOf(principal as Principal)
+          return adapter === undefined ? 0 : bridges.get(adapter)?.size() ?? 0
+        },
         tunnelHealth: tunnelConditions
       })
     },

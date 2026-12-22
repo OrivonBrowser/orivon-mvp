@@ -538,7 +538,7 @@ describe('the verifier subsystem', () => {
     const frontsAsked: string[] = []
     const routes = (profile: 'nym' | 'socks5' | 'direct' | undefined, kind: 'nym' | 'socks5' = 'nym') => ({
       controller: { settled: async () => {} },
-      hub: { isRouted: () => false, front: async (origin: string) => { frontsAsked.push(origin); return FRONT }, profileFor: () => profile },
+      hub: { isRouted: () => false, front: async (origin: string) => { frontsAsked.push(origin); return FRONT }, profileFor: () => profile, askRouteOf: (origin: string) => ({ route: ({ 'orivon-tunnel-profile': 'nym', 'orivon-proxy-profile': 'socks5', 'orivon-third-party-tunnel-profile': 'integration' } as Record<string, string>)[origin] }) },
       defaultKind: () => kind
     })
     type Sent = { type: string, config?: { profileFronts?: unknown }, request?: { kind: string, route?: string, partition: string } }

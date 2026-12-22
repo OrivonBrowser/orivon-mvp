@@ -1,10 +1,10 @@
-// "Open a private window with Nym": the command starts a private session of its own whose browser-wide tunnel is on, is
+// "Private window with <tunnel>", here the built-in Nym: the command starts a private session of its own whose browser-wide tunnel is on, is
 // Nym and cannot be turned off, whatever the window that opened it has chosen. The held process is launched here the way
 // the command launches it (`--orivon-private --orivon-private-tunnel=nym`, over a profile whose settings say otherwise),
 // and the command itself is run from an ordinary window to see what it starts. The Nym module is the stand-in
 // `e2e-app-routed-nym` uses.
 //
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/window/e2e-private-window-nym.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/window/e2e-private-window-tunnel.test.ts
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, expect, it } from 'vitest'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { bindingOf, clickAddressBarRetrying, shownBinding } from '../support/e2e-helpers.js'
 import { shoot } from '../support/auth-support.js'
@@ -49,10 +49,6 @@ interface World { app: ElectronApplication, chrome: Page, decoy: Hosted, real: H
 async function launchHeld (failStart: boolean, filesMissing = false): Promise<World> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-private-nym-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   const decoy = await host('direct')
   const real = await host('tunnelled')
   cleanups.push(async () => { await decoy.close(); await real.close() })
@@ -60,12 +56,8 @@ async function launchHeld (failStart: boolean, filesMissing = false): Promise<Wo
   writeFileSync(logFile, '')
   const configFile = join(dir, 'fake.json')
   writeFileSync(configFile, JSON.stringify({ failStart, log: logFile, targets: { [`${NAME}:${String(decoy.port)}`]: { host: '127.0.0.1', port: real.port } } }))
-  // Without the stand-in the build looks for the real module in the checkout's resources, where an install that fetched it
-  // leaves it; naming an empty folder makes this a build without the files wherever it runs.
-  const emptyDir = join(dir, 'no-module')
-  mkdirSync(emptyDir)
   const { app, chrome } = await launchShell({
-    env: filesMissing ? { ORIVON_NYM_TUNNEL_DIR: emptyDir } : { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: (await standInTunnel(configFile, { broken: filesMissing, cleanups })).env,
     args: ['--orivon-private', FLAG, `--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify(CONTRARY)) }
   })
@@ -99,7 +91,7 @@ it('the held window has the tunnel on before its first request, whatever the pro
   // The tunnel button is purple from the first page, and the chip says what the window is.
   expect(await waitFor(async () => await world.chrome.getAttribute('#tunnel-btn', 'data-tunnel') === 'on')).toBe(true)
   const chip = await evaluateRetrying(world.chrome, () => { const el = document.querySelector<HTMLElement>('#profile-chip'); return { hidden: el?.hidden ?? true, text: el?.textContent ?? null, title: el?.title ?? null } })
-  expect(chip).toMatchObject({ hidden: false, text: 'Private with Nym' })
+  expect(chip).toMatchObject({ hidden: false, text: 'Private with Nym mixnet' })
   expect(chip.title).toContain('Nym')
 
   await shoot(world.app, world.chrome, world.chrome, 'private-window-nym-chrome')
@@ -114,9 +106,9 @@ it('says what it is on the Private page, shows the Tunnels switches on and fixed
   const world = await launchHeld(false)
   const priv = await openPage(world.app, world.chrome, 'private')
   await priv.waitForSelector('h1')
-  expect(await priv.locator('h1').textContent()).toBe('You are in a private window with Nym')
+  expect(await priv.locator('h1').textContent()).toBe('You are in a private window with Nym mixnet')
   expect(await priv.locator('.lead').textContent()).toContain('Every page and everything Orivon sends for itself goes through Nym')
-  expect(await priv.locator('button.primary').textContent()).toBe('Open another private window with Nym')
+  expect(await priv.locator('button.primary').textContent()).toBe('Open another private window with Nym mixnet')
   await shoot(world.app, world.chrome, priv, 'private-window-nym-page')
 
   const settings = await openPage(world.app, world.chrome, 'settings', '/tunnels')
@@ -238,9 +230,9 @@ it.skipIf(process.platform !== 'linux')('the command starts a process that knows
   const menu = menuPage() as Page
   await menu.waitForSelector('.menu-row')
   const labels = await menu.locator('.menu-row .menu-label').allTextContents()
-  expect(labels.indexOf('Open a private window with Nym')).toBe(labels.indexOf('New private window') + 1)
-  const row = menu.locator('.menu-row', { hasText: 'Open a private window with Nym' })
-  expect(await row.locator('.menu-keys').textContent()).toBe(shownBinding(bindingOf('window.newPrivateNym')))
+  expect(labels.indexOf('Private window with Nym mixnet')).toBe(labels.indexOf('New private window') + 1)
+  const row = menu.locator('.menu-row', { hasText: 'Private window with Nym mixnet' })
+  expect(await row.locator('.menu-keys').textContent()).toBe(shownBinding(bindingOf('window.newPrivateTunnel')))
   await shoot(app, chrome, menu, 'private-window-nym-menu')
   await row.click()
 

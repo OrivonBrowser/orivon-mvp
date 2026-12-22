@@ -10,15 +10,18 @@ export const TUNNEL_NOTES = {
   down: 'Your tunnel is not answering, so this page\'s traffic is stopped'
 } as const
 
-const TUNNEL_NOTES_VIA = {
-  nym: { on: 'This page goes through Nym', down: 'Nym is not answering, so this page\'s traffic is stopped' },
-  socks5: { on: 'This page goes through your proxy', down: 'Your proxy is not answering, so this page\'s traffic is stopped' },
-  integration: { on: 'This page goes through the tunnel you installed', down: 'The tunnel you installed is not answering, so this page\'s traffic is stopped' }
-} as const
-
-export function tunnelNote (state: 'on' | 'down', via: string | null): string {
-  return ((via === null ? undefined : TUNNEL_NOTES_VIA[via as keyof typeof TUNNEL_NOTES_VIA]) ?? TUNNEL_NOTES)[state]
+/** The person's own address is "your proxy"; every other tunnel is named by what it calls itself. */
+function spoken (via: string | null, name: string | undefined): string | undefined {
+  return via === 'socks5' ? 'your proxy' : name
 }
+
+export function tunnelNote (state: 'on' | 'down', via: string | null, name?: string): string {
+  const who = spoken(via, name)
+  if (who === undefined) return TUNNEL_NOTES[state]
+  return state === 'on' ? `This page goes through ${who}` : `${capital(who)} is not answering, so this page's traffic is stopped`
+}
+
+const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 /** What the button says on a new tab and on a page of the shell, which show no website: the tunnel the sites opened in the tab will go through. Your own tunnel is not named. */
 export const TAB_TUNNEL_NOTES = {
@@ -27,10 +30,10 @@ export const TAB_TUNNEL_NOTES = {
   direct: 'Sites you open in this tab go direct'
 } as const
 
-const TAB_NOTES_NYM = { on: 'Sites you open in this tab go through Nym', down: 'Nym is not answering, so this tab\'s traffic is stopped' } as const
-
-export function tabTunnelNote (state: 'on' | 'down', via: string | null): string {
-  return via === 'nym' ? TAB_NOTES_NYM[state] : TAB_TUNNEL_NOTES[state]
+/** Your own address is "your tunnel" here. */
+export function tabTunnelNote (state: 'on' | 'down', via: string | null, name?: string): string {
+  if (name === undefined || via === 'socks5') return TAB_TUNNEL_NOTES[state]
+  return state === 'on' ? `Sites you open in this tab go through ${name}` : `${name} is not answering, so this tab's traffic is stopped`
 }
 
 /** Said after the page's own words when its tab carries the choice, so the person knows the button sets more than this page. */
@@ -70,15 +73,15 @@ function choiceSuffix (tab: TabState, via: ShellState['tunnelVia'], byTab: boole
  * of the tab only when the button is about the tab (`byTab`): that a direct choice sends its sites direct, and that the tunnel the
  * page is on is the one the choice named.
  */
-export function tunnelButtonLook (active: TabState | undefined, tunnel: ShellState['tunnel'], via: ShellState['tunnelVia'] = null, byTab = false): TunnelButtonLook {
+export function tunnelButtonLook (active: TabState | undefined, tunnel: ShellState['tunnel'], via: ShellState['tunnelVia'] = null, byTab = false, name?: string): TunnelButtonLook {
   if (!hasButton(active)) return { hidden: true, state: null, label: TUNNEL_BUTTON_LABEL }
   const state = tunnel ?? null
   if (aboutTab(active)) {
-    const note = state === null ? active.tunnelChoice === 'direct' ? TAB_TUNNEL_NOTES.direct : undefined : tabTunnelNote(state, via)
+    const note = state === null ? active.tunnelChoice === 'direct' ? TAB_TUNNEL_NOTES.direct : undefined : tabTunnelNote(state, via, name)
     return { hidden: false, state, label: note === undefined ? TUNNEL_BUTTON_LABEL : `${TUNNEL_BUTTON_LABEL}. ${note}` }
   }
   if (state === null) return { hidden: false, state, label: byTab && active.tunnelChoice === 'direct' ? `${TUNNEL_BUTTON_LABEL}. ${TAB_TUNNEL_NOTES.direct}` : TUNNEL_BUTTON_LABEL }
-  return { hidden: false, state, label: `${TUNNEL_BUTTON_LABEL}. ${tunnelNote(state, via)}${choiceSuffix(active, via, byTab)}` }
+  return { hidden: false, state, label: `${TUNNEL_BUTTON_LABEL}. ${tunnelNote(state, via, name)}${choiceSuffix(active, via, byTab)}` }
 }
 
 /** The tunnel button in the address pill: it opens the tunnels page of the site-info popup, anchored to itself. Its colour is the page's
@@ -102,7 +105,7 @@ export function createTunnelButton (): ChromeModule {
     },
     render: (state, ctx) => {
       if (button === undefined) return
-      const look = tunnelButtonLook(ctx.activeTab(), state.tunnel, state.tunnelVia, state.tunnelByTab)
+      const look = tunnelButtonLook(ctx.activeTab(), state.tunnel, state.tunnelVia, state.tunnelByTab, state.tunnelName)
       button.hidden = look.hidden
       if (look.state === null) button.removeAttribute('data-tunnel')
       else button.setAttribute('data-tunnel', look.state)

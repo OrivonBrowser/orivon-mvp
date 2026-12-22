@@ -41,14 +41,12 @@ engine beneath it; `start-launch.ts` calls Electron's `app.setPath` and single-i
 
 ## Design notes
 
-**A private session can be held to a tunnel from its first instant.** `--orivon-private-tunnel=nym` (parsed in `launch-context.ts`, only
-with `--orivon-private`; any other value, or two, is a launch that cannot start, never "no tunnel") makes `ProfilesService.openPrivateNym` and the
-"Open a private window with Nym" command. The opener writes the session's settings copy with the browser-wide tunnel on, Nym as the tunnel and
-Nym allowed to run (`createPrivateDir`, through `settings-file.ts`'s `forceSettingsFile`: the file's version and checks, never edited text), and
-the session writes the same again before anything reads the file (`start-launch.ts`), so what the route subsystem reads first, ahead of any
-session or window, already holds the tunnel. A directory that cannot be set up is removed and nothing is started. From then on the process is held:
-its settings store reads those three whatever a file says and refuses a change, its route store refuses an `off` entry, and a private window opened
-from it is held too. The launcher menus (`../os/`) offer only the ordinary private window.
+**A private session can be held to a tunnel from its first instant.** `--orivon-private-tunnel=<key>` (only with `--orivon-private`; a value that
+is no tunnel's key, or the person's own address, or two of them, is a launch that cannot start, never "no tunnel") is what "Private window with
+<tunnel>" passes: the default tunnel, or the first installed one (`private-tunnel.ts`). A window starts only if its copy holds that tunnel,
+switched on; otherwise the person is told which is missing and nothing opens. The opener writes the settings copy with the browser-wide tunnel on
+(`createPrivateDir`, `forceSettingsFile`), and the session writes it again before anything reads it (`start-launch.ts`). From then on the settings
+refuse a change, the route store refuses an `off` entry, and a private window opened from it is held too.
 
 **It runs before the data directory is read.** A store that had read the default directory could not be moved,
 so `start-launch.ts` is called before the subsystems' `beforeReady`. No module reads the directory when it is

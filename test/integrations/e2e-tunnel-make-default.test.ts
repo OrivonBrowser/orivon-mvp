@@ -114,7 +114,7 @@ it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, f
 
       const start = await see()
       check('at the start Nym is the Default tunnel, in Settings and on its row', start.settings === 'nym' && start.rows[NYM]?.chip === DEFAULT && start.rows[SOCKS5]?.chip === MAKE && start.rows[RELAY]?.chip === MAKE, JSON.stringify(start))
-      check('a tunnel that is not the default says so, and the installed one is not offered until it is switched on', start.rows[SOCKS5]?.health.includes('Not the one in use') === true && !start.offered.some((id) => id !== 'nym' && id !== 'socks5'), JSON.stringify(start))
+      check('a tunnel that is not the default says so, and the installed one is offered once it is added', start.rows[SOCKS5]?.health.includes('Not the one in use') === true && start.offered.length === 3, JSON.stringify(start))
 
       // A built-in row: the setting is written, nothing is asked, and no proxy needs to be set first (Settings accepts that choice the same way).
       await press(SOCKS5)
@@ -134,13 +134,14 @@ it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, f
       await answerQuestion(app, 'Cancel')
       await delay(1_500)
       const cancelled = await see()
-      check('cancelling the question changes nothing', isDefault(cancelled, 'nym', NYM) && cancelled.rows[RELAY]?.chip === MAKE && !cancelled.offered.some((id) => id !== 'nym' && id !== 'socks5'), JSON.stringify(cancelled))
+      check('cancelling the question changes nothing', isDefault(cancelled, 'nym', NYM) && cancelled.rows[RELAY]?.chip === MAKE && cancelled.offered.length === 3, JSON.stringify(cancelled))
       await press(RELAY)
       await waitQuestion(app)
       await answerQuestion(app, 'Use Refusing relay')
       await delay(2_500)
       const relay = await see()
-      check('accepting it makes the installed tunnel the Default tunnel in Settings and on its row, and the tunnel button offers it', isDefault(relay, 'integration', RELAY) && relay.rows[NYM]?.chip === MAKE && relay.offered.length === 3, JSON.stringify(relay))
+      const relayKey = String(relay.saved)
+      check('accepting it makes the installed tunnel the Default tunnel in Settings and on its row, and the tunnel button offers it', /^t-[0-9a-f]{16}$/.test(relayKey) && isDefault(relay, relayKey, RELAY) && relay.rows[NYM]?.chip === MAKE && relay.offered.length === 3, JSON.stringify(relay))
 
       // A built-in row while the installed tunnel is switched on: the setting goes back to Nym, and the installed tunnel stays offered, as Settings leaves it.
       await press(NYM)
@@ -152,9 +153,9 @@ it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, f
       check('Settings accepts SOCKS5 with no proxy set', JSON.stringify(await set('network.route.kind', 'socks5')) === JSON.stringify({ ok: true }))
       const chosenSocks5 = await see()
       check('Settings choosing SOCKS5 makes its row the one that reads Default', isDefault(chosenSocks5, 'socks5', SOCKS5), JSON.stringify(chosenSocks5))
-      check('Settings accepts the installed tunnel while it is switched on', JSON.stringify(await set('network.route.kind', 'integration')) === JSON.stringify({ ok: true }))
+      check('Settings accepts the installed tunnel while it is switched on', JSON.stringify(await set('network.route.kind', relayKey)) === JSON.stringify({ ok: true }))
       const chosenRelay = await see()
-      check('Settings choosing the installed tunnel makes its row the one that reads Default', isDefault(chosenRelay, 'integration', RELAY), JSON.stringify(chosenRelay))
+      check('Settings choosing the installed tunnel makes its row the one that reads Default', isDefault(chosenRelay, relayKey, RELAY), JSON.stringify(chosenRelay))
       check('Settings choosing Nym makes its row the one that reads Default', JSON.stringify(await set('network.route.kind', 'nym')) === JSON.stringify({ ok: true }) && isDefault(await see(), 'nym', NYM))
     })
   } finally {

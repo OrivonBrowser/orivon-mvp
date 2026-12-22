@@ -223,14 +223,11 @@ describe('a load of a tab with a tunnel choice the shell\'s own move missed', ()
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'integration', temporary: false }, cached, installed, 'direct')).toBe(false)
   })
 
-  it('judges a tab that chose the installed tunnel by the tunnel that carries it now: itself while one is active, the built-in tunnel while none is', () => {
+  it('judges a tab that chose the installed tunnel by that tunnel alone, whether or not it can be used', () => {
     setSiteRoutes({ profileFor: () => undefined })
-    const active = (origin: string): 'integration' | undefined => origin === 'orivon-third-party-tunnel-profile' ? 'integration' : undefined
-    const gone = (origin: string): 'nym' | undefined => origin === 'orivon-third-party-tunnel-profile' ? 'nym' : undefined
-    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'integration', temporary: false }, cached, active, 'integration')).toBe(false)
-    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, active, 'integration'), 'a session on the built-in tunnel is not the installed one').toBe(true)
-    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, gone, 'integration')).toBe(false)
-    expect(mustLeaveSession(`${SITE}/`, direct, cached, gone, 'integration'), 'and a session pointed at no tunnel never carries it').toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'integration', temporary: false }, cached, none, 'integration')).toBe(false)
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, none, 'integration'), 'a session on the built-in tunnel is not the installed one').toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, direct, cached, none, 'integration'), 'and a session pointed at no tunnel never carries it').toBe(true)
   })
 
   it('never judges this computer, an app served from the cache or a temporary session by the choice', () => {

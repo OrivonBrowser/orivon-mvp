@@ -157,6 +157,13 @@ describe('a first start of a profile', () => {
     expect(everywhereBeforeReady(join(plain, 'settings.json'))).toBe(false)
   })
 
+  it('does not start, and leaves no directory, when the tunnel it was asked to go through is not installed', () => {
+    const { app, exit } = fakeApp(false)
+    expect(run(app, '--orivon-private', '--orivon-private-tunnel=t-0123456789abcdef')).toBeNull()
+    expect(exit).toHaveBeenCalledWith(2)
+    expect(readdirSync(tmp)).toEqual([])
+  })
+
   it('held to Nym, does not start when its settings cannot be set up', () => {
     const given = join(tmp, 'orivon-private-abc125')
     mkdirSync(given)

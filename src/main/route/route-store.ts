@@ -9,12 +9,12 @@
 // (absent: the build's own, which is also what an older build reads a key it does not know as). `tunnels` records, once, which
 // installed integration the shared key `integration` stands for, read from the registry's list beside the file.
 import { copyFileSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelEntry, TunnelKind } from './route-state.js'
 import { allProfiles, profileOf } from './site-partition.js'
+import { NO_TUNNEL, tunnelsBeside } from './tunnels-beside.js'
 import { SHARED_INSTALLED_KEY, SOCKS5_KEY, defaultTunnelOfBuild, followRecordedTunnels, keepTunnelKey } from './tunnel-keys.js'
 import type { Profile } from './site-partition.js'
 
@@ -73,24 +73,6 @@ function apartOfFile (file: Record<string, unknown>): Record<Profile, Set<string
     kept[profile] = listed
   }
   return kept
-}
-
-/** The integration the registry's list beside `path` has as the active tunnel: null for none, undefined when the list cannot be read now. */
-function activeTunnelBeside (path: string): string | null | undefined {
-  let raw: string
-  try {
-    raw = readFileSync(join(dirname(path), 'integrations', 'installed.json'), 'utf8')
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : undefined
-  }
-  try {
-    const listed = recordOf(JSON.parse(raw))?.entries
-    if (!Array.isArray(listed)) return undefined
-    const row = listed.map(recordOf).find((entry) => entry?.type === 'tunnel' && entry.state === 'on' && typeof entry.principal === 'string')
-    return typeof row?.principal === 'string' ? row.principal : null
-  } catch {
-    return undefined
-  }
 }
 
 /** The origins of `listed` that are exactly the origin the broker would derive; undefined when `listed` is present but not a list. */
@@ -395,9 +377,11 @@ export class RouteStore {
     let routes = this.#routes
     if (routes === undefined || this.#path === null || this.#unreadable) return
     if (routes.tunnels === undefined) {
-      const active = activeTunnelBeside(this.#path)
-      if (active === undefined) return
-      routes = { ...routes, tunnels: active === null ? {} : { [SHARED_INSTALLED_KEY]: active } }
+      const beside = tunnelsBeside(this.#path)
+      if (beside === undefined) return
+      // Tunnels listed with none active are all on from this start: what was kept under the shared key must not pass to whichever of them comes first.
+      const holder = beside.active ?? (beside.any ? NO_TUNNEL : null)
+      routes = { ...routes, tunnels: holder === null ? {} : { [SHARED_INSTALLED_KEY]: holder } }
       this.#routes = routes
       try {
         this.#save(routes)
@@ -406,6 +390,25 @@ export class RouteStore {
       }
     }
     for (const [key, principal] of Object.entries(routes.tunnels ?? {})) keepTunnelKey(principal, key)
+  }
+
+  /**
+   * Records that `principal` is the integration the shared key stands for, where nothing said so yet and something is kept under that key:
+   * what picked it then goes by that integration at every later start, never by another.
+   */
+  recordShared (principal: string): void {
+    const routes = this.#loaded()
+    if (routes.tunnels?.[SHARED_INSTALLED_KEY] !== undefined) return
+    if (![...routes.entries.values()].includes(SHARED_INSTALLED_KEY) && apartOf(routes, SHARED_INSTALLED_KEY).size === 0) return
+    const next = { ...routes, tunnels: { ...routes.tunnels, [SHARED_INSTALLED_KEY]: principal } }
+    this.#routes = next
+    keepTunnelKey(principal, SHARED_INSTALLED_KEY)
+    if (this.#path === null || this.#unreadable) return
+    try {
+      this.#save(next)
+    } catch {
+      // Kept for this run, and written with the next change; `#save` has said why.
+    }
   }
 
   /** The keys the file names, from what is loaded and never by loading it. */
