@@ -131,7 +131,7 @@ export const NO_PROGRESS: SignProgress = { signs: 0, moved: 0n, spender: undefin
  * word. The coin that goes in is moved by the last request alone, for no more than the leg takes in all together; a token that goes in is
  * moved by no request of value. Before the last request of a token leg only two calls pass, each an approval of the token that goes in for at
  * most what the leg takes in, to a named spender that is no token, one for each of the two: the token's `approve`, and Permit2's `approve`,
- * which may not outlast the quote. Permit2 is the first one's spender only when the second follows. Any other call on Permit2 or a pinned
+ * which may not outlast the quote and passes only when every token approval of the leg names Permit2. Permit2 is the first one's spender only when the second follows. Any other call on Permit2 or a pinned
  * token, and any other call that hands out a right over a holding, is refused.
  */
 export function holdRequest (request: SignStep, before: SignProgress, bounds: StepBounds): SignProgress | StepRefusal {
@@ -156,6 +156,8 @@ export function holdRequest (request: SignStep, before: SignProgress, bounds: St
     if (named === undefined || sameAddress(named, PERMIT2)) return 'approval-spender'
     if (grant.expiration > BigInt(Math.floor(bounds.until / 1000))) return 'approval-until'
     if (granted !== undefined && !sameAddress(granted, named)) return 'approval-spenders'
+    // A token spender beside Permit2 could pull the input once more.
+    if (spender !== undefined && !sameAddress(spender, PERMIT2)) return 'approval-spenders'
     granted = named
     owed = false
   } else if (isPinnedContract(request.to) || ALLOWANCE_SELECTORS.has(selectorOf(request.data))) {
@@ -167,6 +169,7 @@ export function holdRequest (request: SignStep, before: SignProgress, bounds: St
     if (named === undefined) return 'approval-spender'
     // One spender for every approval of the token, the last request's included: two spenders could each pull the whole input.
     if (spender !== undefined && !sameAddress(spender, named)) return 'approval-spenders'
+    if (granted !== undefined && !sameAddress(named, PERMIT2)) return 'approval-spenders'
     spender = named
     if (sameAddress(named, PERMIT2)) owed = true
   } else if (inToken !== undefined && !last) return 'early-call'

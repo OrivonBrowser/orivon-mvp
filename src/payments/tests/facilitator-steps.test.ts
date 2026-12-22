@@ -179,6 +179,13 @@ describe('the steps a facilitator may ask the Account to sign', () => {
       expect(reason([toPermit2, sign(USDC, 0n, encodeApprove(ROUTER, 1n)), swap], named)).toBe('approval-spenders')
     })
 
+    it('is refused a Permit2 approval beside a token approval of another spender, in either order, the last request included: each spender could pull the whole input', () => {
+      const toRouter = sign(USDC, 0n, encodeApprove(OTHER, 100_000_000n))
+      expect(reason([toRouter, grant(), swap], named)).toBe('approval-spenders')
+      expect(reason([grant(), toRouter, swap], named)).toBe('approval-spenders')
+      expect(reason([grant(), toRouter], { ...named, signs: 2 })).toBe('approval-spenders')
+    })
+
     it('is refused Permit2 as the last step, and Permit2 as a spender with no grant after it', () => {
       expect(reason([toPermit2, grant()], { ...named, signs: 2 })).toBe('token-call')
       expect(reason([toPermit2, swap], { ...named, signs: 2 })).toBe('permit2-alone')
