@@ -1125,7 +1125,7 @@ the reference set, and whether this build has it.
 | DevTools (console, elements, network, etc.) | ✅ | F12; asks once before opening on an app holding permissions |
 | Console panel | ➖ | Part of Chromium's stock DevTools; JavaScript console (`Mod+Shift+J`, `Mod+Alt+J` on macOS, More tools) opens developer tools on it (`src/main/devtools/open-console.ts`) |
 | Network panel | ➖ | Part of Chromium's stock DevTools |
-| Task manager (Shift+Esc equivalent) | ✅ | `orivon://tasks` (`Shift+Escape`, More tools) lists Orivon's processes with memory and processor use, sorts them, goes to a tab, and ends a tab or app process (`src/main/info/`, `src/renderer/pages/tasks/`) |
+| Task manager (Shift+Esc equivalent) | ✅ | `orivon://tasks` (`Shift+Escape`, More tools) lists Orivon's processes with processor use and each one's own memory (`Pss` on Linux, private bytes on Windows; on macOS the working set, shared memory counted in each), sorts them, goes to a tab, and ends a tab or app process (`src/main/info/`, `src/renderer/pages/tasks/`) |
 | `about:`/internal informational pages (version, gpu, net-internals, flags) | ⚠️ | `orivon://about` shows version and graphics, and `about:<name>` and `chrome://<name>` typed in the bar open the Orivon page of the same purpose (`src/main/pages/internal-aliases.ts`); no net-internals, no flags |
 | DevTools dock position setting | ✅ | Right/bottom/undocked |
 | Per-tab DevTools toggle | ✅ | Browser-wide setting |
