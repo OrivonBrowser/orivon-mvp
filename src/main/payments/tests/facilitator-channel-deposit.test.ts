@@ -191,6 +191,18 @@ describe('the check of a later leg\'s payee', () => {
     await expect(r.facilitator.checkDestination?.(leg, PAYEE)).resolves.toBe('the destination is a contract')
   })
 
+  it('answers its words, which the log keeps, with no id, address or invoice in them, whole or in part', async () => {
+    const r = rig()
+    const leg = await r.leg()
+    for (const traced of [`0x${'AB'.repeat(32)}`, 'cd'.repeat(32), PAYEE.slice(0, 30), ADDRESS, 'lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqf', '1BoatSLRHtKNngkdXEeobR76b53LETtpyT']) {
+      r.world.check = () => ({ refused: `order ${traced} cannot be paid` })
+      const words = await r.facilitator.checkDestination?.(leg, PAYEE)
+      expect(words, traced).toMatch(/^order \S.* cannot be paid$/)
+      expect(words, traced).not.toContain(traced)
+      expect(words, traced).toContain('(left out)')
+    }
+  })
+
   it('refuses when the call is refused, and throws when the facilitator does not answer', async () => {
     const r = rig()
     const leg = await r.leg()

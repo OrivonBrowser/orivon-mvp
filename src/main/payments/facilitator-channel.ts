@@ -159,7 +159,7 @@ function networkOf (quoted: QuotedWire, fees: EthFees | undefined, rate: number 
   if (quoted.shape === 'deposit') {
     return rate === undefined ? undefined : { kind: 'bitcoin', rate: btcPricedRate(Math.max(rate, quoted.feeRate ?? 0)), ...(quoted.memoBytes === undefined ? {} : { dataBytes: quoted.memoBytes }) }
   }
-  if (fees === undefined) return {}
+  if (fees === undefined) return undefined
   const caps = quoted.gas?.map(BigInt)
   return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: quoted.signs, ...(caps === undefined ? {} : { caps }) }, fees) }
 }
@@ -271,9 +271,9 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     }
     if (answer === undefined) throw new Error('the facilitator answered nothing that can be read')
     if (answer['refused'] === undefined) return undefined
-    // The words go to the person's log, which names no address.
+    // The words go to the person's log, which names no address: the destination, and anything else in them that could trace the payment, is left out.
     const words = readText(answer['refused'], MAX_REFUSED_WORDS) ?? 'the facilitator refused the payee'
-    return words.replace(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'the destination')
+    return withoutTraces(words.replace(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'the destination'))
   }
 
   async function prepare (leg: Leg, details: PrepareDetails, signal: AbortSignal | undefined): Promise<PreparedLeg> {
@@ -292,15 +292,15 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       deps.strike('asked the browser to keep a note that is not printable text of at most 2048 characters')
       throw new Error('the facilitator answered a leg that is not well formed')
     }
-    const refuse = (words: string): never => {
-      deps.strike(words)
-      throw new Error('the facilitator asked for a signature its quote does not allow')
     // A price that moved, told as the new amounts with nothing to sign: the person is shown them, and the leg is asked for again at them. It is no answer that breaks the quote.
     const moved: PreparedLeg = { input, output, fee, target: leg.target ?? '' }
     if (Array.isArray(answer.steps) && answer.steps.length === 0 && changesOnPrepare(leg, moved).length > 0) {
       deps.memory.remember(legKey(self.id, { ...leg, input, output, fee }), memo, leg.expiresAt)
       return moved
     }
+    const refuse = (words: string): never => {
+      deps.strike(words)
+      throw new Error('the facilitator asked for a signature its quote does not allow')
     }
     let target: string
     let deposit: PreparedLeg['deposit']
