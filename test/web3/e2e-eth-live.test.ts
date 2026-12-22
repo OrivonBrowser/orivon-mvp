@@ -11,7 +11,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Page, Request, Response } from 'playwright'
 import { OTHER_SITES, SITES } from '../../scripts/ci/eth-canary-sites.mjs'
 import { DEFAULT_SCORE_PROVIDER } from '../../src/main/settings/schema.js'
 import { renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
@@ -26,10 +26,12 @@ const PROFILE_PARENT = process.env['ORIVON_ETH_LIVE_PROFILE_PARENT']
 const LANG = process.env['ORIVON_ETH_LIVE_LANG']
 const OUT = resolve(process.env['ORIVON_ETH_LIVE_OUT'] ?? join('qa-artifacts', 'eth-canary', SETTING))
 
-/** The longest one try waits for a site. A first visit syncs the light client and reads the site from IPFS. */
-const WATCH_MS = 120_000
-/** An error page unchanged this long is what the person is left with: the try ends. */
-const ERROR_SETTLED_MS = 30_000
+/** The longest one try waits for a site. A first visit syncs the light client and reads the site from IPFS; a row on a slow line sets it longer. */
+const WATCH_MS = Number(process.env['ORIVON_ETH_LIVE_WATCH_MS'] ?? 120_000)
+/** An error page unchanged this long is what the person is left with: the try ends. A network that is away for a while sets it past its return. */
+const ERROR_SETTLED_MS = Number(process.env['ORIVON_ETH_LIVE_ERROR_SETTLED_MS'] ?? 30_000)
+/** Read Settings' light client rows after every try, not only a failed or slow one. */
+const ALWAYS_SETTINGS = process.env['ORIVON_ETH_LIVE_SETTINGS'] === '1'
 const ATTEMPTS = Number(process.env['ORIVON_ETH_LIVE_ATTEMPTS'] ?? 2)
 /** A site that took longer than this keeps its log lines and its slowest files, although it opened. */
 const SLOW_MS = 30_000
@@ -53,7 +55,9 @@ interface Attempt {
   readonly ok: boolean
   readonly ms: number
   /** Milliseconds from Enter to each step, when it was seen. */
-  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, shownMs?: number }
+  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, readableMs?: number, shownMs?: number }
+  /** The page's own files: what was asked for and what had arrived when the try ended. */
+  readonly files: Files
   /** The site's files that took longest, when it opened slowly. */
   readonly slowest?: readonly string[]
   readonly title: string
@@ -72,6 +76,18 @@ interface Evidence {
   readonly screenshots: readonly string[]
   /** The last lines of the main process's log. */
   readonly log: readonly string[]
+}
+
+interface Files {
+  readonly asked: number
+  readonly arrived: number
+  /** Bytes of the files that arrived. */
+  readonly arrivedBytes: number
+  /** Bytes of every file that said its size, arrived or not. */
+  readonly neededBytes: number
+  /** Files that never said a size, so `neededBytes` leaves them out. */
+  readonly unsized: number
+  readonly missing: readonly string[]
 }
 
 interface Result {
@@ -147,6 +163,65 @@ async function mediaShown (app: ElectronApplication, host: string): Promise<bool
   }, host).catch(() => false)
 }
 
+/** Follows every file the site's pages ask for; `end` says what had arrived, and `onFile` hears the first one beyond the page itself. */
+function followFiles (app: ElectronApplication, host: string, onFile: () => void): { end: () => Promise<Files> } {
+  const files = new Map<Request, { size?: number, arrived?: number }>()
+  const sizes: Array<Promise<void>> = []
+  let asked = false
+  const own = (request: Request): boolean => request.url().startsWith(`https://${host}/`)
+  const onRequest = (request: Request): void => {
+    if (!own(request)) return
+    files.set(request, {})
+    if (asked || request.resourceType() === 'document') return
+    asked = true
+    onFile()
+  }
+  const onResponse = (response: Response): void => {
+    const length = Number(response.headers()['content-length'])
+    const file = files.get(response.request())
+    if (file !== undefined && Number.isFinite(length)) file.size = length
+  }
+  const onFinished = (request: Request): void => {
+    const file = files.get(request)
+    if (file === undefined) return
+    file.arrived = file.size ?? 0
+    sizes.push(request.sizes().then(({ responseBodySize }) => { file.arrived = responseBodySize }, () => {}))
+  }
+  const context = app.context()
+  context.on('request', onRequest)
+  context.on('response', onResponse)
+  context.on('requestfinished', onFinished)
+  return {
+    end: async () => {
+      context.off('request', onRequest)
+      context.off('response', onResponse)
+      context.off('requestfinished', onFinished)
+      await Promise.race([Promise.all(sizes), new Promise((done) => setTimeout(done, 5_000))])
+      const all = [...files]
+      const arrived = all.filter(([, file]) => file.arrived !== undefined)
+      return {
+        asked: all.length,
+        arrived: arrived.length,
+        arrivedBytes: arrived.reduce((sum, [, file]) => sum + (file.arrived ?? 0), 0),
+        neededBytes: all.reduce((sum, [, file]) => sum + (file.arrived ?? file.size ?? 0), 0),
+        unsized: all.filter(([, file]) => file.arrived === undefined && file.size === undefined).length,
+        missing: all.filter(([, file]) => file.arrived === undefined)
+          .map(([request, file]) => `${request.url().slice(0, 160)}${file.size === undefined ? '' : ` (${String(file.size)} bytes)`}`).slice(0, 20)
+      }
+    }
+  }
+}
+
+/** Whether the page has its title and some text to read, asked in a way that answers while files are still coming. */
+async function readable (app: ElectronApplication, host: string): Promise<boolean> {
+  const page = app.windows().find((candidate) => {
+    try { return new URL(candidate.url()).hostname === host } catch { return false }
+  })
+  if (page === undefined) return false
+  const asked = page.evaluate(() => (document.body?.innerText.trim().length ?? 0) > 0).catch(() => false)
+  return await Promise.race([asked, new Promise<boolean>((done) => setTimeout(done, 1_000, false))])
+}
+
 async function pageWords (app: ElectronApplication, host: string): Promise<string> {
   const text = await app.evaluate(async ({ webContents }, wanted) => {
     for (const contents of webContents.getAllWebContents()) {
@@ -195,6 +270,8 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
   let title = ''
   let errorSince: { title: string, at: number } | undefined
   let ok = false
+  // Said once, for whoever is watching from outside: a row takes the network away at this moment.
+  const followed = followFiles(app, site.name, () => { process.stderr.write(`[eth live] ${site.name}: the page's files are being asked for\n`) })
   while (since() < WATCH_MS) {
     const view = await tabAt(app, site.name)
     title = view?.title ?? title
@@ -206,22 +283,25 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
     } else {
       errorSince = undefined
       if (steps.titleMs === undefined && view !== undefined && site.title.test(view.title)) steps.titleMs = since()
+      if (steps.readableMs === undefined && steps.titleMs !== undefined && !('media' in site) && await readable(app, site.name)) steps.readableMs = since()
       const done = view !== undefined && ('media' in site ? await mediaShown(app, site.name) : !view.loading)
       const address = done ? (await activeTabInfo(chrome)).address ?? '' : ''
       if (view !== undefined && done && site.title.test(view.title) && [`ipfs://${site.name}`, `bzz://${site.name}`].some((start) => address.startsWith(start))) {
         ok = true
         steps.shownMs = since()
+        steps.readableMs ??= steps.shownMs
         break
       }
     }
     await new Promise((done) => setTimeout(done, POLL_MS))
   }
   const ms = since()
+  const files = await followed.end()
   const words = ok ? '' : await pageWords(app, site.name)
   const shot = await screenshot(app, site.name, `${site.name}-${String(attempt)}${ok ? '' : '-failed'}.png`)
   const evidence = ok ? undefined : await keepEvidence(app, `${site.name}-${String(attempt)}-failed`)
   const slowest = ok && ms > SLOW_MS ? await slowestFiles(app, site.name) : undefined
-  return { ok, ms, steps, title, words, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }), ...(evidence === undefined ? {} : { evidence }) }
+  return { ok, ms, steps, title, words, files, ...(slowest === undefined ? {} : { slowest }), ...(shot === undefined ? {} : { screenshot: shot }), ...(evidence === undefined ? {} : { evidence }) }
 }
 
 /** Everything that says why a try did not open, each part bounded in time: a hung page must not take the rest with it. */
@@ -268,7 +348,7 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
         await save()
       }
       waiting = failed
-      if (failed.length > 0 || result.sites.some((entry) => entry.attempts.some((tried) => tried.slowest !== undefined))) {
+      if (ALWAYS_SETTINGS || failed.length > 0 || result.sites.some((entry) => entry.attempts.some((tried) => tried.slowest !== undefined))) {
         const rows = await settingsRows(app).catch((error: unknown) => ({ state: `unreadable: ${String(error)}`, checkpoint: '' }))
         const lines = mainOutput(app).split('\n').filter((line) => /\[verifier\]|\[ipfs-node\]|\[privacy\]|light client|checkpoint|secure dns|clock/i.test(line)).slice(-60)
         result.settings.push(rows)

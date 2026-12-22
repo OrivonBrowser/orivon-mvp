@@ -6,7 +6,7 @@
  * It needs the e2e build and the local nodes' files, and refuses to run anywhere but a runner.
  *
  *   node scripts/ci/eth-canary-network.mjs --rows drop-quad9,delay-300 [--out <folder>]
- *   node scripts/ci/eth-canary-network.mjs --groups [ids|all]   the workflow's matrix, at most two rows a job
+ *   node scripts/ci/eth-canary-network.mjs --groups [ids|all] [--repeat n]   the workflow's matrix, at most two rows a job
  *   node scripts/ci/eth-canary-network.mjs --table <folder>     one table from every job's rows.json
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -20,8 +20,10 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
-/** Longest one row may take, the spec's own 120 s wait among it. */
-const ROW_TIMEOUT_MS = 7 * 60_000
+/** How long a row waits for its page to be whole on a slowed line; the spec's own wait is 120 s. */
+const SLOW_WATCH_MS = 300_000
+/** Longest one row may take, the longest wait among it. */
+const ROW_TIMEOUT_MS = 9 * 60_000
 export const ROWS_PER_JOB = 2
 
 const NS = 'ethnet'
@@ -38,10 +40,11 @@ const BEACON_2 = 'lodestar-mainnet.chainsafe.io'
 const CHECKPOINTS = [BEACON_1, BEACON_2, 'mainnet-checkpoint-sync.stakely.io']
 
 const SLOW_BEACON = 'the first beacon server\'s block is often too old, and nothing younger replaces it in time'
+const NARROW = 'the page is there to read, and its files are still arriving when the wait ends'
 
 /**
  * One row is one load. `block` is what the network refuses, `netem` how slow it is, `gone` a total loss that begins
- * when the page's second file is asked of the IPFS node, `known` why a row is expected to fail today.
+ * when the page asks for its first file, `known` why a row is expected to fail today.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
  *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, known?: string }>}
  */
@@ -63,7 +66,7 @@ export const ROWS = [
   { id: 'delay-300', netem: { delayMs: 300 } },
   { id: 'delay-600-loss-2', netem: { delayMs: 600, lossPct: 2 }, known: 'the IPFS node gives up on files a slow, lossy line has not delivered' },
   { id: 'rate-1024', netem: { rateKbit: 1024 } },
-  { id: 'rate-512', netem: { rateKbit: 512 }, known: 'the page does not arrive within the wait on a line this narrow' },
+  { id: 'rate-512', netem: { rateKbit: 512 }, known: NARROW },
   { id: 'ahead-1h-quad9-chainsafe', clockSeconds: 3600, block: { drop: ['dns.quad9.net', BEACON_2] } },
   { id: 'behind-3m-first-beacon', clockSeconds: -180, block: { drop: [BEACON_1] }, known: SLOW_BEACON },
   { id: 'behind-2d-doh', clockSeconds: -2 * 86_400, block: { drop: DOH_HOSTS, ips: DOH_IPS } },
@@ -74,20 +77,34 @@ export const ROWS = [
   { id: 'site-olivida', site: 'olivida.eth', known: 'a gateway answers 404 for a block that is there, and is not asked again' }
 ]
 
-/** @param {string | undefined} list row ids, comma separated; every row without one, or for `all` */
-export function chosenRows (list) {
-  if (list === undefined || list.trim() === '' || list.trim() === 'all') return ROWS
-  return list.split(',').map((id) => {
-    const found = ROWS.find((row) => row.id === id.trim())
+/**
+ * The rows asked for, each `repeat` times: a repeated row is named `id.2`, `id.3`, so each keeps its own folder.
+ * @param {string | undefined} list row ids, comma separated; every row without one, or for `all`
+ * @param {number} [repeat]
+ */
+export function chosenRows (list, repeat = 1) {
+  const all = list === undefined || list.trim() === '' || list.trim() === 'all'
+  const named = (all ? ROWS.map((row) => row.id) : list.split(',')).map((name) => {
+    const [id, run] = name.trim().split('.')
+    const found = ROWS.find((row) => row.id === id)
     if (found === undefined) throw new Error(`no row ${id}: use ${ROWS.map((row) => row.id).join(', ')}`)
-    return found
+    return { ...found, run: run === undefined ? 1 : Number(run) }
   })
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) throw new Error(`repeat is 1 to 10, not ${repeat}`)
+  return Array.from({ length: repeat }, (_, again) => named.map((row) => ({ ...row, run: row.run + again }))).flat()
 }
 
+export const nameOf = ({ id, run }) => run === undefined || run === 1 ? id : `${id}.${run}`
+
+/** The matrix's jobs: at most `size` rows each, and never the same row twice in one, so its repeats meet different runners. */
 export function groupsOf (rows, size = ROWS_PER_JOB) {
   const groups = []
-  for (let at = 0; at < rows.length; at += size) groups.push(rows.slice(at, at + size).map((row) => row.id).join(','))
-  return groups
+  for (const row of rows) {
+    const open = groups.find((group) => group.length < size && group.every((other) => other.id !== row.id))
+    if (open === undefined) groups.push([row])
+    else open.push(row)
+  }
+  return groups.map((group) => group.map(nameOf).join(','))
 }
 
 /**
@@ -121,11 +138,8 @@ export function ruleset ({ drop = [], reject = [], udp = false, resolver }) {
 
 export const goneRules = () => [`${fromInside} counter drop`, `oifname "${OUTER}" counter drop`]
 
-// eslint-disable-next-line no-control-regex
-export const plain = (text) => text.replace(/\u001b\[[0-9;]*m/g, '')
-
-/** The line the IPFS node's log writes when the page's second file is asked of it: the page itself has been read. */
-export const readingFiles = (line) => /\[ipfs-node\].*gateway_request\{.*\brequest_id=2\b/.test(plain(line))
+/** The line the live spec writes when the page asks for its first file: the page itself has been read. */
+export const readingFiles = (line) => line.includes('the page\'s files are being asked for')
 
 /** What a row's blocks did, from the probe run inside the namespace; `undefined` says they took. */
 export function notApplied (row, probe) {
@@ -152,19 +166,55 @@ export function rowRed (row, outcome) {
 }
 
 const cell = (text) => String(text).replaceAll('|', '\\|').replace(/\s+/g, ' ')
+const seconds = (ms) => ms === undefined ? 'never' : `${(ms / 1000).toFixed(1)} s`
+const megabytes = (bytes) => (bytes / 1_000_000).toFixed(2)
+
+/**
+ * What the light client's own lines and Settings said of how old the blocks it was given were.
+ * @param {{ log?: string[], state?: string }} [said]
+ */
+export function blockAges ({ log = [], state } = {}) {
+  const refused = [...new Set(log.flatMap((line) => /newest block the servers gave is (\d+) seconds old/.exec(line)?.[1] ?? []))]
+  const produced = /produced ([^.]+)/.exec(state ?? '')?.[1]
+  return [refused.length === 0 ? undefined : `refused a block ${refused.join(', ')} s old`, produced === undefined ? undefined : `head produced ${produced}`]
+    .filter((part) => part !== undefined).join('; ')
+}
+
+function cells (outcome) {
+  const attempt = outcome.attempt
+  if (attempt === undefined) return ['-', '-', '-']
+  const { files } = attempt
+  const size = files === undefined ? '-' : `${files.arrived}/${files.asked} files, ${megabytes(files.arrivedBytes)} of ${megabytes(files.neededBytes)} MB${files.unsized === 0 ? '' : ` and ${files.unsized} unsized`}${outcome.linkBytes === undefined ? '' : `; link carried ${megabytes(outcome.linkBytes)} MB`}`
+  return [seconds(attempt.steps?.readableMs), attempt.ok ? seconds(attempt.ms) : `not in ${(attempt.ms / 1000).toFixed(0)} s`, size]
+}
 
 export function table (entries) {
-  const lines = entries.map(({ id, site, known, outcome }) => {
+  const lines = entries.map(({ id, run, site, known, outcome }) => {
     const got = verdict(outcome)
+    const attempt = outcome.attempt
     const notes = [
       outcome.notApplied, outcome.error,
       outcome.clockOffByMs === undefined || clockHeld(outcome.clockOffByMs) ? undefined : 'the clock did not stay as set',
-      known === undefined ? undefined : got === 'opened' ? `known to fail, and it opened: remove the mark (${known})` : `known: ${known}`
-    ].filter((note) => note !== undefined)
-    const time = outcome.attempt === undefined ? '-' : siteCell([outcome.attempt])
-    return `| ${id} | ${site ?? 'vitalik.eth'} | ${got} | ${cell(time)} | ${cell(notes.join('; '))} |`
+      known === undefined ? undefined : got === 'opened' ? `known to fail, and it opened this time: the mark stays until it opens repeatedly (${known})` : `known: ${known}`,
+      outcome.blocks,
+      got !== 'failed' ? undefined : `page: ${`${attempt.title}. ${attempt.words}`.slice(0, 200)}`,
+      got !== 'failed' || !attempt.files?.missing.length ? undefined : `missing: ${attempt.files.missing.slice(0, 6).join(' ')}`
+    ].filter((note) => note !== undefined && note !== '')
+    return `| ${nameOf({ id, run })} | ${site ?? 'vitalik.eth'} | ${got} | ${cells(outcome).join(' | ')} | ${cell(notes.join('; '))} |`
   })
-  return `| Row | Site | Result | Time | Notes |\n|---|---|---|---|---|\n${lines.join('\n')}\n`
+  return `| Row | Site | Result | Readable | Whole | Page's files | Notes |\n|---|---|---|---|---|---|---|\n${lines.join('\n')}\n${repeats(entries)}`
+}
+
+/** How often each repeated row opened, with every time it took: what a before and after of two branches is read from. */
+function repeats (entries) {
+  const byRow = Map.groupBy(entries, (entry) => entry.id)
+  if ([...byRow.values()].every((runs) => runs.length < 2)) return ''
+  const lines = [...byRow].map(([id, runs]) => {
+    const opened = runs.filter(({ outcome }) => verdict(outcome) === 'opened').length
+    const times = (pick) => runs.map(({ outcome }) => pick(outcome)).join(', ')
+    return `| ${id} | ${opened}/${runs.length} | ${times((outcome) => cells(outcome)[0])} | ${times((outcome) => cells(outcome)[1])} |`
+  })
+  return `\n| Row | Opened | Readable | Whole |\n|---|---|---|---|\n${lines.join('\n')}\n`
 }
 
 // Everything below changes the computer.
@@ -320,7 +370,8 @@ function runSpec (env, onLine) {
 
 async function runRow (row, out) {
   const outcome = {}
-  const folder = join(out, row.id)
+  const name = nameOf(row)
+  const folder = join(out, name)
   rmSync(folder, { recursive: true, force: true })
   const timers = []
   const startedAt = Date.now()
@@ -350,13 +401,18 @@ async function runRow (row, out) {
     let gone = false
     const env = {
       ORIVON_ETH_LIVE: '1',
-      ORIVON_ETH_LIVE_SETTING: row.id,
+      ORIVON_ETH_LIVE_SETTING: name,
       ORIVON_ETH_LIVE_OUT: folder,
       ORIVON_ETH_LIVE_SITES: row.site ?? 'vitalik.eth',
       ORIVON_ETH_LIVE_ATTEMPTS: '1',
+      ORIVON_ETH_LIVE_SETTINGS: '1',
       ORIVON_VERIFIER_LOG: '1',
       ORIVON_IPFS_NODE_LOG: '1'
     }
+    if (row.netem !== undefined) env.ORIVON_ETH_LIVE_WATCH_MS = String(SLOW_WATCH_MS)
+    // An error page shown while the network is away is not what the person is left with.
+    const awayS = block.liftAfterS ?? row.gone
+    if (awayS !== undefined) env.ORIVON_ETH_LIVE_ERROR_SETTLED_MS = String((awayS + 30) * 1000)
     await runSpec(env, (line) => {
       // Counted from the browser's first line, not from the test runner's start.
       if (block.liftAfterS !== undefined && !lifting && line.includes('[main]')) {
@@ -371,13 +427,15 @@ async function runRow (row, out) {
     })
     if (row.gone !== undefined) {
       outcome.dropped ??= dropped()
-      if (!gone) outcome.notApplied = 'the page\'s second file was never asked for, so the network never went'
+      if (!gone) outcome.notApplied = 'the page asked for no file of its own, so the network never went'
       else if (outcome.dropped === 0) outcome.notApplied = 'no packet met the outage'
     }
     if (block.liftAfterS !== undefined && (outcome.dropped ?? dropped()) === 0) outcome.notApplied = 'no packet met the outage'
     if (row.clockSeconds !== undefined) outcome.clockOffByMs.push(offBy())
     const result = JSON.parse(readFileSync(join(folder, 'result.json'), 'utf8'))
     outcome.attempt = result.sites[0]?.attempts[0]
+    outcome.blocks = blockAges({ log: result.log, state: result.settings.at(-1)?.state })
+    outcome.linkBytes = JSON.parse(sh(['ip', '-s', '-j', 'link', 'show', OUTER]))[0]?.stats64?.tx?.bytes
     if (outcome.attempt === undefined) outcome.error = 'the spec tried no site'
   } catch (error) {
     outcome.error = error.message
@@ -403,14 +461,14 @@ export function gather (folder) {
   const entries = readdirSync(folder, { recursive: true }).filter((name) => String(name).endsWith('rows.json'))
     .flatMap((name) => JSON.parse(readFileSync(join(folder, String(name)), 'utf8')))
   const at = (entry) => ROWS.findIndex((row) => row.id === entry.id)
-  return entries.sort((a, b) => at(a) - at(b))
+  return entries.sort((a, b) => at(a) - at(b) || (a.run ?? 1) - (b.run ?? 1))
 }
 
 if (isInvokedDirectly(import.meta.url)) {
   const argv = process.argv.slice(2)
   const flag = (name) => { const at = argv.indexOf(name); return at === -1 ? undefined : argv[at + 1] }
   if (argv.includes('--groups')) {
-    console.log(JSON.stringify(groupsOf(chosenRows(flag('--groups')))))
+    console.log(JSON.stringify(groupsOf(chosenRows(flag('--groups'), Number(flag('--repeat') || 1)))))
   } else if (argv.includes('--table')) {
     publish(table(gather(flag('--table'))))
   } else if (process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'linux') {
@@ -425,10 +483,10 @@ if (isInvokedDirectly(import.meta.url)) {
     const entries = []
     let red = false
     for (const row of chosenRows(flag('--rows'))) {
-      console.log(`[eth-canary-network] ${row.id}`)
+      console.log(`[eth-canary-network] ${nameOf(row)}`)
       const outcome = await runRow(row, out)
       red ||= rowRed(row, outcome)
-      entries.push({ id: row.id, site: row.site, known: row.known, outcome })
+      entries.push({ id: row.id, run: row.run, site: row.site, known: row.known, outcome })
       writeFileSync(join(out, 'rows.json'), JSON.stringify(entries, null, 2))
     }
     publish(table(entries))

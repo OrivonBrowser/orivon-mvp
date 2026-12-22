@@ -183,11 +183,15 @@ node scripts/ci/eth-canary.mjs --settings default,profile-non-ascii,profile-long
 ```
 
 To run some bad-network rows alone, give their ids as the workflow's `rows` input (`all` for every row; the other
-jobs are then skipped):
+jobs are then skipped), and `repeat` to run each several times on different runners, for a before and after:
 
 ```bash
-gh workflow run eth-canary.yml --ref <branch> -f rows=drop-quad9,rate-512
+gh workflow run eth-canary.yml --ref <branch> -f rows=drop-quad9,rate-512 -f repeat=3
 ```
+
+The table gives when each page was readable (its title and text there) and when it was whole (every file in, which is
+what opening means), how much of the page's files had arrived, and how old the blocks the light client was given were.
+A row on a slowed line waits 300 s for the whole page. A `known` mark is removed only once its row opens repeatedly.
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
 

@@ -1,10 +1,10 @@
-// test:changed reads src/main/verifier/endpoints.ts src/protocols/ipfs-node/config.ts
+// test:changed reads src/main/verifier/endpoints.ts src/protocols/ipfs-node/config.ts test/web3/e2e-eth-live.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { OTHER_SITES, SITES } from '../eth-canary-sites.mjs'
-import { ROWS, chosenRows, gather, groupsOf, netemArgs, notApplied, passedOn, readingFiles, rowRed, ruleset, table, verdict } from '../eth-canary-network.mjs'
+import { ROWS, blockAges, chosenRows, gather, groupsOf, netemArgs, notApplied, passedOn, readingFiles, rowRed, ruleset, table, verdict } from '../eth-canary-network.mjs'
 
 const opened = { attempt: { ok: true, ms: 12_300, title: 'x', words: '' } }
 const failed = { attempt: { ok: false, ms: 120_000, title: 'Cannot verify this name yet', words: 'a | b' } }
@@ -20,10 +20,14 @@ describe('the eth canary\'s network rows', () => {
   })
 
   it('takes the rows asked for, two to a job, and refuses one it does not have', () => {
-    expect(chosenRows('')).toBe(ROWS)
-    expect(chosenRows('all')).toBe(ROWS)
+    expect(chosenRows('').map((row) => row.id)).toEqual(ROWS.map((row) => row.id))
+    expect(chosenRows('all')).toHaveLength(ROWS.length)
     expect(groupsOf(chosenRows('plain, drop-quad9,delay-300'))).toEqual(['plain,drop-quad9', 'delay-300'])
     expect(() => chosenRows('nope')).toThrow('nope')
+    expect(groupsOf(chosenRows('plain', 3))).toEqual(['plain', 'plain.2', 'plain.3'])
+    expect(groupsOf(chosenRows('plain,delay-300', 2))).toEqual(['plain,delay-300', 'plain.2,delay-300.2'])
+    expect(chosenRows('plain.2')[0]?.run).toBe(2)
+    expect(() => chosenRows('plain', 0)).toThrow('repeat')
   })
 
   it('adds the delay one way, and loses and narrows both ways', () => {
@@ -45,10 +49,15 @@ describe('the eth canary\'s network rows', () => {
     expect(passedOn({ PATH: '/bin', ORIVON_X: '1', GITHUB_TOKEN: 'no', CI: 'true', LANG: undefined })).toEqual(['PATH=/bin', 'ORIVON_X=1', 'CI=true'])
   })
 
-  it('knows the node\'s second request by its log line', () => {
-    const line = (id: number) => `[main] [ipfs-node] \u001b[32m INFO\u001b[0m \u001b[1mgateway_request\u001b[0m\u001b[1m{\u001b[0mprocess_id=0 \u001b[3mrequest_id\u001b[0m\u001b[2m=\u001b[0m${String(id)} parent_request_id=2}`
-    expect(readingFiles(line(2))).toBe(true)
-    expect(readingFiles(line(1))).toBe(false)
+  it('knows the spec\'s line for the page\'s first file', () => {
+    expect(readFileSync('test/web3/e2e-eth-live.test.ts', 'utf8')).toContain("the page's files are being asked for")
+    expect(readingFiles('[eth live] vitalik.eth: the page\'s files are being asked for')).toBe(true)
+    expect(readingFiles('[main] [verifier] light client synced')).toBe(false)
+  })
+
+  it('reads how old the blocks were', () => {
+    expect(blockAges({ log: ['x the newest block the servers gave is 362 seconds old, though'], state: 'Following the chain: block 1, produced just now.' })).toBe('refused a block 362 s old; head produced just now')
+    expect(blockAges({})).toBe('')
   })
 
   it('says a block that did not take, never a pass', () => {
@@ -70,11 +79,18 @@ describe('the eth canary\'s network rows', () => {
     expect(rowRed({ id: 'x' }, opened)).toBe(false)
   })
 
-  it('shows every row with its time, and says when a known one opened', () => {
-    const text = table([{ id: 'a', outcome: failed, known: 'why' }, { id: 'b', site: 'swarm.eth', outcome: opened, known: 'slow' }])
-    expect(text).toContain('| a | vitalik.eth | failed | FAILED after 120 s')
-    expect(text).toContain('known: why')
-    expect(text).toContain('| b | swarm.eth | opened | 12.3 s | known to fail, and it opened: remove the mark (slow) |')
+  it('shows when a page was readable and when whole, and keeps a known mark that opened once', () => {
+    const files = { asked: 3, arrived: 2, arrivedBytes: 1_200_000, neededBytes: 3_400_000, unsized: 0, missing: ['https://vitalik.eth/a.png'] }
+    const slow = { attempt: { ...failed.attempt, steps: { readableMs: 30_000 }, files }, linkBytes: 9_000_000 }
+    const text = table([{ id: 'a', outcome: slow, known: 'why' }, { id: 'b', site: 'swarm.eth', outcome: opened, known: 'slow' }])
+    expect(text).toContain('| a | vitalik.eth | failed | 30.0 s | not in 120 s | 2/3 files, 1.20 of 3.40 MB; link carried 9.00 MB |')
+    expect(text).toContain('missing: https://vitalik.eth/a.png')
+    expect(text).toContain('| b | swarm.eth | opened | never | 12.3 s | - | known to fail, and it opened this time: the mark stays')
+    expect(text).not.toContain('| Opened |')
+  })
+
+  it('adds up the repeats of a row', () => {
+    expect(table([{ id: 'a', run: 1, outcome: opened }, { id: 'a', run: 2, outcome: failed }])).toContain('| a | 1/2 | never, never | 12.3 s, not in 120 s |')
   })
 
   it('gathers every job\'s rows in the list\'s order', () => {
