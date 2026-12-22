@@ -14,10 +14,12 @@ import { createSocket } from 'node:dgram'
 import { Resolver, lookup } from 'node:dns/promises'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
+import { connect as tlsConnect } from 'node:tls'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
+import { startInspector } from './eth-canary-inspect.mjs'
 import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
@@ -46,12 +48,15 @@ const NARROW = 'the page is there to read, and its files are still arriving when
 /**
  * One row is one load. `block` is what the network refuses, `netem` how slow it is, `gone` a total loss that begins
  * when the page asks for its first file, `filtered` what a provider's own DNS answers some names with (eth-canary-filter.mjs),
+ * `inspect` a program that inspects HTTPS with a root of its own, installed or not (eth-canary-inspect.mjs),
  * `known` why a row is expected to fail today.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
- *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, known?: string }>}
+ *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string }>}
  */
 export const ROWS = [
   { id: 'plain' },
+  { id: 'tls-inspection', inspect: 'trusted' },
+  { id: 'tls-inspection-untrusted', inspect: 'untrusted', known: 'a program answers in place of every server and the computer does not trust it: no page can open, and Orivon says why' },
   { id: 'drop-quad9', block: { drop: ['dns.quad9.net'] } },
   { id: 'drop-doh', block: { drop: DOH_HOSTS, ips: DOH_IPS } },
   { id: 'drop-chainsafe', block: { drop: [BEACON_2] } },
@@ -155,6 +160,7 @@ export function notApplied (row, probe) {
   if (row.block?.udp === true && (probe.udpOther !== 'no answer' || probe.udpResolver !== 'answered')) return `UDP: another server ${probe.udpOther}, the resolver ${probe.udpResolver}`
   const expected = row.filtered === undefined ? undefined : Object.values(row.filtered)[0] ?? 'ENOTFOUND'
   if (expected !== undefined && probe.filtered !== expected) return `the DNS filter did not answer: ${probe.filtered}`
+  if (row.inspect !== undefined && probe.inspected !== 'inspected') return `the connections were not inspected: ${probe.inspected}`
   const delay = row.netem?.delayMs
   if (delay !== undefined && probe.controlMs < delay * 0.8) return `a connection took ${probe.controlMs} ms, under the ${delay} ms added`
   return undefined
@@ -324,8 +330,19 @@ function askUdp (server) {
   })
 }
 
+/** `inspected` when a connection to the control host is answered with a certificate under `root`. */
+function inspected (root) {
+  return new Promise((done) => {
+    const socket = tlsConnect({ host: CONTROL_HOST, port: 443, servername: CONTROL_HOST, ca: readFileSync(root) })
+    const end = (got) => { socket.destroy(); done(got) }
+    socket.setTimeout(20_000, () => end('timed out'))
+    socket.once('secureConnect', () => end('inspected'))
+    socket.once('error', (error) => end(error.code ?? error.message))
+  })
+}
+
 /** Run inside the namespace: what can be reached from there. */
-async function probe ({ drop, reject, udp, filtered, resolver, timeoutMs }) {
+async function probe ({ drop, reject, udp, filtered, root, resolver, timeoutMs }) {
   const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
     .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
   const started = performance.now()
@@ -333,6 +350,7 @@ async function probe ({ drop, reject, udp, filtered, resolver, timeoutMs }) {
   const controlMs = Math.round(performance.now() - started)
   const extra = udp ? { udpResolver: await askUdp(resolver), udpOther: await askUdp(resolver === '1.1.1.1' ? '9.9.9.9' : '1.1.1.1') } : {}
   if (filtered) extra.filtered = await lookup(Object.keys(filtered)[0], { family: 4 }).then((found) => found.address, (error) => error.code)
+  if (root !== undefined) extra.inspected = await inspected(root)
   return { blocked, control, controlMs, ...extra }
 }
 
@@ -374,6 +392,7 @@ async function runRow (row, out) {
   const timers = []
   const startedAt = Date.now()
   let stopFilter = () => {}
+  let inspector
   const started = performance.now()
   const trueNow = () => startedAt + (performance.now() - started)
   const offBy = () => Math.round(Number(sh([process.execPath, '-p', 'Date.now()'])) - trueNow() - row.clockSeconds * 1000)
@@ -386,7 +405,8 @@ async function runRow (row, out) {
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
     if (row.filtered !== undefined) stopFilter = await startFilter({ names: row.filtered, upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)
-    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, resolver, timeoutMs: 4000 })
+    if (row.inspect !== undefined) inspector = await startInspector({ listen: OUTER_IP, link: OUTER, trusted: row.inspect === 'trusted', sudo, sh })
+    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, root: inspector?.certificate, resolver, timeoutMs: 4000 })
     outcome.probe = reached
     outcome.notApplied = notApplied(row, reached)
     if (outcome.notApplied !== undefined) return outcome
@@ -446,6 +466,7 @@ async function runRow (row, out) {
       sh([file, ...args], { optional: true })
       for (const [restore, restoreArgs] of clockRestoreCommands('linux')) sh([restore, ...restoreArgs], { optional: true })
     }
+    inspector?.stop()
     stopFilter()
     tearDown()
   }
