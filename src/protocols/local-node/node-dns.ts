@@ -109,7 +109,8 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     log(`this computer's DNS answers ${hostname} with ${open ? "another name's server" : 'an address that is not public'}, so it is asked over DNS-over-HTTPS again`)
     try {
       return await ask(hostname, PATIENT_QUERY_TIMEOUT_MS)
-    } catch {
+    } catch (error) {
+      log(`and DNS-over-HTTPS gave no answer for ${hostname}: ${error instanceof Error ? error.message : String(error)}`)
       throw open ? fail('unreachable', `could not resolve ${hostname}`) : fail('denied', 'the node reaches public addresses only')
     }
   }
@@ -129,7 +130,7 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
         const pause = DOH_PAUSE_STEPS_MS[Math.min(failures, DOH_PAUSE_STEPS_MS.length - 1)] ?? DOH_PAUSE_MS
         failures += 1
         pausedUntil = now() + pause
-        log(`DNS-over-HTTPS does not answer, so this computer's DNS answers for ${String(pause / 1000)} s`)
+        log(`DNS-over-HTTPS does not answer, so this computer's DNS answers for ${String(pause / 1000)} s (${error instanceof Error ? error.message : String(error)})`)
       }
     } finally {
       if (retrying) trying = false
