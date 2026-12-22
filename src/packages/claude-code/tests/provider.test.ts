@@ -305,3 +305,95 @@ describe('the models and the report', () => {
     }
   })
 })
+
+describe('a conversation kept in a running program', () => {
+  const next = (request: ModelRequest, text: string): ModelRequest => ({ ...request, input: [...request.input, { role: 'assistant', parts: [{ type: 'text', text: 'Hello, world' }] }, user(text)] })
+
+  it('goes on in the same program with only the new message, and leaves nothing running for a call with no conversation', async () => {
+    const r = rig()
+    const first = ask('script:plain', { conversationId: 'c1' })
+    await r.call(first)
+    await r.call(next(first, 'more'))
+    expect(sessions(r.fake)).toHaveLength(1)
+    expect(r.fake.turns().map((turn) => turn['text'])).toEqual(['script:plain', 'more'])
+    await r.provider.manager.endAll()
+    await r.call(ask('script:plain'))
+    expect(r.provider.manager.open()).toBe(0)
+    await expect.poll(() => r.fake.running()).toBe(0)
+  })
+
+  it.each<[string, Partial<ModelRequest>]>([['instructions', { instructions: 'other' }], ['model', { model: 'haiku' }], ['tools', { tools: [TOOL] }]])('starts another program when the %s differ', async (_name, change) => {
+    const r = rig()
+    const first = ask('script:plain', { conversationId: 'c1' })
+    await r.call(first)
+    await r.call({ ...next(first, 'more'), ...change })
+    expect(sessions(r.fake)).toHaveLength(2)
+  })
+
+  it('refuses a second call while the conversation is being answered', async () => {
+    const r = rig({}, { paid: true })
+    const controller = new AbortController()
+    const first = r.call(ask('script:hang', { conversationId: 'c1' }), { signal: controller.signal })
+    await expect.poll(() => r.fake.turns().length).toBe(1)
+    expect((await thrown(r.call(ask('again', { conversationId: 'c1' })))).platformCode).toBe('rate-limit')
+    controller.abort()
+    await first
+  })
+
+  it('gives the program a user\'s picture as an image block', async () => {
+    const r = rig()
+    const answer = await r.call({ input: [{ role: 'user', parts: [{ type: 'text', text: 'see' }, { type: 'image', mediaType: 'image/png', data: new Uint8Array(7) }] }] })
+    expect(answer.text).toContain('<picture image/png 7 bytes>')
+  })
+})
+
+describe('a failure', () => {
+  it('of a program that crashes is told as connection, ends the session and says nothing the program said', async () => {
+    const r = rig({}, { paid: true })
+    const error = await thrown(r.call(ask('script:crash', { conversationId: 'c1' })))
+    expect(error.platformCode).toBe('connection')
+    expect(error.message).not.toContain('the program crashed')
+    expect(r.provider.manager.open()).toBe(0)
+  })
+
+  it('of the plan is tried again at once when the person checks again', async () => {
+    const r = rig()
+    await thrown(r.call(ask('script:plan-limit')))
+    await r.provider.refresh()
+    expect((await r.call(ask('script:plain'))).text).toBe('Hello, world')
+  })
+
+  it('to find the program is not held: the next listing looks again', async () => {
+    const r = rig()
+    r.fake.refuse({ code: 'unavailable', platformCode: 'not-found' })
+    expect((await r.provider.models()).why).toBe('no-program')
+    r.fake.refuse(undefined)
+    expect((await r.provider.models()).source).toBe('detected')
+  })
+
+  it('counts each refused start by a fixed word in the report', async () => {
+    const r = rig({ slashCommands: ['config'] }, { paid: true })
+    await thrown(r.call(ask('script:plain')))
+    expect(factsOf(r.provider, r.settings)['refused.slash-commands-listed']).toBe(1)
+  })
+})
+
+describe('the model and effort a call runs with', () => {
+  it('are read again for each call: the chosen model when it names none, the named one when it does, the default for a choice the list does not hold', async () => {
+    const r = rig()
+    const ran = (): unknown[] => r.fake.records().filter((record) => record['settings'] !== undefined).map((record) => record['settings'].model)
+    r.settings.setModel('haiku')
+    await r.call(ask('a'))
+    await r.call(ask('b', { model: 'default' }))
+    r.settings.setModel('gone')
+    await r.call(ask('c'))
+    expect(ran()).toEqual(['haiku', 'default', 'default'])
+  })
+
+  it('never passes an effort with the fallback list, whose efforts are not known', async () => {
+    const r = rig({ models: undefined })
+    r.settings.setEffort('high')
+    await r.call(ask('script:plain'))
+    expect(r.fake.records().find((record) => record['settings'] !== undefined)?.['settings']).toEqual({ model: 'sonnet' })
+  })
+})
