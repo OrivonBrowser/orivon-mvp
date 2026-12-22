@@ -53,6 +53,13 @@ function quad9FallbackFor (app: App): Quad9Fallback {
   })
 }
 
+let answering: () => string = () => 'unknown'
+
+/** Which DNS the sessions' lookups ask now, for a bug report: a fixed word. */
+export function secureDnsAnswering (): string {
+  return answering()
+}
+
 export const installPrivacyNet: ShellInstaller = {
   name: 'privacy-net',
   install: (app, services) => {
@@ -101,6 +108,13 @@ export const installPrivacyNet: ShellInstaller = {
 
     const dns = (): SecureDnsValue => effectiveSecureDns(services.settings.get('privacy.secureDns'), services.settings.isDefault('privacy.secureDns'), secureDnsForcedOff())
     let quad9First: Quad9Fallback | undefined
+    answering = () => {
+      if (resolverHeld()) return 'system'
+      const value = dns()
+      if (value === 'off') return 'system'
+      if (value !== 'quad9Fallback') return value
+      return quad9First?.mode() === 'fallback' ? 'system' : 'quad9'
+    }
     const applyDns = (): void => {
       quad9First?.stop()
       quad9First = undefined

@@ -6,6 +6,9 @@
 import type { ContentRoot, PointerStep } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { ResolutionFailure } from '../resolution/records.js'
+import type { LightClientFailure } from './light-client/helios-errors.js'
+import type { ServerCounts } from './light-client/server-tally.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -199,8 +202,10 @@ export type LightClientState =
    * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
    * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
    * beacon server did not give the bootstrap. Absent when the clock, or one of Orivon's servers, may be the cause.
+   * `code`: the same reason as one fixed word, for a bug report. `clockLeadMs`: what the servers said this computer's clock is behind
+   * theirs by, when this attempt asked them.
    */
-  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
+  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true, readonly code?: LightClientFailure, readonly clockLeadMs?: number }
 
 export interface SiteProvenance {
   readonly host: string
@@ -238,12 +243,23 @@ export type ToHost =
   | RelayToHost
   | AddressAnswer
 
+/** How one load of a `.eth` page ended: opened, or failed while proving the name or while loading its content, and how long it took. No name and no address. */
+export interface EthPageLoad {
+  readonly type: 'eth-page'
+  readonly result: 'opened' | 'name' | 'content'
+  readonly failure?: ResolutionFailure
+  readonly ms: number
+}
+
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
   | { readonly type: 'failed', readonly stage: 'start' | 'listen', readonly message: string }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   | { readonly type: 'status', readonly status: LightClientState }
+  /** How each Ethereum server the light client asks has answered since this host started: counts by place in the list, for a bug report. */
+  | { readonly type: 'eth-servers', readonly servers: readonly ServerCounts[] }
+  | EthPageLoad
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   /** A newer finalized checkpoint the light client verified, for the shell to store. */

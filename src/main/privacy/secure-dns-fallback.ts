@@ -47,6 +47,8 @@ export interface Quad9FallbackDeps {
 export interface Quad9Fallback {
   start: () => void
   stop: () => void
+  /** Who the lookups ask now: Quad9 (`secure`) or this computer's DNS (`fallback`). */
+  mode: () => 'secure' | 'fallback'
 }
 
 export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
@@ -87,6 +89,7 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
   const runCheck = (): void => { check().catch((error: unknown) => { console.error('[privacy] the Secure DNS check failed:', error) }) }
 
   return {
+    mode: () => mode,
     start: () => {
       stopped = false
       mode = 'secure'

@@ -68,3 +68,19 @@ export const CLOCK_AHEAD_REASON = "the newest block looks too old by this comput
 export function serverBehindReason (seconds: number): string {
   return `the newest block the servers gave is ${String(seconds)} seconds old, though this computer's clock agrees with theirs, so a server is behind the chain`
 }
+
+/** Why the light client failed to start, as one of these words: what a bug report says in place of Helios's text. */
+export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'server-behind', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'sync-timeout', 'proof-failed', 'other'] as const
+export type LightClientFailure = typeof LIGHT_CLIENT_FAILURES[number]
+
+/** `measuredLeadMs`: how far the servers said this computer's clock is behind theirs, when they were asked and could say. */
+export function failureCode (error: unknown, measuredLeadMs: number | undefined, noMainnet: boolean): LightClientFailure {
+  const message = error instanceof Error ? error.message : String(error)
+  if (noMainnet) return 'wrong-chain'
+  if (clockBehind(error)) return 'clock-behind'
+  if (outOfSync(error) !== undefined) return measuredLeadMs === 0 ? 'server-behind' : 'clock-ahead'
+  if (bootstrapMissing(error)) return 'bootstrap-missing'
+  if (bootstrapFetchFailed(error)) return 'bootstrap-unfetched'
+  if (/^syncing took longer than/.test(message)) return 'sync-timeout'
+  return FAILED_PROOF.test(message) ? 'proof-failed' : 'other'
+}
