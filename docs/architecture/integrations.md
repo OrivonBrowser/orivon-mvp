@@ -80,7 +80,7 @@ lower-case hexadecimal digits.
 |---|---|---|---|
 | `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
-| `address-list` | Addresses for a crypto code | `codes` | `page` |
+| `address-list` | Addresses for a crypto code | `codes`, `paths?` (only with `data`: section Hosting shapes) | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`), `net?` | `page` |
@@ -486,11 +486,10 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
   to browser answers it, and the grant records the publisher the build read. It adds with no sheet and no tab.
 - **A package the build carries starts no test host, in the passes of the pre-install that ask for it.** These are the pass that adds the packages the build carries (a profile's first start, and a later start for a packet its record does not hold as added) and the background rounds that try again what it left refused. Its files are still refused unless they hash to what the build embedded, and every check
   that reads only the declaration, the files or the profile still runs: the plan's refusals, a standard's file, hash, validation and code, a decoder's
-  file, hash and limits, the name contracts' declared shape and chain read, the search address and the catalogue feed, and, for an Address list, its
-  fit to the coin's keys and the lists the profile already offers. What does not run is what needs a host: the vectors of the codes a page or a
-  component provides, a decoder's vectors, and the Crypto and Address list tests. The vectors are a fact about the build's own bytes, so the
-  build's tests run them (`test/integrations/e2e-packet-checks.test.ts`), and the listing of a package declares the description each of its Address
-  lists answers, which the record pins the list under. Such a record holds no count of tests, and the integration's list row, its hero chip and its page say it came with the browser, where a verified one says "Verified implementation".
+  file, hash and limits, the name contracts' declared shape and chain read, the search address and the catalogue feed, and, for an Address list hosted as `data`,
+  its paths' fit to the coin's keys and the lists the profile already offers. What does not run is what needs a host: the vectors of the codes a page or a
+  component provides, a decoder's vectors, and the Crypto and hosted Address list tests. The vectors are a fact about the build's own bytes, so the
+  build's tests run them (`test/integrations/e2e-packet-checks.test.ts`). Such a record holds no count of tests, and the integration's list row, its hero chip and its page say it came with the browser, where a verified one says "Verified implementation".
   Only the pre-install's runner is given this way (`carriedByBuild`, `src/main/integrations/carried-checks.ts`), and only by a start that asks for it
   (`testHosts`): a person's Add of the same package, an update, a Try again on a resolver and a site a test hands in by folder make every check, test hosts
   included. A test build can ask for every check at any pass (`ORIVON_TEST_PACKET_CHECKS=full`). The pass's log line says beside a try whether it was checked by the build.
@@ -1145,7 +1144,11 @@ special-use list, which the rule for a written name (`nameRefusal` of `src/stand
 - **Component-hosted.** A hash-pinned WebAssembly component the browser runs, sealed, inside the
   integration's hidden host; it has no sockets of its own unless its type carries traffic and it
   holds that grant.
-- **Data.** No running code: a declaration or a feed the browser reads.
+- **Data.** No running code: a declaration or a feed the browser reads. An Address list hosted so names its `paths`, one for each
+  code it lists: `code`, `pathTemplate` (exactly one `{i}`) and, when the coin's key has several spellings, `format`. The browser
+  holds each to what it holds a hosted list's `ADDRESS_LIST_0_1.describe` answer to (the coin's keys, its spellings, the paths the
+  wallet offers already), at install and when the wallet reads it. Such a list names no `entry`, `module`, `uses`, `capabilities`,
+  `background` or `panel`, and starts nothing. An update that moves a hosted list to `data` asks nothing for the move.
 
 How each is hosted, and what a page or a component is handed, is in [`integration-hosting.md`](integration-hosting.md).
 

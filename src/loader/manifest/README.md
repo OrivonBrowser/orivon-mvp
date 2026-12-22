@@ -15,7 +15,8 @@ share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `st
 [`../../integrations/library-ref.ts`](../../integrations/library-ref.ts) (the library id grammar) and
 [`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by) and
 [`../../standards/dns-name.ts`](../../standards/dns-name.ts) (the one rule for a written name: `domain`, `otherDomains` and a declaration's `address` and `feed` are read by it, which refuses the top-level domains of `reserved-top-level-domains.ts`) and
-[`../../protocols/reserved-names.ts`](../../protocols/reserved-names.ts) (the schemes a `protocol` entry may not take).
+[`../../protocols/reserved-names.ts`](../../protocols/reserved-names.ts) (the schemes a `protocol` entry may not take) and
+[`../../wallet/key-list.ts`](../../wallet/key-list.ts) (the path grammar and the longest template an `address-list` entry's `paths` are read by).
 
 **What it must never import.** `@orivon/shim`, as the parent README says.
 
@@ -45,7 +46,7 @@ holds for a widget with a member this build lacks. The `capabilities` of an `acc
 hexadecimal, so the one declaration has one hash. A member this build does not know, or a shape, part or kind it lacks, skips the entry
 (a later Orivon may add one); a value of the wrong form rejects the manifest. The loader keeps only a generous cap on how long a list may be
 (`MAX_LIST`). Which contracts may be declared, how many, which functions and whether the chain bears them out is the install's
-(`src/main/integrations/conformance-at-install.ts`), so the loader imports nothing of the wallet and a limit changes in one place.
+(`src/main/integrations/conformance-at-install.ts`), so a limit changes in one place.
 
 **A pinned manifest is read again leniently** (`parseManifest(text, { pinned: true })`, used for the pinned
 bundle at serve time, in the update decision and for a consent kept across a restart). An earlier build ignored

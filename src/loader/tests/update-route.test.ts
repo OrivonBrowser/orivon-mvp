@@ -340,3 +340,20 @@ describe('integrationWideningFrom: capabilities and gateways', () => {
     expect(integrationWideningFrom(resolver(undefined), resolver([{ host: 'one.example', namespace: '.test' }]))).toEqual({ id: 'names', gateways: ['one.example'] })
   })
 })
+
+describe('an Address list and the way it runs', () => {
+  const page: Integration = { type: 'address-list', id: 'mine', name: 'Mine', entry: 'list.html', codes: ['ETH_0_1'] }
+  const data: Integration = { type: 'address-list', id: 'mine', name: 'Mine', hosting: 'data', codes: ['ETH_0_1'], paths: [{ code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }] }
+
+  it('asks for nothing more when it moves to data, which runs no code', () => {
+    expect(integrationWideningFrom(page, data)).toBeNull()
+  })
+
+  it('asks when it moves from data to code that runs', () => {
+    expect(integrationWideningFrom(data, page)).toEqual({ id: 'mine', hosting: true })
+  })
+
+  it('still asks for a coin it newly supplies in the same move', () => {
+    expect(integrationWideningFrom(page, { ...data, codes: ['ETH_0_1', 'BTC_0_1'] })).toEqual({ id: 'mine', provides: ['BTC_0_1'] })
+  })
+})

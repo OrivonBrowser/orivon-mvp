@@ -76,7 +76,7 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   dashboard: ['page'],
   account: ['page'],
   crypto: ['page'],
-  'address-list': ['page'],
+  'address-list': ['page', 'data'],
   payment: ['page'],
   'ai-agent': ['page'],
   'link-scheme': ['page'],

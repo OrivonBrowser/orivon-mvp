@@ -24,7 +24,9 @@ const ACCOUNT_CONTEXT_KEYS = ['chain', 'network', 'maxPayloadSize']
 const ACCOUNT_DESCRIPTOR_KEYS = ['algorithm', 'key', 'context']
 const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors']
 const CRYPTO_INTEGRATION_KEYS = ['type', 'codes']
-const ADDRESS_LIST_INTEGRATION_KEYS = ['type', 'codes']
+const ADDRESS_LIST_INTEGRATION_KEYS = ['type', 'codes', 'paths']
+// Read by `integration-types.ts`.
+export const ADDRESS_LIST_PATH_KEYS = ['code', 'pathTemplate', 'format']
 const PAYMENT_INTEGRATION_KEYS = ['type', 'legs']
 const NETWORK_NODE_INTEGRATION_KEYS = ['type', 'codes', 'local', 'runner', 'tunnelOnly']
 const TUNNEL_INTEGRATION_KEYS = ['type', 'kinds']
@@ -232,7 +234,19 @@ function checkConsistency (type: IntegrationType, common: Fields, own: Fields, p
   if (module === undefined && hash !== undefined) reject(`${path}.hash needs the module it is the hash of`)
   if (common.hosting === 'component' && module === undefined) reject(`${path}.module is required when hosting is "component"`)
   if (common.export !== undefined && module === undefined) reject(`${path}.export needs the module that exports it`)
+  if (type === 'address-list') checkListHosting(common, own, path)
   if (type === 'library' && (common.uses !== undefined || common.capabilities !== undefined || common.background !== undefined)) reject(`${path} is a library, which has no grants of its own: it declares none of uses, capabilities and background`)
+}
+
+/** A list hosted as `data` is its `paths` and runs nothing, so it names nothing to run or to grant; a list hosted any other way answers for itself. */
+function checkListHosting (common: Fields, own: Fields, path: string): void {
+  if (common.hosting !== 'data') {
+    if (own.paths !== undefined) reject(`${path}.paths is only read when hosting is "data"`)
+    return
+  }
+  if (own.paths === undefined) reject(`${path}.paths is required when hosting is "data"`)
+  const runs = ['entry', 'module', 'export', 'background', 'uses', 'capabilities', 'panel'].find((key) => common[key] !== undefined)
+  if (runs !== undefined) reject(`${path}.${runs} goes with code that runs: an address list hosted as "data" runs none`)
 }
 
 // --- account ---------------------------------------------------------------------------------------

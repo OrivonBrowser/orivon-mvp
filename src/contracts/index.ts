@@ -73,6 +73,7 @@ export type {
   IntegrationBase,
   CryptoIntegration,
   AddressListIntegration,
+  AddressListPath,
   PaymentIntegration,
   NetworkNodeIntegration,
   TunnelIntegration,

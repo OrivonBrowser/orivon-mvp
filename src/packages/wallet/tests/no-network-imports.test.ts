@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 // test:changed reads src/wallet/ src/contracts/
 
 const ROOT = resolve(import.meta.dirname, '../../../..')
-const ENTRIES = ['src/packages/wallet/account/host.ts', 'src/packages/wallet/account/panel.ts', 'src/packages/wallet/lists/host.ts'].map((path) => join(ROOT, path))
+const ENTRIES = ['src/packages/wallet/account/host.ts', 'src/packages/wallet/account/panel.ts'].map((path) => join(ROOT, path))
 /** The packages that sign, and `micro-packed`, the binary-format library `@scure/btc-signer` is written on. Anything else, `viem` first, fails. */
 const ALLOWED_PACKAGE = /^(?:@noble\/[a-z0-9-]+|@scure\/[a-z0-9-]+|micro-packed)$/
 const NETWORK = /^(?:node:)?(?:net|tls|http|https|http2|dgram|dns|dns\/promises|child_process|cluster|worker_threads|inspector(?:\/promises)?|_http_\w+|_tls_\w+|ws|undici|node-fetch)$|^electron(?:\/.*)?$/

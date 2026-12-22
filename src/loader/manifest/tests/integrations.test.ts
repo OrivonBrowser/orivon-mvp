@@ -678,3 +678,40 @@ describe('manifest.integrations: the contracts a name resolver declares', () => 
   })
 })
 
+
+describe('manifest.integrations: an address list hosted as data', () => {
+  const path = { code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }
+  const data = { type: 'address-list', id: 'mine', name: 'Mine', hosting: 'data', codes: ['ETH_0_1'], paths: [path] }
+
+  it('reads its paths back unchanged, with the spelling of a key when it names one', () => {
+    const spelled = { ...data, codes: ['BTC_0_1'], paths: [{ code: 'BTC_0_1', pathTemplate: 'm/84\'/0\'/0\'/0/{i}', format: 'p2wpkh' }] }
+    for (const sample of [data, spelled]) expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
+  })
+
+  it.each([
+    ['no paths', { paths: undefined }, /paths is required/],
+    ['an empty list of paths', { paths: [] }, /must not be empty/],
+    ['more paths than codes', { paths: [path, path] }, /more than the list has codes/],
+    ['a code the list does not list', { paths: [{ ...path, code: 'BTC_0_1' }] }, /not one of the list's codes/],
+    ['a code named twice', { codes: ['ETH_0_1', 'BTC_0_1'], paths: [path, path] }, /repeats an earlier path/],
+    ['a path with no index', { paths: [{ ...path, pathTemplate: 'm/44\'/60\'/0\'/0/0' }] }, /exactly one \{i\}/],
+    ['a path with two indexes', { paths: [{ ...path, pathTemplate: 'm/{i}/{i}' }] }, /exactly one \{i\}/],
+    ['a path past the longest a path may be', { paths: [{ ...path, pathTemplate: `m/${'0/'.repeat(200)}{i}` }] }, /exactly one \{i\}/],
+    ['an entry to run', { entry: 'list.html' }, /entry goes with code that runs/],
+    ['a use of a code', { uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'reads' }] }, /uses goes with code that runs/],
+    ['a background run', { background: true }, /background goes with code that runs/]
+  ])('refuses %s', (_what, change, reason) => {
+    expect(rejection([{ ...data, ...change }])).toMatch(reason)
+  })
+
+  it('refuses paths on a list that answers for itself', () => {
+    expect(rejection([{ ...data, hosting: 'page', entry: 'list.html' }])).toMatch(/paths is only read when hosting is "data"/)
+    expect(rejection([{ ...data, hosting: undefined }])).toMatch(/paths is only read when hosting is "data"/)
+  })
+
+  it('skips the entry for a member of a path this build does not have', () => {
+    const got = read([{ ...data, paths: [{ ...path, change: 1 }] }])
+    expect(got.integrations).toBeUndefined()
+    expect(got.ignored.join(' ')).toMatch(/unrecognised field/)
+  })
+})

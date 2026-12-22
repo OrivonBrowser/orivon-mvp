@@ -21,7 +21,7 @@ import type { ProviderContext, ServedParties } from '../standards/standard-route
 import { chainContextOf } from '../standards/builtin-providers/environment.js'
 import { rootOf } from './asking-place.js'
 import { CRYPTO_REQUIRES } from './builtins.js'
-import { ADDRESS_LIST_CODE, createIntegrationAddressList } from './integration-address-list.js'
+import { ADDRESS_LIST_CODE, createIntegrationAddressList, declaredListCall } from './integration-address-list.js'
 import { CRYPTO_RULES_CODE, createIntegrationCrypto } from './integration-crypto.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
 
@@ -119,7 +119,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       code,
       label: row.name,
       formats: formatsOf(code),
-      call: async (fn, args) => await deps.call(principal, ADDRESS_LIST_CODE)(fn, args, undefined),
+      call: declaredListCall(row.declaration) ?? (async (fn, args) => await deps.call(principal, ADDRESS_LIST_CODE)(fn, args, undefined)),
       strike: (reason) => { deps.strike(principal, reason) }
     })
     const read = (): Promise<void> => {

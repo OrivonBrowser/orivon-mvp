@@ -75,10 +75,10 @@ describe('the pre-install of the sites a build lists cannot be asked for from ou
     // A value set for the runner's `carriedByBuild` (a field, or the shorthand of a variable of that name), or the question built: a parameter typed `CarriedByBuild` and a read of the field set nothing.
     const setters = files.filter((path) => /\bcarriedByBuild:(?!\s*CarriedByBuild\b)|(?<![.\w])carriedByBuild\s*[,}]|\bcameWithBuildOf\(/.test(source(path).replace(/export function cameWithBuildOf\b/, '')))
     expect(setters).toEqual(['src/main/preinstalled/start.ts'])
-    // The checks of one declaration take the way from the runner's field in one file, and nothing else sets `carriedChecks` on the conformance deps or asks the field for them.
-    const asking = files.filter((path) => /(?<![.\w])carriedChecksOf\(/.test(source(path).replace(/export function carriedChecksOf\b/, '')))
+    // The checks of one declaration take the way from the runner's field in one file, and nothing else sets `carried` on the conformance deps or asks the field.
+    const asking = files.filter((path) => /(?<![.\w])isCarriedByBuild\(/.test(source(path).replace(/export function isCarriedByBuild\b/, '')))
     expect(asking).toEqual(['src/main/integrations/item-run-checks.ts'])
-    const conformance = files.filter((path) => /\bcarriedChecks:(?!\s*CarriedChecks\b)|(?<![.\w])carriedChecks\s*[,}]/.test(source(path)))
+    const conformance = files.filter((path) => /\? \{ carried \}/.test(source(path)))
     expect(conformance).toEqual(['src/main/integrations/item-run-checks.ts'])
   })
 

@@ -22,7 +22,7 @@ import type { Turns } from '../integrations/turns.js'
 import { answerAsDrawn } from './as-drawn.js'
 import { landClaimsOnce } from './claims-landed.js'
 import type { Holds } from './holds.js'
-import type { BuildFacts, ListedSite } from './listed.js'
+import type { ListedSite } from './listed.js'
 import { sleep } from './launch.js'
 import type { QuitNotice } from './launch.js'
 import { overFiles } from './over-files.js'
@@ -90,9 +90,9 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ? undefined
     : { ...siteExtensions, install: async (file, caller) => await siteExtensions.install({ ...file, preinstall: { holds: base.packageNames.paired } }, caller) }
   const own = ownOf(deps)
-  // What the build vouches for about each packet it embedded: only a site read from its own packet store has it, and only the origins of the packages it carries are asked.
-  const vouched = new Map(deps.sites.flatMap((listed) => listed.fromBuild === undefined ? [] : [[listed.site, listed.fromBuild] as const]))
-  const carriedBy = (site: PreinstalledSite, origin: string): BuildFacts | undefined => deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true ? undefined : vouched.get(site)
+  // Only a site read from the build's own packet store is vouched for, and only the origins of the packages it carries are asked.
+  const vouched = new Set(deps.sites.filter((listed) => listed.fromBuild === true).map((listed) => listed.site))
+  const carriedBy = (site: PreinstalledSite, origin: string): boolean => deps.testHosts === 'not-for-carried' && deps.packageOrigins?.has(origin) === true && vouched.has(site)
   return createPreinstaller({
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
@@ -102,7 +102,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     ...(deps.holds === undefined ? {} : { holds: deps.holds }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
-    checkedByBuild: (site, origin) => carriedBy(site, origin) !== undefined,
+    checkedByBuild: carriedBy,
     settle: (site, origin) => {
       // The protocol rows the build adds are the browser's own: among the schemes that share an identity they stand after every earlier own row and ahead of any a person added.
       base.integrations.change((entries) => ({ ok: true, entries: landOwnClaims(entries, own, origin) }))
@@ -116,13 +116,12 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     },
     runnerFor: (site, origin, files, notices) => {
       const declared = declaredBy(site, files)
-      const carriedFacts = carriedBy(site, origin)
       return createInstallRunner({
         ...base,
         ...overFiles(base, deps.userData, origin, files),
         ...(carried === undefined ? {} : { siteExtensions: carried }),
         ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
-        ...(carriedFacts === undefined ? {} : { carriedByBuild: cameWithBuildOf(origin, declared, carriedFacts.describe) }),
+        ...(carriedBy(site, origin) ? { carriedByBuild: cameWithBuildOf(origin, declared) } : {}),
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)
           return answerAsDrawn(spec)

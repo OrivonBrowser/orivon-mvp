@@ -51,10 +51,10 @@ describe('the wallet package\'s declaration', () => {
     expect(Object.keys(LINKS_DECLARATION)).not.toContain('capabilities')
   })
 
-  it('serves the Account\'s two documents, the Ethereum, Bitcoin and Nostr Cryptos\', the links row\'s and a page for each Address list, each loading its script from the bundle and nothing from outside it', () => {
-    expect(Object.keys(packet.pages).sort()).toEqual(['/btc.html', '/eth.html', '/index.html', '/links.html', '/nostr.html', '/panel.html', ...LIST_IDS.map((id) => `/lists/${id}.html`)].sort())
-    expect(Object.keys(packet.scripts).sort()).toEqual(['/btc-host.js', '/eth-host.js', '/host.js', '/links.js', '/lists.js', '/nostr-host.js', '/panel.js'])
-    for (const page of [HOST_PAGE, PANEL_PAGE, ETH_HOST_PAGE, BTC_HOST_PAGE, NOSTR_HOST_PAGE, LINKS_PAGE, ...LIST_IDS.map((id) => packet.pages[`/lists/${id}.html`] as string)]) {
+  it('serves the Account\'s two documents, the Ethereum, Bitcoin and Nostr Cryptos\', the links row\'s, each loading its script from the bundle and nothing from outside it', () => {
+    expect(Object.keys(packet.pages).sort()).toEqual(['/btc.html', '/eth.html', '/index.html', '/links.html', '/nostr.html', '/panel.html'].sort())
+    expect(Object.keys(packet.scripts).sort()).toEqual(['/btc-host.js', '/eth-host.js', '/host.js', '/links.js', '/nostr-host.js', '/panel.js'])
+    for (const page of [HOST_PAGE, PANEL_PAGE, ETH_HOST_PAGE, BTC_HOST_PAGE, NOSTR_HOST_PAGE, LINKS_PAGE]) {
       expect(page).not.toMatch(/https?:|\/\/[a-z]/i)
       expect(page.match(/<script src="([^"]+)"><\/script>/g)).toHaveLength(1)
     }

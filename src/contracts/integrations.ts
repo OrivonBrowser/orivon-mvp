@@ -106,13 +106,19 @@ export const PACKAGE_LIMITS = {
  * - `component`: a hash-pinned WebAssembly component the browser runs,
  *   sealed, inside the integration's hidden host; it has no sockets of its
  *   own unless its type carries traffic and it holds that grant.
+ * - `worker`: `entry` names a classic script of the site's bundle, and the
+ *   browser runs it as a Worker: no document, no storage and no network of
+ *   its own, with `self.orivonIntegration` in place of the page's. It may
+ *   declare no `capabilities`, `background`, `panel` or `runner`. The browser
+ *   may run it in one process with others hosted so, never with an
+ *   integration of another site that the person added.
  * - `data`: no running code, a declaration or a feed the browser reads.
  *
  * The Node bridge belongs to this build's Electron shell. An integration on
  * the web platform, `window.orivon` and WebAssembly depends on nothing
  * Electron supplies, so an engine beneath Orivon without Electron can host it.
  */
-export type IntegrationHosting = 'page' | 'component' | 'data'
+export type IntegrationHosting = 'page' | 'worker' | 'component' | 'data'
 
 /** A standard code an integration calls through the browser, as a site does with `orivon.use`. */
 export interface IntegrationUse {
@@ -150,7 +156,7 @@ export interface IntegrationBase {
   readonly name: string
   /** Omitted means the type's own default, listed in docs/architecture/integrations.md. */
   readonly hosting?: IntegrationHosting
-  /** The hidden page of a `page` integration, or the page of a `dashboard`, as a path in the site's bundle. */
+  /** The hidden page of a `page` integration, the page of a `dashboard`, or the script of a `worker` integration, as a path in the site's bundle. */
   readonly entry?: string
   /** The WebAssembly file of a `component` integration, as a path in the site's bundle. */
   readonly module?: string
@@ -208,10 +214,27 @@ export interface CryptoIntegration extends IntegrationBase {
   readonly codes: readonly StandardCode[]
 }
 
+/** One path an Address list derives at. */
+export interface AddressListPath {
+  /** The crypto code whose addresses it lists: one of the list's `codes`, each named at most once. */
+  readonly code: StandardCode
+  /** The derivation path, with exactly one `{i}` the browser puts the index in. */
+  readonly pathTemplate: string
+  /** The spelling of the coin's key, when the coin has several. */
+  readonly format?: string
+}
+
 /** Addresses for a crypto code, with no keys of its own. */
 export interface AddressListIntegration extends IntegrationBase {
   readonly type: 'address-list'
   readonly codes: readonly StandardCode[]
+  /**
+   * What the list answers, for one hosted as `data`: the browser reads each
+   * path from here and runs no code of the list. Required with
+   * `hosting: 'data'`, which names no `entry`, and refused with any other
+   * hosting.
+   */
+  readonly paths?: readonly AddressListPath[]
 }
 
 /** The payment legs it carries, such as `atomic-swap:BTC>XMR`. */
