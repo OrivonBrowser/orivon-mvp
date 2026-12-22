@@ -228,9 +228,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, pinned() !== undefined), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(pinned() === undefined ? {} : { tunnelHeld: pinned() as SiteTunnelKind }), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
-  /** The tunnel a private window is held to; undefined for any other window. */
-  const pinned = (): SiteTunnelKind | undefined => ctx.privateTunnel ?? undefined
-
+  const pinned = (): SiteTunnelKind | undefined => ctx.privateTunnel ?? undefined // the tunnel a private window is held to
   /** How many tabs, in every window, have the person's proxy as their choice. */
   const proxyTabs = (): number => browser.tabs().filter((tab) => tab.choice === 'socks5').length
   const proxyOf = (routes: Parameters<typeof proxyUsers>[0]): SiteTunnel['proxy'] => ({ address: proxySetup.address(), users: proxyUsers(routes, trustSources.isOriginServedFromCacheSync, proxyTabs()) })

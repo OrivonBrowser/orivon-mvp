@@ -6,6 +6,8 @@ import type { InternalCaller } from '../../pages/internal-ipc.js'
 import { appsDomain } from '../apps-domain.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { SchemeChoices } from '../../scheme-routing/scheme-choices.js'
+import type { TunnelView } from '../../route/tunnel-view.js'
+import { followInstalledTunnels, tunnelKeyOf } from '../../route/tunnel-keys.js'
 import { askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 
@@ -20,7 +22,9 @@ const APP = { origin: 'https://app.example', appName: 'App', rows: [], pickedPat
 const NO_DEVICES = { rows: () => [], forget: () => false }
 const DEVICE = { key: 'k1', label: 'Nano X (USB 2c97:4011)' }
 
-const NO_ROUTES: Parameters<typeof appsDomain>[0]['routes'] = { stateOf: () => 'off' as const, kindOf: () => null, unreadable: () => false, blockedFor: () => undefined, integration: () => undefined, set: () => {} }
+const view = (key: string, name: string, state: TunnelView['state'] = 'idle', from?: string): TunnelView => ({ key, name, state, connections: 0, ...(from === undefined ? {} : { from }) })
+const BUILT_IN = [view('nym', 'Nym'), view('socks5', 'Your proxy')]
+const NO_ROUTES: Parameters<typeof appsDomain>[0]['routes'] = { stateOf: () => 'off' as const, kindOf: () => null, unreadable: () => false, blockedFor: () => undefined, tunnels: () => BUILT_IN, set: () => {} }
 
 const NO_SHOWN = { keptOffline: async () => null, iconFor: () => null, keptName: async () => null, pinnedOrigins: async () => [] as readonly string[] }
 
@@ -45,7 +49,7 @@ describe('the apps domain', () => {
     await writeFile(join(root, 'files', 'a.txt'), 'x'.repeat(100))
     await writeFile(join(root, 'code', 'index.js'), 'y'.repeat(30))
     const { call } = setup()
-    expect(await call({ type: 'list' })).toEqual({ apps: [{ origin: APP.origin, appName: APP.appName, pickedPathRows: [], keptOffline: null, display: 'https://app.example', icon: null, capabilityRows: [FS_ROW], deviceRows: [], linkSchemes: [], route: { state: 'off', via: null, blocked: {}, unreadable: false }, storage: { filesBytes: 100, filesQuotaBytes: undefined, codeBytes: 30, codeVersion: undefined } }], identity: 'session-only' })
+    expect(await call({ type: 'list' })).toEqual({ apps: [{ origin: APP.origin, appName: APP.appName, pickedPathRows: [], keptOffline: null, display: 'https://app.example', icon: null, capabilityRows: [FS_ROW], deviceRows: [], linkSchemes: [], route: { state: 'off', via: null, blocked: {}, unreadable: false, tunnels: BUILT_IN }, storage: { filesBytes: 100, filesQuotaBytes: undefined, codeBytes: 30, codeVersion: undefined } }], identity: 'session-only' })
   })
 
   it('takes back a picked path for an origin and a name that are what they should be', async () => {
@@ -182,24 +186,31 @@ describe('the per-app route', () => {
     expect(await call({ type: 'list' })).toMatchObject({ apps: [{ origin: 'https://app.example', route: { state: 'down', via: 'nym', blocked: { socks5: 'no-proxy' }, unreadable: false } }] })
   })
 
-  it('offers the tunnel integration as a third choice only while one is active, and says which tunnel an app that picked it uses', async () => {
-    const tor = { name: 'Tor', origin: 'https://tor.example' }
-    const blockedFor = (_origin: string, kind: string) => kind === 'integration' ? 'not-cached' as const : undefined
+  it('offers an installed tunnel as a third choice only while it is on, and says which tunnel an app that picked it uses', async () => {
+    const tor = view('t-tor', 'Tor', 'idle', 'https://tor.example')
+    const blockedFor = (_origin: string, kind: string) => kind === 't-tor' ? 'not-cached' as const : undefined
     const without = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, blockedFor })
-    expect((await without.call({ type: 'list' }) as { apps: Array<{ route: Record<string, unknown> }> }).apps[0]?.route, 'none active: nothing to choose, nothing to explain').toEqual({ state: 'off', via: null, blocked: {}, unreadable: false })
-    const active = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, stateOf: () => 'ok', kindOf: () => 'integration', integration: () => tor, blockedFor })
-    expect(await active.call({ type: 'list' })).toMatchObject({ apps: [{ route: { state: 'ok', via: 'integration', integration: tor, blocked: { integration: 'not-cached' } } }] })
+    expect((await without.call({ type: 'list' }) as { apps: Array<{ route: Record<string, unknown> }> }).apps[0]?.route, 'none on: nothing to choose, nothing to explain').toEqual({ state: 'off', via: null, blocked: {}, unreadable: false, tunnels: BUILT_IN })
+    const active = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, stateOf: () => 'ok', kindOf: () => 't-tor', tunnels: () => [...BUILT_IN, tor], blockedFor })
+    expect(await active.call({ type: 'list' })).toMatchObject({ apps: [{ route: { state: 'ok', via: 't-tor', tunnels: [...BUILT_IN, tor], blocked: { 't-tor': 'not-cached' } } }] })
   })
 
-  it('sends an app through the tunnel integration only when it can, and refuses it with the word of its own when none is active', async () => {
+  it('sends an app through an installed tunnel only when it can, and refuses it when it is off or gone', async () => {
     const set = vi.fn()
-    const open = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, integration: () => ({ name: 'Tor', origin: 'https://tor.example' }), set })
-    expect(await open.call({ type: 'setRoute', origin: 'https://app.example', kind: 'integration' })).toEqual({ ok: true })
-    expect(set.mock.calls).toEqual([['https://app.example', 'integration']])
+    const key = tunnelKeyOf('integration:https://tor.example#tunnel')
+    followInstalledTunnels(() => ['integration:https://tor.example#tunnel'])
+    const open = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, tunnels: () => [...BUILT_IN, view(key, 'Tor')], set })
+    expect(await open.call({ type: 'setRoute', origin: 'https://app.example', kind: key })).toEqual({ ok: true })
+    expect(set.mock.calls).toEqual([['https://app.example', key]])
     set.mockClear()
-    const none = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, blockedFor: (_origin, kind) => kind === 'integration' ? 'no-integration' : undefined, set })
-    expect(await none.call({ type: 'setRoute', origin: 'https://app.example', kind: 'integration' })).toEqual({ ok: false })
+    for (const state of ['off', 'missing'] as const) {
+      const none = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, tunnels: () => [...BUILT_IN, view(key, 'Tor', state)], set })
+      expect(await none.call({ type: 'setRoute', origin: 'https://app.example', kind: key }), state).toEqual({ ok: false })
+    }
+    const refused = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, tunnels: () => [...BUILT_IN, view(key, 'Tor')], blockedFor: (_origin, kind) => kind === key ? 'no-integration' : undefined, set })
+    expect(await refused.call({ type: 'setRoute', origin: 'https://app.example', kind: key })).toEqual({ ok: false })
     expect(set).not.toHaveBeenCalled()
+    followInstalledTunnels(() => [])
   })
 
   it('says so when the list of routed apps could not be read', async () => {
@@ -232,7 +243,7 @@ describe('the per-app route', () => {
 
   it('will not send an app through a tunnel that is blocked for it, but always gives one up', async () => {
     const set = vi.fn()
-    const { call } = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, blockedFor: (_origin, kind) => kind === 'nym' ? 'nym-off' : 'not-cached', set })
+    const { call } = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, blockedFor: (_origin, kind) => kind === 'nym' ? 'off' : 'not-cached', set })
     expect(await call({ type: 'setRoute', origin: 'https://app.example', kind: 'nym' })).toEqual({ ok: false })
     expect(await call({ type: 'setRoute', origin: 'https://app.example', kind: 'socks5' })).toEqual({ ok: false })
     expect(await call({ type: 'setRoute', origin: 'https://app.example', kind: null })).toEqual({ ok: true })

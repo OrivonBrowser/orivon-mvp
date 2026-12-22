@@ -80,7 +80,10 @@ const withPrincipal = (row: IntegrationEntry): row is IntegrationEntry & { reado
 /** A tunnel `key` that is not offered: switched off while the registry still has it, else missing. */
 function absentView (key: TunnelKind, entries: readonly IntegrationEntry[]): TunnelView {
   const row = entriesOf(entries, 'tunnel', BROWSER_SCOPE).find((each) => !each.builtIn && withPrincipal(each) && tunnelKeyOf(each.principal) === key)
-  if (row !== undefined) return { key, name: row.name, state: 'off', reason: goneReason(row.name), connections: 0 }
+  if (row !== undefined && withPrincipal(row)) {
+    const site = integrationOf(row.principal)
+    return { key, name: row.name, ...(site === undefined ? {} : { from: formatOriginForDisplay(site.origin) }), state: 'off', reason: goneReason(row.name), connections: 0 }
+  }
   const name = seen.get(key) ?? GONE_NAME
   return { key, name, state: 'missing', reason: goneReason(name), connections: 0 }
 }

@@ -90,7 +90,7 @@ describe('registerSiteInfoIpc -- setTunnel', () => {
   it('refuses a value that is not a tunnel, without reaching the controller, and answers nothing from another frame', async () => {
     const controller = fakeController()
     register(controller)
-    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off']) {
+    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off', 't-0123456789abcdef']) {
       expect(await dispatch({ type: 'setTunnel', kind })).toEqual({ ok: false, info: EMPTY_INFO })
     }
     expect(await dispatch({ type: 'setTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
@@ -177,5 +177,16 @@ describe('registerSiteInfoIpc -- the proxy set from the menu', () => {
     for (const kind of [undefined, 'tor', null, true]) expect(await dispatch({ type: 'testTunnel', kind }), String(kind)).toBeNull()
     expect(controller.testTunnel).toHaveBeenCalledTimes(1)
     expect(await dispatch({ type: 'testTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
+  })
+})
+
+describe('registerSiteInfoIpc -- testTunnel', () => {
+  it('tests only a tunnel there is: an unknown key never reaches the controller', async () => {
+    const controller = fakeController()
+    register(controller)
+    for (const kind of [undefined, 'tor', 't-0123456789abcdef']) expect(await dispatch({ type: 'testTunnel', kind }), String(kind)).toBeNull()
+    expect(controller.testTunnel).not.toHaveBeenCalled()
+    await dispatch({ type: 'testTunnel', kind: 'socks5' })
+    expect(controller.testTunnel).toHaveBeenCalledWith('socks5')
   })
 })

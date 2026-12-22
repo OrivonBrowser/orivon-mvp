@@ -2,79 +2,88 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ADDRESSES } from '../../../protocols/address.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
-import type { ActiveTunnel } from '../../route/third-party-tunnels.js'
-import type { TunnelFallback } from '../../route/route-switch.js'
 import { chosenRowsFor } from '../site-uses.js'
 import { nodeOnlyBy, tunnelFor } from '../site-info-tunnel.js'
 import type { Routes } from '../site-info-tunnel.js'
 import { thirdPartyTunnelView } from '../site-info.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { TOR_ENTRY, TOR_KEY, TOR_PRINCIPAL, tunnelEntry } from './tunnel-fixtures.test-helpers.js'
 
 const SITE = 'https://news.example'
-const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
+const TOR = { principal: TOR_PRINCIPAL, name: 'Tor' }
 
 interface Options {
-  active?: ActiveTunnel
-  via?: 'nym' | 'socks5' | 'integration'
-  entry?: 'nym' | 'socks5' | 'integration' | 'off'
-  fell?: TunnelFallback
-  blocked?: Partial<Record<'nym' | 'socks5' | 'integration', 'no-proxy' | 'not-cached'>>
-  defaultKind?: 'nym' | 'socks5' | 'integration'
+  installed?: readonly IntegrationEntry[]
+  via?: string
+  entry?: string
+  blocked?: Partial<Record<string, 'not-cached'>>
+  defaultKind?: string
 }
 
 function routesFor (options: Options = {}): { readonly routes: Routes, readonly asked: string[] } {
   const asked: string[] = []
   const routes = {
-    activeTunnel: () => options.active,
     hub: { kindOf: () => options.via, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined },
     store: { stateOf: () => options.entry, entries: () => [] },
     defaultKind: () => options.defaultKind ?? 'nym',
     nym: { state: () => ({ state: 'off' }) },
+    targetOf: () => ({ host: '127.0.0.1', port: 9050 }),
     routeSwitch: {
-      blockedFor: (_origin: string, kind: string) => { asked.push(kind); return options.blocked?.[kind as 'nym'] },
-      noticeFor: (_origin: string, kind: string | null) => kind === null ? undefined : 'integration',
-      fallback: () => options.fell
+      blockedFor: (_origin: string, kind: string) => { asked.push(kind); return options.blocked?.[kind] },
+      noticeFor: (_origin: string, kind: string | null) => kind === null ? undefined : TOR_KEY
     }
   } as unknown as Routes
   return { routes, asked }
 }
 
+const sourcesFor = (routes: Routes, installed: readonly IntegrationEntry[] = []) => ({ routes, views: { routes, entries: () => installed } })
+
 const tunnelOf = (options: Options, isCachedApp = false) => {
   const { routes, asked } = routesFor(options)
-  return { tunnel: tunnelFor({ routes, isCachedApp: () => isCachedApp, proxyAddress: () => '', proxyTabs: () => 0 }, SITE), asked }
+  return { tunnel: tunnelFor({ ...sourcesFor(routes, options.installed), isCachedApp: () => isCachedApp, proxyAddress: () => '', proxyTabs: () => 0 }, SITE), asked }
 }
 
+const listed = (options: Options) => tunnelOf(options).tunnel?.tunnels.map((view) => view.key)
+
 describe('the tunnel integration as a third tunnel of a site', () => {
-  it('is offered with its name and the site it came from while one is active, and asked about like the other two', () => {
-    const { tunnel, asked } = tunnelOf({ active: TOR, via: 'integration', entry: 'integration', defaultKind: 'integration' })
-    expect(tunnel).toMatchObject({ via: 'integration', following: false, defaultKind: 'integration', integration: { name: 'Tor', origin: 'https://tor.example' } })
-    expect(asked).toEqual(['nym', 'socks5', 'integration'])
+  it('is offered with its name and the site it came from while it is on, and asked about like the other two', () => {
+    const { tunnel, asked } = tunnelOf({ installed: [TOR_ENTRY], via: TOR_KEY, entry: TOR_KEY, defaultKind: TOR_KEY })
+    expect(tunnel).toMatchObject({ via: TOR_KEY, following: false, defaultKind: TOR_KEY })
+    expect(tunnel?.tunnels[2]).toMatchObject({ key: TOR_KEY, name: 'Tor', from: 'https://tor.example', state: 'idle' })
+    expect(asked).toEqual(['nym', 'socks5', TOR_KEY])
   })
 
-  it('is not offered, and not asked about, while none is active: a private window that does not allow it, or one held to Nym, has none', () => {
+  it('is not offered, and not asked about, while none is on: a private window that does not allow it, or one held to Nym, has none', () => {
     const { tunnel, asked } = tunnelOf({ via: 'nym' })
-    expect(tunnel).not.toHaveProperty('integration')
+    expect(tunnel?.tunnels.map((view) => view.key)).toEqual(['nym', 'socks5'])
     expect(asked).toEqual(['nym', 'socks5'])
   })
 
-  it('asks the storage notice first for the profile of the third-party tunnel, and says an app\'s files must be held here', () => {
-    expect(tunnelOf({ active: TOR, via: 'nym', entry: 'nym' }).tunnel?.notices).toMatchObject({ integration: 'integration', socks5: 'integration' })
-    expect(tunnelOf({ active: TOR, blocked: { integration: 'not-cached' } }, true).tunnel?.blocked).toEqual({ integration: 'not-kept' })
+  it('asks the storage notice first for the profile of the installed tunnel, and says an app\'s files must be held here', () => {
+    expect(tunnelOf({ installed: [TOR_ENTRY], via: 'nym', entry: 'nym' }).tunnel?.notices).toMatchObject({ [TOR_KEY]: TOR_KEY, socks5: TOR_KEY })
+    expect(tunnelOf({ installed: [TOR_ENTRY], blocked: { [TOR_KEY]: 'not-cached' } }, true).tunnel?.blocked).toEqual({ [TOR_KEY]: 'not-kept' })
   })
 
-  it('names the tunnel that went away to a site that chose it, which goes through the built-in tunnel now, and to no other site', () => {
-    const fell: TunnelFallback = { name: 'Tor', builtIn: 'nym' }
-    expect(tunnelOf({ via: 'nym', entry: 'integration', fell }).tunnel?.removed).toEqual({ name: 'Tor', builtIn: 'nym' })
-    expect(tunnelOf({ via: 'nym', entry: 'nym', fell }).tunnel, 'a site that chose another tunnel').not.toHaveProperty('removed')
-    expect(tunnelOf({ via: 'nym', fell }).tunnel, 'a site that follows the default').not.toHaveProperty('removed')
-    expect(tunnelOf({ active: TOR, via: 'integration', entry: 'integration', fell }).tunnel, 'once a tunnel is active again').not.toHaveProperty('removed')
+  it('shows a site whose tunnel is gone as stopped on it, names it, offers another, and says nothing of it to any other site', () => {
+    tunnelOf({ installed: [TOR_ENTRY] })
+    const gone = tunnelOf({ via: TOR_KEY, entry: TOR_KEY }).tunnel
+    expect(gone?.via).toBe(TOR_KEY)
+    expect(gone?.blocked).toEqual({ [TOR_KEY]: 'missing' })
+    expect(gone?.tunnels[2]).toMatchObject({ key: TOR_KEY, name: 'Tor', state: 'missing', reason: 'Tor is not available, so nothing is sent through it. Pick another tunnel.' })
+    expect(gone?.tunnels.slice(0, 2).map((view) => view.state), 'another can be picked').toEqual(['idle', 'idle'])
+    expect(listed({ via: 'nym', entry: 'nym' }), 'a site that chose another tunnel').toEqual(['nym', 'socks5'])
+    expect(listed({ via: 'nym' }), 'a site that follows the default').toEqual(['nym', 'socks5'])
+    expect(tunnelOf({ installed: [TOR_ENTRY], via: TOR_KEY, entry: TOR_KEY }).tunnel?.blocked, 'once it is on again').toEqual({})
   })
 
-  it('names the built-in tunnel that carries the site now, not the one noted when the tunnel went away', () => {
-    expect(tunnelOf({ via: 'socks5', entry: 'integration', fell: { name: 'Tor', builtIn: 'nym' } }).tunnel?.removed).toEqual({ name: 'Tor', builtIn: 'socks5' })
+  it('never shows a site whose tunnel is gone as on another one, whatever the default is', () => {
+    expect(tunnelOf({ via: TOR_KEY, entry: TOR_KEY, defaultKind: 'socks5' }).tunnel?.via).toBe(TOR_KEY)
   })
 
-  it('says the tunnel is still installed when it was switched off and not removed', () => {
-    expect(tunnelOf({ via: 'socks5', entry: 'integration', fell: { name: 'Tor', builtIn: 'socks5', stillInstalled: true } }).tunnel?.removed).toEqual({ name: 'Tor', builtIn: 'socks5', stillInstalled: true })
+  it('says a tunnel that was switched off and not removed is off, by its name', () => {
+    const tunnel = tunnelOf({ installed: [tunnelEntry(TOR_PRINCIPAL, 'Tor', 'off')], via: TOR_KEY, entry: TOR_KEY }).tunnel
+    expect(tunnel?.blocked).toEqual({ [TOR_KEY]: 'off' })
+    expect(tunnel?.tunnels[2]).toMatchObject({ name: 'Tor', state: 'off' })
   })
 })
 
@@ -86,8 +95,8 @@ describe('how a page names the tunnel integration', () => {
   })
 
   it('is the name the Uses page reads for the tunnel a site goes through', () => {
-    expect(chosenRowsFor({ via: 'integration', following: false, integration: { name: 'Tor' } }, false)).toEqual([{ id: 'tunnel', label: 'Tunnel', value: 'Tor', page: 'tunnels' }])
-    expect(chosenRowsFor({ via: 'integration', following: true, integration: { name: 'Tor' } }, false)[0]?.value).toBe('Tor (browser default)')
+    expect(chosenRowsFor({ via: TOR_KEY, following: false, tunnels: [{ key: TOR_KEY, name: 'Tor' }] }, false)).toEqual([{ id: 'tunnel', label: 'Tunnel', value: 'Tor', page: 'tunnels' }])
+    expect(chosenRowsFor({ via: TOR_KEY, following: true, tunnels: [{ key: TOR_KEY, name: 'Tor' }] }, false)[0]?.value).toBe('Tor (browser default)')
   })
 })
 
@@ -141,7 +150,7 @@ describe('the address a tunnel cannot carry because only a node reads it', () =>
   it('puts the flag and the name on the tunnel of such a website, and neither on any other', () => {
     ADDRESSES.claimSchemes([SWARM_CLAIM])
     const { routes } = routesFor()
-    const sources = { routes, isCachedApp: () => false, proxyAddress: () => '', proxyTabs: () => 0 }
+    const sources = { ...sourcesFor(routes), isCachedApp: () => false, proxyAddress: () => '', proxyTabs: () => 0 }
     expect(tunnelFor({ ...sources, protocolRows: rows(SWARM_NODE) }, 'https://abc.bzz.orivon')).toMatchObject({ nodeOnly: true, nodeOnlyBy: 'Swarm' })
     expect(tunnelFor(sources, SITE)).toMatchObject({ nodeOnly: false })
     expect(tunnelFor(sources, SITE)).not.toHaveProperty('nodeOnlyBy')
