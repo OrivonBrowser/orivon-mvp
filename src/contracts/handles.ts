@@ -362,11 +362,11 @@ export interface FileHandle extends Handle {
   readonly name?: string
   /** Short read at EOF. */
   read(opts: { position: number, length: number }): Promise<Uint8Array>
-  /** Returns bytes written. */
+  /** Returns bytes written. A handle opened to append (`a`, `a+` and the like) writes at the end of the file, whatever `position` says. */
   write(opts: { position: number, data: Uint8Array }): Promise<number>
   /** A stream over `[start, end)`, or the whole file when omitted. For bulk reads; see this interface's own doc. */
   readable(opts?: { start?: number, end?: number }): ReadableStream<Uint8Array>
-  /** A stream that writes starting at `start` (default 0). For bulk writes; see this interface's own doc. */
+  /** A stream that writes starting at `start` (default 0); on a handle opened to append, at the end of the file. For bulk writes; see this interface's own doc. */
   writable(opts?: { start?: number }): WritableStream<Uint8Array>
   stat(): Promise<FileStat>
   /** Sets the file's length, extending with zeros or discarding trailing bytes. */
