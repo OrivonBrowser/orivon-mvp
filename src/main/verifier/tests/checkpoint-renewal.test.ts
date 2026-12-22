@@ -13,11 +13,14 @@ const answers = vi.hoisted(() => new Map<string, unknown>())
 const asked = vi.hoisted(() => [] as string[])
 /** The second argument of each ask: the local server the request is for, if any. */
 const askedLocal = vi.hoisted(() => [] as Array<string | undefined>)
+/** How far the beacon servers' `Date` is ahead of this computer's clock; undefined: they send none. */
+const beaconTime = vi.hoisted(() => ({ aheadMs: undefined as number | undefined }))
 
 vi.mock('../checkpoint-fetch-net.js', () => ({
-  beaconJson: async (url: string, local?: string) => {
+  beaconJson: async (url: string, local?: string, heard?: (reading: { serverMs: number, sentAt: number, receivedAt: number }) => void) => {
     asked.push(url)
     askedLocal.push(local)
+    if (beaconTime.aheadMs !== undefined) heard?.({ serverMs: Date.now() + beaconTime.aheadMs, sentAt: Date.now(), receivedAt: Date.now() })
     const answer = answers.get(url)
     if (answer === undefined) throw new (await import('../checkpoint-fetch.js')).NotFoundAnswer('404')
     return answer
@@ -75,6 +78,7 @@ describe('CheckpointRenewal', () => {
     answers.clear()
     asked.length = 0
     askedLocal.length = 0
+    beaconTime.aheadMs = undefined
   })
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
@@ -171,6 +175,59 @@ describe('CheckpointRenewal', () => {
     await settle()
     expect(saved.map((s) => s.root)).toEqual([FRESH])
     expect(asked.some((url) => url.includes(`/bootstrap/${SHIPPED_ROOT}`))).toBe(false)
+  })
+
+  describe('with this computer\'s clock off from the beacon servers\'', () => {
+    const HOUR_MS = 3_600_000
+    /** The shipped checkpoint is thirty days old: a fresh one is fetched. */
+    function aged (): void { vi.setSystemTime(NOW_MS + 30 * 24 * HOUR_MS) }
+    /** The epoch first slot as the servers' time, `aheadMs` past this computer's, has it thirty minutes back. */
+    function serveAt (aheadMs: number): void {
+      const slot = Math.floor(((Date.now() + aheadMs) / 1000 - 1800 - MAINNET_GENESIS_SECONDS) / SECONDS_PER_SLOT / 32) * 32
+      serve(FRESH, slot, slot + 31)
+      beaconTime.aheadMs = aheadMs
+    }
+
+    it('fetches, keeps and chooses a checkpoint dated by their time, and tells of the lead', async () => {
+      aged()
+      const { renewal, saved } = harness()
+      serveAt(2 * HOUR_MS)
+      await renewal.start()
+      expect(saved.map((s) => s.root)).toEqual([FRESH])
+      expect(renewal.problem()).toBeUndefined()
+      expect(renewal.choose()).toMatchObject({ ok: true, source: 'fetched', checkpoint: { root: FRESH } })
+      expect(renewal.canStart()).toBe(true)
+      expect(renewal.clockLeadMs()).toBe(2 * HOUR_MS + 500)
+    })
+
+    it('forgets the lead once the clock is set', async () => {
+      aged()
+      const { renewal } = harness()
+      serveAt(2 * HOUR_MS)
+      await renewal.start()
+      vi.setSystemTime(Date.now() + 2 * HOUR_MS)
+      expect(renewal.clockLeadMs()).toBeUndefined()
+      expect(renewal.nowSeconds()).toBe(Math.floor(Date.now() / 1000))
+    })
+
+    it('tells how far off a clock past the cap is', async () => {
+      aged()
+      const { renewal, saved } = harness()
+      serveAt(-15 * 24 * HOUR_MS)
+      await renewal.start()
+      expect(saved).toEqual([])
+      expect(renewal.problem()).toBe('clock-off')
+      expect(renewal.clockLeadMs()).toBe(-15 * 24 * HOUR_MS)
+    })
+
+    it('asks the servers when the clock is behind the shipped checkpoint itself, and uses that one by their time', async () => {
+      vi.setSystemTime(NOW_MS - 30 * HOUR_MS)
+      const { renewal } = harness()
+      expect(renewal.choose()).toEqual({ ok: false, problem: 'clock-behind' })
+      serveAt(10 * HOUR_MS)
+      await renewal.start()
+      expect(renewal.choose()).toMatchObject({ ok: true })
+    })
   })
 
   describe('with a beacon server of the person\'s', () => {
