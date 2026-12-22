@@ -35,7 +35,7 @@ export function testCrypto ({ id = TEST_CRYPTO.id, name = TEST_CRYPTO.name, code
  * @returns {Record<string, string>} path -> content
  */
 export function testCryptoSiteFiles ({ version = '1.0.0', behaviour = {}, pageScript = '', ...crypto } = {}) {
-  const files = { ...testCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)}\n${pageScript}` }
+  const files = { ...testCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)};\n${pageScript}` }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({

@@ -29,7 +29,7 @@ export function testEthCrypto ({ id = TEST_ETH_CRYPTO.id, name = TEST_ETH_CRYPTO
  * @returns {Record<string, string>} path -> content
  */
 export function testEthCryptoSiteFiles ({ version = '1.0.0', appId = 'ethereum.fixture.example', behaviour = {}, pageScript = '', ...crypto } = {}) {
-  const files = { ...testEthCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)}\n${pageScript}` }
+  const files = { ...testEthCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)};\n${pageScript}` }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({

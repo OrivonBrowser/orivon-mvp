@@ -28,7 +28,7 @@ export function testBtcCrypto ({ id = TEST_BTC_CRYPTO.id, name = TEST_BTC_CRYPTO
  * @returns {Record<string, string>} path -> content
  */
 export function testBtcCryptoSiteFiles ({ version = '1.0.0', appId = 'bitcoin.fixture.example', behaviour = {}, pageScript = '', ...crypto } = {}) {
-  const files = { ...testBtcCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)}\n${pageScript}` }
+  const files = { ...testBtcCryptoFiles(), 'behaviour.js': `window.cryptoDefaults = ${JSON.stringify(behaviour)};\n${pageScript}` }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
