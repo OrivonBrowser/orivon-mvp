@@ -3,8 +3,8 @@
 // and a `require` of the app's CommonJS files, of a package folder with `exports` and `imports`, and of a path the app does not
 // own; `require.resolve` with `paths`; `findPackageJSON`; `Module._load` and `require.cache`; the `MODULE_NOT_FOUND` error;
 // `registerHooks`; `stripTypeScriptTypes`; and `SourceMap`. The page first writes its own CommonJS files into the app's files,
-// which is where the loader reads them from; the package cases run in a second page (`packages()`), at an origin of their own, because
-// the broker gives each origin a budget of file calls. Each step returns its own error rather than throwing, so a red test names the call
+// which is where the loader reads them from; the cases run in three pages (`run`, `packages` and `resolve`), each at an origin of its
+// own and writing only the files its cases use, because the broker gives each origin a budget of file calls. Each step returns its own error rather than throwing, so a red test names the call
 // that failed. Run under Node 24 itself this file gives the same answers to every case but the ones the spec marks Orivon's (an
 // ES module through `require`, a path outside the app's files, `createRequire` of the page's own address and of another
 // address): the folder the files sit in is written `/`, the page's own file `/page.js` and the file outside the app's files
@@ -250,9 +250,14 @@ const FILES: Record<string, string> = {
   'vendor/node_modules/helper/index.js': "module.exports = 'helper in vendor'"
 }
 
-function writeFiles (): void {
+/** Writes the files of `FILES` that are one of `wanted`, or in a folder of it (a name that ends in `/`), making each folder once. */
+function writeFiles (wanted: readonly string[]): void {
+  const made = new Set<string>()
   for (const [path, text] of Object.entries(FILES)) {
-    mkdirSync(dirname(`${root}${path}`), { recursive: true })
+    if (!wanted.some((name) => name.endsWith('/') ? path.startsWith(name) : path === name)) continue
+    const folder = dirname(`${root}${path}`)
+    if (!made.has(folder)) mkdirSync(folder, { recursive: true })
+    made.add(folder)
     writeFileSync(`${root}${path}`, text)
   }
 }
@@ -504,13 +509,11 @@ function refusals (): NonNullable<ModuleResults['refusals']> {
   })
 }
 
-/** Every case but `packages`, which runs in a page of its own: the two together make more file calls than one origin's budget holds. */
+/** The app's own files, the hooks and the cases that read few files. */
 async function run (): Promise<ModuleResults> {
-  writeFiles()
+  writeFiles(['package.json', 'app/'])
   return {
     loading: await attempt(loading),
-    resolving: await attempt(resolving),
-    packageJson: await attempt(packageJson),
     loadAndCache: await attempt(loadAndCache),
     hooks: await attempt(hooks),
     typescript: await attempt(typescript),
@@ -520,10 +523,16 @@ async function run (): Promise<ModuleResults> {
   }
 }
 
-/** The package folder's cases alone, with the app's files written again at this origin. */
+/** The package folder's cases: the resolver looks for each name in many places, so they fill a page's budget by themselves. */
 async function runPackages (): Promise<ModuleResults> {
-  writeFiles()
+  writeFiles(['package.json', 'node_modules/fancy/'])
   return { packages: await attempt(packages) }
+}
+
+/** `require.resolve` with `paths`, and `findPackageJSON`. */
+async function runResolve (): Promise<ModuleResults> {
+  writeFiles(['package.json', 'app/plain.js', 'app/with-main/', 'node_modules/fancy/package.json', 'node_modules/fancy/lib/main.js', 'vendor/'])
+  return { resolving: await attempt(resolving), packageJson: await attempt(packageJson) }
 }
 
 /** `step`'s results, or the error that stopped it, as the spec reads them. */
@@ -531,7 +540,8 @@ async function reported (step: () => Promise<ModuleResults>): Promise<ModuleResu
   try { return await step() } catch (error) { return { error: String((error as Error)?.stack ?? error) } }
 }
 
-;(globalThis as unknown as { moduleE2e: { run: () => Promise<ModuleResults>, packages: () => Promise<ModuleResults> } }).moduleE2e = {
+;(globalThis as unknown as { moduleE2e: Record<'run' | 'packages' | 'resolve', () => Promise<ModuleResults>> }).moduleE2e = {
   run: async () => await reported(run),
-  packages: async () => await reported(runPackages)
+  packages: async () => await reported(runPackages),
+  resolve: async () => await reported(runResolve)
 }
