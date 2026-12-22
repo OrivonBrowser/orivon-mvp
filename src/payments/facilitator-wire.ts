@@ -174,7 +174,7 @@ export function wireLeg (leg: QuotedLeg, paid: QuoteMemo): Record<string, unknow
     ...(leg.target === undefined ? {} : { target: leg.target }),
     contracts: [...paid.contracts],
     steps: paid.signs,
-    shape: paid.shape,
+    ...(paid.shape === 'deposit' ? { shape: paid.shape } : {}),
     ...(paid.gas === undefined ? {} : { gas: [...paid.gas] }),
     ...(paid.memoBytes === undefined ? {} : { memoBytes: paid.memoBytes }),
     ...(paid.feeRate === undefined ? {} : { feeRate: paid.feeRate }),

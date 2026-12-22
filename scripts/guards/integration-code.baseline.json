@@ -313,7 +313,7 @@
     "src/payments/bolt11.ts": 5,
     "src/payments/check-quote.ts": 2,
     "src/payments/declared-legs.ts": 2,
-    "src/payments/facilitator-steps.ts": 8,
+    "src/payments/facilitator-steps.ts": 7,
     "src/payments/fees.ts": 9,
     "src/payments/network-fee.ts": 15,
     "src/payments/rank.ts": 7,

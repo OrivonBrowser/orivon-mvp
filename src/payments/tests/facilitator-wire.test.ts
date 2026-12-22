@@ -150,7 +150,7 @@ describe('a quote an installed facilitator answers', () => {
   it('goes back on the wire as the quote read, with the pair and the amount of a request and no more', () => {
     const result = read(wire())
     if (!result.ok) throw new Error('quote did not read')
-    expect(wireLeg(result.quoted.leg, result.quoted)).toEqual(wire({ shape: 'calls' }))
+    expect(wireLeg(result.quoted.leg, result.quoted)).toEqual(wire())
     expect(wireRequest(request)).toEqual({ from: { standard: 'ETH_0_1', asset: 'ETH' }, to: { standard: 'ETH_0_1', asset: 'USDC' }, amount: '25000000' })
   })
 })

@@ -233,7 +233,7 @@ leg, refused before anything has moved, is reserved at the fee as read. What eac
 | Boltz lockup | A Bitcoin leg at the rate the quote read | The same selection, at the rate it reads |
 | THORChain, from Ether | 250,000 gas for an Ether deposit, 320,000 for a token deposit and its allowance | The deposit's estimate and a quarter more, up to 250,000, and the allowance |
 | THORChain, from Bitcoin | A Bitcoin leg at the higher of the wallet's rate and the vault's, rounded up, with the 80-byte memo output the deposit may carry | The same selection, with the memo it builds |
-| An installed row | 500,000 gas for each transaction it signs, only while the fee can be read | 500,000 gas for each step, all required before the first is sent |
+| An installed row | the cap its quote states for each transaction it signs, else 700,000 gas, only while the fee can be read | the same for each step, all required before the first is sent |
 
 The payee is known to the planner only through the offer. The one read made for it before Pay is the code at its address (`eth_getCode`, which carries the
 payee's address and not the paying address or the amount), asked once for each asset the payee is paid in, through the light client's proven read on the network that asset is on (a payee paid on Sepolia is read from Sepolia's own servers, a payee paid on mainnet from the servers of row 4 of `docs/privacy/outbound-requests.md`), and only for a route whose last leg is a plain transfer of Ether: a route of one leg
@@ -401,7 +401,7 @@ fee pricing come from `providePaymentRules`; with none provided no rule is set. 
 
 **A leg of an installed facilitator is done when the person's node shows the output reach the destination for the person's deposit.** In the person's own
 transaction that is a Transfer log of the output token. In a transaction the facilitator's `status` names it is that Transfer too, sent by a contract the quote
-named (never a pinned token, and a quote that names Permit2, a router or quoter or batcher Orivon's decoders pin, or a pinned token other than the one paid in, is
+named (never a pinned token, and a quote that names Multicall3 or a pinned token other than the one paid in is
 dropped), mined at a block no earlier than the person's, not the payout that ended another leg, and carrying the id of the person's own deposit transaction: whole
 in a topic or in the data of a log a contract the quote named wrote, or in the transaction's input. The input is read through the light client's proven read of
 `eth_getTransactionByHash` (`ports.eth.input`, listed as proven in the Helios package's `eth-rpc-params.ts`) and counts only when the client checked it.
