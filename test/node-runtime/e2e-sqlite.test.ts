@@ -73,7 +73,7 @@ it('[app:node-sqlite-in-worker] [app:node-fs-writes-land-at-app-root] [app:sqlit
       await waitForPageGlobal(view, 'sqliteE2e')
       const results = await evaluateRetrying(view, async () => await (globalThis as unknown as { sqliteE2e: { run: () => Promise<SqliteResults> } }).sqliteE2e.run(), 60_000)
       const detail = JSON.stringify(results)
-      const reply = (results.reply ?? {}) as { value?: { isolated?: boolean, counted?: number, integrity?: unknown, location?: string, inMemory?: unknown, duplicate?: { error?: { code?: string, errcode?: number } }, backup?: { error?: { name?: string } }, userFunctions?: UserFunctions, fromBytes?: FromBytes }, error?: unknown }
+      const reply = (results.reply ?? {}) as { value?: { isolated?: boolean, counted?: number, integrity?: unknown, location?: string, inMemory?: unknown, duplicate?: { error?: { code?: string, errcode?: number } }, backup?: { error?: { name?: string, code?: string } }, userFunctions?: UserFunctions, fromBytes?: FromBytes }, error?: unknown }
 
       check('the page ran the case without throwing', results.error === undefined && reply.error === undefined, detail)
       check('the child is cross-origin isolated', reply.value?.isolated === true, detail)
@@ -82,7 +82,7 @@ it('[app:node-sqlite-in-worker] [app:node-fs-writes-land-at-app-root] [app:sqlit
       check('location() is the path given', reply.value?.location === '/orivon/app/data/scrollback.sqlite3', detail)
       check('an in-memory database works beside it', JSON.stringify(reply.value?.inMemory) === JSON.stringify({ v: 2 }), detail)
       check('a unique violation carries Node\'s error shape', reply.value?.duplicate?.error?.code === 'ERR_SQLITE_ERROR' && reply.value.duplicate.error.errcode === 2067, detail)
-      check('backup refuses by name', reply.value?.backup?.error?.name === 'OrivonShimError', detail)
+      check('backup() with no database throws Node\'s TypeError', reply.value?.backup?.error?.name === 'TypeError' && reply.value.backup.error.code === 'ERR_INVALID_ARG_TYPE', detail)
       check('the page reads a real SQLite file from the app\'s files', results.fileStart === 'SQLite format 3' && (results.fileBytes ?? 0) > 60_000, detail)
       check('no journal is left beside it', results.journalLeft === false, detail)
 
