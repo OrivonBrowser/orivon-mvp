@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_ENDPOINTS } from '../endpoints.js'
 
 // Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run src/main/verifier/tests/live-default-servers.test.ts
-// It asks each default mainnet execution server what the browser needs of it: its host resolves on Quad9, the default secure
-// DNS, and, with no key, it says it is mainnet and proves an account at a recent block. Each server the light client talks to
-// must also give its time, unredirected, which is how a wrong clock is measured.
+// It asks each default mainnet server what the browser needs of it, with no key: its host resolves on Quad9, the default
+// secure DNS; an execution server says it is mainnet and proves an account at a recent block; a beacon server gives the
+// finalized header a checkpoint is read from, and the light client's consensus server its light-client updates. Each server
+// the light client talks to must also give its time, unredirected, which is how a wrong clock is measured.
+// .github/workflows/eth-canary.yml runs it every night.
 
 const LIVE = process.env['ORIVON_LIVE_ETH'] === '1'
 /** The ENS registry, an account every node can prove. */
@@ -17,7 +19,7 @@ const REQUEST_MS = 20_000
 const SERVER_CHECK_MS = (2 + 2 * PROOF_TRIES) * REQUEST_MS + 30_000
 
 // Written past the console, which the default reporter shows nothing of for a file whose tests all skip.
-if (!LIVE) process.stderr.write('The default execution servers were not asked: skipped. Set ORIVON_LIVE_ETH=1 to ask them over the network.\n')
+if (!LIVE) process.stderr.write('The default servers were not asked: skipped. Set ORIVON_LIVE_ETH=1 to ask them over the network.\n')
 
 /** The DNS message that asks for the A records of `host` (RFC 1035). */
 function question (host: string): Buffer {
@@ -95,11 +97,38 @@ async function proofRefusal (url: string): Promise<string | undefined> {
   return nodes.length > 0 ? undefined : proof.refusal ?? 'an answer with no proof'
 }
 
+/** A GET of a beacon server's JSON; a redirect is a failure, as it is to the browser. */
+async function beacon (base: string, path: string): Promise<{ status: number, body: { data?: unknown, finalized?: boolean } }> {
+  const response = await fetch(new URL(path, base), { redirect: 'error', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(REQUEST_MS) })
+  return { status: response.status, body: response.ok ? await response.json() as { data?: unknown, finalized?: boolean } : {} }
+}
+
+async function expectResolvesOnQuad9 (url: string): Promise<void> {
+  const host = new URL(url).hostname
+  const dns = await askQuad9(host)
+  expect({ rcode: dns.rcode, resolved: dns.addresses.length > 0 }, `Quad9 on ${host}`).toEqual({ rcode: 0, resolved: true })
+}
+
+/** The servers the light client follows the chain through, whether the defaults name one or several. */
+const CONSENSUS: readonly string[] = [DEFAULT_ENDPOINTS.consensusRpc].flat()
+
+describe.skipIf(!LIVE)('the default beacon servers, live', () => {
+  it.each([...new Set([...CONSENSUS, ...DEFAULT_ENDPOINTS.checkpointBeaconApis])])('%s resolves on Quad9 and gives what is asked of it', async (url) => {
+    await expectResolvesOnQuad9(url)
+    const header = await beacon(url, '/eth/v1/beacon/headers/finalized')
+    expect({ status: header.status, finalized: header.body.finalized, data: header.body.data !== undefined }, 'finalized header').toEqual({ status: 200, finalized: true, data: true })
+    if (!CONSENSUS.includes(url)) return
+    for (const update of ['finality_update', 'optimistic_update']) {
+      const answer = await beacon(url, `/eth/v1/beacon/light_client/${update}`)
+      expect({ status: answer.status, data: answer.body.data !== undefined }, update).toEqual({ status: 200, data: true })
+    }
+  }, 6 * REQUEST_MS)
+})
+
 describe.skipIf(!LIVE)('the default execution servers, live', () => {
   it.each([...DEFAULT_ENDPOINTS.executionRpcs])('%s resolves on Quad9, is mainnet and proves an account with no key', async (url) => {
     const host = new URL(url).hostname
-    const dns = await askQuad9(host)
-    expect({ rcode: dns.rcode, resolved: dns.addresses.length > 0 }, `Quad9 on ${host}`).toEqual({ rcode: 0, resolved: true })
+    await expectResolvesOnQuad9(url)
     expect(await ask(url, 'eth_chainId', [])).toEqual({ result: '0x1' })
     const refusals: string[] = []
     for (let tried = 0; tried < PROOF_TRIES; tried++) {
@@ -113,7 +142,7 @@ describe.skipIf(!LIVE)('the default execution servers, live', () => {
 })
 
 describe.skipIf(!LIVE)('the servers the light client reads the time from, live', () => {
-  it.each([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc])('%s answers OPTIONS on its root with a Date header and no redirect', async (url) => {
+  it.each([...DEFAULT_ENDPOINTS.executionRpcs, ...CONSENSUS])('%s answers OPTIONS on its root with a Date header and no redirect', async (url) => {
     const response = await fetch(`${new URL(url).origin}/`, { method: 'OPTIONS', redirect: 'manual', signal: AbortSignal.timeout(REQUEST_MS) })
     expect(response.status < 300 || response.status >= 400, `HTTP ${String(response.status)}`).toBe(true)
     expect(Date.parse(response.headers.get('date') ?? '')).not.toBeNaN()

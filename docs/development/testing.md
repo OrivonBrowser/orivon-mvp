@@ -566,6 +566,14 @@ brings the evidence back ([`scripts/ci/README.md`](../../scripts/ci/README.md) s
 terminal (the same README, section Live sessions).
 [`release.yml`](../../.github/workflows/release.yml) builds, installs and launches the packages on the same systems.
 
+**Real `.eth` sites, every night.** [`eth-canary.yml`](../../.github/workflows/eth-canary.yml) is the one check that
+reaches the real network with the light client on: it asks every default Ethereum server through Quad9, opens real
+`.eth` sites in a fresh Orivon on Linux, Windows and macOS under a wrong clock, far time zones, other calendars and
+awkward profile paths, and opens one in the newest published release's package
+([`scripts/ci/README.md`](../../scripts/ci/README.md) section The eth canary). It is not a required check, since public
+servers fail for reasons no change here made. A failed nightly run is reported by GitHub's own notification for a
+scheduled workflow; read its summary table, then the run's artifacts.
+
 **The scheduled checkpoint refresh.** [`refresh-eth-checkpoint.yml`](../../.github/workflows/refresh-eth-checkpoint.yml)
 runs every Monday and Thursday (and on demand): it reads a finalized checkpoint with
 `scripts/data/refresh-eth-checkpoint.mjs`, pushes `automation/eth-checkpoint`, opens or updates one pull request, and
