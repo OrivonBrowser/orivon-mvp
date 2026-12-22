@@ -24,6 +24,8 @@ export interface LightClientConfig {
   /** Asked in order: a request that fails or errors goes to the next. */
   readonly executionRpcs: readonly string[]
   readonly consensusRpc: string
+  /** Beacon servers asked, in order, when `consensusRpc` gives no usable answer. Absent: none, as when the person named their own. */
+  readonly consensusFallbackRpcs?: readonly string[]
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
   /**

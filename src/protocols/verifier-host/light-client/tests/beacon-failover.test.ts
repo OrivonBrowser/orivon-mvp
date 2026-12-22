@@ -1,0 +1,166 @@
+import { createServer } from 'node:http'
+import type { ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BEACON_SILENCE_MS, DIRECT_LIGHT_CLIENT_PACE, lightClientPace, paceOn } from '../../pace.js'
+import { DIRECT_ROUTE } from '../../../route-pace.js'
+import { FINALITY_FRESH_SECONDS, failoverBeacon } from '../beacon-failover.js'
+
+const NAME = 'https://direct-consensus.orivon.invalid'
+const PATH = '/eth/v1/beacon/light_client/bootstrap/0xab'
+const A = 'https://a.beacon'
+const B = 'https://b.beacon/prefix/'
+const SILENCE_MS = 150
+/** For the tests that time real streams, long enough that a loaded machine does not read its own delay as a silence. */
+const PATIENT_MS = 1_500
+
+type Answer = (init?: RequestInit) => Response | Promise<Response>
+
+function servers (answers: Record<string, Answer>): { fetch: (url: string, init?: RequestInit) => Promise<Response>, asked: string[] } {
+  const asked: string[] = []
+  return {
+    asked,
+    fetch: async (url, init) => {
+      asked.push(url)
+      const answer = answers[url]
+      if (answer === undefined) throw new Error(`connect ECONNREFUSED ${url}`)
+      return await answer(init)
+    }
+  }
+}
+
+const json = (status = 200, body: unknown = { data: 1 }): Answer => () => new Response(JSON.stringify(body), { status })
+const silent: Answer = async (init) => await new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => { reject(init.signal?.reason) }, { once: true }) })
+const atA = `${A}${PATH}`
+const atB = `https://b.beacon/prefix${PATH}`
+
+const ask = async (fetch: (url: string, init?: RequestInit) => Promise<Response>, list: readonly string[] = [A, B], silenceMs = SILENCE_MS): Promise<Response> =>
+  await failoverBeacon(list, NAME, fetch, silenceMs)(`${NAME}${PATH}`, { method: 'GET' })
+
+describe('failoverBeacon', () => {
+  it('asks the first server the path of the request, and no other when it answers', async () => {
+    const s = servers({ [atA]: json() })
+    expect(await (await ask(s.fetch)).json()).toEqual({ data: 1 })
+    expect(s.asked).toEqual([atA])
+  })
+
+  it.each<[string, Answer | undefined]>([
+    ['refuses the connection', undefined],
+    ['says nothing', silent],
+    ['answers 404', json(404)],
+    ['answers an error status', json(503)],
+    ['answers 429', json(429)],
+    ['answers something that is not JSON', () => new Response('<html>blocked</html>')]
+  ])('asks the next server when the first %s', async (_why, first) => {
+    const s = servers({ ...(first !== undefined && { [atA]: first }), [atB]: json() })
+    expect((await ask(s.fetch)).status).toBe(200)
+    expect(s.asked).toEqual([atA, atB])
+  })
+
+  const finality = (ageSeconds: number): Answer => () => {
+    const slot = Math.floor((Date.now() / 1000 - ageSeconds - 1_606_824_023) / 12)
+    return new Response(JSON.stringify({ data: { signature_slot: String(slot), finality_branch: [] } }))
+  }
+  const slotOf = async (response: Response): Promise<number> => Number((await response.json() as { data: { signature_slot: string } }).data.signature_slot)
+
+  it('asks the next server when the first gives an old finality update, and takes a recent one', async () => {
+    const s = servers({ [atA]: finality(FINALITY_FRESH_SECONDS + 60), [atB]: finality(6) })
+    expect(await slotOf(await ask(s.fetch))).toBe(await slotOf(await finality(6)()))
+    expect(s.asked).toEqual([atA, atB])
+  })
+
+  it('returns the newest of the old finality updates, and one over any error', async () => {
+    const newer = await slotOf(await finality(200)())
+    for (const [first, second] of [[finality(200), finality(400)], [finality(400), finality(200)], [finality(200), json(503)], [json(503), finality(200)]] as const) {
+      expect(await slotOf(await ask(servers({ [atA]: first, [atB]: second }).fetch))).toBe(newer)
+    }
+  })
+
+  it('returns an answer when every server fails, so Helios reports it', async () => {
+    expect((await ask(servers({ [atA]: json(404), [atB]: json(404) }).fetch)).status).toBe(404)
+  })
+
+  it('returns a 404 only when no server answered anything else', async () => {
+    expect((await ask(servers({ [atA]: json(500), [atB]: json(404) }).fetch)).status).toBe(500)
+    expect((await ask(servers({ [atA]: json(404), [atB]: json(500) }).fetch)).status).toBe(500)
+    expect((await ask(servers({ [atA]: json(404) }).fetch)).status).toBe(404)
+  })
+
+  it('throws when no server could be reached', async () => {
+    await expect(ask(servers({}).fetch)).rejects.toThrow(/ECONNREFUSED/)
+    await expect(ask(servers({ [atA]: silent, [atB]: silent }).fetch)).rejects.toThrow('no beacon server answered')
+  })
+
+  it('moves on from a rate limit and asks that server again seconds later, not after the minute of a silent one', async () => {
+    vi.useFakeTimers()
+    try {
+      let limited = true
+      const s = servers({ [atA]: () => limited ? new Response('{}', { status: 429 }) : json()(), [atB]: json() })
+      const beacon = failoverBeacon([A, B], NAME, s.fetch, SILENCE_MS)
+      expect((await beacon(`${NAME}${PATH}`)).status).toBe(200)
+      limited = false
+      await vi.advanceTimersByTimeAsync(2_000)
+      await beacon(`${NAME}${PATH}`)
+      expect(s.asked).toEqual([atA, atB, atA])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks one server given alone, and no other', async () => {
+    const s = servers({ [atA]: json(503) })
+    expect((await ask(s.fetch, [A])).status).toBe(503)
+    expect(new Set(s.asked)).toEqual(new Set([atA]))
+  })
+
+  it('does not ask the second server while the first is still sending', async () => {
+    const trickle: Answer = () => {
+      let sent = 0
+      // Six pieces, each well inside the silence allowed, together well past it.
+      return new Response(new ReadableStream<Uint8Array>({
+        pull: async (controller) => {
+          await new Promise((resolve) => setTimeout(resolve, PATIENT_MS / 4))
+          controller.enqueue(new TextEncoder().encode(['{', '"data"', ':', '"slow', '"', '}'][sent]))
+          if (++sent === 6) controller.close()
+        }
+      }))
+    }
+    const s = servers({ [atA]: trickle, [atB]: json() })
+    expect(await (await ask(s.fetch, [A, B], PATIENT_MS)).json()).toEqual({ data: 'slow' })
+    expect(s.asked).toEqual([atA])
+  })
+})
+
+describe('failoverBeacon, a body that stops arriving', () => {
+  const BODY = JSON.stringify({ data: 'x'.repeat(54 * 1024) })
+  const open: Array<() => void> = []
+  afterEach(() => { for (const close of open.splice(0)) close() })
+
+  async function serve (send: (res: ServerResponse) => void): Promise<{ url: string, requests: () => number }> {
+    let requests = 0
+    const server = createServer((_req, res) => {
+      requests++
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(BODY.length) })
+      send(res)
+    })
+    open.push(() => { server.closeAllConnections(); server.close() })
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, requests: () => requests }
+  }
+
+  it('asks the next server, and keeps asking it first for the requests that follow', async () => {
+    const stops = await serve((res) => { res.write(BODY.slice(0, 16 * 1024)) })
+    const whole = await serve((res) => { res.end(BODY) })
+    const cooled: string[] = []
+    const beacon = failoverBeacon([stops.url, whole.url], NAME, globalThis.fetch, PATIENT_MS, (server) => { cooled.push(server) })
+    for (let request = 0; request < 4; request++) expect(await (await beacon(`${NAME}${PATH}`, { method: 'GET' })).text()).toBe(BODY)
+    expect(stops.requests()).toBe(1)
+    expect(whole.requests()).toBe(4)
+    expect(cooled).toEqual([stops.url])
+  })
+
+  it('is given a silence far shorter than a .eth load waits, on a direct connection', () => {
+    expect(DIRECT_LIGHT_CLIENT_PACE.beaconSilenceMs).toBe(BEACON_SILENCE_MS)
+    expect(lightClientPace(paceOn(DIRECT_ROUTE)).beaconSilenceMs).toBeLessThan(paceOn(DIRECT_ROUTE).mountTimeoutMs / 4)
+  })
+})

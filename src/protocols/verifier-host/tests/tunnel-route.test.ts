@@ -358,7 +358,7 @@ describe('the light client of a tunnel-profile website', () => {
       const host = await startHost(config({ lightClient: CONFIG, front: FRONT, ethereumOutside: true }), spied)
       running.push(host)
       expect(starts).toHaveLength(1)
-      expect(starts[0]?.pace).toEqual({ syncWaitMs: DIRECT_PACE.syncWaitMs, startAfterMs: 0, rpcHedgeMs: DIRECT_PACE.rpcHedgeMs, rpcAttemptTimeoutMs: DIRECT_PACE.rpcAttemptTimeoutMs })
+      expect(starts[0]?.pace).toEqual({ syncWaitMs: DIRECT_PACE.syncWaitMs, startAfterMs: 0, rpcHedgeMs: DIRECT_PACE.rpcHedgeMs, rpcAttemptTimeoutMs: DIRECT_PACE.rpcAttemptTimeoutMs, beaconSilenceMs: DIRECT_PACE.beaconSilenceMs })
       await starts[0]?.fetch('https://rpc.example/', { method: 'POST', body: '{}' })
       expect(outside).toEqual(['https://rpc.example/'])
       expect(spied.direct).toEqual([])

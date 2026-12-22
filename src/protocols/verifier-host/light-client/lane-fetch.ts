@@ -12,8 +12,10 @@ import { isInternetHost } from './server-address.js'
 /** The lane's fetch (`send`), or why this lane may not start: said in words that hold no part of an address. */
 export type LightClientFetch = { readonly send: WebFetch } | { readonly off: string }
 
+const serversOf = (config: LightClientConfig): string[] => [...config.executionRpcs, config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
+
 function refusalOf (config: LightClientConfig, local: WebFetch | undefined): string | undefined {
-  const endpoints = [...config.executionRpcs, config.consensusRpc]
+  const endpoints = serversOf(config)
   const named = new Set<string>()
   for (const endpoint of config.localEndpoints ?? []) {
     let parsed: URL
@@ -55,5 +57,5 @@ export function lightClientFetch (config: LightClientConfig, remote: WebFetch, l
     if (local === undefined) throw new EgressRefused(`${label} has no way to a server on this computer`)
     return await local(url, init)
   }
-  return { send: allowlisted([...config.executionRpcs, config.consensusRpc], split, label) }
+  return { send: allowlisted(serversOf(config), split, label) }
 }

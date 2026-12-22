@@ -14,7 +14,7 @@ afterEach(() => { vi.restoreAllMocks() })
 describe('lightClientConfig', () => {
   it('gives Orivon\'s servers and the checkpoint, and says nothing of a person\'s servers, while the person named none', async () => {
     const config = await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(ok), servers: orivon })
-    expect(config).toEqual({ lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: ROOT } })
+    expect(config).toEqual({ lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, consensusFallbackRpcs: DEFAULT_ENDPOINTS.consensusFallbackRpcs, checkpoint: ROOT } })
   })
 
   it('gives the person\'s servers in place of Orivon\'s, names which fields are theirs, and names the local ones', async () => {

@@ -694,17 +694,16 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
 
-### A253: The light client's consensus side has one keyless HTTPS beacon API **[OWNER]**
+### A253: No second beacon server gives the light client a recent head **[OWNER]**
 
-- **Question:** What backs up `ethereum-beacon-api.publicnode.com`, the only keyless HTTPS beacon
-  API found? When the light client runs is settled (`d-0422`: on `.eth` use, plus a launch refresh
-  of a checkpoint over 7 days old).
-- **Why it matters:** the consensus side has no failover, so that one endpoint being down fails
-  every `.eth` name and every checkpoint refresh.
-- **Options:** a second HTTPS beacon API, or plain-HTTP Nimbus, safe since the client verifies what
-  it receives.
+- **Question:** What does the light client follow the chain through when `ethereum-beacon-api.publicnode.com` is
+  unreachable? Helios reads the newest block from `finality_update` alone, and `lodestar-mainnet.chainsafe.io`, the
+  fallback, renews it only when finality advances.
+- **Why it matters:** where the first server is blocked or down, no `.eth` name opens.
+- **Options:** a beacon relay Orivon runs; Nimbus's plain-HTTP server (recent and keyless, safe since answers are
+  verified, but egress would have to allow it); a Helios that reads `optimistic_update` (0.12.2 does not).
 - **Who decides:** owner
-- **Blocks:** packaging (build step 10)
+- **Blocks:** `.eth` names where the first beacon server is unreachable
 
 ### A257: Should `src/main/` adopt ADR-0035's file-naming rule? **[OWNER]**
 
