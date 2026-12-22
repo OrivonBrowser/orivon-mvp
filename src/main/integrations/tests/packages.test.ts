@@ -76,7 +76,7 @@ describe('the built-in packages', () => {
     expect(components?.hasGui).toBe(false)
     expect(components?.members.filter((member) => member.type === 'standard').length).toBeGreaterThan(10)
     const others = components?.members.filter((member) => member.type !== 'standard').map((member) => member.entry)
-    expect(others).toEqual(expect.arrayContaining(['builtin:socks5', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-https']))
+    expect(others).toEqual(expect.arrayContaining(['builtin:socks5', 'builtin:newtab', 'builtin:featured', 'builtin:load-https']))
     expect(named(list, 'orivon.search')).toBeUndefined()
     expect(list.filter((each) => each.members.some((member) => member.type === 'search'))).toEqual([])
   })

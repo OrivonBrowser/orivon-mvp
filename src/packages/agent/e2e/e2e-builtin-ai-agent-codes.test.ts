@@ -45,7 +45,7 @@ const TOOLS_LEFT = [
   'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'plan'
 ].join()
 
-it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allowed] [app:builtin-ai-agent-first-question-ticks-only-what-reads] [app:builtin-ai-agent-instructions-name-the-groups-that-are-off] the model is offered one tool for each function of a group left on in the first question, and none for a group or a code switched off, and is told which groups are off', async () => {
+it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allowed] [app:builtin-ai-agent-is-added-with-only-what-reads] [app:builtin-ai-agent-instructions-name-the-groups-that-are-off] the model is offered one tool for each function of a group left on in the first question, and none for a group or a code switched off, and is told which groups are off', async () => {
   await runPhase('builtin-ai-agent-code-tools', async (record) => {
     const check = printing(record)
     let launched: CodesRun | undefined

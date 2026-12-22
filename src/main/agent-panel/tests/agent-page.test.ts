@@ -24,11 +24,11 @@ describe('which AI agent the panel asks', () => {
   it('is the installed agent that is on, with the address of its panel at its own site and the site it came from', () => {
     expect(agentStateOf(source(one()), true)).toEqual({
       kind: 'ready',
-      page: { principal: PRINCIPAL, origin: ORIGIN, declarationId: 'helper', name: 'Helper', site: 'site.example', builtIn: false, url: `${ORIGIN}/panel.html` }
+      page: { principal: PRINCIPAL, origin: ORIGIN, declarationId: 'helper', name: 'Helper', site: 'site.example', url: `${ORIGIN}/panel.html` }
     })
   })
 
-  it('is none while no agent is installed, and says so rather than naming a built-in', () => {
+  it('is none while no agent is installed, and says so', () => {
     expect(agentStateOf(source([]), true)).toEqual({ kind: 'none' })
   })
 
