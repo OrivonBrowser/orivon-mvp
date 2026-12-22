@@ -23,6 +23,7 @@ let app: ElectronApplication | undefined
 const results: Record<string, any> = {}
 const report: string[] = []
 
+const shimPackage = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
 const bundled = async (entry: string, format: 'iife' | 'esm' = 'iife'): Promise<Uint8Array> => await bundleForApp(fileURLToPath(new URL(entry, import.meta.url)), format)
 
 /** A program that writes a file under its preopened folder and returns from `_start`. */
@@ -81,8 +82,9 @@ beforeAll(async () => {
     '/script.js': await bundled('./node-processes-script-entry.ts', 'esm'),
     '/bin/echo.wasm': echoProgram(),
     '/bin/failing.wasm': failingProgram('the program failed\n', 3),
-    // The helper a build writes beside a program that makes synchronous calls on the page.
-    '/orivon-shim-sync-agent.js': new Uint8Array(readFileSync(join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim/fs/sync-agent-worker.js')))
+    // The two helpers a build writes beside a program that makes synchronous calls, and runs a child synchronously, on the page.
+    '/orivon-shim-sync-agent.js': new Uint8Array(readFileSync(join(shimPackage, 'src/shim/fs/sync-agent-worker.js'))),
+    '/orivon-shim-sync-run.js': await bundleForApp(join(shimPackage, 'src/shim/child-process/sync-run.ts'), 'esm')
   })
   for (const name of ['waits', 'waitsOnAWrite', 'sync', 'stdio', 'shell', 'forked']) results[name] = await step(view, 'nodeProcessesE2e', name)
 
