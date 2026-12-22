@@ -165,6 +165,9 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
     },
+    "bare": {                                         // provisional: a Pear desktop app's worker as a process,
+      "worker": { "pack": "workers/", "entries": ["main.js"] }  // for a listed publisher or a loopback page only
+    },
     "protocols": ["magnet"]            // shell routes magnet: links to this app
                                        // (first registrant is default; conflicts → user chooses)
   },
@@ -452,6 +455,12 @@ orivon.fetch(input, init?)           // => Promise<Response & { url, redirected,
                                       //   browser serves, read through the browser's own pipeline with no cookies
                                       //   and no CORS check; needs the `fetch` grant (see `orivon.fetch` below)
 
+// --- bare: a Pear desktop app's worker as a process (provisional) ---
+orivon.bare.versions                 // => { bare: string } | null  the pinned runtime, known when the page loads
+orivon.bare.run(entry, args?)        // => Promise<BareWorker>  a process of this computer, under the pinned Bare
+                                      //   runtime; needs the `bare.worker` grant, which the origin decides
+orivon.bare.paths()                  // => Promise<{ root, separator }>  the real paths the shim hands the app
+
 // --- web: other sites' documents ---
 orivon.web.openContext(origin)       // => Promise<WebContext>  an empty, never-displayed document AS that
                                       //   site (ADR-0019); .evaluate(script) runs one script in it
@@ -623,6 +632,12 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > the approval and is remembered for the site until removed in Settings, and the site is never
 > asked at `getDevices()` time. In this build the kind is declared in the contracts and the loader
 > does not accept `devices` yet, so no device is offered to any app.
+
+> **`bare.worker` (provisional) is decided by where a page is served from, not by a question per app.** A page published
+> under a key on the allow-list holds it with no question; a page on a loopback address is asked under the highest
+> warning, each session and again after its last page closes, and allows with two presses; every other origin is refused `denied`. It is the one capability
+> whose use runs outside the broker, so no host pattern, quota or per-grant revocation applies to the process it starts.
+> Section `orivon.bare` specifies it.
 
 > **`media.camera`, `media.microphone` and `clipboard.read` (ADR-0032) have no `orivon.*` entry
 > point of their own.** They are Chromium platform permissions (`getUserMedia`,
@@ -1138,6 +1153,100 @@ interface SecureListenOptions {
 Not offered in this version: several certificates chosen by SNI, replacing the certificate of a
 running listener, and session-ticket and resumption options.
 
+### `orivon.bare`: a Pear desktop app's worker as a process (provisional)
+
+`orivon.bare` starts the Bare worker of a Pear desktop app as a process of this computer, under a Bare runtime Orivon
+pins, until the WebAssembly worker replaces it.
+[`ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process`](../decisions/ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process.md)
+holds the decision and its cost. **Everything here is provisional**: the member, the `bare.worker` capability and its
+three limits are called only by the Node shim, and go away on the day the WebAssembly worker is the default. An app
+written for Orivon never needs it. `handle-contracts.md` section BareWorker defines the handle `run` returns.
+
+```ts
+interface OrivonBare {
+  /** The pinned runtime's versions, a plain value known when the page loads; null where no runtime is pinned. */
+  readonly versions: Readonly<{ bare: string }> | null
+  /**
+   * Start `entry`, a path relative to the worker pack and one of the manifest's `bare.worker` `entries`, under
+   * the pinned runtime. `args` reach the worker as `Bare.argv.slice(2)`.
+   */
+  run(entry: string, args?: readonly string[]): Promise<BareWorker>
+  /** The real absolute paths the shim hands the app under this grant. */
+  paths(): Promise<BarePaths>
+}
+
+interface BarePaths {
+  /** The real folder `orivon.fs`'s root `/` is on, for this origin. */
+  readonly root: string
+  /** The platform's separator, for joining paths a worker receives. */
+  readonly separator: '/' | '\\'
+}
+```
+
+**The origin decides the grant, and nothing else does.** The manifest declares `capabilities.bare.worker`, a pack folder
+and the entries of it that may be started; whether the page holds the grant depends on where it is served from.
+
+| Origin | What it gets |
+|---|---|
+| `https://<label>.ipns.orivon`, published under an IPNS key on the allow-list | The grant, with no question, on the first start and after every update of the app. The person sees a granted row in the site's permissions and may turn it off; that "off" is stored and the list never turns it back on |
+| A loopback origin: `http://127.0.0.1:<port>`, `localhost`, `[::1]` | A question, whether or not the developer's key is listed, under the highest warning Orivon shows, and allowing takes two presses. A yes covers the pack folder and entries shown, and lasts until the origin's last page closes (a reload keeps it) or the session ends. A no stands until the page that asked is loaded again |
+| Any other origin: an IPNS key off the list, an ENS name (even one whose content hash is a listed key), an https site, a local file | `'denied'`, with no question |
+
+The allow-list is one file at one IPNS name compiled into the build, read again every hour; a copy that could not be
+refreshed stands for 24 hours and then the feature is off until a read succeeds. The grant of a listed key is derived
+from the list at each start and never stored, so a key that leaves the list loses it, and its workers stop, at the next
+fresh read. A build with no list has every IPNS origin refused and loopback working.
+
+**Gates, in this order.** Each refuses with an `OrivonError` whose message names the gate. `paths()` goes through 1,
+3, 4 and, for its manifest, 5, then asks as 7 does; `run` goes through all of them.
+
+1. The origin is one of the first two rows above and, for a listed key, the person has not turned the row off:
+   otherwise `'denied'`.
+2. The arguments are a list of strings without a NUL, within their limits: otherwise `'invalid'`.
+3. No tunnel or proxy route applies to the app, for a listed key too: the process dials the network itself, outside the
+   broker and the tunnel, so a start under one would show the person's address. Otherwise `'unavailable'`.
+4. The platform is supported and the pinned runtime's size and SHA-256 verify, checked before every start: otherwise
+   `'unavailable'`.
+5. The manifest declares a `bare.worker` pack folder, and `entry` is one of its `entries`: otherwise `'invalid'`.
+6. The app runs fewer than `LIMITS.bareWorkers` workers, those still starting included: otherwise `'unavailable'`.
+7. For loopback, the person allowed it: otherwise `'denied'`. Nobody is asked about a start that an earlier gate refuses.
+8. The pack passes the checks below: otherwise `'invalid'`.
+
+The route, the grant and the listing are looked at again before the process starts, and the grant and listing once more
+after it: a worker whose authority went while it started is stopped and the call refused.
+
+**The worker pack** is a folder of the app's bundle holding `pack.json` and the files it lists:
+
+```json
+{ "format": "orivon-bare-pack/1", "files": [ { "path": "workers/main.js", "bytes": 1234, "sha256": "<hex>" } ] }
+```
+
+Orivon reads `pack.json` from the installed bundle for an IPNS origin, and over HTTP from the page's own server for a
+loopback origin, and refuses a wrong `format`, a `path` that is absolute, holds `..`, a backslash or a NUL, or repeats
+another, and a pack past `LIMITS.barePackMaxFiles` files or `LIMITS.barePackMaxBytes` bytes. It then reads each file,
+checks its bytes and hash, and writes it as a regular file, never following a link, under
+`<user data>/app-data/<origin hash>/native/<sha256 of pack.json>/`, beside the app's `files/` folder (the root of
+`orivon.fs`) and never in it,
+so the app's own writes cannot change a pack. A folder that is complete is reused, its files hashed again the first time
+a run of Orivon uses it. Only an `entries` path inside that
+folder is started. A loopback pack is never pinned: what runs is what the page's server answers at that moment.
+
+**What the process is.** `[entry, ...args]` under the pinned runtime, never detached, with the person's own rights: the
+whole disk and the whole network, no host pattern, private-range refusal or quota applying to it. Its environment is
+minimal and Orivon's own, never inherited, and nothing the app can set; its working directory is in the pack. Its
+connection to the page is raw bytes over file descriptor 3, and three more streams carry its standard input and output.
+
+**`paths()` is how the page learns real names.** The shim hands an app `/orivon/app` for home, `userData` and temp;
+under this grant it hands real paths instead, so that a path the page computes means the same thing to the worker, which
+cannot read the page's messages to translate them. The page then learns the real name of the folder, the operating
+system's user name included, only under this grant.
+
+> **A worker is not under the broker.** This is the one capability that runs code outside every rule above. A listed
+> publisher's app, and every update of it, runs a program with the person's full access and no question, and the
+> allow-list's own key is the feature's single point of compromise; a loopback page is guarded by its prompt alone.
+> `security-model.md` (`subprocess`, T-TBD) and `egress.md` (section The Bare worker) say what is given up. This
+> bounds this build: the ADR names the day the grant is removed.
+
 ### Secure connect, routed `fetch`, and `orivon.fetch`
 
 `net.connectSecure` above is the whole of ADR-0017's capability surface. The other two parts of
@@ -1348,13 +1457,14 @@ extension; the *data* is what sits behind consent (`security-model.md` T16).
 - **`subprocess`.** No tier-3 app is ported yet (Bisq is a later direction), so it buys nothing and costs
   the largest attack surface in the design. A ported app's child processes and native modules run
   as WebAssembly in its own tab instead, under the grants it already holds, so they need no
-  capability of their own (`ADR-0040`).
+  capability of their own (`ADR-0040`). The one exception is `bare.worker`, provisional and decided by
+  the page's origin: a Pear desktop app's Bare worker as a process (section `orivon.bare`).
 - **WebUSB and Web Serial.** No ported app needs either, and a device capability is a large attack
   surface. Only `devices.hid` exists (below).
 - **Raw sockets / ICMP.** No use case, and unreachable from WASM later anyway.
 
 > **Narrower than ADR-0002.** That ADR says `subprocess` and `hid` are "not grantable to
-> unsigned apps". `subprocess` is absent from the API entirely, for signed apps too. `hid` is one
+> unsigned apps". `subprocess` is absent from the API entirely, for signed apps too, apart from `bare.worker` above. `hid` is one
 > declared grant (`devices.hid`) that every app may hold, whatever its origin, because each device is
 > asked again and a filter always names a vendor.
 

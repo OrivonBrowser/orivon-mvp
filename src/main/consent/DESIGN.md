@@ -28,3 +28,34 @@ The site-info popup lists what is held the same way (`../permissions/site-uses.t
 **An integration that may ask is asked about one address at a time, and a yes widens the grant it already holds.** `ask-connect.ts` is the order of things and `ask-connect-prompt.ts` the words and the panel. What may be asked is `../../broker/policy/ask-connect.ts`: the host and the one port the page named, judged against the resolved address, never a wildcard. The question is the grant question for that one pattern (`describeGrantRequest`, so a loopback or home-network address is a high risk with two presses) with one more line, that the integration is asking while it runs. It is drawn in the tab in front, since an integration host has no tab of its own. One question is put at a time for an integration; connects naming the same address share it; a pressed Deny is remembered for the run and Escape or a closed tab is not; at most `MAX_QUESTIONS` (provisional) are put in a run. A yes is written after the manifest and the held grant are read again, as `[...held, pattern]` through `broker.grant`, so the connect check, the rows and their revoke, and the persistence of the grant work as for any pattern of `tcp.connect`; a kind the person switched off is not asked back on.
 
 **A question that knows the tab that asked has the shield read for that tab, unless another tab on the site is stricter; a tab that does not show the site yet gives its badge and nothing more.** The first-visit question hands the softening lookup the web contents id of the tab whose hint raised it (`tabIdOf` in `ask-caller.ts`), because looking a tab up by the site it shows finds none while the tab's document has not committed yet, and a question drawn then showed no badge. `questionTabOn` (`../shell/shell-softening.ts`) still lets a tab that shows the site from a server nothing checked decide first, since the grant belongs to the site and any such tab can use it; with none, the asking tab decides when it shows the site too, and otherwise the first tab that shows it. When no tab shows the site, the asking tab is read for the badge alone (`badgeOnly`): its document has not committed, so what the bar will mark it is not known, and a row is neither softened nor a connection unlocked on the mount's word. With no asker known the tabs alone decide.
+
+## `bare.worker` is decided by origin and is in no ordinary door
+
+[`bare-worker-consent.ts`](bare-worker-consent.ts) decides whether an origin may run a Pear desktop app's worker as a process of
+this computer (`bare.worker`, provisional):
+
+- An origin `https://<label>.ipns.orivon` whose key is on the allow-list holds it with no question, until the person turns it
+  off. The pre-grant is derived from the list at each question and is never a ledger grant, so a key leaving the list needs no
+  revoke and nothing for it reaches `grants.json`.
+- A loopback origin is always asked, under the highest warning level (`../shell/question/question-spec.ts`) with two presses, and a
+  yes is a ledger grant of no patterns. The ledger never persists a loopback grant (T13c), `heldSync` answers it, and
+  `onGrantsChanged` shows it going. The pack folder and entries the question showed are kept with it: a manifest that
+  differs is asked again, and the grant is revoked when the origin's last page closes, since another program may serve that
+  port later. The close is judged a microtask after the page tracker reports it, because a reload closes and opens in one step.
+  A "no" stands for the page that was asked, until it loads another document: an app asks through `paths()` as it starts and
+  again through `run()`. Calls that overlap from one tab share one question.
+- Every other origin is refused and nothing is asked.
+
+No Web3 Score level is read: `grant-level.ts` keeps the row's warning at Level 4, and the consent never takes a level.
+
+**Why the kind is in no ordinary door.** `patternSetFromCapabilities` leaves `capabilities.bare.worker` out, so the first-visit
+question, an update's consent, `app.requestGrant`, `grantChangedCapabilities` and the popup's off rows never see it: any of them
+would otherwise offer, or grant, a program-running capability to an origin the list and the loopback rule were meant to decide.
+`decideGrantRequest` reads it as not declared, and `CAPABILITY_KINDS` does not list it. The rows of the site's permissions come from
+`../permissions/bare-worker-row.ts`.
+
+**Why the person's off is its own file.** [`bare-worker-off.ts`](bare-worker-off.ts) keeps it in `<userData>/bare-worker-off.json`,
+not in the ledger's decline record. That record is advisory and is cleared whole by an accepted first-visit question and by an app
+update (`install-consent-ask.ts`, `update-outcomes.ts`), either of which would turn the program back on for a person who turned it
+off. A file that cannot be read counts as nothing turned off and says so in the report's state; a private session keeps the record
+in memory only.

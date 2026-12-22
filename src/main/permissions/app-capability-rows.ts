@@ -36,7 +36,8 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   fetch: 'Read sites and addresses',
   'integrations.list': 'See which integrations you have installed',
   'install.id': 'Recognise this computer on this site',
-  'devices.hid': 'Use devices you approve'
+  'devices.hid': 'Use devices you approve',
+  'bare.worker': 'Run a program on your computer with everything you can do on it'
 }
 
 function heldRow (grant: { readonly capability: CapabilityKind, readonly patterns: readonly string[] }, level: ScoreLevel | undefined): SiteCapabilityRow {

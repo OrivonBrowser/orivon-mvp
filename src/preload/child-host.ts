@@ -11,7 +11,6 @@
 // (`../main/children/registry.ts`'s `postPagePort`).
 
 import { ipcRenderer } from 'electron'
-import type { Orivon } from '../contracts/capability-api.js'
 import { LIMITS } from '../contracts/index.js'
 import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/channels.js'
 import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
@@ -53,7 +52,8 @@ if (isChildHostDocument()) {
   // isolated world, where the host script below is the only caller and has no page frame.
   // installOrivon always sets this, whatever the app's own live grants are:
   // only an individual CALL through it can fail, never the install itself.
-  const orivon = target.orivon as Orivon
+  // Typed by the shim's own contract, which is the one `createChildHost` reads: this tree's can be a step ahead of the pinned shim's.
+  const orivon = target.orivon as Parameters<typeof createChildHost>[0]
 
   const host = createChildHost(orivon)
   ipcRenderer.on(CHILD_HOST_PAGE_CHANNEL, (event) => {

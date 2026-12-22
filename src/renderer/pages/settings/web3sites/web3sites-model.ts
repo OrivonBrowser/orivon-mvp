@@ -47,6 +47,8 @@ export interface CapabilityRow {
   readonly message: string
   /** What turning the row on would grant, sent back so main can tell the manifest moved since the row was drawn. */
   readonly patterns: readonly string[]
+  /** A line under the row that says why it is as it is, when the row's own words do not. */
+  readonly note?: string
 }
 
 export type RouteView = 'off' | 'no-proxy' | 'idle' | 'ok' | 'down'

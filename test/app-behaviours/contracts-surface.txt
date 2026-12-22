@@ -41,6 +41,37 @@ export interface CapabilityRequest {
   readonly patterns?: readonly Pattern[]
 }
 export type OrivonSite = OrivonApp
+== bare.ts
+import type { Handle } from './handles.js'
+export interface OrivonBare {
+  readonly versions: Readonly<{ bare: string }> | null
+  run(entry: string, args?: readonly string[]): Promise<BareWorker>
+  paths(): Promise<BarePaths>
+}
+export interface BarePaths {
+  readonly root: string
+  readonly separator: '/' | '\\'
+}
+export interface BareExit {
+  readonly code: number | null
+  readonly signal: string | null
+}
+export interface BareWorker extends Handle {
+  readonly readable: ReadableStream<Uint8Array>
+  readonly writable: WritableStream<Uint8Array>
+  readonly stdin: WritableStream<Uint8Array>
+  readonly stdout: ReadableStream<Uint8Array>
+  readonly stderr: ReadableStream<Uint8Array>
+  kill(signal?: 'SIGTERM' | 'SIGKILL' | 'SIGINT' | 'SIGHUP'): Promise<boolean>
+  exit(): Promise<BareExit>
+}
+export interface BareCapability {
+  readonly worker?: BareWorkerCapability
+}
+export interface BareWorkerCapability {
+  readonly pack: string
+  readonly entries: readonly string[]
+}
 == capability-api.ts
 import type {
   DirectoryHandle,
@@ -55,6 +86,7 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
+import type { OrivonBare } from './bare.js'
 import type { OrivonFetch } from './fetch.js'
 import type { OrivonIntegrations } from './installed.js'
 import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
@@ -77,6 +109,7 @@ export interface Orivon {
   readonly use: OrivonUse
   readonly pay: OrivonPay
   readonly fetch: OrivonFetch
+  readonly bare: OrivonBare
 }
 export type BindScope = 'local' | 'network'
 export interface OrivonNet {
@@ -435,6 +468,7 @@ export type {
   TunnelStream,
   TunnelOpener
 } from './integration-host.js'
+export type { OrivonBare, BarePaths, BareExit, BareWorker, BareCapability, BareWorkerCapability } from './bare.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
@@ -958,7 +992,11 @@ export const LIMITS = {
   concurrentFetches: 16,
   fetchHeadMs: 90_000,
   fetchBodyIdleMs: 300_000,
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+  barePackMaxFiles: 20_000,
+  barePackMaxBytes: 512 * 1024 * 1024,
+  bareStopGraceMs: 3000,
+  bareWorkers: 8
 } as const
 export type Limits = typeof LIMITS
 == manifest-net.ts
@@ -987,6 +1025,7 @@ export interface HttpsCapability {
   readonly connect?: readonly Pattern[]
 }
 == manifest.ts
+import type { BareCapability } from './bare.js'
 import type { DevicesCapability } from './devices.js'
 import type { EmbedCapability } from './embed.js'
 import type { Integration, IntegrationWidget } from './integrations.js'
@@ -1036,6 +1075,7 @@ export interface Capabilities {
   readonly integrations?: IntegrationsCapability
   readonly install?: InstallCapability
   readonly devices?: DevicesCapability
+  readonly bare?: BareCapability
   readonly protocols?: readonly string[]
 }
 export interface FsCapability {
@@ -1091,6 +1131,7 @@ export type CapabilityKind =
   | 'integrations.list'
   | 'install.id'
   | 'devices.hid'
+  | 'bare.worker'
 == mark.ts
 export interface OrivonMarkAttributes {
   readonly of: string

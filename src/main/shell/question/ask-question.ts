@@ -13,7 +13,8 @@ import { requestSlot } from '../../overlays/tab-slots.js'
 import { isWidgetPage } from '../../newtab/widget-pages.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion, updateQuestion } from './question-overlay.js'
-import { changedSpec, isPageKind, needsToolbar, normaliseSpec, type QuestionChange, type QuestionResult, type QuestionSpec } from './question-spec.js'
+import { exposeAskQuestion } from './question-test-seam.js'
+import { changedSpec, needsPanel, needsToolbar, normaliseSpec, type QuestionChange, type QuestionResult, type QuestionSpec } from './question-spec.js'
 
 /** Where a question goes. A tab's contents resolves to its tab; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
 export interface QuestionTarget {
@@ -55,10 +56,11 @@ export interface AskQuestionDeps {
 
 /** A message box for a question asked before any window exists. */
 async function nativeBox (spec: QuestionSpec): Promise<QuestionResult> {
-  // A box has no way to say whose dialog it is and no text box for a prompt, so a page is never answered through one.
-  if (isPageKind(spec.kind)) return { response: spec.cancelId, checkboxChecked: false }
+  // A box has no way to say whose dialog it is, no text box for a prompt and no double press, so a page's question and the
+  // highest-risk level are never answered through one.
+  if (needsPanel(spec)) return { response: spec.cancelId, checkboxChecked: false }
   const options: MessageBoxOptions = {
-    type: spec.warning === true ? 'warning' : 'question',
+    type: spec.warning === undefined || spec.warning === false ? 'question' : 'warning',
     buttons: [...spec.buttons],
     defaultId: spec.cancelId,
     cancelId: spec.cancelId,
@@ -80,7 +82,7 @@ type NavigableContents = { once: (event: EndEvent, listener: () => void) => unkn
 export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
   const nativeAnswer = deps.native ?? nativeBox
   const native = async (spec: QuestionSpec): Promise<QuestionResult> =>
-    isPageKind(spec.kind) ? { response: spec.cancelId, checkboxChecked: false } : await nativeAnswer(spec)
+    needsPanel(spec) ? { response: spec.cancelId, checkboxChecked: false } : await nativeAnswer(spec)
 
   function resolveTab (target: QuestionTarget): { window: ShellWindow, tabId: string } | undefined | 'gone' {
     if (target.window !== undefined && target.tabId !== undefined) return { window: target.window, tabId: target.tabId }
@@ -197,4 +199,5 @@ export const askQuestion: AskQuestion = async (target, spec, options) =>
 
 export function bindAskQuestion (ask: AskQuestion | undefined): void {
   bound = ask
+  exposeAskQuestion(ask === undefined ? undefined : async (spec) => await ask({}, spec))
 }

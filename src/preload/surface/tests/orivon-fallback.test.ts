@@ -173,8 +173,9 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       pay: AnyCall
       fetch: AnyCall
       web: { openContext: AnyCall, setEmbedScript: AnyCall }
+      bare: { versions: unknown, run: AnyCall, paths: AnyCall }
     }
-    const { app, site, fs, id, secrets, trust, integrations, net, use, pay, fetch, web } = surface as unknown as FallbackSurface
+    const { app, site, fs, id, secrets, trust, integrations, net, use, pay, fetch, web, bare } = surface as unknown as FallbackSurface
 
     const calls: Array<Promise<unknown>> = [
       app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }), app.clientId(),
@@ -189,7 +190,8 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       use(['BTC_0_1']), use('BTC_0_1', { groups: ['read'] }),
       pay({ amount: { value: '1', unit: 'USD' }, accepts: [] }),
       fetch('vitalik.eth'),
-      web.openContext('https://example.com'), web.setEmbedScript('x')
+      web.openContext('https://example.com'), web.setEmbedScript('x'),
+      bare.run('workers/main.js'), bare.paths()
     ]
 
     for (const call of calls) {
@@ -197,6 +199,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     }
     expect(invoke).not.toHaveBeenCalled()
     expect(sendSync).not.toHaveBeenCalled()
+    expect(bare.versions).toBeNull()
   })
 
   it('fs.readFileSync on the fallback surface throws "denied" synchronously, never calling sendSync', () => {
