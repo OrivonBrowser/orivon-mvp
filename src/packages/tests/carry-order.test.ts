@@ -21,6 +21,7 @@ afterEach(() => {
 /** Settings an earlier version kept: the person's own servers. No row is given, as before the standards have installed. */
 const inputs: CarryInputs = {
   isPrivate: false,
+  folder: '/no-profile', vault: () => ({ read: async () => ({ state: 'none' as const }), has: () => false, remove: async () => {} }), retireRows: () => {}, broker: () => undefined,
   settings: { get: (key) => ({ 'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://rpc.example.com/key', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '', 'web3.nodeLightClient': true, 'web3.lightClient': true, 'web3.lightClientCarried': false })[key], reset: () => {}, set: () => {}, loaded: () => true, onChange: () => {} },
   say: () => {},
   refuse: () => {},

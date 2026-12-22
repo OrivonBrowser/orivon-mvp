@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { callBound } from '../../../../standards/meter.js'
 import { createOfficialRegistry } from '../../../../standards/official/index.js'
-import type { ModelItem, ModelRequest } from '../../../../main/standards/model-providers/model-types.js'
+import type { ModelItem, ModelRequest } from '../../../../standards/llm/model-types.js'
 import { PLAN_ADDED_TOKENS } from '../plan-connection.js'
 import { BYTES_PER_OUTPUT_TOKEN, createOutputCut, cutUsage } from '../plan-output.js'
 

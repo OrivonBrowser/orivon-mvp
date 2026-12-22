@@ -264,8 +264,6 @@ export interface StandardRouterOptions {
   readonly askSpent?: (() => AskSpentSite | undefined) | undefined
   /** Where a call of a function a group marks `confirmEachCall` is put to the person, read at each call because what draws the question starts after the router; absent, such a call is refused `unavailable`, as nothing may publish unasked. */
   readonly confirmEach?: (() => AskConfirmEachCall | undefined) | undefined
-  /** Whether a call may go on to a provider paid for request by request after one paid for by a plan could not answer; absent, it may not. */
-  readonly fallbackToPerRequest?: (() => boolean) | undefined
   /**
    * Says whether a party's chain follows no offchain (EIP-3668) lookup: an AI agent, whose lookups are the model's choice, or a protocol integration, whose lookups are what an address
    * wrote. A read of a node (`ETH_NET_0_1.call`) in a chain whose caller or party it says so of is handed `ccipRead: false`, whichever node answers it. Read at each call, because the

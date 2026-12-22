@@ -134,9 +134,9 @@ export const LOCAL_SHEET = {
 
 export const PLAN_SHEET = {
   title: 'Connect your ChatGPT plan',
-  how: 'A tab opens with the sign-in page of the service. Sign in there, with your password manager or passkey as on any site; Orivon only sees the address the tab ends on, never your password. The tab closes when the sign-in is done.',
-  fails: 'If it does not finish, the words below say why. Close the tab and press the button again; a sign-in that was refused leaves nothing kept. A plan whose limit is spent shows that on its row, and a plan that needs a new sign-in offers it there.',
-  waiting: 'Waiting for the sign-in tab. Close the tab to cancel.',
+  how: 'Press Open the sign-in page and sign in there, with your password manager or passkey as on any site; Orivon only sees the address the tab ends on, never your password. The tab says when you can close it.',
+  fails: 'If it does not finish, the words below say why. Press Cancel and start again; a sign-in that was refused leaves nothing kept. A plan whose limit is spent shows that on its row, and a plan that needs a new sign-in offers it there.',
+  waiting: 'Waiting for the sign-in. Cancel stops it.',
   open: 'Open the sign-in page',
   connected: 'Connected your ChatGPT plan.'
 } as const

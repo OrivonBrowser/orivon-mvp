@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
   afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'tunnels', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'integrationReports', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'tunnels', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'packages', 'integrationReports', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'bareWorkers', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'pinFormat', 'promptApi', 'systemSchemeApps', 'installedPins', 'secureDnsAnswering'])
@@ -462,16 +462,6 @@ describe('buildDiagnostics', () => {
   it('states how many reads each road carried, above zero only', () => {
     const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: { pinned: 3, 'inside-proxy': 1, server: 0 } } }).webFetch
     expect(stated.roads).toEqual({ pinned: 3, 'inside-proxy': 1 })
-  })
-
-  it('states the refusals of the hosted roads by road and reason, above zero only, and nothing a road might have known of the server', () => {
-    const reading = { models: { 'connected-inside': 2 }, 'sign-in': { proxy: 3 } }
-    // A reader that still knows the road the pinning service had, which a pinning service no longer has, cannot put it back in a report.
-    const wider = { ...reading, models: { ...reading.models, unobserved: 0 }, address: 'https://192.168.1.20/v1', 'sign-in': { ...reading['sign-in'], 'host-name': 0 }, pinning: { inside: 1 } }
-    const stated = buildDiagnostics({ ...FACTS, hostedRoads: wider }).hostedRoads
-    expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['models', 'sign-in'])
-    expect(JSON.stringify(stated)).not.toMatch(/192\.168|host-name|unobserved|pinning/)
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {

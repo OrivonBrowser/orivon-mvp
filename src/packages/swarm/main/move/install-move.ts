@@ -10,7 +10,7 @@ import { noteProblem } from '../../../../main/diagnostics/problem-hook.js'
 import { noteSecret } from '../../../../main/diagnostics/secret-scrub.js'
 import { lendHostOffer } from '../../../../main/integration-host/host-offer-hook.js'
 import { devPasswordStorage } from '../../../../main/passwords/dev-password-storage.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { SWARM_NODE_ID } from '../../integration/declaration.js'
 import { HELD_WORDS, NOT_MOVED_WORDS, NotReady, PREVIOUS_KEY_FILE, WAITING_WORDS, previousNodeOffer } from './previous-node.js'
 

@@ -1,7 +1,8 @@
 # `src/main/keyring/`: the identity seed, OS-keyring-backed or session-only
 
 **What lives here.** `seed-store.ts` generates, persists, reads back and rotates Orivon's own
-identity seed under `<userData>/identity/seed.json`. `electron-keychain.ts` hands it Electron's
+identity seed under `<userData>/identity/seed.json`. `credential-vault.ts` keeps other secrets sealed by the same
+keyring, one JSON file of ciphertext by id (the site key of the model lists, and what a one-time move into a package's page reads). `electron-keychain.ts` hands it Electron's
 real `safeStorage` and exposes the result as a
 [`Keychain`](../../broker/secrets-contracts.ts)
 ([`ADR-0033`](../../../docs/decisions/ADR-0033-an-app-may-hold-an-origin-bound-secret-in-the-os-keyring.md)).

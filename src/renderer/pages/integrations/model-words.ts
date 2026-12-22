@@ -5,7 +5,7 @@ import type { ModelRowView } from '../../../main/standards/models-view.js'
 
 export const MODELS_BLURB = 'The models that answer when a site or an AI agent asks for one. Orivon asks them in this order, top first, and a site never learns which one answered.'
 export const NO_MODELS_TITLE = 'No model is connected'
-export const NO_MODELS_HOW = 'Connect an API key, a server on this computer, your ChatGPT plan or your own Claude Code. Nothing leaves your computer until you do.'
+export const NO_MODELS_HOW = 'Connect your own Claude Code here. An API key, a server on this computer or a ChatGPT plan is connected on the page of the AI models package. Nothing leaves your computer until you do.'
 
 export type Billing = ModelRowView['billing']
 
@@ -31,13 +31,13 @@ export function clockWords (at: number, now: number): string {
 export const countWords = (value: number): string => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 /** How a connection is doing, in one line and a tone for its dot. A row that is turned off is not asked, whatever its health. */
-export function healthWords (row: Pick<ModelRowView, 'kind' | 'state' | 'words' | 'on' | 'since' | 'retryAt'>, now: number): { readonly tone: Tone, readonly words: string } {
+export function healthWords (row: Pick<ModelRowView, 'state' | 'words' | 'on' | 'since' | 'retryAt'>, now: number): { readonly tone: Tone, readonly words: string } {
   if (!row.on) return { tone: 'idle', words: 'Turned off in Nodes' }
   switch (row.state) {
     case 'connected':
       return { tone: 'ok', words: 'Connected' }
     case 'needs-sign-in': {
-      const lead = row.kind === 'chatgpt-plan' || row.kind === 'claude-code' ? 'Needs sign-in' : 'Needs a new key'
+      const lead = 'Needs sign-in'
       return { tone: 'danger', words: row.words === '' ? lead : `${lead}: ${row.words}` }
     }
     case 'usage-limit': {
@@ -66,24 +66,17 @@ export function usageWords (row: Pick<ModelRowView, 'calls' | 'inputTokens' | 'o
   return `${calls}, ${countWords(row.inputTokens)} tokens in and ${countWords(row.outputTokens)} out`
 }
 
-/** The line under a connection's name: what kind it is, how it is paid, and where it runs. */
-export function kindWords (row: Pick<ModelRowView, 'kind' | 'kindLabel' | 'billing' | 'local' | 'program'>): string {
-  const parts: string[] = [row.kindLabel, BILLING_WORDS[row.billing].label]
-  if (row.kind === 'claude-code') parts.push(row.program !== undefined && row.program.version !== '' ? `version ${row.program.version}` : 'on this computer')
-  else if (row.local) parts.push('reached directly on this computer or a home network')
-  return parts.join(' · ')
+/** The line under the name: what kind it is, how it is paid, and where it runs. */
+export function kindWords (row: Pick<ModelRowView, 'kindLabel' | 'billing' | 'program'>): string {
+  return [row.kindLabel, BILLING_WORDS[row.billing].label, row.program.version !== '' ? `version ${row.program.version}` : 'on this computer'].join(' · ')
 }
 
-/** What removing a connection drops, said before it is done. */
-export function removeWords (row: Pick<ModelRowView, 'kind' | 'name'>): string {
-  const common = 'its record of calls and its place in the order. Anything that asked for a model is answered by the next connection.'
-  if (row.kind === 'chatgpt-plan') return `Removing ${row.name} signs this browser out of your ChatGPT plan at the service and deletes the sign-in from this computer, ${common}`
-  if (row.kind === 'claude-code') return `Disconnecting ${row.name} ends the programs Orivon started, forgets the connection and ${common} Your Claude Code itself is not touched.`
-  if (row.kind === 'ollama' || row.kind === 'openai-compatible') return `Removing ${row.name} deletes its address and any key from this computer, ${common}`
-  return `Removing ${row.name} deletes its key from this computer, ${common}`
+/** What removing the connection drops, said before it is done. */
+export function removeWords (row: Pick<ModelRowView, 'name'>): string {
+  return `Disconnecting ${row.name} ends the programs Orivon started, forgets the connection and its record of calls and its place in the order. Anything that asked for a model is answered by the next connection. Your Claude Code itself is not touched.`
 }
 
-export const ROW_BUTTONS = { up: 'Move up', down: 'Move down', remove: 'Remove', disconnect: 'Disconnect', check: 'Check again', tryAgain: 'Try again now', signIn: 'Sign in again' } as const
+export const ROW_BUTTONS = { up: 'Move up', down: 'Move down', disconnect: 'Disconnect', check: 'Check again', tryAgain: 'Try again now' } as const
 
 /** Said to a screen reader after a move. */
 export const movedWords = (name: string, place: number, total: number): string => `${name} is now ${place === 1 ? 'first' : `${String(place)} of ${String(total)}`}`
@@ -106,7 +99,7 @@ export const CHOICE_WORDS = {
   effortGone: 'Not offered by this model',
   modelStale: 'The model you chose is no longer offered, so calls use the default.',
   effortStale: 'The effort you chose is not offered by the model that runs, so its own default is used.',
-  effortHelp: 'A higher effort thinks longer and uses more of the plan or key.',
+  effortHelp: 'A higher effort thinks longer and uses more of the plan.',
   detect: 'Detect again',
   detected: 'Asked Claude Code for its models again.'
 } as const
@@ -121,35 +114,11 @@ export function defaultModelWords (defaultName: string): string {
   return /^default\b/i.test(name) ? name : `${CHOICE_WORDS.modelDefault} (${name})`
 }
 
-export const FALLBACK_TITLE = 'When a plan’s limit is reached, ask a connection paid per request'
-export const FALLBACK_WORDS = 'This can cost money. A connection paid per request bills each call to your account at the service’s price, so Orivon does it only if you turn this on. Off, a call that a spent plan could not answer goes to a connection that costs nothing counted, or fails.'
-
 export const OTHERS_WORDS = (count: number): string => count === 1
   ? 'One more integration also answers, and is asked in its place in this order. It is listed under Nodes.'
   : `${String(count)} more integrations also answer, and are asked in their places in this order. They are listed under Nodes.`
 
 export const PRIVATE_WORDS = 'In a private window a connection lasts until the window closes, and nothing it records is kept.'
-export const KEYS_THIS_RUN = 'No system keyring is available, so a key is kept for this run only and asked for again after a restart.'
-
-export const KEY_SHEET = {
-  title: 'Connect an API key',
-  how: 'Orivon asks the service for its models with this key before it keeps anything. The key is encrypted by your system and kept on this computer. It is never shown again, never given to a site or an AI agent, and used only to talk to the service you pick.',
-  paid: 'Each call is billed to your account by the service.'
-} as const
-
-export const LOCAL_SHEET = {
-  title: 'Connect a server on this computer',
-  how: 'Orivon asks this server directly at the address you give, from this computer. The request never goes through your tunnel and no other service is told of it. Only localhost, 127.0.0.1 or an address on your home network, such as 192.168.1.20, is accepted.',
-  paid: 'Orivon counts nothing to pay for a server of yours.'
-} as const
-
-export const PLAN_SHEET = {
-  title: 'Connect your ChatGPT plan',
-  how: 'A tab opens with the sign-in page of the service. Sign in there, with your password manager or passkey as on any site; Orivon only sees the address the tab ends on, never your password. The tab closes when the sign-in is done.',
-  fails: 'If it does not finish, the words below say why. Close the tab and press the button again; a sign-in that was refused leaves nothing kept. A plan whose limit is spent shows that on its row, and a plan that needs a new sign-in offers it there.',
-  waiting: 'Waiting for the sign-in tab. Close the tab to cancel.'
-} as const
-
 export const CLAUDE_SHEET = {
   title: 'Connect your own Claude Code',
   how: 'Orivon uses your own Claude Code, under your plan’s terms. It starts the program you installed and signed in, with fixed settings, as you would run it yourself. It never reads, copies or keeps its sign-in, and what it answers counts against your plan’s limits.',

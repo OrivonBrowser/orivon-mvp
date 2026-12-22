@@ -19,7 +19,7 @@ import { OFFER_NOT_READY, importedAll } from '../../../../integrations/host-offe
 import type { Imported, OfferedFile } from '../../../../integrations/host-offer-wire.js'
 import { offerFailed } from '../../../../main/integration-host/host-offer.js'
 import type { HostOffer, OfferFailed, OfferMaker } from '../../../../main/integration-host/host-offer.js'
-import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import type { CredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { KEYSTORE_PATH } from '../../node/keystore.js'
 import { KEY_SECRET_NAME } from '../../node/import-offered.js'
 import { toBase64 } from '../../node/secret.js'

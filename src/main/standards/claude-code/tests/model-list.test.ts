@@ -1,6 +1,6 @@
 // test:changed reads test/integrations/claude-code-models-answer.json
 import { describe, expect, it } from 'vitest'
-import type { Catalogue } from '../../model-providers/model-lists.js'
+import type { Catalogue } from '../../model-providers/rows.js'
 import { parseModels } from '../detect-models.js'
 import type { Detection } from '../detect-models.js'
 import { CLAUDE_MODELS, DEFAULT_MODEL_ID, DETECTED_CONTEXT_TOKENS, DETECTED_OUTPUT_TOKENS, DETECT_RETRY_MS } from '../limits.js'

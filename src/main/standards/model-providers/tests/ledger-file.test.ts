@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createCallLedger } from '../call-ledger.js'
 import { ledgerFile } from '../ledger-file.js'
-import { NOW } from './provider-support.js'
+
+const NOW = 1_800_000_000_000
 
 const ENTRY = { at: NOW, caller: 'https://bisq.eth', provider: 'model-0123456789ab', model: 'small', destination: 'https://api.example.test', inputTokens: 5, outputTokens: 2, outcome: 'end' as const }
 const folder = (): string => mkdtempSync(join(tmpdir(), 'orivon-ledger-file-'))

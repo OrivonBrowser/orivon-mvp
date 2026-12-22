@@ -14,7 +14,7 @@ import { createSwarmPublisher } from '../publisher.js'
 import { SwarmPublishStats } from '../stats.js'
 import { fail } from '../../../../broker/errors.js'
 import { useErrorMakers } from '../words.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
 
 useErrorMakers({ refusal: (reason) => fail('invalid', reason), unavailable: (words) => fail('unavailable', words) })
 

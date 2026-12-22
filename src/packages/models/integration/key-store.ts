@@ -13,7 +13,8 @@ export interface KeyStore {
   persistent: () => Promise<boolean>
 }
 
-const nameOf = (id: string): string => `key:${id}`
+/** The name the sealed key of connection `id` is kept under. */
+export const keyName = (id: string): string => `key:${id}`
 const toBase64 = (bytes: Uint8Array): string => { let text = ''; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text) }
 const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
 
@@ -22,11 +23,11 @@ export function createKeyStore ({ secrets, kept }: { readonly secrets: OrivonSec
   const persistent = async (): Promise<boolean> => await secrets.available().catch(() => false)
   return {
     persistent,
-    has: (id) => unsealed.has(id) || kept.get(nameOf(id)) !== null,
+    has: (id) => unsealed.has(id) || kept.get(keyName(id)) !== null,
     async get (id) {
       const held = unsealed.get(id)
       if (held !== undefined) return held
-      const sealed = kept.get(nameOf(id))
+      const sealed = kept.get(keyName(id))
       if (sealed === null) return undefined
       try {
         return new TextDecoder().decode(await secrets.decrypt(fromBase64(sealed)))
@@ -37,10 +38,10 @@ export function createKeyStore ({ secrets, kept }: { readonly secrets: OrivonSec
     async put (id, key) {
       try {
         if (await persistent()) {
-          kept.set(nameOf(id), toBase64(await secrets.encrypt(new TextEncoder().encode(key))))
+          kept.set(keyName(id), toBase64(await secrets.encrypt(new TextEncoder().encode(key))))
           unsealed.delete(id)
         } else {
-          kept.remove(nameOf(id))
+          kept.remove(keyName(id))
           unsealed.set(id, key)
         }
         return true
@@ -50,7 +51,7 @@ export function createKeyStore ({ secrets, kept }: { readonly secrets: OrivonSec
     },
     remove (id) {
       unsealed.delete(id)
-      kept.remove(nameOf(id))
+      kept.remove(keyName(id))
     }
   }
 }

@@ -8,7 +8,7 @@
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
-import { modelsSlot } from '../registry-models.js'
+import { modelCallsSlot } from '../registry-models.js'
 import { extensionsPath, integrationEntryPath } from '../pages/internal-pages.js'
 import { webFetchSlot } from '../registry-web-fetch.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
@@ -471,7 +471,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     },
 
     forgetModelCalls (origin) {
-      modelsSlot.get(ctx)?.forgetCallsOf(origin)
+      modelCallsSlot.get(ctx)?.forgetCallsOf(origin)
     },
 
     forgetWebReads (origin) {

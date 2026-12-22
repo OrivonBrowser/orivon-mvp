@@ -18,8 +18,6 @@ export const SOURCE_WAIT_MS = 5_000
 export interface FaceDeps {
   /** The key the ids of unknown models are made from (`site-key.ts`). */
   readonly key: () => Promise<Uint8Array>
-  /** The person's setting: may a call a plan could not answer go on to a connection paid per request. */
-  readonly allowPerRequest: () => boolean
 }
 
 /** What one call of a site shares among the providers it walks: who asks, the rule about who pays, and what each provider has listed. */
@@ -161,7 +159,7 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     providersFor (code, caller) {
       const providers = inner.providersFor(code, caller)
       if (code !== MODEL_CODE || caller === undefined || isOwnCaller(caller)) return providers
-      const round: Round = { caller, providers, walk: paymentWalk(deps.allowPerRequest), lists: new Map() }
+      const round: Round = { caller, providers, walk: paymentWalk(), lists: new Map() }
       return providers.map((provider) => facing(provider, round))
     }
   }

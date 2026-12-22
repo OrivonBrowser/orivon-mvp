@@ -1,7 +1,7 @@
 // The key the ids of unknown models are made from, so that two sites cannot match their lists by them: 32 random bytes, kept in the credential vault
 // beside the keys of the connections and read the same way.
 import { randomBytes } from 'node:crypto'
-import type { CredentialVault } from '../model-providers/credential-vault.js'
+import type { CredentialVault } from '../../keyring/credential-vault.js'
 
 /** The vault entry of the key. A connection's id never has this form. */
 export const SITE_KEY_ID = 'site-model-ids'

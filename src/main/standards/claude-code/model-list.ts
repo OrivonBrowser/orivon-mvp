@@ -1,7 +1,7 @@
 // The models of the person's Claude Code as the browser keeps them: what the program said it offers (`detect-models.ts`), or the fixed fallback list
 // when it did not, the id a request that names no model runs with, the effort a model may be given, and the keeping of the answer per program
 // (its path and its version). Plain TypeScript: the question, the library's catalogue of limits and the clock are handed in.
-import type { Catalogue } from '../model-providers/model-lists.js'
+import type { Catalogue } from '../model-providers/rows.js'
 import type { ModelEntry } from '../model-providers/model-types.js'
 import type { Detection, DetectedModel, DetectionFailure } from './detect-models.js'
 import { CLAUDE_MODELS, DEFAULT_MODEL_ID, DETECT_RETRY_MS, DETECTED_CONTEXT_TOKENS, DETECTED_OUTPUT_TOKENS } from './limits.js'

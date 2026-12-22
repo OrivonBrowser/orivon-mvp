@@ -14,7 +14,6 @@ import type { ModelRun } from './model-support.js'
 /** Opens the Models page and returns it drawn: its buttons are there and the list has been read. */
 export async function openModels (run: ModelRun): Promise<Page> {
   const page = await openIntegrations(run.app, run.chrome, '/models')
-  await page.waitForSelector('.models .models-add button')
   await page.waitForSelector('.models .empty-state:not([hidden]), .models .model-row')
   return page
 }

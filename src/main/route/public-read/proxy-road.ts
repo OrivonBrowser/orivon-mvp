@@ -4,7 +4,7 @@
 // and connects, so what a read reaches through one is what the proxy can reach: when the proxy sits on this computer or a local network that is the person's
 // own network, and nothing of the page's address can be judged from here. This judges the proxy's host with the fence every address of a read passes, and a
 // read is refused before any request when one is inside. Electron-free: the answer and the resolver are handed in by the installers (`session-ledger.ts`,
-// `../../standards/install-web-fetch.ts`, `../install-hosted-roads.ts`).
+// `../../standards/install-web-fetch.ts`).
 import { checkUrl, type FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 import { isFoundName, type IsFoundName } from '../found-names.js'
 

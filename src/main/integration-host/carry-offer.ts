@@ -17,7 +17,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { MAX_OFFERED_FILES, OFFER_NOT_READY, importedAll } from '../../integrations/host-offer-wire.js'
 import type { Imported, OfferedFile } from '../../integrations/host-offer-wire.js'
 import type { SecretCarry } from '../shipped-bundle/packet.js'
-import type { CredentialVault } from '../standards/model-providers/credential-vault.js'
+import type { CredentialVault } from '../keyring/credential-vault.js'
 import { offerFailed } from './host-offer.js'
 import type { HostOffer, OfferFailed, OfferMaker } from './host-offer.js'
 

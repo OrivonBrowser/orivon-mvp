@@ -10,7 +10,7 @@ import { lendCarries } from '../../../../main/integration-host/install-carries.j
 import type { HostOffer } from '../../../../main/integration-host/host-offer.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { OWN_NODE_FILE, OWN_NODE_TOKEN_ID, SWARM_NODE_ID } from '../../integration/declaration.js'
 import { TOKEN_ID, createOwnNodeKeeper } from '../../integration/own-node.js'
 import type { OwnNodeKeeper } from '../../integration/own-node.js'

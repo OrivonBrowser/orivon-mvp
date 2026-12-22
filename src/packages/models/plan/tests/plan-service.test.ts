@@ -1,224 +1,191 @@
-// The ChatGPT plan as a connection of the service: connecting it through a sign-in, signing it in again as the same account, what a removal does at
-// the service, and what the report and the Models page are told.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+// The ChatGPT plan as a connection of the package's service, over the real sign-in: connecting it, signing it in again as the same account, what a removal does at the service, and what the report and the
+// package's page are told.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPlanAuth, planAuthFetch } from '../../../../../test/integrations/plan-auth-fixture.ts'
-import type { NewBuiltIn } from '../../../../integrations/registry-edit.js'
-import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
-import type { CodeProvider } from '../../../../main/standards/standard-router.js'
-import { createCallLedger } from '../../../../main/standards/model-providers/call-ledger.js'
-import { createConnectionStore } from '../../../../main/standards/model-providers/connection-store.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
-import { createModelHealth } from '../../../../main/standards/model-providers/model-health.js'
-import { createModelService } from '../../../../main/standards/model-providers/model-service.js'
-import type { ModelPlaces } from '../../../../main/standards/model-providers/model-service.js'
+import { FAILURE_WORDS } from '../../../../standards/llm/failure-words.js'
+import { createConnectionStore } from '../../integration/connection-store.js'
+import { createEngine } from '../../integration/engine-adapter.js'
+import { createKeyStore } from '../../integration/key-store.js'
+import { createModelHealth } from '../../integration/model-health.js'
+import { createPlan } from '../../integration/plan-adapter.js'
+import type { PlanPort } from '../../integration/plan-port.js'
+import { factsOf } from '../../integration/report.js'
+import { createModelService } from '../../integration/service.js'
+import { memoryText } from '../../integration/tests/support.js'
+import { createUsageRecord } from '../../integration/usage-record.js'
+import { modelsState } from '../../integration/view.js'
 import { PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS } from '../plan-connection.js'
-import { createPlanFlow } from '../plan-flow.js'
-import type { SignInTab } from '../plan-flow.js'
-import { createHostIdentity } from '../plan-host-id.js'
-import { createPlanSessions } from '../plan-sessions.js'
-import { createRedirectTab } from '../plan-redirect.js'
-import { NOW, fakeRunner } from '../../../../main/standards/model-providers/tests/provider-support.js'
-import { fakeNet, requestFor } from './plan-support.js'
+import { planRequestBody } from '../plan-request.js'
+import { fakeNet, fakeSecrets, requestFor } from './plan-support.js'
 
-let dir: string
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'orivon-plan-service-'))
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-})
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
-  vi.restoreAllMocks()
-})
+const NOW = 1_800_000_000_000
+const SECRETS = /access-|refresh-|oaiapp_|user-fixture/
 
-function rig (over: { tab?: (auth: ReturnType<typeof createPlanAuth>) => SignInTab, plan?: boolean, dir?: string } = {}) {
-  const folder = over.dir ?? dir
-  const auth = createPlanAuth(() => NOW)
-  const wire = planAuthFetch(auth).fetch
-  const vault = createCredentialVault({ path: join(folder, 'credentials.json'), storage: createFakeKeyring() })
-  const sessions = createPlanSessions({ vault, fetch: wire, now: () => NOW })
-  const fake = fakeNet()
-  const approving = createRedirectTab({ net: fake.net, openPage: (url) => { void fake.send(requestFor(auth.redirectFor(url))) } })
-  const flow = createPlanFlow({ fetch: wire, host: createHostIdentity(vault), tab: over.tab?.(auth) ?? approving, now: () => NOW })
-  const providers = new Map<string, CodeProvider>()
-  const rows = new Map<string, NewBuiltIn>()
-  const places: ModelPlaces = {
-    addProvider: (provider) => { providers.set(provider.id, provider) },
-    removeProvider: (id) => { providers.delete(id) },
-    bind: () => () => {},
-    seedRows: (made) => { for (const row of made) rows.set(row.id, row) },
-    retireRows: (ids) => { for (const id of ids) rows.delete(id) }
+beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {}) })
+afterEach(() => { vi.restoreAllMocks() })
+
+interface Over {
+  /** The sign-in's answer never comes. */
+  readonly silent?: boolean
+  readonly plan?: boolean
+  readonly from?: { readonly kept: ReturnType<typeof memoryText>, readonly auth: ReturnType<typeof createPlanAuth> }
+}
+
+function rig (over: Over = {}) {
+  const auth = over.from?.auth ?? createPlanAuth(() => NOW)
+  const kept = over.from?.kept ?? memoryText()
+  const secrets = fakeSecrets()
+  const net = fakeNet()
+  const made = createPlan({ net: net.net, secrets, kept, fetch: planAuthFetch(auth).fetch, now: () => NOW })
+  const engine = createEngine({ planRequest: planRequestBody, now: () => NOW })
+  const store = createConnectionStore({ kinds: engine.kinds, kept, now: () => NOW })
+  const keys = createKeyStore({ secrets, kept })
+  const health = createModelHealth(() => NOW, FAILURE_WORDS)
+  const usage = createUsageRecord({ kept, now: () => NOW })
+  const plan: PlanPort | undefined = over.plan === false ? undefined : made
+  const shared = { engine, store, keys, health, usage, fetchFor: () => async () => new Response('{}'), ...(plan === undefined ? {} : { plan }) }
+  const service = createModelService({ ...shared, now: () => NOW, changed: () => {} })
+  /** Starts a sign-in and, unless the answer is silent, sends the browser back to the listener as the person approving does. Resolves with how it ended. */
+  async function signIn (id?: string): Promise<ReturnType<typeof service.signInState>> {
+    await service.signIn(id)
+    const state = service.signInState()
+    if (state.status === 'waiting' && over.silent !== true) await net.send(requestFor(auth.redirectFor(state.url)))
+    await vi.waitFor(() => { expect(service.signInState().status).not.toBe('waiting') })
+    return service.signInState()
   }
-  const health = createModelHealth(() => NOW)
-  const service = createModelService({
-    store: createConnectionStore({ path: join(folder, 'connections.json'), now: () => NOW }),
-    vault, ledger: createCallLedger({ now: () => NOW }), health, runner: fakeRunner(), places,
-    fetchFor: () => globalThis.fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), now: () => NOW,
-    // The core's service knows its own list of failures; the package's has two more (the listener's).
-    ...(over.plan === false ? {} : { plan: { sessions, flow: flow as NonNullable<Parameters<typeof createModelService>[0]['plan']>['flow'] } })
-  })
-  return { service, auth, sessions, health, vault, providers, rows, folder }
+  return { auth, kept, store, health, service, plan: made, shared, signIn }
+}
+
+async function connected (r = rig()): Promise<{ r: ReturnType<typeof rig>, id: string }> {
+  expect(await r.signIn()).toEqual({ status: 'done' })
+  return { r, id: r.store.list()[0]?.id ?? '' }
 }
 
 describe('connecting the plan', () => {
-  it('keeps the plan as a connection paid by a plan, with the sign-in in the vault and no secret anywhere else', async () => {
-    const r = rig()
-    const result = await r.service.connectChatGpt()
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    const { connection } = result
-    expect(connection).toMatchObject({ kind: PLAN_KIND, name: 'ChatGPT plan', billing: 'subscription', local: false, state: 'connected' })
-    expect(connection.models.map((model) => model.id)).toEqual(PLAN_MODELS.map((model) => model.id))
-    expect(r.providers.get(connection.id)).toMatchObject({ billing: 'subscription', codes: ['LLM_0_1'] })
-    expect(r.rows.get(`builtin:${connection.id}`)).toMatchObject({ note: 'paid by a plan', key: 'LLM_0_1' })
-    const descriptions = readFileSync(join(r.folder, 'connections.json'), 'utf8')
-    expect(descriptions).toContain(PLAN_ADDRESS)
-    expect(descriptions).not.toMatch(/access-|refresh-|oaiapp_|user-fixture/)
-    const vaultFile = readFileSync(join(r.folder, 'credentials.json'), 'utf8')
-    expect(vaultFile).not.toMatch(/access-|refresh-|oaiapp_|user-fixture/)
-    expect(JSON.stringify(result)).not.toMatch(/access-|refresh-|oaiapp_|user-fixture/)
-    expect(await r.sessions.signedIn(connection.id)).toBe(true)
+  it('keeps the plan as a connection paid by a plan, with the sign-in sealed and no secret anywhere else', async () => {
+    const { r, id } = await connected()
+    expect(r.store.list()).toEqual([expect.objectContaining({ kind: PLAN_KIND, name: 'ChatGPT plan', billing: 'subscription', baseUrl: PLAN_ADDRESS })])
+    expect(r.store.list()[0]?.models.map((model) => model.id)).toEqual(PLAN_MODELS.map((model) => model.id))
+    expect(JSON.stringify([...r.kept.held])).not.toMatch(SECRETS)
+    const state = await modelsState(r.shared, r.service, r.service.signInState())
+    expect(JSON.stringify(state)).not.toMatch(SECRETS)
+    expect(await r.plan.subjectOf(id)).toBe('user-fixture-1')
   })
 
-  it('is refused for a sign-in that did not complete, and keeps nothing', async () => {
-    const closed = rig({ tab: () => ({ open: async () => undefined }) })
-    expect(await closed.service.connectChatGpt()).toEqual({ ok: false, reason: 'sign-in', failure: 'cancelled' })
-    expect(closed.service.connections()).toEqual([])
+  it('is refused for a sign-in that did not complete or lacks what it must grant, and keeps nothing', async () => {
     const lacking = rig()
     lacking.auth.grant = 'openid profile email offline_access resource.invoke'
-    expect(await lacking.service.connectChatGpt()).toEqual({ ok: false, reason: 'sign-in', failure: 'scope' })
-    expect(lacking.service.connections()).toEqual([])
+    expect(await lacking.signIn()).toMatchObject({ status: 'failed' })
+    expect(lacking.store.list()).toEqual([])
+    const given = rig({ silent: true })
+    await given.service.signIn(undefined)
+    given.service.cancelSignIn()
+    await vi.waitFor(() => { expect(given.service.signInState()).toEqual({ status: 'none' }) })
+    expect(given.store.list()).toEqual([])
   })
 
   it('is one connection for one account: a second sign-in of the same account keeps nothing and revokes what it got', async () => {
-    const r = rig()
-    await r.service.connectChatGpt()
-    expect(await r.service.connectChatGpt()).toEqual({ ok: false, reason: 'already' })
-    expect(r.service.connections()).toHaveLength(1)
-    expect(r.auth.revoked).toHaveLength(1)
-    expect(r.auth.revoked[0]).toBe(r.auth.lastRefresh())
+    const { r } = await connected()
+    expect(await r.signIn()).toEqual({ status: 'failed', words: 'that account is already connected' })
+    expect(r.store.list()).toHaveLength(1)
+    expect(r.auth.revoked).toEqual([r.auth.lastRefresh()])
   })
 
-  it('cannot be made where there is no tab to sign in on, and cannot be made as a key', async () => {
+  it('cannot be made where there is no way to sign in, and cannot be made as a key', async () => {
     const none = rig({ plan: false })
-    expect(await none.service.connectChatGpt()).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await none.service.signIn(undefined)).toMatchObject({ ok: false, reason: 'unavailable' })
     const r = rig()
-    expect(await r.service.add({ kind: PLAN_KIND, name: 'ChatGPT plan' }, 'sk-a-key')).toEqual({ ok: false, reason: 'invalid' })
-    expect(r.service.connections()).toEqual([])
+    expect(await r.service.add({ kind: PLAN_KIND, name: 'ChatGPT plan', key: 'sk-a-key' })).toMatchObject({ ok: false, reason: 'invalid' })
+    expect(r.store.list()).toEqual([])
   })
 
   it('is kept across a restart, signed in, with the same account', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
-    const next = rig({ dir: r.folder })
-    next.service.start()
-    expect(next.service.connections().map((connection) => connection.id)).toEqual([made.connection.id])
-    expect(next.service.connections()[0]?.state).toBe('connected')
-    expect(await next.sessions.subjectOf(made.connection.id)).toBe('user-fixture-1')
-    expect(await next.sessions.accessFor(made.connection.id)).toBe(r.auth.lastAccess())
+    const { r, id } = await connected()
+    const next = rig({ from: r })
+    await next.plan.warm([id])
+    expect(next.store.list().map((connection) => connection.id)).toEqual([id])
+    expect(next.plan.signInState(id)).toBe('signed-in')
+    expect(await next.plan.subjectOf(id)).toBe('user-fixture-1')
+    expect(await next.plan.accessFor(id)).toBe(r.auth.lastAccess())
   })
 })
 
 describe('a plan whose sign-in is gone', () => {
   it('says it needs a sign-in once the records are read, before it is first asked', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
-    await r.vault.put(made.connection.id, JSON.stringify({ v: 1, clientId: 'oaiapp_fixture0001', subject: 'user-fixture-1' }))
-    const next = rig({ dir: r.folder })
-    next.service.start()
-    await vi.waitFor(() => { expect(next.service.connections()[0]?.state).toBe('needs-sign-in') })
-    expect(next.service.statuses()[0]).toMatchObject({ kind: PLAN_KIND, state: 'needs-sign-in', reason: 'auth', signIn: 'signed-out' })
+    const { r, id } = await connected()
+    r.kept.remove(`plan:${id}`)
+    const next = rig({ from: r })
+    await next.plan.warm([id])
+    const state = await modelsState(next.shared, next.service, next.service.signInState())
+    expect(state.rows[0]).toMatchObject({ kind: PLAN_KIND, state: 'needs-sign-in', reason: 'auth' })
   })
 
   it('is signed in again as the client the service issued, and only as the same account; the connection stays the same', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
-    const { id } = made.connection
+    const { r, id } = await connected()
     r.health.failed(id, 'auth')
-    const again = await r.service.signInAgain(id)
-    expect(again.ok).toBe(true)
+    expect(await r.signIn(id)).toEqual({ status: 'done' })
     expect(r.auth.authorizations.at(-1)?.clientId).toBe('oaiapp_fixture0001')
-    expect(r.service.connections()[0]).toMatchObject({ id, state: 'connected' })
-    expect(r.service.connections()).toHaveLength(1)
+    expect(r.health.stateOf(id)).toBe('connected')
+    expect(r.store.list().map((connection) => connection.id)).toEqual([id])
   })
 
   it('does not take the sign-in of another account in the place of the account the connection is of', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
+    const { r, id } = await connected()
     const before = r.auth.lastRefresh()
-    vi.spyOn(r.sessions, 'subjectOf').mockResolvedValue('another-account')
-    expect(await r.service.signInAgain(made.connection.id)).toEqual({ ok: false, reason: 'sign-in', failure: 'identity' })
+    vi.spyOn(r.plan, 'subjectOf').mockResolvedValue('another-account')
+    expect(await r.signIn(id)).toEqual({ status: 'failed', words: 'that is another account than this connection\'s' })
     expect(r.auth.revoked).toEqual([r.auth.lastRefresh()])
     expect(r.auth.lastRefresh()).not.toBe(before)
   })
 
   it('is no sign-in for a connection that is not a plan', async () => {
-    const r = rig()
-    expect(await r.service.signInAgain('model-ffffffffffff')).toEqual({ ok: false, reason: 'invalid' })
+    expect(await rig().service.signIn('model-ffffffffffff')).toMatchObject({ ok: false, reason: 'invalid' })
   })
 })
 
 describe('removing the plan', () => {
   it('revokes the refresh token at the service, then deletes it with the connection, and a restart does not bring it back', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
+    const { r, id } = await connected()
     const refresh = r.auth.lastRefresh()
-    expect(await r.service.remove(made.connection.id)).toBe(true)
+    expect(await r.service.remove(id)).toEqual({ ok: true })
     expect(r.auth.revoked).toEqual([refresh])
     expect(r.auth.isLive(refresh)).toBe(false)
-    expect(r.vault.has(made.connection.id)).toBe(false)
-    expect(r.service.connections()).toEqual([])
-    expect(r.providers.size).toBe(0)
-    const next = rig({ dir: r.folder })
-    next.service.start()
-    expect(next.service.connections()).toEqual([])
+    await vi.waitFor(() => { expect(r.kept.held.has(`plan:${id}`)).toBe(false) })
+    expect(rig({ from: r }).store.list()).toEqual([])
   })
 
   it('still removes it, and says so in the log, when the service could not be asked to revoke', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
-    vi.spyOn(r.sessions, 'revoke').mockResolvedValue(false)
-    expect(await r.service.remove(made.connection.id)).toBe(true)
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('could not be revoked'))
-    expect(r.vault.has(made.connection.id)).toBe(false)
+    const { r, id } = await connected()
+    vi.spyOn(r.plan, 'revoke').mockResolvedValue(false)
+    expect(await r.service.remove(id)).toEqual({ ok: true })
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('could not be revoked'))
+    expect(r.store.list()).toEqual([])
+    await vi.waitFor(() => { expect(r.kept.held.has(`plan:${id}`)).toBe(false) })
   })
 })
 
 describe('what is told of the plan', () => {
-  it('is the kind, the state, the failure kind and whether it is signed in: no account, token, code or address', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
-    const [status] = r.service.statuses()
-    expect(status).toMatchObject({ kind: PLAN_KIND, billing: 'subscription', local: false, state: 'connected', reason: '', signIn: 'signed-in', calls: 0 })
-    expect(JSON.stringify(status)).not.toMatch(/access-|refresh-|oaiapp_|user-fixture|openai\.com|ChatGPT/)
+  it('is the kind, the billing, the state and fixed words: no account, token, code or address', async () => {
+    const { r, id } = await connected()
+    const facts = factsOf({ ...r.shared, connections: r.store.list() }, true)
+    expect(facts).toMatchObject({ 'c1.kind': PLAN_KIND, 'c1.billing': 'subscription', 'c1.state': 'connected', 'c1.calls': 'none' })
+    expect(JSON.stringify(facts)).not.toMatch(SECRETS)
+    expect(JSON.stringify(facts)).not.toContain(id)
+    expect(JSON.stringify(facts)).not.toMatch(/openai\.com|ChatGPT/)
   })
 
   it('says a plan that is spent is at its usage limit, and lets it be tried again', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
-    r.health.failed(made.connection.id, 'usage-limit')
-    expect(r.service.connections()[0]).toMatchObject({ state: 'usage-limit', reason: 'usage-limit' })
-    expect(r.health.paused(made.connection.id)).toBe(true)
-    r.service.resume(made.connection.id)
-    expect(r.health.paused(made.connection.id)).toBe(false)
+    const { r, id } = await connected()
+    r.health.failed(id, 'usage-limit')
+    expect((await modelsState(r.shared, r.service, r.service.signInState())).rows[0]).toMatchObject({ state: 'usage-limit', reason: 'usage-limit' })
+    expect(r.health.paused(id)).toBe(true)
+    r.service.resume(id)
+    expect(r.health.paused(id)).toBe(false)
   })
 
   it('is a connection that needs a sign-in where the browser has no way to sign in', async () => {
-    const r = rig()
-    const made = await r.service.connectChatGpt()
-    if (!made.ok) throw new Error('refused')
-    const bare = rig({ dir: r.folder, plan: false })
-    bare.service.start()
-    expect(bare.service.connections()[0]).toMatchObject({ state: 'needs-sign-in', reason: 'auth' })
+    const { r } = await connected()
+    const bare = rig({ from: r, plan: false })
+    expect((await modelsState(bare.shared, bare.service, bare.service.signInState())).rows[0]).toMatchObject({ state: 'needs-sign-in', reason: 'auth' })
   })
 })

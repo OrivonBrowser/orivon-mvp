@@ -19,6 +19,6 @@ Crypto and `orivon.*`; no file imports Node or Electron.
 **The page that hosts it** gives the flow `orivon.net`, a way to show the person the sign-in page, and an `AbortSignal` for giving the sign-in up: closing that
 page's tab says nothing to the listener, which otherwise waits ten minutes.
 
-**May depend on** `contracts/`, `standards/` and the model types and failure kinds of `main/standards/model-providers/`, which are pure. **Never** `node:`, `electron` or another package.
+**May depend on** `contracts/`, `standards/` and the engine's guarded `fetch` and kinds (`../engine/`), which are pure. **Never** `node:`, `electron` or another package.
 
 `tests/plan-provider.test.ts` and `tests/plan-service.test.ts` run these sessions under core's provider and service.

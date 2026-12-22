@@ -1,11 +1,11 @@
 // The model calls an AI agent made, as a report states them: how many, by the kind of connection that answered, the model and how each ended, with
 // the tokens they used. A group is a kind and a model; nothing says which agent asked, which connection, which address, or what was asked or answered.
 import { NO_MODEL, UNLISTED_MODEL } from '../standards/model-providers/call-ledger.js'
-import { CONNECTION_KINDS } from '../standards/model-providers/connection-kinds.js'
+import { CONNECTION_KINDS } from '../standards/model-providers/rows.js'
 import { FAILURE_KINDS } from '../standards/model-providers/failure-kinds.js'
 
 export const CLAUDE_CODE_KIND = 'claude-code'
-/** The words a group names its connection by: the kinds of connection this build speaks, and the program on this computer. Any other is `other`. */
+/** The words a group names its connection by: the kinds of connection, and the program on this computer. Any other is `other`. */
 export const PROVIDER_WORDS: readonly string[] = [...CONNECTION_KINDS, CLAUDE_CODE_KIND]
 /** How a call can end: the stop of the answer, a failure kind (`failure-kinds.ts`), or a request refused before it was sent. */
 export const MODEL_CALL_OUTCOMES: readonly string[] = ['end', 'tool', 'length', 'refused', 'cancelled', ...FAILURE_KINDS, 'invalid']

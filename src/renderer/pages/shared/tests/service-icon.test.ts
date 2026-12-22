@@ -7,7 +7,6 @@ import { BUILTIN_PACKAGES } from '../../../../main/integrations/builtins/package
 import { builtinEnv } from '../../../../main/integrations/seed-builtins.js'
 import type { PacketContent } from '../../../../main/shipped-bundle/packet.js'
 import { PREINSTALLED_PACKETS } from '../../../../packages/preinstalled.js'
-import { MODEL_KIND_MARKS } from '../../../../main/standards/models-view.js'
 import { SERVICE_MARKS, serviceMark, vettedIcon } from '../service-icon.js'
 
 const FOLDER = new URL('../../../assets/integrations/', import.meta.url)
@@ -16,7 +15,8 @@ const files = readdirSync(FOLDER).filter((name) => name !== 'README.md')
 const named = new Set([
   ...describeBuiltins(builtinEnv()).flatMap((row) => row.icon === undefined ? [] : [row.icon]),
   ...BUILTIN_PACKAGES.flatMap((each) => each.mark === undefined ? [] : [each.mark]),
-  ...Object.values(MODEL_KIND_MARKS)
+  // The row of the person's Claude Code on the Models page (`models-view.ts`), and the services the AI models package connects, whose marks stay bundled so that no added integration passes for one (`icon-vetting.ts`).
+  'claude', 'openai', 'anthropic', 'gemini', 'xai', 'openrouter', 'ollama'
 ])
 
 /** The words of every name the packages the build ships declare (the manifest's and each integration's): a mark whose id is one of them stands for a service the build ships. */

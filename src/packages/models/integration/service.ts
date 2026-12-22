@@ -120,6 +120,8 @@ export function createModelService (deps: ServiceDeps): ModelService {
       forget(made.connection.id)
       return no('not-kept')
     }
+    // The store's own change was told before the key was kept, so the state told then says the connection has none.
+    deps.changed()
     return DONE
   }
 

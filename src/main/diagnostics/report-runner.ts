@@ -46,7 +46,6 @@ import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
 import { integrationDetails, integrationReports } from './integration-reports.js'
 import { readInstalledPinCounts } from './pin-reading.js'
-import { hostedRoadsReading } from './hosted-road-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -177,7 +176,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     integrationHosts: integrationHostsReading(),
     models: modelReadings(),
     webFetch: webFetchReading(),
-    hostedRoads: hostedRoadsReading(),
     packages: packageSections(),
     integrationReports: integrationReports(),
     loads: loadReadings(),

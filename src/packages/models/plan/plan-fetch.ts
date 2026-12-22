@@ -1,8 +1,8 @@
 // The `fetch` of a plan connection: a request the route refuses with 401 is sent once more with a renewed access token, unless another renewal has
 // already replaced the one it carried. A sign-in that cannot be renewed leaves the 401 as the answer (the person must sign in again), and a service
 // that could not be asked for a renewal is a network failure, never a sign-out.
-import { failureKindOf } from '../../../main/standards/model-providers/failure-kinds.js'
-import type { Fetch } from '../../../main/standards/model-providers/guarded-fetch.js'
+import { failureKindOf } from '../../../standards/llm/failure-words.js'
+import type { Fetch } from '../engine/guarded-fetch.js'
 
 const BEARER = /^Bearer (.+)$/i
 

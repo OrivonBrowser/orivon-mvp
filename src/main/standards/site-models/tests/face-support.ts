@@ -82,7 +82,6 @@ export interface Rig {
   readonly face: ProviderTable
   /** The order the router asks: change it between calls. */
   order: CodeProvider[]
-  allowPerRequest: boolean
   usedBy: (principal: string) => number
 }
 
@@ -95,14 +94,13 @@ export function rig (order: CodeProvider[], over: { budget?: number, sites?: rea
   for (const site of over.sites ?? [SITE, OTHER_SITE]) use.grant(site, use.plan(site, [MODEL]), { decision: 'remembered', groups: [{ code: MODEL, groups: ['respond'], budgets: { respond: over.budget ?? 10_000_000 } }] })
   const built: Rig = {
     order,
-    allowPerRequest: false,
     usedBy: (principal) => meter.used(principal, MODEL, 'respond'),
     face: undefined as unknown as ProviderTable,
     router: undefined as unknown as Rig['router']
   }
   const inner: ProviderTable = { providersFor: (code) => code === MODEL ? built.order : [], coreFor: () => [] }
-  const face = faceTable(inner, { key: async () => await Promise.resolve(KEY), allowPerRequest: () => built.allowPerRequest })
-  const router = createStandardRouter({ registry: registry.asView(), providers: face, now: Date.now, budgets: () => use.budgets, fallbackToPerRequest: () => built.allowPerRequest })
+  const face = faceTable(inner, { key: async () => await Promise.resolve(KEY) })
+  const router = createStandardRouter({ registry: registry.asView(), providers: face, now: Date.now, budgets: () => use.budgets })
   return Object.assign(built, { face, router })
 }
 

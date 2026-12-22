@@ -89,7 +89,7 @@ describe('the sheets', () => {
 
   it('say the sign-in is the service\'s own page and what to do when it does not finish, and that paying per request may cost money', () => {
     expect(PLAN_SHEET.how).toMatch(/never your password/)
-    expect(PLAN_SHEET.fails).toMatch(/press the button again/)
+    expect(PLAN_SHEET.fails).toMatch(/Press Cancel and start again/)
     expect(FALLBACK_WORDS).toMatch(/can cost money/)
   })
 })

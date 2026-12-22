@@ -25,6 +25,7 @@ function boot (held: { loaded?: boolean } = {}) {
   const state = { loaded: held.loaded ?? true }
   const inputs: CarryInputs = {
     isPrivate: false,
+    folder: '/no-profile', vault: () => ({ read: async () => ({ state: 'none' as const }), has: () => false, remove: async () => {} }), retireRows: () => {}, broker: () => undefined,
     settings: { get: (key) => values[key], reset: () => {}, set: (key, value) => { values[key] = value }, loaded: () => state.loaded, onChange: () => {} },
     say: () => {},
     refuse: () => {},

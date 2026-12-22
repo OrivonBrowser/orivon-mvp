@@ -168,13 +168,20 @@ describe('respond, and who pays', () => {
     expect(key.asked.filter((each) => each.fn === 'respond')).toHaveLength(1)
   })
 
-  it('does not move a call from a plan that could not answer to a connection paid per request unless the person allowed it', async () => {
+  it('does not move a call from a plan that could not answer to a connection paid per request', async () => {
     const { key, plan } = pair({ plan: failsFirst(spent) })
     const rigged = rig([plan, key])
     expect(await respondOf(rigged, { model: SONNET })).toMatchObject({ items: [], error: { code: 'unavailable' } })
     expect(key.asked.filter((each) => each.fn === 'respond')).toEqual([])
-    rigged.allowPerRequest = true
-    expect((await respondOf(rigged, { model: SONNET })).items).toEqual(HELLO)
+  })
+
+  it('asks no provider that does not say how it is paid once a plan could not answer, and still asks one that costs nothing', async () => {
+    const plan = fake({ id: CLAUDE_CODE_ID, billing: 'subscription', models: [model('claude-sonnet-5-5', { known: SONNET_KNOWN })], respond: failsFirst(spent) })
+    const unsaid = fake({ id: KEY_CONNECTION, models: [model('claude-sonnet-5-5', { known: SONNET_KNOWN })] })
+    expect((await respondOf(rig([plan, unsaid]), { model: SONNET })).error).toMatchObject({ code: 'unavailable' })
+    expect(unsaid.asked.filter((each) => each.fn === 'respond')).toEqual([])
+    const free = fake({ id: KEY_CONNECTION, billing: 'none', models: [model('claude-sonnet-5-5', { known: SONNET_KNOWN })] })
+    expect((await respondOf(rig([plan, free]), { model: SONNET })).items).toEqual(HELLO)
   })
 
   it('counts a plan that refused the call itself, with no stream to give back, as missed too', async () => {

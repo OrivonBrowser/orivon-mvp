@@ -32,7 +32,7 @@ const NOW = new Date(2026, 10, 6, 15, 30).getTime()
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 const claude = (choice: Partial<ModelRowView['choice']> = {}): ModelRowView => ({
-  id: 'claude-code', kind: 'claude-code', kindLabel: 'Your Claude Code', name: 'Claude Code', billing: 'subscription', local: true, on: true, position: 1, state: 'connected', reason: '', words: '', calls: 0, inputTokens: 0, outputTokens: 0,
+  id: 'claude-code', kind: 'claude-code', kindLabel: 'Your Claude Code', name: 'Claude Code', billing: 'subscription', local: true, program: { version: '', plan: '', modelsFrom: 'not-asked', modelsFallback: '' }, on: true, position: 1, state: 'connected', reason: '', words: '', calls: 0, inputTokens: 0, outputTokens: 0,
   models: [
     { id: 'default', name: 'Default (recommended)', description: 'Opus 5.5 · Best for everyday', effortLevels: [...ALL] },
     { id: 'opus', name: 'Opus 5.5', description: 'For complex work', effortLevels: [...ALL] },
@@ -47,11 +47,11 @@ function handlers (over: Partial<ChoiceHandlers> = {}): ChoiceHandlers & { chang
   return { changes, detected, choose: (id, change) => { changes.push([id, change]) }, detect: (id) => { detected.push(id) }, detecting: () => false, refusal: () => '', ...over }
 }
 
-const drawn = (row: ModelRowView, with_: ChoiceHandlers): FakeNode => modelChoice(rowModel(row, 0, 1, NOW), with_) as unknown as FakeNode
+const drawn = (row: ModelRowView, with_: ChoiceHandlers): FakeNode => modelChoice(rowModel(row, 1, NOW), with_) as unknown as FakeNode
 
 describe('the choice drawn on a row', () => {
   it('draws nothing for a row that is not connected', () => {
-    expect(modelChoice(rowModel({ ...claude(), state: 'failing', reason: 'connection' }, 0, 1, NOW), handlers())).toBeNull()
+    expect(modelChoice(rowModel({ ...claude(), state: 'failing', reason: 'connection' }, 1, NOW), handlers())).toBeNull()
   })
 
   it('draws a labelled select for the model and one for the effort, each with its line described', () => {
@@ -95,7 +95,7 @@ describe('the choice drawn on a row', () => {
     expect(group.named('select')).toHaveLength(1)
   })
 
-  it('draws Detect again for the person’s Claude Code only, disabled while the program is asked, and asks for it when pressed', () => {
+  it('draws Detect again, disabled while the program is asked, and asks for it when pressed', () => {
     const asked = handlers()
     const button = drawn(claude(), asked).named('button')[0] as FakeNode
     expect(button.textContent).toBe('Detect again')
@@ -103,7 +103,6 @@ describe('the choice drawn on a row', () => {
     button.onclick?.()
     expect(asked.detected).toEqual(['claude-code'])
     expect((drawn(claude(), handlers({ detecting: () => true })).named('button')[0] as FakeNode).disabled).toBe(true)
-    expect(drawn({ ...claude(), kind: 'anthropic', id: 'k' }, handlers()).named('button')).toHaveLength(0)
   })
 
   it('says a choice that is gone, in a line the select is described by', () => {

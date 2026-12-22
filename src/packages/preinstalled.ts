@@ -14,6 +14,9 @@ import { ETHFS_PACKET } from './ethfs/main/index.js'
 import { EXTENSIONS_PACKET } from './extensions/main/index.js'
 import { HELIOS_FIXTURE_NODE, HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings, noteHeliosServers } from './helios/main/index.js'
 import type { HeliosInputs } from './helios/main/index.js'
+import { MODELS_PACKET } from './models/listing.js'
+import { lendModelCarry } from './models/main/index.js'
+import type { LendModelCarry } from './models/main/index.js'
 import { IPFS_PACKET } from './ipfs/listing.js'
 import { NODES_PACKET } from './nodes/main/index.js'
 import { OG_PACKET } from './og/main/index.js'
@@ -33,6 +36,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   SWARM_PACKET,
   ETHFS_PACKET,
   WEB3_PACKET,
+  MODELS_PACKET,
   THORCHAIN_PACKET,
   UNISWAP_PACKET,
   ENS_PACKET,
@@ -46,7 +50,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
 export const FIXTURE_NODE_KINDS: readonly FixtureNodeKind[] = [HELIOS_FIXTURE_NODE]
 
 /** What an earlier version kept as settings for a service that now runs as a package: each package's door says what it takes. */
-export type CarryInputs = HeliosInputs
+export type CarryInputs = HeliosInputs & LendModelCarry
 
 /**
  * Lends each package's page what an earlier version kept as settings for it. Called once, before the standards install and so before anything can start a host: a host that started before
@@ -55,6 +59,8 @@ export type CarryInputs = HeliosInputs
  */
 export function lendEarlierSettings (inputs: CarryInputs): () => void {
   lendHeliosSettings(inputs)
+  // A private session keeps and moves nothing.
+  if (!inputs.isPrivate) lendModelCarry(inputs)
   return () => {
     noteHeliosServers(inputs)
     carryHeliosSwitch(inputs)

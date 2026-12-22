@@ -1,8 +1,8 @@
 // The ChatGPT plan as a connection: the one address its route is reached at, the way it is paid for, and the models offered for it. A plan
 // connection's secret is its sign-in (`plan-sessions.ts`), never a key.
-import type { ConnectionKind } from '../../../main/standards/model-providers/connection-kinds.js'
-import { ADDED_TOKENS } from '../../../main/standards/model-providers/model-types.js'
-import type { ModelEntry } from '../../../main/standards/model-providers/model-types.js'
+import type { ConnectionKind } from '../engine/connection-kinds.js'
+import { ADDED_TOKENS } from '../../../standards/llm/model-types.js'
+import type { ModelEntry } from '../../../standards/llm/model-types.js'
 
 export const PLAN_KIND = 'chatgpt-plan' as const satisfies ConnectionKind
 /** Where the Responses route of the plan is, and the only address a plan connection is ever asked at. The ChatGPT backend is never used. */

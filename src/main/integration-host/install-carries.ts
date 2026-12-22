@@ -15,7 +15,7 @@ import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { carriedKeysOf } from '../settings/carried-settings.js'
 import { isFileCarry, isSecretCarry, isSettingCarry } from '../shipped-bundle/packet.js'
 import type { FileCarry, PacketListing, SecretCarry, SettingCarry } from '../shipped-bundle/packet.js'
-import { createCredentialVault } from '../standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../keyring/credential-vault.js'
 import { CARRY_AREA, HELD_WORDS, NOT_MOVED_WORDS, NotReady, WAITING_WORDS, carryOffer, isProfilePath, secretParts, stateFileOf } from './carry-offer.js'
 import { lendHostOffer } from './host-offer-hook.js'
 

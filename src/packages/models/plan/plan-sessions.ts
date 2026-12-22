@@ -2,8 +2,8 @@
 // token that is current, renewed when it is about to expire, and revoked when the connection is removed. Refresh tokens rotate, so a renewal is
 // one at a time for a connection: a caller that comes while one runs waits for it and uses its result, and a call that was refused renews only
 // if no other renewal has replaced the token it was refused with. Plain TypeScript: the vault, the sign-in fetch and the clock are handed in.
-import { failureError } from '../../../main/standards/model-providers/failure-kinds.js'
-import type { LibraryFetch } from '../../../main/standards/model-providers/guarded-fetch.js'
+import { failureError } from '../../../standards/llm/failure-words.js'
+import type { LibraryFetch } from '../engine/guarded-fetch.js'
 import type { PlanVault } from './plan-vault.js'
 import { discover, refreshTokens, revokeRefreshToken } from './plan-sign-in.js'
 import type { Endpoints, PlanTokens } from './plan-sign-in.js'

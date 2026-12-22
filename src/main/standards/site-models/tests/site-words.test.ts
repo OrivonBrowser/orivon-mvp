@@ -3,9 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../../broker/errors.js'
 import { FAILURE_KINDS, failureError } from '../../model-providers/failure-kinds.js'
-import { CONNECTION, build, fakeRunner, message } from '../../model-providers/tests/provider-support.js'
-import type { FakeRunner } from '../../model-providers/tests/provider-support.js'
-import { END, HELLO, MODEL, SITE, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, respondOf, rig } from './face-support.js'
+import { END, HELLO, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, respondOf, rig } from './face-support.js'
 import type { Read } from './face-support.js'
 
 /** What the words a site reads must not hold: the names of the services, of the plans and programs behind them, and of where they run. */
@@ -81,34 +79,3 @@ describe('what a site reads when a connection fails', () => {
   })
 })
 
-describe('what a site reads when the browser\'s own connections fail', () => {
-  const connection = { ...CONNECTION, models: [{ id: 'gpt-5', name: 'GPT-5', contextTokens: 400_000, outputTokens: 128_000, tools: true, images: true }] }
-
-  async function through (script: FakeRunner['script']): Promise<Read> {
-    const runner = fakeRunner()
-    runner.script = script
-    const built = await build({ connection, runner })
-    // The browser's own connection says nothing of which model it serves, so a site asks for it by the id it was offered.
-    const rigged = rig([built.provider])
-    const listed = await modelsOf(rigged) as Array<{ id: string }>
-    expect(listed).toHaveLength(1)
-    return await respondOf(rigged, { model: listed[0]?.id ?? '' })
-  }
-
-  it('names nothing when the service says the plan or the balance is spent, refuses the key or cannot be reached', async () => {
-    for (const said of ['insufficient_quota', 'subscription_sharing_usage_limit_exceeded', 'invalid_api_key', 'ECONNREFUSED', 'model_not_found', 'context_length_exceeded', 'rate_limit']) {
-      const read = await through(() => (async function * () { yield { type: 'error' as const, reason: 'error' as const, error: message('error', said) } })())
-      expect(read.error, said).toBeDefined()
-      expect(wordsOf(read), said).not.toMatch(NAMES)
-    }
-  })
-
-  it('reads the answer the connection gave, and nothing beside it', async () => {
-    const read = await through(() => (async function * () { yield { type: 'text_delta' as const, delta: 'Hello' }; yield { type: 'done' as const, reason: 'stop' as const, message: message('stop') } })())
-    expect(read.error).toBeUndefined()
-    expect(read.items).toEqual([{ type: 'text', text: 'Hello' }, { type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } }])
-    expect(Object.keys(read.final ?? {}).sort()).toEqual(['stopReason', 'usage'])
-    expect(MODEL).toBe('LLM_0_1')
-    expect(SITE).toMatch(/^https:/)
-  })
-})

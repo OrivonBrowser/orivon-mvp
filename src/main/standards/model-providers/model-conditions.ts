@@ -3,8 +3,8 @@
 // registry of conditions names no model service. Electron-free: the service comes in.
 import { failing, needsSetup } from '../../integrations/own-conditions.js'
 import type { OwnConditions } from '../../integrations/own-conditions.js'
-import { isModelRowId } from './connection.js'
-import type { RowCondition } from './model-service.js'
+import { isModelRowId } from './rows.js'
+import type { RowCondition } from './rows.js'
 
 /** What a service of model connections gives for the rows of its connections (`ModelService`, `ClaudeCodeService`). */
 export interface ModelConditionSource {
