@@ -990,6 +990,7 @@ has a line, so a capability cannot land without that decision.
 | `install.id` | `client-id-needs-the-grant`, `client-id-is-this-computers-id-for-this-site`, `client-id-needs-usage-statistics` |
 | `devices.hid` | `app-hid-undeclared-is-refused`, `app-hid-declared-opens-the-chooser`, `app-hid-device-asked-and-announced`, `app-hid-approved-device-is-remembered`, `app-hid-device-can-be-forgotten`, `website-hid-chooser-unless-blocked`, `account-devices-and-camera-are-ledger-grants` |
 | `fetch` | `orivon-fetch-needs-the-fetch-grant`, `orivon-fetch-reads-a-name-by-the-persons-priority`, `orivon-fetch-reads-a-scheme-address`, `orivon-fetch-reads-what-a-tab-shows`, `orivon-fetch-says-when-content-was-checked`, `orivon-fetch-held-content-asks-nothing`, `orivon-fetch-unserved-scheme-is-unavailable-and-asks-nothing`, `orivon-fetch-sends-no-cookies-and-ignores-cors`, `orivon-fetch-refuses-this-computer-and-the-local-network`, `orivon-fetch-follows-redirects-and-reports-the-final-address`, `orivon-fetch-streams-large-bodies-and-ranges`, `orivon-fetch-abort-closes-the-read`, `orivon-fetch-a-dropped-unread-body-frees-its-place`, `orivon-fetch-a-page-leaving-ends-its-reads`, `orivon-fetch-a-page-staying-keeps-its-reads` |
+| `native.run` | not covered: the manifest, the refusals and the install row are unit tests (`src/loader/manifest/tests/native-capability.test.ts`, `src/main/integrations/tests/native-program-node.test.ts`), and this build starts no program, so no app can count on anything yet |
 
 ## Standard code coverage
 

@@ -152,7 +152,7 @@ function checkSends (value: unknown, args: readonly Json[], path: string, errors
     const arg = args.find((each) => each.name === sends[member])
     if ((arg?.type as Json | undefined)?.kind !== 'string') errors.push(`${path}.${member}: must name an argument of this function that is text`)
   }
-  if (sends.scheme !== undefined && !(typeof sends.scheme === 'string' && SCHEME.test(sends.scheme))) errors.push(`${path}.scheme: must be a scheme, such as ipfs`)
+  if (sends.scheme !== undefined && !(typeof sends.scheme === 'string' && SCHEME.test(sends.scheme))) errors.push(`${path}.scheme: must be a scheme, such as https`)
   checkText(sends.to, `${path}.to`, 80, errors)
 }
 
