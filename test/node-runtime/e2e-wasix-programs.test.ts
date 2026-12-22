@@ -148,11 +148,14 @@ describe('a WASIX program in an app tab', () => {
     expect([client.stdout, client.code]).toEqual(['connect Permission denied\n', 1])
     const open = await run(view, MAIN, ['serve', String(LISTEN_PORT), '0.0.0.0'])
     expect([open.stdout, open.code]).toEqual(['listen Permission denied\n', 1])
-    // A loopback listener without the grant exists for the program's own family only: nothing outside can reach it.
-    await call(view, 'start', 'inner', MAIN, ['serve', String(LISTEN_PORT)])
-    await printed(view, 'inner', 'listening')
+    // A loopback listener without the grant exists for the program's own family only: its forked child reaches it, and
+    // while it still listens nothing outside does.
+    await call(view, 'start', 'inner', FORK, ['family', String(LISTEN_PORT)], { open: true })
+    await printed(view, 'inner', 'got ping\nchild ended 0\n')
     await expect(new Promise((resolve, reject) => { connect(LISTEN_PORT, '127.0.0.1', () => resolve('reached')).on('error', reject) })).rejects.toThrow('ECONNREFUSED')
-    await call(view, 'kill', 'inner', 'SIGKILL')
+    await call(view, 'write', 'inner', '\n')
+    const inner = await call(view, 'result', 'inner')
+    expect([inner.stdout, inner.code]).toEqual(['got ping\nchild ended 0\n', 0])
   }, 60_000)
 
   it('[app:wasix-kill-reaches-the-handler] hands child.kill SIGTERM to the handler the program installed', async () => {
@@ -195,13 +198,17 @@ describe('a WASIX program in an app tab', () => {
   it('[app:wasix-starts-no-os-process] starts no program of the operating system, whatever it forks and runs', async () => {
     const view = await open1()
     const before = await browserBinaries()
-    await call(view, 'start', 'held', FORK, ['wait'])
-    await printed(view, 'held', 'ready')
-    await call(view, 'start', 'forker', FORK, ['forks', '50'])
+    // Looked at while eight forked children are alive: each ends only once the program reads the line written below.
+    await call(view, 'start', 'held', FORK, ['hold', '8'], { open: true })
+    await printed(view, 'held', 'held 8')
     const during = await browserBinaries()
+    expect((await call(view, 'output', 'held'))).toBe('held 8\n')
+    await call(view, 'write', 'held', '\n')
+    expect((await call(view, 'result', 'held')).stdout).toBe('held 8\nended 8\n')
+    // And after many that came and went, one of them another program.
+    await call(view, 'start', 'forker', FORK, ['forks', '50'])
     expect((await call(view, 'result', 'forker', 40_000)).stdout).toBe('forked 50\n')
-    await call(view, 'kill', 'held', 'SIGTERM')
-    await call(view, 'result', 'held')
+    expect((await run(view, FORK, ['fork'])).stdout).toBe('child said from exec\nwaited 1 exit 0\n')
     const foreign = [...during.binaries, ...(await browserBinaries()).binaries].filter((binary) => !before.binaries.has(binary))
     expect(foreign).toEqual([])
   }, 90_000)
