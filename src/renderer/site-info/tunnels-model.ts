@@ -8,7 +8,6 @@ import { extensionsHint, tunnelHint } from './tunnel-view.js'
 import type { RouteSubject } from './route-line.js'
 import type { NymState } from '../../main/route/nym-status.js'
 import type { TunnelView as ListedTunnel } from '../../main/route/tunnel-view.js'
-import { BUILD_TUNNEL_KEY, buildLogo } from './build-tunnel.js'
 
 // What the tunnel list of the site-info popup shows, as data: one row for each tunnel a website or a Web3site kept offline can go
 // through, and the words under them. Pure, so the rows are tested without a DOM. A tunnel is drawn from what main lists of it (`TunnelView`).
@@ -26,13 +25,17 @@ export interface TunnelKind {
   readonly from?: string
 }
 
+/** The build's own tunnel: the key whose Test is worded for it, and the logo the renderer bundles for it, which main does not list. */
+const BUILD_TUNNEL_KEY = 'nym'
+const BUILD_LOGO = new URL('../assets/tunnels/nym.png', import.meta.url).href
+
 /** The row's name, logo and site, from what main lists of the tunnel. Your own address is "your proxy" in a sentence. */
 export function kindOfView (view: ListedTunnel): TunnelKind {
   return {
     id: view.key,
     name: view.name,
     who: view.key === 'socks5' ? 'your proxy' : view.name,
-    logo: view.iconUrl ?? buildLogo(view.key),
+    logo: view.iconUrl ?? (view.key === BUILD_TUNNEL_KEY ? BUILD_LOGO : null),
     ...(view.from === undefined ? {} : { from: `from ${view.from}` })
   }
 }
