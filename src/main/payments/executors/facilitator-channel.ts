@@ -268,7 +268,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, unresolved
   const memo = deps.stepsOf(facilitator, leg, input.destination)
   if (memo === undefined) return refuse('the steps of this payment are no longer at hand; ask for the payment again')
   const expected = expectedOf(leg, input.destination, asset.chainId, memo.contracts)
-  const read = readSteps(memo.steps, { from: leg.from, input: leg.input, contracts: memo.contracts, signs: memo.signs })
+  const read = readSteps(memo.steps, { from: leg.from, input: leg.input, contracts: memo.contracts, signs: memo.signs, until: leg.expiresAt })
   if (!read.ok) return refuse('the steps of this payment are not within what its quote allowed')
 
   const ports = deps.portsFor(payer.origin)

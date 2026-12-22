@@ -15,7 +15,7 @@ export const DATA_GATHERING_CODE = 'DATA_GATHERING_0_1'
 /** The code an Account answers, for the wallet alone: the browser calls it, no site and no integration can. */
 export const ACCOUNT_CODE = 'ACCOUNT_0_1'
 /** The code an installed payment facilitator answers, for the browser's payments alone: no site and no integration can call it. */
-export const FACILITATOR_CODE = 'FACILITATOR_0_1'
+export const FACILITATOR_CODE = 'FACILITATOR_0_2'
 /** The code a Crypto answers, for the wallet alone, whichever coin codes it lists: the wallet asks it for the address of a key and for what an Account signs. */
 export const CRYPTO_RULES_CODE = 'CRYPTO_RULES_0_2'
 /** The code an Address list answers, for the wallet alone: the path template of the list it offers for a coin. */

@@ -1,9 +1,9 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { THORCHAIN_ROUTERS } from '../../../wallet/eth/decoders/thorchain-router.js'
 import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
 import { encodeApprove } from '../../../wallet/eth/thorchain-calls.js'
 import { UNISWAP_DEPLOYMENTS } from '../../../wallet/eth/uniswap-contracts.js'
+import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, preparedFor, quoteFor, ROW, USDC, wireAsset } from '../executors/tests/channel-rig.js'
 import { ETH_ADDRESS, FEES, NOW, PAYEE } from '../executors/tests/rig.js'
 import { ethereumAsset } from '../../../payments/assets.js'
@@ -12,7 +12,6 @@ import { createChannelMemory, legKey, readStatus, stepsKey, stepWords } from '..
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const UNISWAP_ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
-const THORCHAIN_ROUTER = THORCHAIN_ROUTERS[0]?.contract ?? ''
 
 const sign = (to: string, value: bigint, data: string): Record<string, unknown> => ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to, value: value.toString(), data } })
 
@@ -46,10 +45,10 @@ describe('the facilitator an installed payment integration is', () => {
   it('states the gas of its signatures from the browser\'s own cap for each and the going fee, whatever the answer says of it', async () => {
     const r = channelRig()
     r.world.quote = () => [quoteFor('ETH', { network: { kind: 'gas', asset: wireAsset('ETH'), amount: '0' } })]
-    expect((await r.facilitator.quote(r.request()))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 500_000n * FEES.maxFeePerGas })
+    expect((await r.facilitator.quote(r.request()))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 700_000n * FEES.maxFeePerGas })
     r.world.from = 'DAI'
     r.world.quote = () => [quoteFor('DAI')]
-    expect((await r.facilitator.quote(r.request('DAI')))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 2n * 500_000n * FEES.maxFeePerGas })
+    expect((await r.facilitator.quote(r.request('DAI')))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 2n * 700_000n * FEES.maxFeePerGas })
   })
 
   it('offers no leg while the fee node does not answer, since the gas of its signatures could not be reserved', async () => {
@@ -84,16 +83,23 @@ describe('the facilitator an installed payment integration is', () => {
     ['a custody that is not one', { custody: 'trust-me' }],
     ['a contract that is not an address', { contracts: ['0x1234'], target: '0x1234' }],
     ['a target it did not name as a contract', { target: ATTACKER }],
-    ['Permit2 among its contracts', { contracts: [CONTRACT, PERMIT2] }],
     ['the output token among its contracts', { contracts: [CONTRACT, USDC] }],
-    ['the Uniswap router among its contracts', { contracts: [CONTRACT, UNISWAP_ROUTER] }],
-    ['the THORChain router as its target', { contracts: [THORCHAIN_ROUTER], target: THORCHAIN_ROUTER }],
+    ['Multicall3 among its contracts', { contracts: [CONTRACT, MULTICALL3] }],
     ['more signatures than a payment may need', { steps: 5 }],
     ['no signatures', { steps: 0 }]
   ])('drops a leg with %s', async (_name, over) => {
     const r = channelRig()
     r.world.quote = () => [quoteFor('ETH', over)]
     expect(await r.facilitator.quote(r.request())).toEqual([])
+  })
+
+  it.each([
+    ['Permit2', { contracts: [CONTRACT, PERMIT2] }],
+    ['a router the browser\'s decoders read', { contracts: [UNISWAP_ROUTER], target: UNISWAP_ROUTER }]
+  ])('keeps a leg that names %s, which the rules for each signature then hold', async (_name, over) => {
+    const r = channelRig()
+    r.world.quote = () => [quoteFor('ETH', over)]
+    expect(await r.facilitator.quote(r.request())).toHaveLength(1)
   })
 
   it('quotes nothing when the row is off or gone', async () => {
@@ -111,9 +117,9 @@ describe('the facilitator an installed payment integration is', () => {
     expect((await r.facilitator.quote(r.request())).length).toBeLessThanOrEqual(16)
   })
 
-  it('treats an answer that is not a list as no legs', async () => {
+  it('treats an answer that is not an object holding a list of legs as no legs', async () => {
     const r = channelRig()
-    r.world.quote = () => ({ legs: [] })
+    r.world.quote = () => ({ legs: 'none' })
     expect(await r.facilitator.quote(r.request())).toEqual([])
   })
 })

@@ -11,7 +11,7 @@ function made (entries: readonly IntegrationEntry[] = [ROW], provable = true) {
   const strikes: Array<[string, string]> = []
   const channel = createChannelFacilitators({
     entries: () => entries,
-    callInternal: () => async (principal, code, fn, args, options) => { calls.push({ principal, code, fn, args, options: { ...options } }); return [] },
+    callInternal: () => async (principal, code, fn, args, options) => { calls.push({ principal, code, fn, args, options: { ...options } }); return { legs: [] } },
     strike: (principal, reason) => { strikes.push([principal, reason]) },
     now: () => NOW,
     receiptsProvable: () => provable
@@ -31,7 +31,7 @@ describe('the installed payment integrations', () => {
     expect(facilitator?.id).toBe(ROW.id)
     await facilitator?.quote({ from: { code: 'ETH_0_1', asset: 'ETH' }, to: { code: 'ETH_0_1', asset: 'USDC' }, amount: 5n })
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, code: 'FACILITATOR_0_1', fn: 'quote', options: { provider: ROW.principal, onBehalfOf: 'https://shop.eth' } })
+    expect(calls[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, code: 'FACILITATOR_0_2', fn: 'quote', options: { provider: ROW.principal, onBehalfOf: 'https://shop.eth' } })
   })
 
   it('makes no facilitator of a row whose routes cannot be read or that has no principal', () => {

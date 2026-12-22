@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { checkQuotedLeg } from '../../../payments/check-quote.js'
+import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
+import { PayeeRefused } from '../../../payments/facilitator.js'
+import type { Facilitator, LegKey } from '../../../payments/facilitator.js'
+import type { Leg, LegRequest } from '../../../payments/types.js'
+import { createChannelFacilitator, createChannelMemory, readNextStep, readStatus } from '../facilitator-channel.js'
+import type { ChannelFacilitatorDeps } from '../facilitator-channel.js'
+import { createChannelFacilitators } from '../channel-facilitators.js'
+import { ROW } from '../executors/tests/channel-rig.js'
+
+const NOW = 1_800_000_000_000
+const INPUT = 100_000n
+const OUTPUT = 25_000_000n
+const ADDRESS = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
+const PAYEE = '0x7777777777777777777777777777777777777777'
+const USDC = ethereumAsset('mainnet', 'USDC')
+const request: LegRequest = { from: BITCOIN_ASSET, to: USDC, amount: OUTPUT }
+const row: IntegrationEntry = { ...ROW, declaration: { id: 'testswap', name: 'Test Swap', type: 'payment', legs: ['swap:BTC>USDC', 'lightning:BTC>LN'] } }
+const KEY: LegKey = { index: 7, publicKey: '02'.padEnd(66, 'a') }
+
+const quoted = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  from: { standard: 'BTC_0_1', asset: 'BTC' },
+  to: { standard: 'ETH_0_1', asset: 'USDC' },
+  mechanism: 'swap',
+  input: INPUT.toString(),
+  output: OUTPUT.toString(),
+  fee: { asset: { standard: 'BTC_0_1', asset: 'BTC' }, amount: '500' },
+  expiresAt: NOW + 60_000,
+  duration: { expected: 600, worst: 7_200 },
+  custody: 'network',
+  whoCanStop: ['network'],
+  ifItFails: 'The vault sends it back.',
+  contracts: [],
+  steps: 1,
+  shape: 'deposit',
+  memoBytes: 40,
+  feeRate: 12,
+  ...over
+})
+
+const deposit = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ kind: 'deposit', to: ADDRESS, amount: INPUT.toString(), memo: '=:ETH.USDC:0xabc', ...over })
+const prepared = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ input: INPUT.toString(), output: OUTPUT.toString(), fee: { asset: { standard: 'BTC_0_1', asset: 'BTC' }, amount: '500' }, target: ADDRESS, steps: [deposit()], keep: 'v1 note', ...over })
+
+function rig (over: Partial<ChannelFacilitatorDeps> = {}) {
+  const world = {
+    calls: [] as Array<{ fn: string, args: readonly unknown[] }>,
+    strikes: [] as string[],
+    quote: (): unknown => ({ legs: [quoted()] }),
+    prepare: (): unknown => prepared(),
+    check: (): unknown => ({})
+  }
+  const facilitator: Facilitator = createChannelFacilitator({
+    entry: () => row,
+    call: async (fn, args) => {
+      world.calls.push({ fn, args })
+      return fn === 'quote' ? world.quote() : fn === 'prepare' ? world.prepare() : world.check()
+    },
+    memory: createChannelMemory(() => NOW),
+    now: () => NOW,
+    strike: (reason) => { world.strikes.push(reason) },
+    bitcoinFeeRate: async () => 4,
+    ...over
+  })
+  const leg = async (): Promise<Leg> => {
+    const [first] = await facilitator.quote(request)
+    const checked = checkQuotedLeg(first, request, facilitator, NOW, { maxQuoteLifetimeMs: 300_000 })
+    if (!('leg' in checked)) throw new Error(`the quote was dropped: ${checked.drop}`)
+    return checked.leg
+  }
+  return { world, facilitator, leg }
+}
+
+describe('a leg paid by a Bitcoin deposit', () => {
+  it('is priced at the higher of the node\'s rate and the least the facilitator takes, with the memo\'s data output, and reads no Ether fee', async () => {
+    const r = rig({ ethereumFees: async () => null })
+    expect((await r.facilitator.quote(request))[0]?.network).toEqual({ kind: 'bitcoin', rate: 12, dataBytes: 40 })
+  })
+
+  it('is not offered while the Bitcoin node tells no rate', async () => {
+    await expect(rig({ bitcoinFeeRate: async () => null }).facilitator.quote(request)).rejects.toThrow()
+  })
+
+  it.each([
+    ['names a contract', { contracts: ['0x5555555555555555555555555555555555555555'] }],
+    ['names a target', { target: '0x5555555555555555555555555555555555555555' }],
+    ['asks for two signatures', { steps: 2 }],
+    ['states gas', { gas: [21_000] }],
+    ['states a fee rate the browser does not pay', { feeRate: 501 }],
+    ['states a memo longer than a data output', { memoBytes: 81 }],
+    ['is a calls leg that takes Bitcoin in', { shape: 'calls' }]
+  ])('is not offered when its quote %s', async (_name, over) => {
+    const r = rig()
+    r.world.quote = () => ({ legs: [quoted(over)] })
+    expect(await r.facilitator.quote(request)).toEqual([])
+  })
+
+  it('is prepared into the deposit, the note to keep and the address as its target, told the destination and no paying address', async () => {
+    const r = rig()
+    const leg = await r.leg()
+    await expect(r.facilitator.prepare(leg, { destination: PAYEE })).resolves.toMatchObject({ target: ADDRESS, deposit: { to: ADDRESS, memo: '=:ETH.USDC:0xabc', feeRate: 12 }, keep: 'v1 note' })
+    expect(r.world.calls.at(-1)?.args[1]).toEqual({ destination: PAYEE })
+    expect(r.world.calls.at(-1)?.args[0]).toMatchObject({ shape: 'deposit', memoBytes: 40, feeRate: 12, contracts: [], steps: 1 })
+  })
+
+  it.each([
+    ['another amount', { steps: [deposit({ amount: '100001' })] }],
+    ['a target that is not the address', { target: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh' }],
+    ['an Ethereum signature', { steps: [{ kind: 'sign', standard: 'ETH_0_1', request: {} }] }],
+    ['a note with a line break', { keep: 'a\nb' }],
+    ['a note that is too long', { keep: 'x'.repeat(2049) }]
+  ])('is refused, and counted, when it is prepared with %s', async (_name, over) => {
+    const r = rig()
+    const leg = await r.leg()
+    r.world.prepare = () => prepared(over)
+    await expect(r.facilitator.prepare(leg, { destination: PAYEE })).rejects.toThrow()
+    expect(r.world.strikes).toHaveLength(1)
+  })
+})
+
+describe('a leg that needs a key of the person\'s', () => {
+  it('is not offered when no key can be made', async () => {
+    const r = rig()
+    r.world.quote = () => ({ legs: [quoted({ key: true })] })
+    expect(await r.facilitator.quote(request)).toEqual([])
+  })
+
+  it('has one made at prepare, hands the facilitator its public key only, and answers it with the leg', async () => {
+    let made = 0
+    const r = rig({ takeKey: async () => { made++; return KEY } })
+    r.world.quote = () => ({ legs: [quoted({ key: true })] })
+    const leg = await r.leg()
+    expect(made).toBe(0)
+    await expect(r.facilitator.prepare(leg, { destination: PAYEE })).resolves.toMatchObject({ key: KEY })
+    expect(r.world.calls.at(-1)?.args[1]).toEqual({ destination: PAYEE, refundKey: KEY.publicKey })
+    expect(JSON.stringify(r.world.calls)).not.toContain('"index"')
+  })
+})
+
+describe('the check of a later leg\'s payee', () => {
+  it('asks with the leg and the destination, and answers nothing when the facilitator refuses nothing', async () => {
+    const r = rig()
+    const leg = await r.leg()
+    await expect(r.facilitator.checkDestination?.(leg, PAYEE)).resolves.toBeUndefined()
+    expect(r.world.calls.at(-1)).toMatchObject({ fn: 'check', args: [{ shape: 'deposit' }, PAYEE] })
+  })
+
+  it('answers the facilitator\'s words without the address they were about', async () => {
+    const r = rig()
+    const leg = await r.leg()
+    r.world.check = () => ({ refused: `${PAYEE.toUpperCase()} is a contract` })
+    await expect(r.facilitator.checkDestination?.(leg, PAYEE)).resolves.toBe('the destination is a contract')
+  })
+
+  it('refuses when the call is refused, and throws when the facilitator does not answer', async () => {
+    const r = rig()
+    const leg = await r.leg()
+    r.world.check = () => { throw fail('invalid', 'no') }
+    await expect(r.facilitator.checkDestination?.(leg, PAYEE)).resolves.toBeDefined()
+    r.world.check = () => { throw fail('timeout', 'slow') }
+    await expect(r.facilitator.checkDestination?.(leg, PAYEE)).rejects.toThrow('slow')
+  })
+
+  it('tells a refusal of the payee at prepare from a service that did not answer', async () => {
+    const r = rig()
+    const leg = await r.leg()
+    r.world.prepare = () => { throw fail('invalid', 'no') }
+    await expect(r.facilitator.prepare(leg, { destination: PAYEE })).rejects.toBeInstanceOf(PayeeRefused)
+    r.world.prepare = () => { throw fail('unavailable', 'down') }
+    await expect(r.facilitator.prepare(leg, { destination: PAYEE })).rejects.not.toBeInstanceOf(PayeeRefused)
+  })
+})
+
+describe('the status and the later step a facilitator answers', () => {
+  const id = 'ab'.repeat(32)
+
+  it('reads a return, a step that is due, an amount delivered and the proof of an invoice', () => {
+    expect(readStatus({ state: 'returned' })).toEqual({ state: 'returned' })
+    expect(readStatus({ state: 'step', words: 'Take your coins back' })).toEqual({ state: 'step', words: 'Take your coins back' })
+    expect(readStatus({ state: 'sent', proof: id.toUpperCase() })).toEqual({ state: 'sent', proof: id })
+    expect(readStatus({ state: 'sent', transaction: id, delivered: '12' })).toEqual({ state: 'sent', transaction: id, delivered: '12' })
+    expect(readStatus({ state: 'sent', delivered: '12' })).toEqual({ state: 'waiting' })
+    expect(readStatus({ state: 'waiting', words: 'a\nb' })).toEqual({ state: 'waiting' })
+  })
+
+  it('reads a spend for the person to sign and nothing else', () => {
+    const step = { kind: 'spend', standard: 'BTC_0_1', psbt: new Uint8Array([1]), ends: 'returned' }
+    expect(readNextStep(step)).toEqual({ psbt: step.psbt, ends: 'returned' })
+    for (const over of [{ kind: 'sign' }, { standard: 'ETH_0_1' }, { psbt: 'ab' }, { psbt: new Uint8Array(10_001) }, { ends: 'lost' }]) expect(readNextStep({ ...step, ...over })).toBeUndefined()
+  })
+})
+
+describe('an installed facilitator and the light client', () => {
+  const made = (provable: boolean, legs: string[]) => {
+    const offering: IntegrationEntry = { ...ROW, declaration: { id: 'x', name: 'X', type: 'payment', legs } }
+    return createChannelFacilitators({ entries: () => [offering], callInternal: () => undefined, strike: () => {}, now: () => NOW, receiptsProvable: () => provable }).create(offering, 'https://shop.eth')
+  }
+
+  it('offers a route that touches no asset of Ethereum while no receipt can be checked, and no other', () => {
+    const facilitator = made(false, ['lightning:BTC>LN', 'swap:BTC>ETH'])
+    expect(facilitator?.serves?.(BITCOIN_ASSET, { code: 'LN_0_1', asset: 'BTC' })).toBe(true)
+    expect(facilitator?.serves?.(BITCOIN_ASSET, ethereumAsset('mainnet', 'ETH'))).toBe(false)
+    expect(made(false, ['swap:BTC>ETH'])).toBeUndefined()
+  })
+})

@@ -8,6 +8,11 @@ export class FeeUnreadable extends Error {
   override readonly name = 'FeeUnreadable'
 }
 
+/** What `prepare` throws when the facilitator refused the payee or the leg itself: asking again cannot change the answer, so the leg ends. */
+export class PayeeRefused extends Error {
+  override readonly name = 'PayeeRefused'
+}
+
 /**
  * What the route planner asks of a facilitator. `quote` takes the pair and the amount and
  * nothing else, so it serves ranking and every render of the sheet without telling the

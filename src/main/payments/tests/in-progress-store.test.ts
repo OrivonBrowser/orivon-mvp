@@ -26,6 +26,11 @@ describe('the file of payments in progress', () => {
     expect(read.payments[0]?.legs[0]?.leg).toEqual(legOf(true))
   })
 
+  it('never writes the contracts a quote named', () => {
+    const named = paymentOf({ legs: [storedLeg({ leg: legOf(true, 'fake', { contracts: ['0x5555555555555555555555555555555555555555'] }) })] })
+    expect(fileText([named])).not.toContain('contracts')
+  })
+
   it('reads back the deadline of a payment, and a payment with none', () => {
     const late = paymentOf({ id: '0123456789abcdef', deadlineAt: NOW + 600_000, legs: broadcast.legs })
     expect(readFile(fileText([late, broadcast]), KNOWN).payments).toEqual([late, broadcast])

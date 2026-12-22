@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { encodeApprove, encodeDepositWithExpiry } from '../../wallet/eth/thorchain-calls.js'
 import { encodeTransfer } from '../../wallet/eth/eth-token-calls.js'
 import { PERMIT2 } from '../../wallet/eth/eth-known.js'
-import { readSteps } from '../facilitator-steps.js'
-import type { StepBounds } from '../facilitator-steps.js'
+import { encodePermit2Approve as encodePermit2 } from '../../wallet/eth/uniswap-calls.js'
+import { readDeposit, readSteps } from '../facilitator-steps.js'
+import type { DepositBounds, StepBounds } from '../facilitator-steps.js'
 
 const ROUTER = '0x1111111254EEB25477B68fb85Ed929f73A960582'
 const OTHER = '0x2222222222222222222222222222222222222222'
@@ -13,8 +14,8 @@ const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const USDT = '0xdAC17F958D2ee523a2206206994597C13D831ec7'
 const ONE_ETH = 10n ** 18n
 
-const inEther: StepBounds = { from: { code: 'ETH_0_1', asset: 'ETH' }, input: ONE_ETH, contracts: [ROUTER, USDC], signs: 1 }
-const inToken: StepBounds = { from: { code: 'ETH_0_1', asset: 'USDC' }, input: 100_000_000n, contracts: [ROUTER, USDC], signs: 2 }
+const inEther: StepBounds = { from: { code: 'ETH_0_1', asset: 'ETH' }, input: ONE_ETH, contracts: [ROUTER, USDC], signs: 1, until: 1_800_000_000_000 }
+const inToken: StepBounds = { from: { code: 'ETH_0_1', asset: 'USDC' }, input: 100_000_000n, contracts: [ROUTER, USDC], signs: 2, until: 1_800_000_000_000 }
 
 const sign = (to: string, value: bigint, data: Uint8Array = new Uint8Array(), overrides: Record<string, unknown> = {}) =>
   ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to, value: value.toString(), data: `0x${bytesToHex(data)}`, ...overrides } })
@@ -140,12 +141,95 @@ describe('the steps a facilitator may ask the Account to sign', () => {
     expect(reason([sign(ROUTER, ONE_ETH, encodeDepositWithExpiry(ROUTER, null, ONE_ETH, '=:ETH.ETH:0xabc', 99n))], inEther)).toBe('ok')
   })
 
-  it('refuses Permit2, and any call that hands out a right over a holding on a contract the browser does not pin', () => {
+  it('refuses any call on Permit2 for a coin, and any call that hands out a right over a holding on a contract the browser does not pin', () => {
     const withPermit2: StepBounds = { ...inEther, contracts: [ROUTER, PERMIT2, OTHER] }
     const selector = (hex: string, tail = 64): Uint8Array => Uint8Array.from(Buffer.from(hex + '00'.repeat(tail), 'hex'))
     expect(reason([sign(PERMIT2, 0n, selector('87517c45', 4 * 32))], withPermit2)).toBe('token-call')
     expect(reason([sign(PERMIT2, 0n, new Uint8Array([1]))], withPermit2)).toBe('token-call')
+    expect(reason([sign(PERMIT2, 0n, encodePermit2(USDC, ROUTER, 1n, 1n)), sign(ROUTER, ONE_ETH)], { ...withPermit2, signs: 2 })).toBe('token-call')
     for (const hex of ['095ea7b3', '39509351', 'a22cb465', 'a9059cbb', '23b872dd', 'd505accf', '87517c45']) expect(reason([sign(OTHER, 0n, selector(hex))], withPermit2)).toBe('token-call')
-    expect(reason([sign(USDC, 0n, encodeApprove(PERMIT2, 100n)), sign(ROUTER, 0n)], { ...inToken, contracts: [ROUTER, USDC, PERMIT2] })).toBe('approval-spender')
+  })
+
+  describe('a token allowed through Permit2', () => {
+    const named: StepBounds = { ...inToken, contracts: [ROUTER, USDC, PERMIT2, OTHER, USDT], signs: 3 }
+    const SECONDS = BigInt(named.until / 1000)
+    const toPermit2 = sign(USDC, 0n, encodeApprove(PERMIT2, 100_000_000n))
+    const grant = (token = USDC, spender = ROUTER, amount = 100_000_000n, until = SECONDS) => sign(PERMIT2, 0n, encodePermit2(token, spender, amount, until))
+    const swap = sign(ROUTER, 0n, new Uint8Array([9]))
+
+    it('is approved to Permit2, granted to a named spender until the quote ends at the latest, then spent', () => {
+      expect(reason([toPermit2, grant(), swap], named)).toBe('ok')
+      expect(reason([grant(), swap], { ...named, signs: 2 })).toBe('ok')
+      expect(reason([sign(USDC, 0n, encodeApprove(PERMIT2, 0n)), toPermit2, grant(), swap], { ...named, signs: 4 })).toBe('ok')
+    })
+
+    it('is refused a grant of another token, above what the leg takes in, or to a spender the quote did not name or that is a token or Permit2', () => {
+      expect(reason([toPermit2, grant(USDT), swap], named)).toBe('token-call')
+      expect(reason([toPermit2, grant(USDC, ROUTER, 100_000_001n), swap], named)).toBe('approval-too-high')
+      for (const spender of [ATTACKER, USDC, USDT, PERMIT2]) expect(reason([toPermit2, grant(USDC, spender), swap], named), spender).toBe('approval-spender')
+    })
+
+    it('is refused a grant with no end, or one that ends after the quote', () => {
+      expect(reason([toPermit2, grant(USDC, ROUTER, 1n, 2n ** 48n - 1n), swap], named)).toBe('approval-until')
+      expect(reason([toPermit2, grant(USDC, ROUTER, 1n, SECONDS + 1n), swap], named)).toBe('approval-until')
+    })
+
+    it('is refused a second spender of either kind of approval', () => {
+      expect(reason([grant(), grant(USDC, OTHER), swap], named)).toBe('approval-spenders')
+      expect(reason([toPermit2, sign(USDC, 0n, encodeApprove(ROUTER, 1n)), swap], named)).toBe('approval-spenders')
+    })
+
+    it('is refused Permit2 as the last step, and Permit2 as a spender with no grant after it', () => {
+      expect(reason([toPermit2, grant()], { ...named, signs: 2 })).toBe('token-call')
+      expect(reason([toPermit2, swap], { ...named, signs: 2 })).toBe('permit2-alone')
+      expect(reason([swap], { ...named, signs: 1 })).toBe('ok')
+      expect(reason([toPermit2], { ...named, signs: 1 })).toBe('permit2-alone')
+      expect(reason([grant(), toPermit2, swap], named)).toBe('permit2-alone')
+    })
+
+    it('is refused a call on Permit2 that is not exactly its approve, and a contract the quote did not name', () => {
+      const exact = encodePermit2(USDC, ROUTER, 1n, SECONDS)
+      const dirty = Uint8Array.from(exact)
+      dirty[4 + 3 * 32 + 1] = 1
+      for (const data of [Uint8Array.from([...exact, 0]), exact.subarray(0, exact.length - 1), dirty, encodeApprove(ROUTER, 1n)]) {
+        expect(reason([sign(PERMIT2, 0n, data), swap], { ...named, signs: 2 })).toBe('token-call')
+      }
+      expect(reason([toPermit2, grant(), swap], { ...named, contracts: [ROUTER, USDC] })).toBe('approval-spender')
+      expect(reason([grant(), swap], { ...named, contracts: [ROUTER, USDC], signs: 2 })).toBe('foreign-contract')
+    })
+  })
+})
+
+describe('the deposit of a leg paid in Bitcoin', () => {
+  const bounds: DepositBounds = { input: 100_000n, memoBytes: 20, feeRate: 5, now: 1_800_000_000_000 }
+  const deposit = (over: Record<string, unknown> = {}) => ({ kind: 'deposit', standard: 'BTC_0_1', to: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', amount: '100000', memo: '=:ETH.ETH:0xabc', ...over })
+  const why = (steps: unknown, over: Partial<DepositBounds> = {}): string => { const read = readDeposit(steps, { ...bounds, ...over }); return read.ok ? 'ok' : read.reason }
+
+  it('is one payment of exactly what the leg takes in, then at most a wait, at the higher of the two fee rates', () => {
+    expect(readDeposit([deposit({ feeRate: 9, sendBy: bounds.now + 1 }), { kind: 'wait' }], bounds))
+      .toEqual({ ok: true, waits: true, deposit: { to: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', memo: '=:ETH.ETH:0xabc', feeRate: 9, sendBy: bounds.now + 1 } })
+    expect(readDeposit([deposit({ feeRate: 2 })], bounds)).toMatchObject({ ok: true, waits: false, deposit: { feeRate: 5 } })
+  })
+
+  it.each([
+    ['more than the leg takes in', { amount: '100001' }, 'deposit-amount'],
+    ['less than the leg takes in', { amount: '99999' }, 'deposit-amount'],
+    ['to something that is no address', { to: 'pay me' }, 'deposit-address'],
+    ['a memo longer than the quote stated', { memo: 'x'.repeat(21) }, 'deposit-memo'],
+    ['a memo with a control character', { memo: 'a\n' }, 'deposit-memo'],
+    ['a fee rate above what the browser pays', { feeRate: 501 }, 'deposit-rate'],
+    ['a time that has passed', { sendBy: 1_800_000_000_000 }, 'deposit-time'],
+    ['an Ethereum request beside it', { request: {} }, 'not-deposit'],
+    ['another standard', { standard: 'ETH_0_1' }, 'not-deposit']
+  ])('is refused %s', (_name, over, reason) => {
+    expect(why([deposit(over)])).toBe(reason)
+  })
+
+  it('is refused a memo the quote did not state, a second payment and a wait before it', () => {
+    expect(why([deposit()], { memoBytes: undefined })).toBe('deposit-memo')
+    expect(why([deposit(), deposit()])).toBe('not-deposit')
+    expect(why([{ kind: 'wait' }, deposit()])).toBe('wait-position')
+    expect(why([sign(ROUTER, 1n)])).toBe('not-deposit')
+    expect(why([])).toBe('not-deposit')
   })
 })

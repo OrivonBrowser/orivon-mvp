@@ -10,7 +10,7 @@ import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { FeeNotCovered, LegError } from '../executor.js'
 import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
-import { channelRig, DAI_INPUT, ETH_INPUT, OUTPUT } from './channel-rig.js'
+import { channelRig, quoteFor, DAI_INPUT, ETH_INPUT, OUTPUT } from './channel-rig.js'
 import { swapRig } from './uniswap-rig.js'
 import { UNISWAP_ID } from '../../../../payments/facilitators/uniswap.js'
 import type { Rig } from './rig.js'
@@ -188,8 +188,8 @@ describe('a token: the planner and the executor agree that its gas is paid in Et
 
 describe('an installed facilitator: the planner and the executor agree on the gas of its signatures', () => {
   const plan: PaymentAsk = { unit: { symbol: 'USD', decimals: 2 }, accepts: [{ asset: USDC, amount: (OUTPUT / 1_000_000n).toString() }] }
-  // Each signature may be given up to 500,000 gas, which is what the planner reserves for it and the executor requires, all of them, before it signs the first.
-  const PER_STEP = 500_000n * FEES.maxFeePerGas
+  // Each signature may be given up to 700,000 gas, which is what the planner reserves for it and the executor requires, all of them, before it signs the first.
+  const PER_STEP = 700_000n * FEES.maxFeePerGas
   const ASSUMED_BEFORE = 250_000n * FEES.maxFeePerGas
   const dai = ethereumAsset('mainnet', 'DAI')
 
@@ -228,8 +228,21 @@ describe('an installed facilitator: the planner and the executor agree on the ga
     expect(r.eth.world.signs).toBe(0)
   })
 
-  it('has no leg from Bitcoin or from a test network to reserve gas for: a declaration admits only what the executor carries out', () => {
-    expect(readDeclaredLegs(['swap:BTC>USDC'])).toMatchObject({ ok: false, reason: 'asset' })
+  it('reserves what a quote states for each signature, which the executor requires and no more', async () => {
+    const capped = 150_000n * FEES.maxFeePerGas + 300_000n * FEES.maxFeePerGas
+    for (const [coin, covers] of [[capped, true], [capped - 1n, false]] as const) {
+      const r = channelRig()
+      r.world.from = 'DAI'
+      r.world.quote = () => [quoteFor('DAI', { gas: [150_000, 300_000] })]
+      r.eth.world.coin = coin
+      const holdings: Holding[] = [{ asset: dai, balance: DAI_INPUT }, { asset: ETH, balance: coin }]
+      const routes = (await composeRoutes({ ask: plan, holdings, quoters: [r.facilitator], supported: SUPPORTED, now: NOW })).routes
+      expect(routes.length > 0, `planner with ${String(coin)} wei`).toBe(covers)
+      expect(await refusedFor(r.executor().start(await r.confirm(PAYEE, undefined, r.request('DAI')), r.signal)) === undefined, `executor with ${String(coin)} wei`).toBe(covers)
+    }
+  })
+
+  it('has no leg from a test network to reserve gas for: a declaration admits only the mainnet', () => {
     expect(readDeclaredLegs(['swap:ETH@sepolia>USDC'])).toMatchObject({ ok: false, reason: 'form' })
   })
 })
