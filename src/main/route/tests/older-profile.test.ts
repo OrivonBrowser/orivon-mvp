@@ -50,8 +50,24 @@ describe('an older profile', () => {
 
   it('records that there was none, so a tunnel switched on later keeps a key of its own', () => {
     const folder = profile(null)
-    new RouteStore(join(folder, 'routes.json')).entries()
+    const path = join(folder, 'routes.json')
+    writeFileSync(path, JSON.stringify({ ...written(folder), via: {}, apartIntegration: [] }))
+    new RouteStore(path).entries()
     expect(written(folder).tunnels).toEqual({})
+  })
+
+  it('records that the websites kept under the shared key belonged to no tunnel, so no tunnel added since is handed them', () => {
+    const folder = profile(JSON.stringify({ version: 1, entries: [{ type: 'tunnel', state: 'idle', principal: IDLE }] }))
+    new RouteStore(join(folder, 'routes.json')).entries()
+    expect(written(folder).tunnels).toEqual({ integration: 'integration:none' })
+  })
+
+  it('records the same for a default tunnel that may have been the shared key: an installed one listed and none on, with no website under it', () => {
+    const folder = profile(JSON.stringify({ version: 1, entries: [{ type: 'tunnel', state: 'idle', principal: IDLE }] }))
+    const path = join(folder, 'routes.json')
+    writeFileSync(path, JSON.stringify({ ...written(folder), via: {}, apartIntegration: [] }))
+    new RouteStore(path).entries()
+    expect(written(folder).tunnels).toEqual({ integration: 'integration:none' })
   })
 
   it('asks again at the next start when the list of integrations cannot be read', () => {

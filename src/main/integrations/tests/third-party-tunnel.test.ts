@@ -71,7 +71,7 @@ describe('the tunnels handed to the routes', () => {
     expect(stopped.at(-1)).toEqual([false, true])
 
     heard.mockClear()
-    service.change((rows) => setState(rows, NYM_ROW, 'on'))
+    service.change((rows) => setState(rows, NYM_ROW, 'off'))
     expect(heard).toHaveBeenCalled()
     expect(stopped.at(-1), 'a tunnel the person can still pick keeps its server').toEqual([false, true])
 

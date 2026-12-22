@@ -273,7 +273,7 @@ describe('the tunnel under the shared installed key, as the pages read it', () =
     expect(routes.activeTunnel()).toBeUndefined()
     const asked = tunnels(TOR)
     routes.followThirdPartyTunnels(asked.source)
-    expect(routes.activeTunnel()).toEqual({ ...TOR, key: 'integration' })
+    expect(routes.activeTunnel()).toEqual(TOR)
     asked.set(undefined)
     expect(routes.activeTunnel()).toBeUndefined()
   })

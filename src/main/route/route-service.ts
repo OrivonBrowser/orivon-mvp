@@ -135,12 +135,6 @@ export interface RouteServiceOptions {
   readonly electron: Omit<RouteControllerDeps, 'hub'>
 }
 
-/** The tunnel the shared key stands for: the one an earlier build kept under it while that one is known, so that no other is ever used in its place. */
-function sharedOf (tunnels: ThirdPartyTunnels): InstalledTunnel | undefined {
-  const on = tunnels.on()
-  return on.find((tunnel) => tunnel.key === SHARED_INSTALLED_KEY) ?? (principalOfKey(SHARED_INSTALLED_KEY) === undefined ? on[0] : undefined)
-}
-
 export function createRouteService (options: RouteServiceOptions): RouteService {
   let current = options.savedProxy
   let kind = options.savedKind

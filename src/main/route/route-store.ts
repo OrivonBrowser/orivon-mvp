@@ -75,19 +75,23 @@ function apartOfFile (file: Record<string, unknown>): Record<Profile, Set<string
   return kept
 }
 
-/** The integration the registry's list beside `path` has as the active tunnel: null for none, undefined when the list cannot be read now. */
-function activeTunnelBeside (path: string): string | null | undefined {
+/** Recorded as the shared key's integration when it stood for one that nothing can tell now: no tunnel answers to it, so what is kept under it is refused. */
+const NO_TUNNEL = 'integration:none'
+
+/** What the registry's list beside `path` says of installed tunnels: the active one (null for none) and whether it lists any; undefined when the list cannot be read now. */
+function tunnelsBeside (path: string): { readonly active: string | null, readonly any: boolean } | undefined {
   let raw: string
   try {
     raw = readFileSync(join(dirname(path), 'integrations', 'installed.json'), 'utf8')
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : undefined
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? { active: null, any: false } : undefined
   }
   try {
     const listed = recordOf(JSON.parse(raw))?.entries
     if (!Array.isArray(listed)) return undefined
-    const row = listed.map(recordOf).find((entry) => entry?.type === 'tunnel' && entry.state === 'on' && typeof entry.principal === 'string')
-    return typeof row?.principal === 'string' ? row.principal : null
+    const tunnels = listed.map(recordOf).filter((entry) => entry?.type === 'tunnel' && typeof entry.principal === 'string')
+    const principal = tunnels.find((entry) => entry?.state === 'on')?.principal
+    return { active: typeof principal === 'string' ? principal : null, any: tunnels.length > 0 }
   } catch {
     return undefined
   }
@@ -395,9 +399,12 @@ export class RouteStore {
     let routes = this.#routes
     if (routes === undefined || this.#path === null || this.#unreadable) return
     if (routes.tunnels === undefined) {
-      const active = activeTunnelBeside(this.#path)
-      if (active === undefined) return
-      routes = { ...routes, tunnels: active === null ? {} : { [SHARED_INSTALLED_KEY]: active } }
+      const beside = tunnelsBeside(this.#path)
+      if (beside === undefined) return
+      // With none active, what was kept under the shared key, and a default that may have named it, must not pass to whichever tunnel is added or on next.
+      const spokenFor = beside.any || [...routes.entries.values()].includes(SHARED_INSTALLED_KEY) || apartOf(routes, SHARED_INSTALLED_KEY).size > 0
+      const holder = beside.active ?? (spokenFor ? NO_TUNNEL : null)
+      routes = { ...routes, tunnels: holder === null ? {} : { [SHARED_INSTALLED_KEY]: holder } }
       this.#routes = routes
       try {
         this.#save(routes)
