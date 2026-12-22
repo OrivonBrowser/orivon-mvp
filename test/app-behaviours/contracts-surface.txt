@@ -330,9 +330,6 @@ export type {
   IntegrationHosting,
   IntegrationUse,
   IntegrationBase,
-  CryptoIntegration,
-  AddressListIntegration,
-  PaymentIntegration,
   NetworkNodeIntegration,
   TunnelIntegration,
   NameCallShape,
@@ -366,6 +363,7 @@ export { LOAD_ROW_LIMITS } from './integration-protocols.js'
 export type { NameGateway } from './name-gateways.js'
 export type { SearchIntegration } from './integration-search.js'
 export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
+export type { AddressListIntegration, AddressListPath, CryptoIntegration, PaymentIntegration } from './wallet-integrations.js'
 export type {
   Orivon,
   OrivonNet,
@@ -611,6 +609,7 @@ import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
+import type { AddressListIntegration, CryptoIntegration, PaymentIntegration } from './wallet-integrations.js'
 export const INTEGRATION_TYPES = [
   'account',
   'crypto',
@@ -651,7 +650,7 @@ export const PACKAGE_LIMITS = {
   descriptionLength: 4000,
   pictureBytes: 524288
 } as const
-export type IntegrationHosting = 'page' | 'component' | 'data'
+export type IntegrationHosting = 'page' | 'worker' | 'component' | 'data'
 export interface IntegrationUse {
   readonly code: StandardCode
   readonly optional?: boolean
@@ -671,18 +670,6 @@ export interface IntegrationBase {
   readonly capabilities?: Capabilities
   readonly panel?: string
   readonly icon?: string
-}
-export interface CryptoIntegration extends IntegrationBase {
-  readonly type: 'crypto'
-  readonly codes: readonly StandardCode[]
-}
-export interface AddressListIntegration extends IntegrationBase {
-  readonly type: 'address-list'
-  readonly codes: readonly StandardCode[]
-}
-export interface PaymentIntegration extends IntegrationBase {
-  readonly type: 'payment'
-  readonly legs: readonly string[]
 }
 export interface NetworkNodeIntegration extends IntegrationBase {
   readonly type: 'network-node'
@@ -1256,4 +1243,25 @@ export interface OrivonTrust {
 export interface WebsiteScore {
   readonly provider: string | null
   readonly level: 1 | 2 | 3 | 4 | null
+}
+== wallet-integrations.ts
+import type { IntegrationBase } from './integrations.js'
+import type { StandardCode } from './standards.js'
+export interface CryptoIntegration extends IntegrationBase {
+  readonly type: 'crypto'
+  readonly codes: readonly StandardCode[]
+}
+export interface AddressListPath {
+  readonly code: StandardCode
+  readonly pathTemplate: string
+  readonly format?: string
+}
+export interface AddressListIntegration extends IntegrationBase {
+  readonly type: 'address-list'
+  readonly codes: readonly StandardCode[]
+  readonly paths?: readonly AddressListPath[]
+}
+export interface PaymentIntegration extends IntegrationBase {
+  readonly type: 'payment'
+  readonly legs: readonly string[]
 }

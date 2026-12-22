@@ -7,8 +7,9 @@ and a person can add them with one click.
 
 The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts), with the Account
 type and its document in [`account-descriptors.ts`](../../src/contracts/account-descriptors.ts), the protocol type in
-[`integration-protocols.ts`](../../src/contracts/integration-protocols.ts) and the search type in
-[`integration-search.ts`](../../src/contracts/integration-search.ts); the
+[`integration-protocols.ts`](../../src/contracts/integration-protocols.ts), the search type in
+[`integration-search.ts`](../../src/contracts/integration-search.ts) and a wallet's other types in
+[`wallet-integrations.ts`](../../src/contracts/wallet-integrations.ts); the
 manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
 Those files transcribe this page; where they disagree, this page wins ([`src/contracts/README.md`](../../src/contracts/README.md), section Source of truth).
 
@@ -1294,7 +1295,7 @@ on the Electron shell.
 
 | Part | Where |
 |---|---|
-| The types and their bounds | `src/contracts/integrations.ts`; the Account type and its document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the gateways of a name resolver in `name-gateways.ts`; the search type and its keyword grammar in `integration-search.ts` |
+| The types and their bounds | `src/contracts/integrations.ts`; the Account type and its document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the gateways of a name resolver in `name-gateways.ts`; the search type and its keyword grammar in `integration-search.ts`; Cryptos, Address lists and payments in `wallet-integrations.ts` |
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `package`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields (`integration-capabilities.ts` reads a declaration's `capabilities` through the site's own reader and holds it to the rule of the declaration's type); `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |

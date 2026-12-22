@@ -9,7 +9,7 @@
 // asked at that moment. An Orivon that predates this file ignores the fields,
 // and one that does not know a `type` skips that entry. The Account type and
 // its document are in ./account-descriptors.ts, the protocol type in
-// ./integration-protocols.ts and the search type in ./integration-search.ts, which hold the types that grew past this file.
+// ./integration-protocols.ts, the search type in ./integration-search.ts and a wallet's other types in ./wallet-integrations.ts, which hold the types that grew past this file.
 
 import type { AccountIntegration } from './account-descriptors.js'
 import type { LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
@@ -17,6 +17,7 @@ import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
+import type { AddressListIntegration, CryptoIntegration, PaymentIntegration } from './wallet-integrations.js'
 
 /**
  * Every kind of integration, one per row of the catalogue in
@@ -206,41 +207,6 @@ export interface IntegrationBase {
    * Changing it on an update is not a widening and asks nothing again.
    */
   readonly icon?: string
-}
-
-/** The one implementation of each crypto code it lists (`BTC_0_1`). */
-export interface CryptoIntegration extends IntegrationBase {
-  readonly type: 'crypto'
-  readonly codes: readonly StandardCode[]
-}
-
-/** One path an Address list derives at. */
-export interface AddressListPath {
-  /** The crypto code whose addresses it lists: one of the list's `codes`, each named at most once. */
-  readonly code: StandardCode
-  /** The derivation path, with exactly one `{i}` the browser puts the index in. */
-  readonly pathTemplate: string
-  /** The spelling of the coin's key, when the coin has several. */
-  readonly format?: string
-}
-
-/** Addresses for a crypto code, with no keys of its own. */
-export interface AddressListIntegration extends IntegrationBase {
-  readonly type: 'address-list'
-  readonly codes: readonly StandardCode[]
-  /**
-   * What the list answers, for one hosted as `data`: the browser reads each
-   * path from here and runs no code of the list. Required with
-   * `hosting: 'data'`, which names no `entry`, and refused with any other
-   * hosting.
-   */
-  readonly paths?: readonly AddressListPath[]
-}
-
-/** The payment legs it carries, such as `atomic-swap:BTC>XMR`. */
-export interface PaymentIntegration extends IntegrationBase {
-  readonly type: 'payment'
-  readonly legs: readonly string[]
 }
 
 /** Network codes it answers (`BTC_NET_0_1`, `IPFS_0_1`), ordered with fallback among the nodes the person has. */

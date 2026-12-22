@@ -14,7 +14,7 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest -> embed ->
-// integrations -> account-descriptors -> integration-protocols -> name-gateways -> integration-search -> capability-api -> app -> trust -> fetch -> installed -> mark ->
+// integrations -> account-descriptors -> integration-protocols -> name-gateways -> integration-search -> wallet-integrations -> capability-api -> app -> trust -> fetch -> installed -> mark ->
 // standards -> pay -> integration-host -> devices. Those are the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./mark.ts,
 // ./integrations.ts and ./ipc.ts hold its runtime values, and this file re-exports all of them.
 
@@ -71,10 +71,6 @@ export type {
   IntegrationHosting,
   IntegrationUse,
   IntegrationBase,
-  CryptoIntegration,
-  AddressListIntegration,
-  AddressListPath,
-  PaymentIntegration,
   NetworkNodeIntegration,
   TunnelIntegration,
   NameCallShape,
@@ -112,6 +108,8 @@ export type { NameGateway } from './name-gateways.js'
 
 export type { SearchIntegration } from './integration-search.js'
 export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
+
+export type { AddressListIntegration, AddressListPath, CryptoIntegration, PaymentIntegration } from './wallet-integrations.js'
 
 export type {
   Orivon,

@@ -33,13 +33,14 @@ const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
 const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
 const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
 const INTEGRATION_SEARCH_CONTRACT_FILE = 'src/contracts/integration-search.ts'
+const WALLET_INTEGRATIONS_CONTRACT_FILE = 'src/contracts/wallet-integrations.ts'
 const NAME_GATEWAYS_CONTRACT_FILE = 'src/contracts/name-gateways.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 
 /**
  * The integration interfaces, each with the loader array that must list its keys. Those of the Account document, of the
- * protocol type and of the search type are in their own contract files, named in `contractFile`.
+ * protocol type, of the search type and of a wallet's other types are in their own contract files, named in `contractFile`.
  */
 const INTEGRATION_INTERFACES = {
   IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
@@ -49,10 +50,10 @@ const INTEGRATION_INTERFACES = {
   AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
-  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS' },
-  AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS' },
-  AddressListPath: { arrayName: 'ADDRESS_LIST_PATH_KEYS' },
-  PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS' },
+  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  AddressListPath: { arrayName: 'ADDRESS_LIST_PATH_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
   NetworkNodeIntegration: { arrayName: 'NETWORK_NODE_INTEGRATION_KEYS' },
   TunnelIntegration: { arrayName: 'TUNNEL_INTEGRATION_KEYS' },
   NameResolutionIntegration: { arrayName: 'NAME_RESOLUTION_INTEGRATION_KEYS' },
