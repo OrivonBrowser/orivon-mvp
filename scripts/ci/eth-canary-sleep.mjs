@@ -13,9 +13,11 @@ export const INTERRUPTED_LIMIT_MS = 40_000
 
 /**
  * `forS` asleep; `duringLoad` falls asleep as the first page asks for its files; `lateS` has the network back that long
- * after waking. A row that is `onDemand` is run only when named: it does not fit the nightly run.
+ * after waking. `awake` sleeps not at all: what the same pages take in a browser that never slept. A row that is
+ * `onDemand` is run only when named.
  */
 export const SLEEP_ROWS = [
+  { id: 'awake-second', sleep: { forS: 0, awake: true }, onDemand: true },
   { id: 'sleep-3m', sleep: { forS: 180 } },
   { id: 'sleep-3m-loading', sleep: { forS: 180, duringLoad: true } },
   { id: 'sleep-40m', sleep: { forS: 2400 }, onDemand: true },
@@ -88,8 +90,8 @@ export function sleeper ({ sleep, wakeFile, net }) {
     stopped = [...new Set([...stopped, ...running])]
     net.signal('STOP', running)
   }
+  let flows = []
   const wake = () => {
-    const flows = flowsOf(net.connections())
     said.connections = flows.length
     if (flows.length > 0) net.rules(deadRules(flows, net.link))
     const awake = Date.now()
@@ -102,10 +104,17 @@ export function sleeper ({ sleep, wakeFile, net }) {
   return {
     onLine (line) {
       if (said.asleep !== undefined || !fallsAsleep(sleep, line)) return
+      if (sleep.awake === true) {
+        said.asleep = 0
+        writeFileSync(wakeFile, JSON.stringify({ networkBack: Date.now() }))
+        return
+      }
       pause()
       // A process started while the first ones were being stopped.
       pause()
       said.asleep = stopped.length
+      // Listed as they were when the computer fell asleep: a UDP entry is forgotten within minutes.
+      flows = flowsOf(net.connections())
       net.down()
       later(sleep.forS * 1000, wake)
     },
@@ -114,6 +123,7 @@ export function sleeper ({ sleep, wakeFile, net }) {
       for (const timer of timers) clearTimeout(timer)
       if (said.error !== undefined) return `the sleep failed: ${said.error}`
       if (said.asleep === undefined) return 'the browser was never put to sleep'
+      if (sleep.awake === true) return undefined
       if (said.asleep === 0) return 'no process of the browser was stopped'
       if (said.connections === undefined) return 'the row ended before the browser woke'
       return said.connections === 0 ? 'no connection was open to die' : undefined
@@ -142,7 +152,7 @@ export function sleptAttempt (result, sleep, said) {
   const note = [
     `first load ${seconds(woke.first.ms)}${interrupted ? ' from waking' : ''}; after waking: ${took('walletbeat.eth', woke.second)}${reloaded}`,
     late ? `over the ${seconds(limit)} allowed` : undefined,
-    `${said.connections} connections died, ${said.dropped ?? 0} packets sent on them`
+    said.connections === undefined ? undefined : `${said.connections} connections died, ${said.dropped ?? 0} packets sent on them`
   ].filter((part) => part !== undefined).join('; ')
   return { attempt: { ...woke.second, ok: failed === undefined && !late, title: (failed ?? woke.second).title, words: (failed ?? woke.second).words }, note }
 }

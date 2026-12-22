@@ -53,7 +53,7 @@ const NARROW = 'the page is there to read, and its files are still arriving when
  * `known` why a row is expected to fail today.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
  *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, known?: string,
- *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number }, onDemand?: boolean }>}
+ *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number, awake?: boolean }, onDemand?: boolean }>}
  */
 export const ROWS = [
   { id: 'plain' },
@@ -379,6 +379,8 @@ async function runRow (row, out) {
       env.ORIVON_ETH_LIVE_SLEEP = JSON.stringify(row.sleep)
       // A load the sleep interrupts is watched past it.
       if (row.sleep.duringLoad === true) env.ORIVON_ETH_LIVE_WATCH_MS = String((row.sleep.forS + 120) * 1000)
+      // A network that is back late leaves the same time after it as any load has.
+      if (row.sleep.lateS !== undefined) env.ORIVON_ETH_LIVE_WATCH_MS = String((row.sleep.lateS + 120) * 1000)
       env.ORIVON_ETH_LIVE_WAKE_FILE = join(folder, 'wake.json')
       asleep = sleeper({ sleep: row.sleep, wakeFile: env.ORIVON_ETH_LIVE_WAKE_FILE, net: sleepNet })
     }
