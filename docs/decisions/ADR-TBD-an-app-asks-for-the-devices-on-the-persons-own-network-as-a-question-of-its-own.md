@@ -53,6 +53,10 @@ would write all three ranges: the same reach, shown as numbers most people canno
 **Answer only a device that sent first.** Narrower, and enough when the other side is not in Orivon. Two apps in Orivon
 would each wait for the other.
 
+**Only addresses on the networks this computer is directly on.** Smaller: it leaves out a provider's or an employer's
+private network behind the router. It would also leave out the second half of a home with two routers (a provider's box and
+the person's own), where the direct path is as wanted as anywhere, and the sentence would not change.
+
 **The person picks each device**, as with USB devices (`ADR-0068`). It suits a printer. It does not suit peers: their
 addresses arrive from a network of strangers, several for each peer, valid for moments, and there is no name to show.
 
@@ -68,13 +72,16 @@ if it is asked alone, in words about their home.
 
 **The attack this opens.** A page the person allowed can probe their network address by address and learn which devices
 answer; can command the ones that obey any datagram from their own network (some lamps, plugs and speakers do); can try a
-flaw in one; and can send what it learned out through another grant. The network is not always the home: at work, or over
-a VPN, it is the employer's, and virtual machines and containers on the computer have private addresses too. A service on
-this computer that listens on every interface answers as well, even where a firewall hides it from other devices, because
-the datagram never crosses the firewall.
+flaw in one; and can send what it learned out through another grant. Before this, a page could aim only blind HTTP requests
+at addresses it guessed (`security-model.md` T12 says why): new are the answers, and devices that speak UDP. The network is
+not always the home: at work, or over a VPN, it is the employer's, a private address beyond the router is reached where the
+router forwards to it, and virtual machines and containers on the computer have private addresses too. A service on this
+computer that listens on every interface answers as well, even where a firewall hides it from other devices, because the
+datagram never crosses the firewall.
 
 **What bounds it.**
-- Only an app with a manifest can ask, the switch starts off, and an update that adds it asks again.
+- Only an app with a manifest can ask, the switch starts off, and an update that adds it asks again. The row is the first
+  of the question, so it is in sight over "Grant all" however many permissions follow it.
 - It needs a socket bound for the network, `udp.bind.network`, which is a second warning.
 - A device's settings page, and everything else over TCP, stays out of reach. So do the services that run a network
   (DNS, DHCP, TFTP, SNMP), and 5351, where one datagram makes most home routers open a port to the internet.
@@ -87,6 +94,10 @@ the datagram never crosses the firewall.
 **What it costs.**
 - An Orivon that does not know `sendLan` rejects the whole manifest, as with every field added under `net`. An app declares
   it once the versions its users have know it.
+- An update's question lists everything the new version declares and is answered as a whole, as for every permission: to
+  take the update and not this, the person switches it off afterwards.
+- macOS 15 and later ask once more, for Orivon as a whole, before any program reaches the local network; what is refused
+  there fails here as an unreachable address (not measured).
 - On a site at Level 4 the row loses its warning mark, as every grant does (`ADR-0037`). The sentence stays.
 - The broadcast address of a network the computer reaches through a router cannot be known here. Routers do not forward
   such datagrams by default (RFC 2644).

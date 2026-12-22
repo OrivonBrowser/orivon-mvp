@@ -3,7 +3,9 @@ import { describeCapabilityGrant, describeCapabilityPrompt, describeGrantRequest
 import { describeInstallPanel } from '../install-consent-panel.js'
 import { summaryAtLevel } from '../grant-level.js'
 import { persistedCapabilityRows } from '../../permissions/app-capability-rows.js'
+import { patternSetFromCapabilities } from '../../../broker/policy/manifest-patterns.js'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
+import type { CapabilityKind } from '../../../contracts/index.js'
 
 // The words for `udp.send.lan`. A person who does not know what a network address is must be able to tell this
 // question from "send data to any computer", and to say yes to one and no to the other.
@@ -27,12 +29,12 @@ describe('the question for the devices on the person\'s own network', () => {
     expect(describeCapabilityGrant('udp.send.lan', ['5683', '49152-65535']).message).toBe(`⚠ ${SENTENCE}, on ports 5683, 49152-65535`)
   })
 
-  it('is a row and a switch of its own beside the internet\'s in the first-visit question', () => {
-    const { rows, warning } = describeInstallPanel(ORIGIN, P2P, ['udp.bind.network', 'udp.send', 'udp.send.lan'])
+  it('is a row and a switch of its own beside the internet\'s in the first-visit question, in sight before any scrolling', () => {
+    const { rows, warning } = describeInstallPanel(ORIGIN, P2P, Object.keys(patternSetFromCapabilities(P2P.capabilities)) as CapabilityKind[])
     expect(warning).toBe(true)
-    expect(rows.map((row) => row.capability)).toEqual(['udp.bind.network', 'udp.send', 'udp.send.lan'])
+    expect(rows.map((row) => row.capability)).toEqual(['udp.send.lan', 'udp.bind.network', 'udp.send'])
     expect(new Set(rows.map((row) => row.message)).size).toBe(3)
-    expect(rows[2]).toMatchObject({ warning: true, message: `⚠ ${SENTENCE}` })
+    expect(rows[0]).toMatchObject({ warning: true, message: `⚠ ${SENTENCE}` })
   })
 
   it('keeps its own line in every dialog that lists a set, and is worded alone when asked alone', () => {

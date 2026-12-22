@@ -363,10 +363,12 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   # The reason macOS shows when a page first asks for the camera or microphone; without one
-  # the system ends the process at the request.
+  # the system ends the process at the request. The third is what macOS 15 shows before a
+  # program first reaches the local network; without one it shows a sentence of its own.
   extendInfo:
     NSCameraUsageDescription: A website or app you open in Orivon is asking to use your camera.
     NSMicrophoneUsageDescription: A website or app you open in Orivon is asking to use your microphone.
+    NSLocalNetworkUsageDescription: An app you open in Orivon is asking to reach the devices on your network.
 
 dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}

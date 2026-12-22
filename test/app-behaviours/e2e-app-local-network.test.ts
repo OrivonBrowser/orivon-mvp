@@ -104,7 +104,7 @@ it('[app:local-network-is-its-own-question] [app:udp-send-lan-reaches-a-device-a
     await panel.waitForSelector('.q:not(.arming)')
     const asked = await readQuestion(panel)
     expect(asked.warning).toBe(true)
-    expect(asked.choices.filter((row) => row.includes(SENTENCE)), JSON.stringify(asked.choices)).toHaveLength(1)
+    expect(asked.choices.map((row) => row.includes(SENTENCE)), `one row, the first: ${JSON.stringify(asked.choices)}`).toEqual([true, false, false])
     expect((await readSwitches(panel)).map((row) => row.capability).sort()).toEqual(['udp.bind.network', 'udp.send', 'udp.send.lan'])
     // ---- the internet yes, the home network no
     await switchRow(panel, 'udp.bind.network')
