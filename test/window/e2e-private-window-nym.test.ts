@@ -228,6 +228,8 @@ it.skipIf(process.platform !== 'linux')('the command starts a process that knows
   const { app, chrome } = await launchShell({ seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify(CONTRARY)) } })
   cleanups.push(async () => { await closeElectron(app) })
   const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+  // The start itself drops the retired provider setting the launch seeds and saves the file once its packages are in: what the command must not change is the file after that.
+  expect(await waitFor(() => !readFileSync(join(userData, 'settings.json'), 'utf8').includes('web3.scoreProvider')), 'the start saved its settings').toBe(true)
   const before = readFileSync(join(userData, 'settings.json'), 'utf8')
   // The row of the main menu, right after the ordinary private window, with its key; pressing it is the command.
   await chrome.click('#menu')
