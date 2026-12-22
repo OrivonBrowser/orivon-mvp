@@ -79,9 +79,10 @@ Settings.
   the whole browser, what goes through it goes where that integration sends it, and Orivon cannot see or limit that; the
   integration is told the destination of each connection and carries its bytes. With the whole browser on it, the requests in
   the inventory that follow the tunnel (the update check and the revocation list among them, and the reads of the verifier and
-  of the local nodes) go through it and through nothing else: when it cannot carry them they do not happen, and none falls back to a built-in tunnel or goes
+  of the local nodes) go through it and through nothing else: when it cannot carry them they do not happen, and none falls back to another tunnel or goes
   direct. A tunnel integration that is malicious can therefore keep the revocation list and the update that would switch it off
-  from arriving.
+  from arriving. A Test of an installed tunnel, pressed in Settings, opens one connection to `example.com` on port 443 through
+  that tunnel and closes it.
 - **App install and load.** An app's files are fetched when the person opens or installs it.
   That is a page load, not a background request.
 - **Chromium's own services.** Orivon's code starts no Safe Browsing, component updater, sync or
