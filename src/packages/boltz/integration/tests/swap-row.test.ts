@@ -85,6 +85,10 @@ describe('a quote', () => {
     }])
   })
 
+  it('stands for five minutes, so that an Account that takes minutes to sign can still pay', () => {
+    expect(QUOTE_LIFETIME_MS).toBe(300_000)
+  })
+
   it('serves Bitcoin to Lightning and nothing else, and asks nothing for the rest', async () => {
     const r = rig()
     for (const request of [{ ...REQUEST, from: LIGHTNING, to: BITCOIN }, { ...REQUEST, to: { standard: 'ETH_0_1', asset: 'ETH' } }, { ...REQUEST, to: { standard: 'LN_0_1', asset: 'USDC' } }, { ...REQUEST, amount: '0' }, { from: BITCOIN, to: LIGHTNING, spend: '1000' }]) expect((await r.call('quote', request)).legs).toEqual([])

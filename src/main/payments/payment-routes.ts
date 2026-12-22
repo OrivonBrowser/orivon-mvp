@@ -1,7 +1,7 @@
 // The words of a payment sheet's rows: a ranked route as the person reads it, in Orivon's own voice. What a facilitator wrote (the sentence it
 // gives for a leg that fails) is carried apart as `providerSays`; everything else is composed here from the fields the browser checked.
 import { formatUnits } from '../../payments/units.js'
-import { totalFee } from '../../payments/rules.js'
+import { feesOf, totalFee } from '../../payments/rules.js'
 import type { PaymentRules, Rule, RuleContext, RuleKind, RuleVerdict } from '../../payments/rules.js'
 import { rulesOf } from '../../payments/rules.js'
 import type { AssetRef, Custody, FeeShortfall, Leg, LegFee, Mechanism, PaymentType, Route, Stopper, Unpriced } from '../../payments/types.js'
@@ -115,12 +115,12 @@ function feeWords (route: Route, words: RouteWords): string {
   const priced = totalFee(route, words.rule.priceFee)
   if (priced !== undefined) return priced === 0n ? 'fee none' : `fee ${amountOf(priced, words.rule.unit.decimals)} ${words.rule.unit.symbol}`
   const owed = new Map<string, { readonly fee: LegFee, total: bigint }>()
-  for (const leg of route.legs) {
-    if (leg.fee.amount === 0n) continue
-    const key = `${leg.fee.asset.code}:${leg.fee.asset.asset}`
+  for (const fee of route.legs.flatMap(feesOf)) {
+    if (fee.amount === 0n) continue
+    const key = `${fee.asset.code}:${fee.asset.asset}`
     const entry = owed.get(key)
-    if (entry === undefined) owed.set(key, { fee: leg.fee, total: leg.fee.amount })
-    else entry.total += leg.fee.amount
+    if (entry === undefined) owed.set(key, { fee, total: fee.amount })
+    else entry.total += fee.amount
   }
   const parts = [...owed.values()].map(({ fee, total }) => {
     const decimals = words.decimalsOf(fee.asset)

@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { MAY_ARRIVE_FAILURE } from '../../../../main/payments/executors/executor.js'
+import type { LegState } from '../../../../main/payments/executors/executor.js'
+import { createLaterStep } from '../../../../main/payments/executors/facilitator-step.js'
+import { channelRig } from '../../../../main/payments/executors/tests/channel-rig.js'
 import { decodeBolt11 } from '../../../../payments/bolt11.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { readKeep } from '../../integration/keep.js'
@@ -12,6 +15,8 @@ type Json = Record<string, any>
 const recorded = (name: string): string => readFileSync(fileURLToPath(new URL(`./recorded/${name}`, import.meta.url)), 'utf8')
 const SWAPS = recorded('boltz-swaps-plain.json')
 const INVOICE = (JSON.parse(recorded('facts.json')) as { invoice: string }).invoice
+/** What the swap pays: the invoice, known by its payment hash, and the satoshis it is for. */
+const PAYS = { kind: 'bitcoin', to: Buffer.from(decodeBolt11(INVOICE).paymentHash).toString('hex'), amount: String((decodeBolt11(INVOICE).amountMsat ?? 0n) / 1000n) }
 const legOf = (name: string): Json => (JSON.parse(recorded(`payments-${name}.json`)) as { payments: Array<{ legs: Json[] }> }).payments[0]?.legs[0] as Json
 const carry = (leg: Json, beside: string | undefined = SWAPS): Json => BOLTZ_PAYMENT_CARRY.leg(leg, beside) as Json
 const NEW_ID = 'https://boltz.orivon.eth#swap'
@@ -20,7 +25,7 @@ const SEND_BY = decodeBolt11(INVOICE).expiresAt * 1000 - 1_800_000
 /** What every leg of a swap holds after the carry: the facilitator of the package, the channel executor, the note and the key of the old record. */
 function expectCarried (out: Json, leg: Json): void {
   expect(out['leg']).toEqual({ ...leg['leg'], facilitator: NEW_ID, provider: 'https://boltz.orivon.eth' })
-  expect(out['held']).toMatchObject({ executor: 'facilitator-channel', txid: leg['held'].txid, signedHex: leg['held'].signedHex, expected: leg['held'].expected, sendBy: SEND_BY })
+  expect(out['held']).toMatchObject({ executor: 'facilitator-channel', txid: leg['held'].txid, signedHex: leg['held'].signedHex, expected: PAYS, sendBy: SEND_BY })
   const lock = readKeep(out['held'].keep)
   expect(lock).toMatchObject({ address: leg['held'].expected.to, lock: Number(leg['held'].expected.amount), id: 'Ab12Cd34Ef' })
   expect(out['held'].key).toEqual({ index: 4, publicKey: lock?.refund, account: 'Savings' })
@@ -39,6 +44,27 @@ describe('the swaps of an earlier version', () => {
     expect(out['held']).not.toHaveProperty('step')
     expect(out['held']).not.toHaveProperty('payTo')
     expect(out['held'].phase).toBe(leg['held'].phase)
+  })
+
+  it.each([['sent and confirming', 'confirming'], ['with its refund due', 'refund-due']])('ends a leg %s as paid once the page gives the proof of the invoice', async (_name, file) => {
+    const held = carry(legOf(file))['held'] as LegState
+    const r = channelRig()
+    r.btc.world.confirmations.set(held.txid, 3)
+    r.world.status = () => ({ state: 'sent', proof: 'ab'.repeat(32), delivered: PAYS.amount })
+    expect(await r.executor().advance(held, r.signal)).toMatchObject({ phase: 'done', delivered: PAYS.amount, preimage: 'ab'.repeat(32) })
+  })
+
+  it('stops sending a signed refund once the page gives the proof of the invoice', async () => {
+    const held = carry(legOf('refund-signed'))['held'] as LegState
+    const r = channelRig()
+    r.world.status = () => ({ state: 'sent', proof: 'ab'.repeat(32), delivered: PAYS.amount })
+    const follow = r.executor()
+    const step = createLaterStep({
+      portsFor: () => r.ports,
+      next: async () => { throw new Error('a signed step is not written again') },
+      recheck: async ({ step: _step, ...unsigned }, _payer, signal) => { const found = await follow.advance(unsigned, signal); return found.phase === 'done' ? found : undefined }
+    })
+    expect(await step(held, { origin: held.payer }, r.signal)).toMatchObject({ phase: 'done', delivered: PAYS.amount })
   })
 
   it('pays the address the record had already chosen for the refund', () => {

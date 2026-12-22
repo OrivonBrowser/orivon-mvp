@@ -107,7 +107,7 @@ export interface Expected {
   readonly amount: string
   /** The token contract, EIP-55; a token only. */
   readonly token?: string
-  /** A leg whose payout a service may name: the contracts the quote named, EIP-55; only a Transfer sent by one of them counts. */
+  /** A leg whose payout a service may name: the contracts the quote named, EIP-55; only a Transfer sent by one of them counts. Absent when the quote named none, and then the sender may be anyone. */
   readonly senders?: readonly string[]
 }
 

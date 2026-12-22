@@ -1076,7 +1076,7 @@
           "words"
         ]
       },
-      "deadlineMs": 10000,
+      "deadlineMs": 30000,
       "effect": "network"
     },
     "next": {

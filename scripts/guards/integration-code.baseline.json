@@ -150,7 +150,7 @@
     "src/main/payments/runner-adopt.ts": 1,
     "src/main/payments/runner-types.ts": 3,
     "src/main/payments/runner-watch.ts": 7,
-    "src/main/payments/runner.ts": 4,
+    "src/main/payments/runner.ts": 2,
     "src/main/payments/site-nonces.ts": 3,
     "src/main/permissions/proxy-setup.ts": 2,
     "src/main/permissions/site-info-browser-controller.ts": 2,

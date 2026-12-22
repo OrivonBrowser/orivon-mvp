@@ -65,6 +65,8 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([given], none).items[0]?.ifItStops).toBe('Nothing was sent.')
     const allowance = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'deadline-passed', held: heldOf({ phase: 'failed', failure: ALLOWANCE_SENT_FAILURE }) }), storedLeg({ leg: legOf(true) })] })
     expect(paymentsViewOf([allowance], none).items[0]?.ifItStops).toBe('A transaction was sent: its outcome is in your wallet\'s activity.')
+    const said = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', held: heldOf({ phase: 'failed', words: 'The coins were spent another way.' }) }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([said], none).items[0]?.now, 'the page\'s own words of why, under its name').toMatch(/^It stopped: .*\. https:\/\/fake\.example says: The coins were spent another way\.$/)
     const dropped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', held: heldOf({ phase: 'failed', failure: 'the network dropped the payment' }) }), storedLeg({ leg: legOf(true) })] })
     expect(paymentsViewOf([dropped], none).items[0]?.ifItStops).toBe('A transaction was sent: its outcome is in your wallet\'s activity.')
   })

@@ -22,7 +22,7 @@ export interface LaterStepDeps {
   readonly portsFor: PortsFor
   /** The page's `next`: the transaction that moves the leg on, paying `details.address`. */
   readonly next: (origin: string, transaction: string, keep: string, details: { readonly address: string, readonly feeRate: number }, signal: AbortSignal) => Promise<unknown>
-  /** What the leg has become since the step was asked for (the facilitator was paid after all, or the coins came back another way), or undefined while the step is still due. */
+  /** What the leg has become since the step was asked for (the payee was paid, or the coins came back another way), judged as any payout is, or undefined while it goes on. */
   readonly recheck?: (state: LegState, payer: Payer, signal: AbortSignal) => Promise<LegState | undefined>
   readonly freshAddressMs?: number
   readonly log?: (message: string) => void
@@ -101,11 +101,11 @@ export function createLaterStep (deps: LaterStepDeps): (state: LegState, payer: 
     // The node may hold the bytes already and refuse them: whether it shows them is what decides.
     await btc.send(hexToBytes(step.hex), signal).catch(() => undefined)
     const seen = await btc.confirmations(step.txid, signal).catch(() => undefined)
-    if (typeof seen === 'number' && seen >= BITCOIN_CONFIRMATIONS) {
-      return step.ends === 'returned' ? { ...state, phase: 'refunded' } : { ...state, phase: 'done', delivered: state.expected.amount }
-    }
-    // Bytes no node shows may have lost to another spend of the same coins.
-    if (seen === null) {
+    const mined = typeof seen === 'number' && seen >= BITCOIN_CONFIRMATIONS
+    if (mined && step.ends === 'returned') return { ...state, phase: 'refunded' }
+    // Bytes no node shows may have lost to another spend of the same coins. A mined step that was to pay out says nothing of what the payee got: the wallet signs only a spend to
+    // the person's own address, so the leg ends by what the facilitator says and what is proved of it, as any payout does.
+    if (mined || seen === null) {
       const later = await deps.recheck?.(state, payer, signal).catch(() => undefined)
       if (later !== undefined) return later
     }

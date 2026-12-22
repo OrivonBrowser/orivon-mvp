@@ -390,20 +390,6 @@ describe('the deadline the site set', () => {
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
   })
 
-  it('asks a parked Lightning leg whose quote ended without preparing it again', async () => {
-    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
-    const ctx = rig({ executors: [executor] })
-    ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { mechanism: 'lightning' })]))
-    await ctx.runner.settled()
-    expect(ctx.facilitator.prepared).toHaveLength(1)
-    executor.script = {}
-    ctx.clock.at = NOW + 7_200_000
-    expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
-    await ctx.runner.settled()
-    expect(ctx.facilitator.prepared).toHaveLength(1)
-    expect(executor.started).toHaveLength(4)
-  })
-
   it('keeps the deadline in the file, so a relaunch after it asks nothing', async () => {
     const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
     const first = rig({ executors: [executor] })

@@ -8,7 +8,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import { isOrivonErrorLike } from '../../broker/errors.js'
-import { FeeUnreadable, PayeeRefused } from '../../payments/facilitator.js'
+import { changesOnPrepare, FeeUnreadable, PayeeRefused } from '../../payments/facilitator.js'
 import type { Facilitator, LegKey, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
 import { checksumOf, readDeposit, readSteps } from '../../payments/facilitator-steps.js'
 import type { DepositRefusal, StepRefusal } from '../../payments/facilitator-steps.js'
@@ -19,8 +19,10 @@ import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../../payments/
 import type { EthFees } from '../../payments/fees.js'
 import { gasReserve } from '../../payments/gas-reserve.js'
 import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
-import type { Leg, LegFee, Mechanism, QuotedLeg } from '../../payments/types.js'
-import { assetKey, sameAsset } from '../../payments/types.js'
+import { networkFeeOf } from '../../payments/network-fee.js'
+import type { Leg, LegFee, Mechanism, NetworkCost, QuotedLeg } from '../../payments/types.js'
+import { assetKey, sameAsset, sameContracts } from '../../payments/types.js'
+import { withoutTraces } from './executors/log-labels.js'
 
 /** One call of `FACILITATOR_0_2` to the integration behind a row, answered as the channel checked it. */
 export type ChannelCall = (fn: 'quote' | 'check' | 'prepare' | 'status' | 'next', args: readonly unknown[], signal: AbortSignal | undefined) => Promise<unknown>
@@ -71,9 +73,12 @@ export function createChannelMemory (now: () => number): ChannelMemory {
   }
 }
 
-/** What identifies a quote: the facilitator and the fields `prepare` is handed back, so the amounts the person saw are the ones prepared. */
-export const legKey = (facilitator: string, leg: Pick<QuotedLeg, 'from' | 'to' | 'mechanism' | 'input' | 'output' | 'fee' | 'target'>): string =>
-  [facilitator, assetKey(leg.from), assetKey(leg.to), leg.mechanism, leg.input.toString(), leg.output.toString(), assetKey(leg.fee.asset), leg.fee.amount.toString(), leg.target ?? ''].join('|')
+/**
+ * What identifies a quote: the facilitator, the fields `prepare` is handed back, and the contracts the quote named, so the amounts the person saw and the contracts the leg was
+ * scored by are the ones prepared. A leg kept over a restart names no contracts.
+ */
+export const legKey = (facilitator: string, leg: Pick<QuotedLeg, 'from' | 'to' | 'mechanism' | 'input' | 'output' | 'fee' | 'target' | 'contracts'>): string =>
+  [facilitator, assetKey(leg.from), assetKey(leg.to), leg.mechanism, leg.input.toString(), leg.output.toString(), assetKey(leg.fee.asset), leg.fee.amount.toString(), leg.target ?? '', [...leg.contracts ?? []].sort().join(',')].join('|')
 
 export const stepsKey = (key: string, destination: string): string => `${key}\n${destination}`
 
@@ -150,13 +155,13 @@ function quotedOf (leg: Leg): QuotedLeg {
  * says how many signatures and may state a lower cap for each; the browser's ceiling and the going fee are the rest, so an answer cannot raise what is signed nor reserve less than it.
  * A deposit is paid at the Bitcoin node's rate or the least the facilitator takes, whichever is higher, with the memo's data output.
  */
-function networkOf (quoted: QuotedWire, fees: EthFees | undefined, rate: number | undefined): Pick<QuotedLeg, 'network'> {
+function networkOf (quoted: QuotedWire, fees: EthFees | undefined, rate: number | undefined): NetworkCost | undefined {
   if (quoted.shape === 'deposit') {
-    return rate === undefined ? {} : { network: { kind: 'bitcoin', rate: btcPricedRate(Math.max(rate, quoted.feeRate ?? 0)), ...(quoted.memoBytes === undefined ? {} : { dataBytes: quoted.memoBytes }) } }
+    return rate === undefined ? undefined : { kind: 'bitcoin', rate: btcPricedRate(Math.max(rate, quoted.feeRate ?? 0)), ...(quoted.memoBytes === undefined ? {} : { dataBytes: quoted.memoBytes }) }
   }
-  if (fees === undefined) return {}
+  if (fees === undefined) return undefined
   const caps = quoted.gas?.map(BigInt)
-  return { network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: quoted.signs, ...(caps === undefined ? {} : { caps }) }, fees) } }
+  return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: quoted.signs, ...(caps === undefined ? {} : { caps }) }, fees) }
 }
 
 function feeOf (value: unknown): LegFee | undefined {
@@ -222,7 +227,12 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     return reads.map((read) => {
       const { leg, ...memo } = read
       deps.memory.remember(legKey(self.id, leg), memo, leg.expiresAt)
-      return { ...leg, ...networkOf(read, fees, rate) }
+      // A leg that no longer says which contracts it was quoted with is found by the rest. While a quote of it is remembered, one that names other contracts does not replace it.
+      const { contracts: _named, ...unnamed } = leg
+      const first = deps.memory.recall(legKey(self.id, unnamed))
+      if (first === undefined || sameContracts(first.contracts, memo.contracts)) deps.memory.remember(legKey(self.id, unnamed), memo, leg.expiresAt)
+      const network = networkOf(read, fees, rate)
+      return network === undefined ? leg : { ...leg, network, networkFee: networkFeeOf(network, leg.from) }
     })
   }
 
@@ -260,9 +270,9 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     }
     if (answer === undefined) throw new Error('the facilitator answered nothing that can be read')
     if (answer['refused'] === undefined) return undefined
-    // The words go to the person's log, which names no address.
+    // The words go to the person's log, which names no address: the destination, and anything else in them that could trace the payment, is left out.
     const words = readText(answer['refused'], MAX_REFUSED_WORDS) ?? 'the facilitator refused the payee'
-    return words.replace(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'the destination')
+    return withoutTraces(words.replace(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'the destination'))
   }
 
   async function prepare (leg: Leg, details: PrepareDetails, signal: AbortSignal | undefined): Promise<PreparedLeg> {
@@ -280,6 +290,12 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     if (keep !== undefined && (typeof keep !== 'string' || !KEEP.test(keep))) {
       deps.strike('asked the browser to keep a note that is not printable text of at most 2048 characters')
       throw new Error('the facilitator answered a leg that is not well formed')
+    }
+    // A price that moved, told as the new amounts with nothing to sign: the person is shown them, and the leg is asked for again at them. It is no answer that breaks the quote.
+    const moved: PreparedLeg = { input, output, fee, target: leg.target ?? '' }
+    if (Array.isArray(answer.steps) && answer.steps.length === 0 && changesOnPrepare(leg, moved).length > 0) {
+      deps.memory.remember(legKey(self.id, { ...leg, input, output, fee }), memo, leg.expiresAt)
+      return moved
     }
     const refuse = (words: string): never => {
       deps.strike(words)
@@ -318,7 +334,8 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     serves: offered,
     quote: async (request, signal) => await quote(request, signal),
     prepare: async (leg, details, signal) => await prepare(leg, details, signal),
-    checkDestination: async (leg, destination, signal) => await checkDestination(leg, destination, signal)
+    checkDestination: async (leg, destination, signal) => await checkDestination(leg, destination, signal),
+    holds: (leg, destination) => deps.memory.steps(stepsKey(legKey(self.id, leg), destination)) !== undefined
   }
 }
 

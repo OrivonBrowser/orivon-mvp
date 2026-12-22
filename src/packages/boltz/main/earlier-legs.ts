@@ -80,6 +80,8 @@ function carried (held: Json, earlier: Earlier): Json | 'wait' {
   const next: Json = {
     ...rest,
     executor: EXECUTOR,
+    // What the leg pays is the invoice, known by its payment hash: the earlier version kept the lockup here, which is the deposit's and is in the note.
+    expected: { kind: 'bitcoin', to: earlier.lock.hash, amount: String(earlier.lock.sats) },
     keep: writeKeep(earlier.lock),
     key: { index: earlier.index, publicKey: earlier.lock.refund, ...(earlier.account === undefined ? {} : { account: earlier.account }) },
     // Bytes not yet sent, or to be sent again, are not sent once the invoice could no longer be paid before it lapses.

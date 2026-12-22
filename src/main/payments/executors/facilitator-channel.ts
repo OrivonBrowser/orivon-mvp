@@ -101,8 +101,12 @@ interface Run {
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
 
+function checkCancelled (signal: AbortSignal): void {
+  if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+}
+
 function checkTime (run: Pick<Run, 'deps' | 'leg' | 'signal'>): void {
-  if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+  checkCancelled(run.signal)
   if (run.deps.now() >= run.leg.expiresAt - MIN_LEFT_MS) refuse('the quote has ended; ask for the payment again')
 }
 
@@ -124,7 +128,7 @@ interface Turn { floor: number }
 
 /** Signs one transaction at the sequence's turn of the nonce ledger and checks the bytes that came back are that transaction and no other. */
 async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
-  if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+  checkCancelled(run.signal)
   const nonce = run.nonces.free(keyOf(run), Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor))
   const raw = await run.ports.sign.ethereum({
     from: run.from, to: step.to, ...(step.value === 0n ? {} : { value: hexOf(step.value) }), data: step.data, nonce, gas: Number(gas),
@@ -211,9 +215,9 @@ function expectedOf (leg: Leg, destination: string, inputChain: number | undefin
   if (out.test || (inputChain !== undefined && out.chainId !== inputChain)) return refuse('the leg is not between assets that can be carried out here')
   const payee = readPayee(destination)
   if ('refused' in payee) return refuse(`the payee is not one that can be paid: ${payee.refused}`)
-  // A token the quote named (the one that goes in, for its approval) is never a contract whose Transfer pays out.
-  const senders = contracts.filter((named) => !isPinnedContract(named))
-  return out.kind === 'ether' ? { kind: 'ether', to: payee.address, amount } : { kind: 'token', to: payee.address, amount, token: out.token.contract, senders }
+  if (out.kind === 'ether') return { kind: 'ether', to: payee.address, amount }
+  // A token the quote named (the one that goes in, for its approval) is never a contract whose Transfer pays out. A deposit's quote names no contract at all, and then none is asked of the sender.
+  return { kind: 'token', to: payee.address, amount, token: out.token.contract, ...(contracts.length === 0 ? {} : { senders: contracts.filter((named) => !isPinnedContract(named)) }) }
 }
 
 /** The key of the leg must still be the one the main Account gives at its index: nothing is signed with another Account. */
@@ -235,23 +239,26 @@ async function beginDeposit (deps: ChannelExecutorDeps, unresolved: UnresolvedSe
   const { leg, prepared, payer } = input
   const { deposit } = prepared
   if (deposit === undefined || prepared.target !== deposit.to) return refuse('the prepared leg names no deposit for this Bitcoin payment')
+  const { sendBy } = deposit
+  // The browser forgets the steps at the end of the quote and at a restart. A deposit was held to its quote when it was prepared and is stored whole with the leg, so one that says
+  // until when it may be sent stands without them, and is held to that time in place of its quote's: an Account may take minutes to sign.
   const memo = deps.stepsOf(facilitator, leg, input.destination)
-  if (memo === undefined) return refuse('the steps of this payment are no longer at hand; ask for the payment again')
-  if (memo.shape !== 'deposit') return refuse('the quote did not say this leg is paid by a deposit')
-  if (memo.memoBytes !== undefined && new TextEncoder().encode(deposit.memo ?? '').length > memo.memoBytes) return refuse('the deposit memo is longer than the quote said')
-  const expected = expectedOf(leg, input.destination, undefined, memo.contracts)
+  if (memo === undefined && sendBy === undefined) return refuse('the steps of this payment are no longer at hand; ask for the payment again')
+  if (memo !== undefined && memo.shape !== 'deposit') return refuse('the quote did not say this leg is paid by a deposit')
+  if (memo?.memoBytes !== undefined && new TextEncoder().encode(deposit.memo ?? '').length > memo.memoBytes) return refuse('the deposit memo is longer than the quote said')
+  const expected = expectedOf(leg, input.destination, undefined, memo?.contracts ?? [])
   if (expected.kind !== 'bitcoin' && !deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
-  if (tooLate(deps.now(), deposit.sendBy)) return refuse('the time to send this deposit has passed')
-  const run = { deps, leg, signal }
-  checkTime(run)
+  if (tooLate(deps.now(), sendBy)) return refuse('the time to send this deposit has passed')
+  const checkLeft = (): void => { if (sendBy === undefined) checkTime({ deps, leg, signal }); else checkCancelled(signal) }
+  checkLeft()
   const ports = deps.portsFor(payer.origin)
   await checkKey(ports, prepared, payer, signal)
-  const feeRate = Math.max(deposit.feeRate ?? 0, memo.feeRate ?? 0)
+  const feeRate = Math.max(deposit.feeRate ?? 0, memo?.feeRate ?? 0)
   const signed = await signDeposit({ now: deps.now, graces, btc: ports.btc, sign: ports.sign, unresolved }, {
     payer, to: deposit.to, amount: leg.input, ...(deposit.memo === undefined ? {} : { memo: deposit.memo }), ...(feeRate === 0 ? {} : { feeRate })
   }, signal)
-  checkTime(run)
-  if (tooLate(deps.now(), deposit.sendBy)) throw new LegError('refused', 'the time to send this deposit passed before it was signed')
+  checkLeft()
+  if (tooLate(deps.now(), sendBy)) throw new LegError('refused', 'the time to send this deposit passed before it was signed')
   return {
     executor: CHANNEL_EXECUTOR_ID,
     phase: 'signed',

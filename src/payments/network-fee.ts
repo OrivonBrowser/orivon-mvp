@@ -4,8 +4,8 @@
 import { decodeAddress, scriptKind } from '../wallet/btc/btc-address.js'
 import { dataScriptOf, selectSpend } from '../wallet/btc/btc-build.js'
 import { BITCOIN_ASSET } from './assets.js'
-import { laterLegRate, withLaterLegMargin } from './fees.js'
-import type { AssetRef, HeldCoins, Holding, Leg, NetworkCost } from './types.js'
+import { btcFeeOf, btcPricedRate, laterLegRate, withLaterLegMargin } from './fees.js'
+import type { AssetRef, HeldCoins, Holding, Leg, LegFee, NetworkCost } from './types.js'
 import { assetKey, sameAsset } from './types.js'
 
 const zeros = (length: number): number[] => new Array<number>(length).fill(0)
@@ -25,6 +25,17 @@ const LATER_LEG_KIND: HeldCoins['kind'] = 'p2wpkh'
 export const dataOutputOf = (bytes: number): Uint8Array => dataScriptOf(Uint8Array.from(zeros(bytes)))
 
 const dataOutputsOf = (cost: Extract<NetworkCost, { readonly kind: 'bitcoin' }>): Uint8Array[] => cost.dataBytes === undefined ? [] : [dataOutputOf(cost.dataBytes)]
+
+/** The bytes of an output beside its script: its value and the length of the script. */
+const OUTPUT_BYTES = 9
+
+/** Satoshis for a deposit at `rate` satoshis per virtual byte: of the size a payment is allowed for (`btcFeeOf`), and the data output of `dataBytes` bytes it carries. */
+export const depositFeeOf = (rate: number, dataBytes?: number): bigint =>
+  btcFeeOf(rate) + BigInt(btcPricedRate(rate)) * BigInt(dataBytes === undefined ? 0 : dataOutputOf(dataBytes).length + OUTPUT_BYTES)
+
+/** What the network charges for a leg, as the fee a person reads: the most its gas can cost, or what its deposit costs, in the coin `spent` that it sends. */
+export const networkFeeOf = (cost: NetworkCost, spent: AssetRef): LegFee =>
+  cost.kind === 'gas' ? { asset: cost.asset, amount: cost.amount } : { asset: spent, amount: depositFeeOf(cost.rate, cost.dataBytes) }
 
 /**
  * Whether a payment of `amount` satoshis to an output of the shape `payee`, and the data outputs `data` it carries, can be built from `coins` at `rate` satoshis per

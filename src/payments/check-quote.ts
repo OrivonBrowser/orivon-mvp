@@ -109,6 +109,7 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
     const whoCanStop = readStoppers(answer['whoCanStop'])
     const ifItFails = readText(answer['ifItFails'], MAX_TEXT)
     const network = readNetworkCost(answer['network'])
+    const networkFee = answer['networkFee'] === undefined ? undefined : readFee(answer['networkFee']) ?? null
     const timelock = answer['timelockBlocks']
     const rate = answer['rate']
     const protocol = answer['protocol']
@@ -116,7 +117,7 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
     const contracts = readNamed(answer['contracts'])
     if (fee === undefined || duration === undefined || whoCanStop === undefined || ifItFails === undefined) return drop('malformed')
     if (typeof custody !== 'string' || !CUSTODIES.includes(custody as never)) return drop('malformed')
-    if (network === null || contracts === null) return drop('malformed')
+    if (network === null || networkFee === null || contracts === null) return drop('malformed')
     if (timelock !== undefined && !(typeof timelock === 'number' && Number.isSafeInteger(timelock) && timelock >= 0 && timelock <= MAX_TIMELOCK_BLOCKS)) return drop('malformed')
     if (rate !== undefined && readText(rate, MAX_SHORT_TEXT) === undefined) return drop('malformed')
     if (protocol !== undefined && (readText(protocol, MAX_SHORT_TEXT) === undefined || protocol === '' || !PROTOCOL_MECHANISMS.includes(mechanism))) return drop('malformed')
@@ -130,6 +131,7 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
       output,
       fee,
       ...(network === undefined ? {} : { network }),
+      ...(networkFee === undefined ? {} : { networkFee }),
       ...(rate === undefined ? {} : { rate: rate as string }),
       expiresAt: Math.min(expiresAt, now + limits.maxQuoteLifetimeMs),
       duration,

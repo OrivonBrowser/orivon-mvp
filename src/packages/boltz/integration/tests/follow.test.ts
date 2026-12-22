@@ -94,6 +94,14 @@ describe('the refund height', () => {
     expect((await read(n)).state).toBe('step')
   })
 
+  it('asks Boltz nothing once the height is reached, so that a service that hangs cannot delay the way back', async () => {
+    const n = dueNode()
+    expect((await read(n)).state).toBe('step')
+    claim(n)
+    expect(await read(n)).toEqual(paid)
+    expect(n.statusCalls).toBe(0)
+  })
+
   it('ends paid when the claim is on chain at the height', async () => {
     const n = dueNode()
     claim(n)

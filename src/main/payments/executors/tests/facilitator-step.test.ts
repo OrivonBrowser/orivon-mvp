@@ -34,11 +34,17 @@ describe('the later step', () => {
     expect(w.calls.signed).toHaveLength(1)
   })
 
-  it('pays out instead of returning when the step ends the leg as sent', async () => {
+  it('leaves a leg whose mined step was to pay out to what the facilitator is then judged by, and never calls it paid itself', async () => {
     const w = world()
-    const step = createLaterStep(stepDeps(w))
-    const ended = await step(due({ step: { hex: '02', txid: 'aa'.repeat(32), ends: 'sent' } }), PAYER, none)
-    expect(ended).toMatchObject({ phase: 'done', delivered: '25000000' })
+    const state = due({ step: { hex: '02', txid: 'aa'.repeat(32), ends: 'sent' } })
+    expect(await createLaterStep(stepDeps(w))(state, PAYER, none)).toBe(state)
+    let judged: LegState | undefined
+    const asked: LegState[] = []
+    const step = createLaterStep(stepDeps(w, { recheck: async (leg) => { asked.push(leg); return judged } }))
+    expect(await step(state, PAYER, none)).toBe(state)
+    judged = { ...state, phase: 'done', delivered: '24000000' }
+    expect(await step(state, PAYER, none)).toBe(judged)
+    expect(asked).toEqual([state, state])
   })
 
   it('refuses a step the wallet cannot be asked to sign', async () => {

@@ -17,7 +17,14 @@ describe('the file of payments in progress', () => {
     expect(read.layout.kept).toEqual([])
   })
 
-  it('writes a leg that states a network fee, and reads it back without the statement', () => {
+  it('keeps what the network charges beside a facilitator\'s own fee, and reads no leg whose record of it is not a fee', () => {
+    const cost = { asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 21n * 10n ** 15n }
+    const text = fileText([paymentOf({ legs: [storedLeg({ leg: legOf(false, 'fake', { networkFee: cost }) }), storedLeg({ leg: legOf(true) })] })])
+    expect(readFile(text, new Set(['fake'])).payments[0]?.legs[0]?.leg.networkFee).toEqual(cost)
+    expect(readFile(text.replace('"21000000000000000"', '"a lot"'), new Set(['fake'])).payments).toEqual([])
+  })
+
+  it('writes a leg that states a network cost, and reads it back without the statement', () => {
     const priced = legOf(true, 'fake', { network: { kind: 'gas', asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1_000_000_000n } })
     const stated = paymentOf({ legs: [storedLeg({ leg: priced })] })
     expect(fileText([stated])).not.toContain('network')

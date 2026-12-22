@@ -10,6 +10,9 @@ import { createChannelFacilitator, createChannelMemory, readNextStep } from '../
 import { readAnswer } from '../executors/facilitator-payout.js'
 import type { ChannelFacilitatorDeps } from '../facilitator-channel.js'
 import { createChannelFacilitators } from '../channel-facilitators.js'
+import { prepareLater } from '../prepare-later.js'
+import { NO_RULES } from '../../../payments/rules.js'
+import { heldOf, paymentOf, storedLeg } from './payments-fixture.js'
 import { ROW } from '../executors/tests/channel-rig.js'
 
 const NOW = 1_800_000_000_000
@@ -121,6 +124,40 @@ describe('a leg paid by a Bitcoin deposit', () => {
   })
 })
 
+describe('a later leg paid by a deposit, whose sheet is long gone', () => {
+  const signal = new AbortController().signal
+  const later = async (r: ReturnType<typeof rig>, kept: Partial<Leg> = {}) => {
+    const { contracts: _named, network: _network, ...stored } = await r.leg()
+    const payment = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done', delivered: '200000' }) }), storedLeg({ leg: { ...stored, ...kept }, destination: PAYEE })] })
+    return await prepareLater({ facilitatorFor: () => r.facilitator, rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: () => 0n }), now: () => NOW }, payment, 1, signal)
+  }
+
+  it('goes on at a rate inside the margin the plan kept back, and is told its new cost', async () => {
+    const r = rig()
+    r.world.prepare = () => prepared({ steps: [deposit({ feeRate: 15 })] })
+    expect(await later(r)).toMatchObject({ ok: true, prepared: { deposit: { feeRate: 15 } } })
+  })
+
+  it('is not signed at a rate past that margin, and is asked for again instead', async () => {
+    const r = rig()
+    r.world.prepare = () => prepared({ steps: [deposit({ feeRate: 500 })] })
+    expect(await later(r)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
+    expect(r.world.strikes).toEqual([])
+  })
+
+  it('is prepared a second time at the new price when the page answers a price and nothing to sign', async () => {
+    const r = rig()
+    let asked = 0
+    r.world.prepare = () => ++asked === 1 ? prepared({ input: '100500', fee: { asset: { standard: 'BTC_0_1', asset: 'BTC' }, amount: '1000' }, target: '', steps: [] }) : prepared({ input: '100500', fee: { asset: { standard: 'BTC_0_1', asset: 'BTC' }, amount: '1000' }, steps: [deposit({ amount: '100500' })] })
+    const answer = await later(r)
+    expect(answer).toMatchObject({ ok: true, leg: { input: 100_500n }, prepared: { input: 100_500n, deposit: { to: ADDRESS } } })
+    expect(asked).toBe(2)
+    expect(answer.ok && r.facilitator.holds?.(answer.leg, PAYEE)).toBe(true)
+    r.world.prepare = () => prepared({ input: String(100_500 + ++asked), target: '', steps: [] })
+    expect(await later(r)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
+  })
+})
+
 describe('a leg that needs a key of the person\'s', () => {
   it('is not offered when no key can be made', async () => {
     const r = rig()
@@ -153,6 +190,18 @@ describe('the check of a later leg\'s payee', () => {
     const leg = await r.leg()
     r.world.check = () => ({ refused: `${PAYEE.toUpperCase()} is a contract` })
     await expect(r.facilitator.checkDestination?.(leg, PAYEE)).resolves.toBe('the destination is a contract')
+  })
+
+  it('answers its words, which the log keeps, with no id, address or invoice in them, whole or in part', async () => {
+    const r = rig()
+    const leg = await r.leg()
+    for (const traced of [`0x${'AB'.repeat(32)}`, 'cd'.repeat(32), PAYEE.slice(0, 30), ADDRESS, 'lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqf', '1BoatSLRHtKNngkdXEeobR76b53LETtpyT']) {
+      r.world.check = () => ({ refused: `order ${traced} cannot be paid` })
+      const words = await r.facilitator.checkDestination?.(leg, PAYEE)
+      expect(words, traced).toMatch(/^order \S.* cannot be paid$/)
+      expect(words, traced).not.toContain(traced)
+      expect(words, traced).toContain('(left out)')
+    }
   })
 
   it('refuses when the call is refused, and throws when the facilitator does not answer', async () => {

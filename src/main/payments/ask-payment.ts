@@ -8,7 +8,7 @@
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
 import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, LIGHTNING, NATIVE_SYMBOL } from '../../payments/assets.js'
-import { changesOnPrepare } from '../../payments/facilitator.js'
+import { changesOnPrepare, legAsPrepared } from '../../payments/facilitator.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
@@ -330,11 +330,13 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     const rise = await laterFeeRise(facilitators, route, services.now(), signal)
     if (signal.aborted) return { kind: 'closed' }
     if (rise !== undefined) {
-      log(`[pay] the network fee of ${rise === 'unread' ? 'a later step' : `step ${String(rise + 1)}`} for ${origin} ${rise === 'unread' ? 'could not be read' : 'rose past what the route reserved'} at Pay; nothing was sent`)
+      log(rise === 'changed'
+        ? `[pay] a later step for ${origin} names other contracts at Pay than the ones it was scored by; nothing was sent`
+        : `[pay] the network fee of ${rise === 'unread' ? 'a later step' : `step ${String(rise + 1)}`} for ${origin} ${rise === 'unread' ? 'could not be read' : 'rose past what the route reserved'} at Pay; nothing was sent`)
       if (rise === 'unread') return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
       try { await replan(services, input, session) } catch { return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS } }
       selectRow(session, undefined)
-      return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: FEE_ROSE_WORDS }
+      return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: rise === 'changed' ? PRICE_CHANGED_WORDS : FEE_ROSE_WORDS }
     }
     let prepared: PreparedLeg
     try {
@@ -357,7 +359,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     }
     if (changesOnPrepare(first, prepared).length > 0) {
       // The sheet the person pressed Pay on is not the payment that would be made: it is drawn again with the prepared amounts.
-      const changed: Leg = { ...first, input: prepared.input, output: prepared.output, fee: prepared.fee, ...(first.target === undefined ? {} : { target: prepared.target }) }
+      const changed = legAsPrepared(first, prepared)
       session.routes = session.routes.map((candidate) => candidate.id === route.id ? { ...candidate, legs: [changed, ...candidate.legs.slice(1)] } : candidate)
       session.ranked = rankedRows(services, input, session)
       selectRow(session, route.id)

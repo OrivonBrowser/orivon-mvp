@@ -121,7 +121,8 @@ export async function follow (deps: FollowDeps, lock: Lock, txid: string): Promi
   if (lockup === null) return waiting(lock)
   const tip = await chain.tip().catch(() => undefined)
   const due = tip !== undefined && tip >= lock.height
-  const word = await wordOf(deps, lock.id)
+  // From the height on, the chain alone says what is due: a service that does not answer must not hold the coins back.
+  const word = due ? undefined : await wordOf(deps, lock.id)
   if (due || word === undefined || word === null || PAID_WORDS.has(word)) {
     const spend = await spendOf(chain, lock, lockup).catch(() => undefined)
     if (spend?.kind === 'claim') return { state: 'sent', proof: bytesToHex(spend.preimage), delivered: String(lock.sats) }

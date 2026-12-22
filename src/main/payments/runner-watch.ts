@@ -2,6 +2,7 @@
 // for one of them reads them at once. A payment that keeps one is never dropped to make room for another.
 import { isUnresolvedSend, UnresolvedSendError, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
+import { withoutTraces } from './executors/log-labels.js'
 import { isEnded } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { eventForWatchedPhase, stepWatched } from './leg-states.js'
@@ -21,7 +22,7 @@ const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'check-
 
 /** The reason a check refused a payment, for the log, with anything in it that looks like an id or an address left out: the report is sent to people who must not be able to trace a payment. */
 export const refusalLine = (paymentId: string, error: unknown): string =>
-  `[payments] payment ${paymentId}: a check refused it: ${(error instanceof Error ? error.message : 'no reason was given').replace(/\b(?:0x)?[0-9a-fA-F]{16,}\b|\b(?:bc1|tb1|bcrt1)[0-9a-z]{8,}\b/g, '(left out)')}`
+  `[payments] payment ${paymentId}: a check refused it: ${withoutTraces(error instanceof Error ? error.message : 'no reason was given')}`
 
 /** What a refused leg ends as, with the reason in the log: an earlier send that may still be mined, or a check that failed. A refusal about the network fee is told by `feeStopOf`. */
 export function refusedAs (error: unknown, paymentId: string, log: (message: string) => void): StopReason {

@@ -1,7 +1,10 @@
 // The carry over the payments file an earlier version wrote: `recorded/` holds one leg of each state and pair, made by that version's executor.
 import { readFileSync } from 'node:fs'
+import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE } from '../../../../main/payments/executors/executor.js'
+import type { LegState } from '../../../../main/payments/executors/executor.js'
+import { channelRig, paying } from '../../../../main/payments/executors/tests/channel-rig.js'
 import { readKeep } from '../../integration/keep.js'
 import { DEPOSIT_VALID_MS } from '../../integration/swap-row.js'
 import { THORCHAIN_PAYMENT_CARRY } from '../earlier-legs.js'
@@ -35,6 +38,19 @@ describe('the carry of the swaps of an earlier version', () => {
     expect(held.expected).toEqual({ kind: payout.kind, to: payout.destination, amount: payout.minimum, ...(payout.token === undefined ? {} : { token: payout.token }) })
     expect(readKeep(held.keep)).toMatchObject({ source: before.held.swap.source, payout: { to: payout.destination, asset: payout.notation, min: payout.minimum } })
     expect(readKeep(held.keep)?.deposit === undefined).toBe(before.held.swap.source === 'BTC')
+  })
+
+  it('ends a carried Bitcoin deposit that paid a token as paid, by the token\'s own Transfer and the deposit\'s id', async () => {
+    const held = carry(recorded('swapping', 'btc-usdc')).held as LegState
+    const { to, amount, token } = held.expected
+    const r = channelRig()
+    const payout = `0x${'cd'.repeat(32)}`
+    r.btc.world.confirmations.set(held.txid, 3)
+    r.world.status = () => ({ state: 'sent', transaction: payout, delivered: amount })
+    r.eth.world.receipts.set(payout, paying(payout, BigInt(amount), 100, to, token))
+    expect((await r.executor().advance(held, r.signal)).phase).toBe('confirming')
+    r.eth.world.inputs.set(payout, { input: hexToBytes(held.txid), verified: true })
+    expect(await r.executor().advance(held, r.signal)).toMatchObject({ phase: 'done', delivered: amount })
   })
 
   it.each(PAIRS)('follows a deposit that was sent and is in no block as any send, sent again only for ten minutes after its signature (%s)', (pair) => {
