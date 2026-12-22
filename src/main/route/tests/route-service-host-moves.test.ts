@@ -193,7 +193,7 @@ describe('the hosts end when the route they leave by moves', () => {
     expect(toldEnds, 'the move was seen, and ended only the hosts that hold a call').not.toContain('running')
   })
 
-  it('ends every running node host when a tunnel integration becomes active under a choice of the third-party tunnel the nodes follow: the call they began carries the built-in tunnel that stood for it', async () => {
+  it('ends only the node hosts that hold a call when the tunnel the nodes follow comes on: it was that tunnel before, so no call carries another', async () => {
     const { routes, toldEnds, told, hostsListen, setKind } = world()
     let active: { principal: string, name: string } | undefined
     const listeners = new Set<() => void>()
@@ -207,7 +207,7 @@ describe('the hosts end when the route they leave by moves', () => {
     for (const listener of [...listeners]) listener()
 
     const ended = (principal: string): string[] => told.flatMap((match, index) => match(principal) ? [toldEnds[index] ?? ''] : [])
-    expect(ended(NODE_HOST), 'the browser now goes through the tunnel integration; the call began on Nym').toEqual(['running'])
+    expect(ended(NODE_HOST), 'the tunnel the browser is on is the same one').toEqual(['holding'])
 
     toldEnds.length = 0
     told.length = 0

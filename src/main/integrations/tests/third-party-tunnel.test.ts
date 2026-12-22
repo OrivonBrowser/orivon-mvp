@@ -56,7 +56,7 @@ describe('the installed tunnels that are on', () => {
 })
 
 describe('the tunnels handed to the routes', () => {
-  it('tell the routes after each change of the registry or the grants, and close the servers of every tunnel that is not on', () => {
+  it('tell the routes after each change of the registry or the grants, and close the servers of every tunnel that is no longer on', () => {
     const service = open()
     service.install(installed(TUNNEL, 'browser'))
     service.change((rows) => setState(rows, REF, 'off'))
@@ -72,8 +72,10 @@ describe('the tunnels handed to the routes', () => {
 
     heard.mockClear()
     service.change((rows) => setState(rows, NYM_ROW, 'on'))
-    service.change((rows) => setState(rows, REF, 'off'))
     expect(heard).toHaveBeenCalled()
+    expect(stopped.at(-1), 'a tunnel the person can still pick keeps its server').toEqual([false, true])
+
+    service.change((rows) => setState(rows, REF, 'off'))
     expect(stopped.at(-1)).toEqual([true, true])
 
     stop()

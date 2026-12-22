@@ -17,7 +17,7 @@ let tunnelHasTarget: (tunnel: TunnelKind) => boolean = () => false
 /**
  * `nodesTunnel` is the tunnel the nodes run through when they do: the default one. `systemProxyApplies` says whether a proxy of the system's own applies now, which
  * the nodes follow the tunnel for as the route hub's rule for a network node's host does (`RouteHubOptions.systemProxyApplies`); a node that follows no tunnel then has no
- * way out (T20). `tunnelHasTarget` says whether a tunnel has an address to leave by now (the third-party tunnel as the routes read it, `RouteService.presentTargetOf`); until it is
+ * way out (T20). `tunnelHasTarget` says whether a tunnel has an address to leave by now (as the routes read it, `RouteService.targetOf`); until it is
  * supplied no tunnel has one.
  */
 export function configureNodeRoute (options: { followTunnel: () => boolean, nodesTunnel?: () => TunnelKind, systemProxyApplies?: () => boolean, tunnelHasTarget?: (tunnel: TunnelKind) => boolean }): void {

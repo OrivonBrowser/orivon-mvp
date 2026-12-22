@@ -167,7 +167,7 @@ describe('a tunnel integration\'s own egress', () => {
   const tunnelling = (principal: string | undefined) => (kind: TunnelKind): string | undefined => kind === 'socks5' ? principal : undefined
 
   it('goes direct only for the exact principal that provides the tunnel its own route is', () => {
-    const { hub, store } = setup({ activeTunnelPrincipal: tunnelling(NODE) })
+    const { hub, store } = setup({ tunnelPrincipal: tunnelling(NODE) })
     store.setEntry(SITE, 'socks5')
 
     expect(hub.routeFor(NODE)).toBeUndefined()
@@ -175,7 +175,7 @@ describe('a tunnel integration\'s own egress', () => {
   })
 
   it('does not exempt an integration of another site that merely claims to be a tunnel', () => {
-    const { hub, store } = setup({ activeTunnelPrincipal: tunnelling(NODE) })
+    const { hub, store } = setup({ tunnelPrincipal: tunnelling(NODE) })
     store.setEntry(SITE, 'socks5')
     store.setEntry(OTHER_SITE, 'socks5')
 
@@ -183,7 +183,7 @@ describe('a tunnel integration\'s own egress', () => {
   })
 
   it('does not exempt the tunnel while its own route is a different tunnel', () => {
-    const { hub, store } = setup({ activeTunnelPrincipal: tunnelling(NODE) })
+    const { hub, store } = setup({ tunnelPrincipal: tunnelling(NODE) })
     store.setEntry(SITE, 'nym')
 
     expect(hub.routeFor(NODE)).toBeDefined()
@@ -193,7 +193,7 @@ describe('a tunnel integration\'s own egress', () => {
     const { hub, store } = setup()
     store.setEntry(SITE, 'socks5')
     expect(hub.routeFor(NODE)).toBeDefined()
-    const { hub: asked, store: other } = setup({ activeTunnelPrincipal: () => undefined })
+    const { hub: asked, store: other } = setup({ tunnelPrincipal: () => undefined })
     other.setEntry(SITE, 'socks5')
     expect(asked.routeFor(NODE)).toBeDefined()
   })

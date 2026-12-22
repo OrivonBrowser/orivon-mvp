@@ -1,5 +1,5 @@
-// The registry's side of the third-party tunnel: which installed tunnel integrations are on, handed to the routes as the
-// `ThirdPartyTunnels` they ask, and the check that lets `network.route.kind` be set to `integration` only while one is. A private
+// The registry's side of the installed tunnels: which tunnel integrations are on, handed to the routes as the
+// `ThirdPartyTunnels` they ask, and the check that lets `network.route.kind` be set to `integration` only while its tunnel is on. A private
 // session sees the registry's copy, which holds the tunnel integrations the person allowed there and no others; one held to Nym
 // has none. Must be listed after integrationsSubsystem and integrationHostSubsystem, and after routeSubsystem.
 import type { Principal } from '../../broker/policy/principal.js'
@@ -39,7 +39,6 @@ export function thirdPartyTunnelsOf (integrations: Pick<IntegrationsService, 'en
       if (servers === undefined) throw new Error('the tunnel integration cannot be started')
       return await servers.endpoint(principal)
     },
-    installed: (principal) => integrations.entries().some((row) => row.principal === principal),
     onChange: (listener) => {
       const changed = (): void => {
         // A tunnel that is not on carries nothing: its server, and the connections through it, end with that.
@@ -64,7 +63,7 @@ export function createThirdPartyTunnelSubsystem (): Subsystem {
       const tunnels = integrations === undefined || ctx.privateTunnel === 'nym'
         ? NO_THIRD_PARTY_TUNNELS
         : thirdPartyTunnelsOf(integrations, ctx.integrationHost?.tunnels, (message) => { console.warn(`[third-party-tunnel] ${message}`) })
-      stopCheck = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || tunnels.on().length > 0)
+      stopCheck = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || routes.activeTunnel() !== undefined)
       followInstalledTunnels(() => integrations?.entries().flatMap((row) => row.type === 'tunnel' && row.principal !== undefined ? [row.principal] : []) ?? [])
       routes.followThirdPartyTunnels(tunnels)
       if (integrations !== undefined) installThirdPartyTunnelSeam(integrations, routes)

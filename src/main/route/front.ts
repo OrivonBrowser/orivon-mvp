@@ -58,6 +58,10 @@ export class FrontRefusal extends Error {
 }
 
 export interface RouteFrontOptions {
+  /** Why there is no provider now, in words for the page the front answers a plain http request with; undefined for a plain refusal. */
+  readonly unavailable?: () => string | undefined
+  /** The title over `unavailable`. */
+  readonly unavailableTitle?: string
   /** Read on every request, so a changed proxy applies to the next one. Undefined, or left out when `open` is given, means the app has no proxy to go through, and the front refuses. */
   readonly provider?: () => RouteProvider | undefined
   /**
@@ -268,7 +272,10 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       }
     }
     const provider = options.provider?.()
-    if (provider === undefined) return { status: '503 Service Unavailable' }
+    if (provider === undefined) {
+      const why = options.unavailable?.()
+      return why === undefined ? { status: '503 Service Unavailable' } : { status: '503 Service Unavailable', reason: why, ...(options.unavailableTitle === undefined ? {} : { title: options.unavailableTitle }) }
+    }
     try {
       const socket = await provider.connect(host, port, signal)
       replyNote?.(host, port, undefined)

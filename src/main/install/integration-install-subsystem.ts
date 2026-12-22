@@ -190,14 +190,14 @@ export const integrationInstallSubsystem: Subsystem = {
     const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
     // Shared with the first-start pre-install, so it never overlaps an install or a removal.
     const turns = createTurns()
-    // A site the person routed through a tunnel is never asked about from this machine, and neither is one that supplies the tunnel the browser needs; a folder is no site, so none is asked of the network for it.
+    // A site the person routed through a tunnel is never asked about from this machine; a folder is no site, so none is asked of the network for it.
     const watchPaused = integrationWatchPaused((origin) => ctx.routes?.hub.isRouted(origin) === true)
     const updateExtras: UpdateExtras = {
       hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
       relaunch: async () => { await ctx.integrationHost?.launch() },
       publisher,
       kept: createUpdateKept({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') }),
-      paused: (origin, suppliesTunnel) => watchPaused(origin) || (suppliesTunnel && ctx.routes?.hub.isEverywhere() === true),
+      paused: (origin) => watchPaused(origin),
       callerFor: (origin) => {
         const tab = ctx.openTabs?.on(origin)[0]
         return tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never))

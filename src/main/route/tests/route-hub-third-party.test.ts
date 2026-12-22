@@ -1,11 +1,10 @@
-// The third-party tunnel as a route kind: a site whose entry is `integration` leaves through the active tunnel integration under
-// the identity of its own profile, and when that integration is gone it leaves through the built-in tunnel, never direct and never
-// undefined, with its entry and its profile where they were.
+// An installed tunnel as a route kind: a site whose entry is one leaves through it under the identity of its own profile, and when it
+// is gone the site stops: never direct, never by another tunnel, with its entry and its profile where they were.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import type { RouteTarget } from '../../../broker/route/table.js'
-import { INTEGRATION_TUNNEL_TARGET } from '../integration-tunnel-server.js'
+import { tunnelTarget } from '../tunnel-targets.js'
 import { createRouteHub, profileOrigin, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
 import type { RouteHub, RouteHubOptions } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
@@ -16,22 +15,23 @@ const OTHER = 'https://plain.example'
 const APP = 'https://app.example'
 const TOR = 'integration:https://tor.example#tunnel'
 const OTHER_TUNNEL = 'integration:https://other-tunnel.example#tunnel'
+const INSTALLED = tunnelTarget('integration')
 const NYM: RouteTarget = { host: 'nym.invalid', port: 0 }
 const PROXY: RouteTarget = { host: '127.0.0.1', port: 9050 }
 
 const hubs: RouteHub[] = []
 afterEach(async () => { for (const hub of hubs.splice(0)) await hub.dispose() })
 
-function setup (extra: Partial<RouteHubOptions> & { active?: { current: string | undefined }, defaultKind?: () => TunnelKind } = {}) {
+function setup (extra: Partial<RouteHubOptions> & { active?: { current: string | undefined }, pending?: () => boolean, defaultKind?: () => TunnelKind } = {}) {
   const store = new RouteStore(null)
   const built: Array<{ key: string, target: RouteTarget }> = []
   const active = extra.active ?? { current: TOR as string | undefined }
-  const { active: _active, ...rest } = extra
+  const { active: _active, pending, ...rest } = extra
   const hub = createRouteHub({
     store,
-    targetOf: (kind) => kind === 'nym' ? NYM : kind === 'socks5' ? PROXY : active.current === undefined && rest.thirdPartyPending?.() !== true ? undefined : INTEGRATION_TUNNEL_TARGET,
+    targetOf: (kind) => kind === 'nym' ? NYM : kind === 'socks5' ? PROXY : kind === 'integration' && (active.current !== undefined || pending?.() === true) ? INSTALLED : undefined,
     defaultKind: () => 'nym',
-    activeTunnelPrincipal: (kind) => kind === 'integration' ? active.current : undefined,
+    tunnelPrincipal: (kind) => kind === 'integration' ? active.current : undefined,
     providerFor: (key, target) => {
       built.push({ key, target })
       return { connect: async () => { throw new Error(`fake provider for ${key}`) } } satisfies RouteProvider
@@ -43,6 +43,10 @@ function setup (extra: Partial<RouteHubOptions> & { active?: { current: string |
   return { store, hub, built, active }
 }
 
+const refused = async (hub: RouteHub, origin: string): Promise<void> => {
+  await expect(hub.routeFor(origin)?.provider.connect('x.test', 443, new AbortController().signal)).rejects.toMatchObject({ code: 'unreachable' })
+}
+
 describe('a site whose entry is the third-party tunnel', () => {
   it('leaves through the integration under its profile\'s identity, with the whole browser on Nym', () => {
     const { hub, store, built } = setup({ everywhere: () => true })
@@ -52,7 +56,7 @@ describe('a site whose entry is the third-party tunnel', () => {
     expect(hub.profileFor(SITE)).toBe('integration')
     expect(hub.routeFor(SITE)).toBeDefined()
 
-    expect(built.at(-1)).toEqual({ key: THIRD_PARTY_PROFILE_ORIGIN, target: INTEGRATION_TUNNEL_TARGET })
+    expect(built.at(-1)).toEqual({ key: THIRD_PARTY_PROFILE_ORIGIN, target: INSTALLED })
   })
 
   it('does not take the profile\'s origin for the default tunnel\'s, the proxy\'s or Nym\'s', () => {
@@ -91,7 +95,7 @@ describe('a site whose entry is the third-party tunnel', () => {
 
     expect(hub.kindOf(APP)).toBe('integration')
     hub.routeFor(APP)
-    expect(built.at(-1)).toEqual({ key: APP, target: INTEGRATION_TUNNEL_TARGET })
+    expect(built.at(-1)).toEqual({ key: APP, target: INSTALLED })
   })
 })
 
@@ -102,7 +106,7 @@ describe('the whole browser on the third-party tunnel', () => {
     expect(hub.kindOf(SHARED_ORIGIN)).toBe('integration')
     expect(hub.kindOf(OTHER)).toBe('integration')
     hub.routeFor(SHARED_ORIGIN)
-    expect(built.at(-1)).toEqual({ key: SHARED_ORIGIN, target: INTEGRATION_TUNNEL_TARGET })
+    expect(built.at(-1)).toEqual({ key: SHARED_ORIGIN, target: INSTALLED })
   })
 
   it('lets the active tunnel integration\'s own egress leave directly, and no other principal', () => {
@@ -115,57 +119,54 @@ describe('the whole browser on the third-party tunnel', () => {
   })
 })
 
-describe('the third-party tunnel is gone', () => {
-  it('sends a site that picked it through the built-in tunnel at once, with its entry and its profile where they were', () => {
+describe('a tunnel that is gone stops what picked it', () => {
+  it('keeps its entry and its profile, and refuses every connection: none goes by another tunnel', async () => {
     const { hub, store, built, active } = setup({ everywhere: () => true })
     store.setEntry(SITE, 'integration')
     store.keepApart(SITE, 'integration')
     expect(hub.kindOf(SITE)).toBe('integration')
+    built.length = 0
 
     active.current = undefined
 
-    expect(hub.kindOf(SITE)).toBe('nym')
+    expect(hub.kindOf(SITE)).toBe('integration')
     expect(hub.isRouted(SITE)).toBe(true)
-    expect(hub.routeFor(SITE)).toBeDefined()
-    expect(built.at(-1)).toEqual({ key: THIRD_PARTY_PROFILE_ORIGIN, target: NYM })
+    await refused(hub, SITE)
+    expect(built).toEqual([])
     expect(store.stateOf(SITE)).toBe('integration')
     expect(hub.profileFor(SITE)).toBe('integration')
     expect(store.isApart(SITE, 'integration')).toBe(true)
-    expect(hub.state(SITE)).not.toBe('off')
+    expect(hub.state(SITE)).toBe('no-proxy')
   })
 
-  it('goes through the default tunnel when that is the proxy, and through Nym when the proxy has no address', () => {
-    const withProxy = setup({ defaultKind: () => 'socks5' })
-    withProxy.store.setEntry(SITE, 'integration')
-    withProxy.active.current = undefined
-    withProxy.hub.routeFor(SITE)
-    expect(withProxy.built.at(-1)?.target).toEqual(PROXY)
-
-    const noProxy = setup({ defaultKind: () => 'socks5', targetOf: (kind) => kind === 'nym' ? NYM : undefined })
-    noProxy.store.setEntry(SITE, 'integration')
-    noProxy.active.current = undefined
-    noProxy.hub.routeFor(SITE)
-    expect(noProxy.built.at(-1)?.target).toEqual(NYM)
+  it('does not go through the default tunnel when that is the proxy, nor through Nym when the proxy has no address', async () => {
+    for (const extra of [{ defaultKind: () => 'socks5' }, { defaultKind: () => 'socks5', targetOf: (kind: TunnelKind) => kind === 'nym' ? NYM : undefined }]) {
+      const world = setup(extra)
+      world.store.setEntry(SITE, 'integration')
+      world.active.current = undefined
+      await refused(world.hub, SITE)
+      expect(world.built).toEqual([])
+    }
   })
 
-  it('reads a default of the third-party tunnel as the built-in one when none is active, so the shared identity never has no route', () => {
+  it('refuses the shared identity when it is the default and gone, and never reads it as another', async () => {
     const { hub, built } = setup({ defaultKind: () => 'integration', everywhere: () => true, active: { current: undefined } })
 
-    expect(hub.kindOf(SHARED_ORIGIN)).toBe('nym')
-    expect(hub.routeFor(SHARED_ORIGIN)).toBeDefined()
-    expect(built.at(-1)?.target).toEqual(NYM)
+    expect(hub.kindOf(SHARED_ORIGIN)).toBe('integration')
+    await refused(hub, SHARED_ORIGIN)
+    expect(built).toEqual([])
   })
 
-  it('does the same while the list of tunnel settings cannot be read', () => {
+  it('does the same while the list of tunnel settings cannot be read', async () => {
     const { hub, store, built } = setup({ defaultKind: () => 'integration', active: { current: undefined } })
     vi.spyOn(store, 'unreadable').mockReturnValue(true)
 
-    expect(hub.kindOf(OTHER)).toBe('nym')
-    hub.routeFor(OTHER)
-    expect(built.at(-1)).toEqual({ key: profileOrigin('nym'), target: NYM })
+    expect(hub.kindOf(OTHER)).toBe('integration')
+    await refused(hub, OTHER)
+    expect(built).toEqual([])
   })
 
-  it('tells every origin that picked it, and no other, when the active one goes or another takes its place', () => {
+  it('tells every origin that picked it, and no other, when it goes and when it comes back', () => {
     const { hub, store, active } = setup()
     store.setEntry(SITE, 'integration')
     store.setEntry(OTHER, 'nym')
@@ -174,63 +175,46 @@ describe('the third-party tunnel is gone', () => {
     hub.onChange((origin, routed, cause) => heard.push([origin, routed, cause]))
 
     active.current = undefined
-    hub.integrationChanged()
+    hub.tunnelChanged('integration')
 
     expect(heard.map(([origin]) => origin).sort()).toEqual([APP, THIRD_PARTY_PROFILE_ORIGIN, SITE].sort())
     expect(heard.every(([, routed, cause]) => routed && cause === 'proxy')).toBe(true)
 
     heard.length = 0
     active.current = OTHER_TUNNEL
-    hub.integrationChanged()
+    hub.tunnelChanged('integration')
     expect(heard.map(([origin]) => origin).sort()).toEqual([APP, THIRD_PARTY_PROFILE_ORIGIN, SITE].sort())
   })
 
-  it('has no route that is undefined or direct at any step of the removal', () => {
+  it('has a route that is defined and refuses at every step of the removal', async () => {
     const { hub, store, active } = setup({ everywhere: () => true })
     store.setEntry(SITE, 'integration')
     const seen: Array<boolean> = []
     hub.onChange((origin) => { if (origin === THIRD_PARTY_PROFILE_ORIGIN) seen.push(hub.routeFor(SITE) !== undefined) })
 
     active.current = undefined
-    hub.integrationChanged()
+    hub.tunnelChanged('integration')
 
     expect(seen).toEqual([true])
-    expect(hub.routeFor(SITE)).toBeDefined()
+    await refused(hub, SITE)
   })
 
-  it('waits on the third-party tunnel, and does not fall back, while the registry has not said which is active', () => {
+  it('waits on the tunnel while the registry has not said which are on, and then goes through it or refuses', async () => {
     let pending = true
-    const { hub, store, built, active } = setup({ everywhere: () => true, active: { current: undefined }, thirdPartyPending: () => pending })
+    const { hub, store, built, active } = setup({ everywhere: () => true, active: { current: undefined }, pending: () => pending })
     store.setEntry(SITE, 'integration')
 
-    expect(hub.kindOf(SITE)).toBe('integration')
     hub.routeFor(SITE)
-    expect(built.at(-1)?.target).toEqual(INTEGRATION_TUNNEL_TARGET)
+    expect(built.at(-1)?.target).toEqual(INSTALLED)
 
     pending = false
-    expect(hub.kindOf(SITE)).toBe('nym')
+    await refused(hub, SITE)
     active.current = TOR
-    expect(hub.kindOf(SITE)).toBe('integration')
+    hub.routeFor(SITE)
+    expect(built.at(-1)?.target).toEqual(INSTALLED)
   })
 
-  it('switches back to the tunnel integration once the person has one active again', () => {
-    const { hub, store, built, active } = setup({ everywhere: () => true })
-    store.setEntry(SITE, 'integration')
-    active.current = undefined
-    hub.routeFor(SITE)
-    expect(built.at(-1)?.target).toEqual(NYM)
-
-    active.current = TOR
-    hub.integrationChanged()
-
-    expect(hub.kindOf(SITE)).toBe('integration')
-    hub.routeFor(SITE)
-    expect(built.at(-1)?.target).toEqual(INTEGRATION_TUNNEL_TARGET)
-  })
-})
-
-describe('the built-in tunnel that carries the third-party tunnel\'s choosers follows the default and the address', () => {
-  it('tells the profile and a site whose entry is the integration when the default changes with none active', () => {
+  it('is not told of a default or an address that changes, having nothing to do with either', () => {
     let kind: TunnelKind = 'nym'
     const { hub, store } = setup({ active: { current: undefined }, defaultKind: () => kind })
     store.setEntry(SITE, 'integration')
@@ -239,27 +223,62 @@ describe('the built-in tunnel that carries the third-party tunnel\'s choosers fo
 
     kind = 'socks5'
     hub.defaultKindChanged('nym')
-
-    expect(told).toContain(THIRD_PARTY_PROFILE_ORIGIN)
-    expect(told).toContain(SITE)
-  })
-
-  it('tells them when the proxy address goes while socks5 is the default and none is active', () => {
-    let address: RouteTarget | undefined = PROXY
-    const { hub, store } = setup({
-      active: { current: undefined },
-      defaultKind: () => 'socks5',
-      targetOf: (kind) => kind === 'nym' ? NYM : kind === 'socks5' ? address : undefined
-    })
-    store.setEntry(SITE, 'integration')
-    const told: string[] = []
-    hub.onChange((origin) => { told.push(origin) })
-
-    address = undefined
     hub.addressChanged()
 
-    expect(told).toContain(THIRD_PARTY_PROFILE_ORIGIN)
-    expect(told).toContain(SITE)
-    expect(hub.kindOf(SITE)).toBe('nym')
+    expect(told).not.toContain(SITE)
+    expect(hub.kindOf(SITE)).toBe('integration')
+  })
+})
+
+describe('tunnels of their own, by key', () => {
+  const A = 't-aaaaaaaaaaaaaaaa'
+  const B = 't-bbbbbbbbbbbbbbbb'
+  const A_SITE = 'https://a-tunnel.example'
+  const B_SITE = 'https://b-tunnel.example'
+  const A_HOST = `integration:${A_SITE}#tunnel`
+  const B_HOST = `integration:${B_SITE}#tunnel`
+  const supplied: Readonly<Record<string, string>> = { [A]: A_HOST, [B]: B_HOST }
+  const two = (extra: Partial<RouteHubOptions> = {}) => setup({ targetOf: (kind) => supplied[kind] === undefined ? (kind === 'nym' ? NYM : undefined) : tunnelTarget(kind), tunnelPrincipal: (kind) => supplied[kind], ...extra })
+
+  it('gives each a profile, a front and a route of its own, and never reads a key\'s profile as the default', async () => {
+    const { hub, store, built } = two({ everywhere: () => true })
+    store.setEntry(SITE, A)
+    store.setEntry(OTHER, B)
+
+    expect(new Set([profileOrigin(A), profileOrigin(B), profileOrigin('nym')]).size).toBe(3)
+    expect(hub.kindOf(profileOrigin(A))).toBe(A)
+    expect(hub.askRouteOf(SITE)).toEqual({ route: A })
+    hub.routeFor(SITE)
+    hub.routeFor(OTHER)
+    expect(built).toEqual([{ key: profileOrigin(A), target: tunnelTarget(A) }, { key: profileOrigin(B), target: tunnelTarget(B) }])
+    const [first, second] = await Promise.all([hub.front(SITE), hub.front(OTHER)])
+    expect(first.port).not.toBe(second.port)
+  })
+
+  it('refuses a key nobody knows, its profile included, and never reads it as none or as the default', async () => {
+    const { hub, store, built } = two({ everywhere: () => true })
+    store.setEntry(SITE, 't-cccccccccccccccc')
+
+    expect(hub.kindOf(SITE)).toBe('t-cccccccccccccccc')
+    await refused(hub, SITE)
+    await refused(hub, profileOrigin('t-cccccccccccccccc'))
+    expect(built).toEqual([])
+  })
+
+  it('sends a tunnel\'s host by the tunnel of its site, and directly when that chain comes back to it', () => {
+    const { hub, store } = two()
+    store.setEntry(A_SITE, B)
+    expect(hub.hostKindOf(A_HOST)).toBe(B)
+    expect(hub.routeFor(A_HOST)).toBeDefined()
+
+    store.setEntry(B_SITE, A)
+    expect(hub.hostKindOf(A_HOST)).toBeUndefined()
+    expect(hub.hostKindOf(B_HOST)).toBeUndefined()
+    expect(hub.routeFor(A_HOST)).toBeUndefined()
+    expect(hub.routeFor(B_HOST)).toBeUndefined()
+
+    store.setEntry(B_SITE, B)
+    expect(hub.hostKindOf(B_HOST)).toBeUndefined()
+    expect(hub.hostKindOf(A_HOST), 'a tunnel reached through one that leaves directly still goes through it').toBe(B)
   })
 })

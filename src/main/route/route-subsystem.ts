@@ -30,7 +30,7 @@ import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mainFrameGuardAnswer, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
-import { createFoundDomainFence, foundRefusal } from './found-domain-fence.js'
+import { createFoundDomainFence, foundCarried } from './found-domain-fence.js'
 import { foundDomainReading, foundNameJudge } from './found-domain-reading.js'
 import { foundDomains } from './tunnel-domains-subsystem.js'
 import { createNameFence } from './name-fence.js'
@@ -350,7 +350,7 @@ export const routeSubsystem: Subsystem = {
     nameRelay = relay.link
     setNameRelayStatusSource(relay.status)
     setRelayReasonSource(relayFailures.reasonFor)
-    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port) ?? siteRefusals.reasonFor(host, port), onBridge: routes.controller.onFront })
+    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port) ?? siteRefusals.reasonFor(host, port), onBridge: routes.controller.onFront, goneTunnel: (session) => { const kind = routes.controller.tunnelOf(session); return kind === undefined || kind === 'held' ? undefined : routes.unavailableTunnel(kind) } })
     // Before the first read, so the first pass already finds the relay waiting for it.
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     // Listening from the start, though no session is pointed at it yet.
@@ -387,7 +387,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundRefusal(record, tunnel ?? lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundCarried(record, tunnel ?? lookupKind(origin), routes.tunnelSupplier) })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,
@@ -436,7 +436,7 @@ export const routeSubsystem: Subsystem = {
     const temporary = createTemporaryRoutes({
       isolationSecret,
       controller: routes.controller,
-      targetOf: routes.presentTargetOf,
+      targetOf: routes.targetOf,
       providerFor: routes.providerFor,
       sessionFor: (partition) => session.fromPartition(partition),
       announce: (target, tunnel) => { announceWebsiteSession(target as unknown as Session, tunnel) },
