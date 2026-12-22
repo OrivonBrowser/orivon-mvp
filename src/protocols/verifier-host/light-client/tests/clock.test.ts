@@ -1,6 +1,6 @@
 import { runInThisContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_LEAD_MS, clockJump, clockLead, heliosClockLead, installHeliosClock, measureClockLead, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { HELIOS_FRAME, MAX_LEAD_MS, clockJump, clockLead, heliosClockLead, installHeliosClock, measureClockLead, resetHeliosClock, setHeliosClockLead } from '../clock.js'
 import type { ClockReading } from '../clock.js'
 
 afterEach(() => { resetHeliosClock() })
@@ -75,11 +75,11 @@ describe('measureClockLead', () => {
     return new Response(null, how === 'no-header' ? {} : { headers: { date: new Date(Math.floor((at + how) / 1000) * 1000).toUTCString() } })
   }
 
-  it('asks each origin once with a HEAD and reads their Date headers', async () => {
+  it('asks each origin once with OPTIONS, which is not redirected, and reads their Date headers', async () => {
     const asked: string[] = []
     const fetch = async (url: string, init?: RequestInit): Promise<Response> => { asked.push(`${init?.method ?? 'GET'} ${url}`); return await answering({ 'https://a.example': 30_000, 'https://b.example': 30_000 })(url) }
     const lead = await measureClockLead(['https://a.example/beacon', 'https://b.example', 'https://b.example/other'], fetch, () => at)
-    expect(asked.sort()).toEqual(['HEAD https://a.example/', 'HEAD https://b.example/'])
+    expect(asked.sort()).toEqual(['OPTIONS https://a.example/', 'OPTIONS https://b.example/'])
     expect(lead).toBeGreaterThan(29_000)
   })
 
@@ -164,6 +164,25 @@ describe('the clock lent to Helios', () => {
     expect(heliosClockLead()).toBe(MAX_LEAD_MS)
     setHeliosClockLead(-MAX_LEAD_MS * 3)
     expect(heliosClockLead()).toBe(-MAX_LEAD_MS)
+  })
+})
+
+describe('HELIOS_FRAME', () => {
+  it.each([
+    '    at __wbg_now (/home/u/orivon/node_modules/@a16z/helios/dist/lib.mjs:1340:12)',
+    '    at __wbg_now (C:\\orivon\\node_modules\\@a16z\\helios\\dist\\lib.mjs:1340:12)',
+    '    at __wbg_now (/opt/Orivon/resources/app.asar/out/main/chunks/helios-CQeWAfuu.js:1340:12)',
+    '    at __wbg_now (C:\\Users\\u\\AppData\\Local\\Programs\\Orivon\\resources\\app.asar\\out\\main\\chunks\\helios-AbC12_x.js:1340:12)'
+  ])('takes Helios\'s own frame: %s', (frame) => {
+    expect(HELIOS_FRAME.test(frame)).toBe(true)
+  })
+
+  it.each([
+    '    at now (/opt/Orivon/resources/app.asar/out/main/verifier-host.js:10:5)',
+    '    at now (/opt/Orivon/resources/app.asar/out/main/chunks/lib-CQeWAfuu.js:1340:12)',
+    '    at now (/opt/Orivon/resources/app.asar/out/main/chunks/index-BdwBrm6N.js:2:1)'
+  ])('leaves every other frame the true time: %s', (frame) => {
+    expect(HELIOS_FRAME.test(frame)).toBe(false)
   })
 })
 
