@@ -209,7 +209,7 @@ function note (label: string, type: Integration['type'], refusal: RuleRefusal, p
  * start that holds the definition.
  * A private session is judged the same way and writes nothing: its stores keep a change in memory over the copy of the profile it was given, so the grants a rule refuses are not live in
  * the window, and no start is allowed of an integration that cannot do without a refused use there whatever its row says; one whose refused use is optional starts without the use, as in a normal window.
- * During the run a throw while one integration is judged holds that integration for the run and the rest are judged; a throw in `entries()` ends the pass.
+ * A throw while one integration is judged holds that integration for the run and the rest are judged, at a start and during the run; a throw in `entries()` ends the pass.
  */
 export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, endHost, leftAlone, ledgerOnly, atOnce, log: write = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const log = linesOf(write, integrations.privateSession)
@@ -314,9 +314,13 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         note(label, declaration.type, refusal, integrations.privateSession)
       }
     } catch (error) {
-      // At a start a throw ends the start. During the run the principal that threw is held and the rest are judged: a ledger-only pass leaves it to the pass that follows, which fails closed.
-      if (leftAlone === undefined) throw error
-      if (ledgerOnly === true) log(`[integrations] the groups ${principal} lost were not taken at once after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
+      // The principal that threw is held and the rest are judged: at a start it is neither registered nor started, and a ledger-only pass during the run leaves it to the pass that follows, which fails closed.
+      if (leftAlone === undefined) {
+        notRegistered.add(principal)
+        refuseStarts(principal, NOT_JUDGED)
+        log(`[integrations] ${principal} is not registered and its host is not started in this run, because it could not be held to the rules of this version: ${failureDetail(error) ?? 'unknown failure'}`)
+        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: it could not be checked against the rules of this version.`, code: 'rule-check-at-start-failed', detail: `principal ${label}\n${failureDetail(error) ?? 'unknown failure'}` })
+      } else if (ledgerOnly === true) log(`[integrations] the groups ${principal} lost were not taken at once after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
       else {
         refuseStarts(principal, NOT_JUDGED)
         endHost?.(principal)

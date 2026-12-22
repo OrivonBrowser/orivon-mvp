@@ -28,13 +28,14 @@ export const holdsHid = (integrations: Stores, ledger: LedgerReading, principal:
 /**
  * Whether the Account that was granted devices is no longer an Account with that grant to keep: it is removed, declares no filters any
  * more, or the ledger no longer holds the grant. Switching the whole Account off, or its publisher waiting to be accepted, is not an end:
- * its devices are not handed out meanwhile (`hidPatternsOf`) and are there again when it is back.
+ * its devices are not handed out meanwhile (`hidPatternsOf`) and are there again when it is back. A principal the broker has not registered has not ended either: the ledger holds nothing for it yet, or for the whole run, so nothing can be said of its grant.
  */
 export function hidGrantEnded (integrations: Stores, ledger: LedgerReading, principal: Principal): boolean {
   const row = integrations.entries().find((entry) => !entry.builtIn && entry.principal === principal)
   if (row === undefined) return true
   const declaration = row.declaration
   if (declaration?.type !== 'account' || !listsFilters(declaration)) return true
+  if (!ledger.isRegisteredSync(principal)) return false
   const granted = ledger.grantedPatternsSync(principal, 'devices.hid')
   return granted === undefined || granted.length === 0
 }

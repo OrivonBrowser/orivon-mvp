@@ -40,8 +40,8 @@ export interface IntegrationBundles {
   restore: (origin: string, hash: string) => Promise<boolean>
   /** Drops every kept tree of the origin that no record names. */
   prune: (origin: string) => Promise<void>
-  /** At the start: puts back the kept tree the records name when another is pinned (a move that was cut short), then prunes. */
-  settle: (origin: string) => Promise<void>
+  /** At the start: puts back the kept tree the records name when another is pinned (a move that was cut short), then prunes, unless `prune` is false (the caller then calls `prune` itself). */
+  settle: (origin: string, options?: { readonly prune?: boolean }) => Promise<void>
   /** The storage the pinned bundle is read from by whatever runs an integration. Its files are the integrations', never the site's. */
   bundleStorageFor: (origin: string) => LoaderStorage
   /** A file of the pinned bundle; undefined when there is none, or it is over `maxBytes` when that is given (then it is never read whole). */
@@ -163,7 +163,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       return restored
     },
     prune,
-    settle: async (origin) => {
+    settle: async (origin, { prune: andPrune = true } = {}) => {
       await settled()
       const named = options.named()
       const current = await pinnedHash(origin)
@@ -172,7 +172,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
         const held = (await keptHashes(folderOf(origin))).find((hash) => named.has(hash))
         if (held !== undefined) await unshelve(folderOf(origin), held)
       }
-      await prune(origin)
+      if (andPrune) await prune(origin)
     },
     bundleStorageFor: () => storage,
     readFile: async (origin, declaredPath, maxBytes) => {

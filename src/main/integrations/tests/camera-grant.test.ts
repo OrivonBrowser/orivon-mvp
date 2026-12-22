@@ -12,7 +12,7 @@ const signer: AccountIntegration = { type: 'account', id: 'signer', name: 'Signe
 const principal = integrationPrincipal(ORIGIN, 'signer') ?? ''
 const record = (): IntegrationGrant => grantFor(signer, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] })
 /** The ledger as the broker reads it: the camera is held or it is not, and it has no patterns to narrow it. */
-const ledgerOf = (camera: boolean): LedgerReading => ({ grantedPatternsSync: (who, kind) => who === principal && kind === 'media.camera' && camera ? [] : undefined })
+const ledgerOf = (camera: boolean): LedgerReading => ({ grantedPatternsSync: (who, kind) => who === principal && kind === 'media.camera' && camera ? [] : undefined, isRegisteredSync: () => true })
 
 const LEDGER = ledgerOf(true)
 

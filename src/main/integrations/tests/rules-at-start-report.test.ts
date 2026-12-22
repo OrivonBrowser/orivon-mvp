@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { registerInstalledPrincipals } from '../principal-manifest.js'
 import { recheckInstalledRules } from '../rules-at-start.js'
 import { withUses } from './plan-support.js'
 import { createRig } from './install-rig.js'
@@ -33,6 +34,46 @@ function world () {
     recheckInstalledRules({ integrations: { entries: () => made.integrations.entries(), grants: made.integrations.grants, change, privateSession: false }, standards: { view: made.registry.view }, use: made.use, refuseStarts: () => {}, log: (message) => logged.push(message) })
   return { made, noted, logged, run }
 }
+
+describe('an integration that throws while a start judges it', () => {
+  const OTHER = integrationPrincipal(ORIGIN, 'other') ?? ''
+
+  /** Two nodes, the record of the first of which cannot be read. */
+  function two () {
+    const made = createRig()
+    rigs.push(made)
+    for (const id of ['price', 'other']) {
+      const declaration = { ...nodeDeclaration(id, ['ETH_PRICE_0_1']), capabilities: {} }
+      expect(made.integrations.install(installed(declaration, 'ETH_PRICE_0_1')).ok).toBe(true)
+      made.integrations.grants.put(grantFor(declaration, ORIGIN, { uses: [] }))
+    }
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    const grants = { get: (principal: string) => { if (principal === PRINCIPAL) throw new Error('the record is damaged'); return made.integrations.grants.get(principal as never) }, put: () => {} }
+    const refused: string[] = []
+    const run = (entries: () => ReturnType<typeof made.integrations.entries>): ReturnType<typeof recheckInstalledRules> =>
+      recheckInstalledRules({ integrations: { entries, grants: grants as never, change: made.integrations.change, privateSession: false }, standards: { view: made.registry.view }, use: made.use, refuseStarts: (principal) => { refused.push(principal) }, log: () => {} })
+    return { made, noted, refused, run }
+  }
+
+  it('is held alone: it is not registered, its starts are refused and one problem is noted, and the other is registered and may start', async () => {
+    const { made, noted, refused, run } = two()
+    const { notRegistered } = run(() => made.integrations.entries())
+    expect([...notRegistered]).toEqual([PRINCIPAL])
+    expect(refused).toEqual([PRINCIPAL])
+    const registered: string[] = []
+    await registerInstalledPrincipals({ integrations: made.integrations, broker: { registerApp: async (principal) => { registered.push(principal) } }, skip: notRegistered })
+    expect(registered).toEqual([OTHER])
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', code: 'rule-check-at-start-failed', summary: expect.stringContaining('is not started in this run: it could not be checked') })
+    expect(noted[0]?.detail).toContain('the record is damaged')
+  })
+
+  it('is not what a throw outside the judging of one integration is: that ends the pass', () => {
+    const { run } = two()
+    expect(() => run(() => { throw new Error('the registry cannot be read') })).toThrow('the registry cannot be read')
+  })
+})
 
 describe('what a start says of the integrations it held to the rules', () => {
   it('says the row was turned off only after the change was made', () => {

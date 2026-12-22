@@ -26,7 +26,7 @@ const ID = `${ORIGIN}#ledger`
 const principal = integrationPrincipal(ORIGIN, 'ledger') ?? ''
 const record = (): IntegrationGrant => grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] })
 // The ledger holds the device grant for the Account throughout: what ends the copy's devices is the copy's own row, which these tests follow.
-const LEDGER: LedgerReading = { grantedPatternsSync: (who, kind) => who === principal && kind === 'devices.hid' ? ['vendor=2c97'] : undefined }
+const LEDGER: LedgerReading = { grantedPatternsSync: (who, kind) => who === principal && kind === 'devices.hid' ? ['vendor=2c97'] : undefined, isRegisteredSync: () => true }
 
 let root: string
 let from: string

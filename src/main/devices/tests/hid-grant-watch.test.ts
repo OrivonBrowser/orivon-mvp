@@ -92,7 +92,8 @@ describe('forgetIntegrationDevicesWhenGrantEnds', () => {
     // The ledger holds the device grant for the Account while `held`, and says so to whoever listens when it changes.
     const held = { current: options.hidOn === true }
     const ledgerListeners: Array<(origin: string, scope?: 'code') => void> = []
-    const broker = { app: { grantedPatternsSync: (who: string, kind: string) => who === LEDGER && kind === 'devices.hid' && held.current ? ['vendor=2c97'] : undefined }, onGrantsChanged: (listener: (origin: string, scope?: 'code') => void) => { ledgerListeners.push(listener); return () => {} } }
+    const registered = { current: true }
+    const broker = { app: { isRegisteredSync: () => registered.current, grantedPatternsSync: (who: string, kind: string) => who === LEDGER && kind === 'devices.hid' && held.current ? ['vendor=2c97'] : undefined }, onGrantsChanged: (listener: (origin: string, scope?: 'code') => void) => { ledgerListeners.push(listener); return () => {} } }
     const listeners: Array<() => void> = []
     const integrations = {
       entries: () => rows.current,
@@ -102,7 +103,7 @@ describe('forgetIntegrationDevicesWhenGrantEnds', () => {
     const approvals = new HidApprovals(null, () => 1, INTEGRATION_SUBJECTS)
     approvals.approve(LEDGER, SECOND)
     forgetIntegrationDevicesWhenGrantEnds(integrations as never, approvals, broker as never)
-    return { approvals, rows, record, held, change: () => { for (const listener of listeners) listener() }, ledgerChanged: (scope?: 'code') => { for (const listener of ledgerListeners) listener(LEDGER, scope) } }
+    return { approvals, rows, record, held, registered, change: () => { for (const listener of listeners) listener() }, ledgerChanged: (scope?: 'code') => { for (const listener of ledgerListeners) listener(LEDGER, scope) } }
   }
 
   it('keeps the devices while the row is on, and while the whole Account is only switched off', () => {
@@ -120,6 +121,28 @@ describe('forgetIntegrationDevicesWhenGrantEnds', () => {
     run.ledgerChanged('code')
     expect(run.approvals.list(LEDGER)).toHaveLength(1)
     run.ledgerChanged()
+    expect(run.approvals.list(LEDGER)).toEqual([])
+  })
+
+  it('keeps them through a row, a record and a ledger change before the broker has registered the Account, and forgets them at the same changes once it has and holds no grant', () => {
+    const run = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: undefined })
+    run.registered.current = false
+    run.rows.current = [{ builtIn: false, principal: LEDGER, declaration: account, state: 'off' }]
+    run.change()
+    run.record.current = { type: 'account', grants: [] }
+    run.change()
+    run.ledgerChanged()
+    expect(run.approvals.list(LEDGER)).toHaveLength(1)
+    run.registered.current = true
+    run.change()
+    expect(run.approvals.list(LEDGER)).toEqual([])
+  })
+
+  it('forgets them when the Account is removed before the broker has registered it', () => {
+    const run = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: undefined })
+    run.registered.current = false
+    run.rows.current = []
+    run.change()
     expect(run.approvals.list(LEDGER)).toEqual([])
   })
 

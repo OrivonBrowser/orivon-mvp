@@ -11,7 +11,7 @@ carry a copy of none. So every path from an address to a web page, [`../shell/ta
 `navigateTab` first, calls `deferUntilWebReady`, and `makeTabView` in [`../shell/tab-view.ts`](../shell/tab-view.ts)
 logs a tripwire line for a web view made while the gate is shut, which names a path the list missed.
 
-**Work that web pages need and the window does not is a hold on the gate, not a step of the start.** `holdWebContent` takes a promise and a bound: `openWebContent` lets pages in once every hold has settled or reached its bound, never rejects, and logs one line for each hold that made pages wait. The packages the build carries are one hold (`../preinstalled/DESIGN.md`), so the pass that adds them runs beside the first window and a slow or stuck one cannot keep pages out for longer than the bound. A typed address, a search typed before an engine's package has landed among them, is read only once the gate opens (`navigateTab` defers before it classifies).
+**Work that web pages need and the window does not is a hold on the gate, not a step of the start.** `holdWebContent` takes a promise and a bound: `openWebContent` lets pages in once every hold has settled or reached its bound, never rejects, and logs one line for each hold that made pages wait. There are two holds, each at most 20 seconds (provisional): the installed integrations being put back (`../install/put-back-installed.ts`: their standards are defined and their principals registered) and the pass over the packages the build carries (`../preinstalled/DESIGN.md`), which waits for the first. Both run beside the first window, and a slow or stuck one cannot keep pages out for longer than its bound. What must never run early has its own wait with no bound: the start of an integration's host (`../integration-host/DESIGN.md`). A typed address, a search typed before an engine's package has landed among them, is read only once the gate opens (`navigateTab` defers before it classifies).
 
 **A caller that needs the opened tab's id waits before it opens, not inside the opener.** `createTab` answers the
 active tab's id when it defers, as it does at the tab limit, so a restored tab's pin, title and history would go to the
@@ -53,7 +53,7 @@ apps sits behind the window instead of in front of it. Until it ends an app is n
 asked "is this origin an app?" would answer "a website". What asks is a tab, a page, a link or a launch, and each is behind the
 gate or the end of the start (`openWebContent` opens it only when the tail ends, a launch request is answered after
 `endStart`); or it is one of the Settings domains that read or change the apps (`apps`, `route`, `privacy`, `sites`), which
-answer only once the tail has ended, whatever web pages still wait for ([`../pages/after-start-tail.ts`](../pages/after-start-tail.ts)); or it reads the grants on
+answer only once the tail has ended, whatever web pages still wait for ([`../pages/after-start-tail.ts`](../pages/after-start-tail.ts), which also holds `integrations` and `packageGui` until the installed integrations are put back); or it reads the grants on
 disk beside the live ones (the Settings lists, the watches of a grant change), as it does for an app not opened in this run. The
 serving of an allowed app whose pin never landed is the resume (`../install/first-visit.ts`'s `resume`), the app-install
 subsystem's `afterWindow`, listed after the loader's: it runs after the restore and after the route's and the extensions' tails,

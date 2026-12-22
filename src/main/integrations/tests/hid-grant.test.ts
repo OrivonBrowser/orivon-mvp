@@ -13,7 +13,7 @@ const principal = integrationPrincipal(ORIGIN, 'ledger') ?? ''
 const record = (): IntegrationGrant => grantFor(ledgerAccount, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] })
 
 /** The ledger as the broker reads it: what each principal holds under each kind. */
-const ledgerOf = (held: Readonly<Record<string, readonly string[]>> = {}): LedgerReading => ({ grantedPatternsSync: (who, kind) => who === principal ? held[kind] : undefined })
+const ledgerOf = (held: Readonly<Record<string, readonly string[]>> = {}, registered = true): LedgerReading => ({ grantedPatternsSync: (who, kind) => who === principal ? held[kind] : undefined, isRegisteredSync: () => registered })
 const GRANTED = ledgerOf({ 'devices.hid': ['vendor=2c97', 'vendor=1209,product=0001'] })
 
 function serviceOf (entries: readonly IntegrationEntry[], ...records: IntegrationGrant[]): Parameters<typeof hidPatternsOf>[0] {
@@ -61,6 +61,14 @@ describe('the end of the device grant of an Account', () => {
     expect(hidGrantEnded(serviceOf([]), GRANTED, principal)).toBe(true)
     expect(hidGrantEnded(serviceOf(seeded(installed(bare, 'account')), record()), GRANTED, principal)).toBe(true)
     expect(hidGrantEnded(serviceOf(seeded(installed(ledgerAccount, 'account')), record()), ledgerOf(), principal)).toBe(true)
+  })
+
+  it('cannot be said of an Account the broker has not registered, whose ledger holds nothing yet, unless its row is gone or lists no filters', () => {
+    const { capabilities: _declared, ...bare } = ledgerAccount
+    const unregistered = ledgerOf({}, false)
+    expect(hidGrantEnded(serviceOf(seeded(installed(ledgerAccount, 'account')), record()), unregistered, principal)).toBe(false)
+    expect(hidGrantEnded(serviceOf([]), unregistered, principal)).toBe(true)
+    expect(hidGrantEnded(serviceOf(seeded(installed(bare, 'account')), record()), unregistered, principal)).toBe(true)
   })
 
   it('is not when the ledger holds it, nor when the whole Account is switched off or waits for its publisher, since it is there again when it is back', () => {

@@ -12,7 +12,7 @@ Chromium does the device I/O, and these files are the gates in front of it.
 | `hid-asker.ts` | Pure over its dependencies: "Connect this device to this app?", one open question per origin and device |
 | `hid-select.ts`, `hid-chooser.ts` | `navigator.hid.requestDevice()`: Orivon's chooser in place of Electron's pick of the first device, and the pick as the approval |
 | `hid-site-asker.ts` | The `hid` permission check, joined to the per-site asker registry |
-| `hid-grant-watch.ts` | Revoking the app's grant forgets its devices; an Account losing its USB grant (switched off, no filters left, removed) forgets the devices filed under its principal |
+| `hid-grant-watch.ts` | Revoking the app's grant forgets its devices; an Account losing its USB grant (revoked, no filters left, removed) forgets the devices filed under its principal; nothing is said of the grant of a principal the broker has not registered |
 | `hid-integration.ts` | `createIntegrationHid`: what an installed Account's session is answered, by its principal: the permission and device checks from the gate, `requestDevice()` through the strip the confirmation sheet draws (the pick is the approval), `forget()`, and the names of the approved devices for the integration's page. Pure; no `electron` |
 | `hid-rows.ts` | The approved devices as Settings shows them, under an app's card and under a site |
 | `install-choosers.ts` | The installer that wires all of the above to the sessions and the tabs |

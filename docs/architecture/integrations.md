@@ -624,8 +624,10 @@ and the standard leaves the live registry; only after that are the partitions it
 in the IPFS node is out of reach and the node's page lets go of it when it is told (a partition that cannot be named anew is
 logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
 with the site's last integration the bundle is removed.
-A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
-bundle into the live registry.
+A built-in is never removed. At each start, beside the first window, the standards of the installed integrations are read again
+from their site's bundle into the live registry, each integration is held to the rules of this version and its principal is
+registered with its grants. Until then no integration's host starts, Settings > Integrations waits, and web pages wait, at most 20
+seconds (provisional).
 
 **Deleting a site that added integrations.** The armed Delete of a site in Settings > Web3sites lists each integration the site added
 to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. The integrations and extensions <site> added to

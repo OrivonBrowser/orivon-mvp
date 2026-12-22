@@ -6,6 +6,10 @@ import { topLevel } from '../../../standards/call-context.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { groupsProvided } from '../hosted-providers.js'
+import { createLiveRegistry } from '../live-registry.js'
 import { createRegistryProviders } from '../registry-providers.js'
 import type { RegistryProviders } from '../registry-providers.js'
 import type { CodeProvider } from '../standard-router.js'
@@ -43,6 +47,25 @@ const blockNumber = { code: READ, fn: 'blockNumber', args: [] as unknown[] }
 const ask = async (standards: StandardsService): Promise<unknown> => await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), ...blockNumber }, never)
 
 describe('the providers of the registry', () => {
+  it('make a hosted provider again once the standard it provides is installed, so one made before answers the code', async () => {
+    const CODE = 'TRADE_0_1@bisq.eth'
+    const registry = createLiveRegistry()
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ registry, now: Date.now })
+    expect(service.install(installed(nodeDeclaration('mine', [CODE]), CODE)).ok).toBe(true)
+    // What the real hosted provider is made with: the groups it answers are read from the registry as it is made.
+    standards.providers.govern(createRegistryProviders({
+      integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), registry: registry.view, changes: registry,
+      hosted: (entry) => provider(entry.id, 7, { codes: [CODE], groups: groupsProvided([CODE], registry.view) })
+    }))
+    expect(standards.useRouter.hasProvider(CODE, SITE)).toBe(false)
+    expect(ids(standards, CODE)).toHaveLength(1)
+
+    expect(registry.install({ ...moduleJson(), code: CODE } as StandardModule, { official: false, host: SITE }).ok).toBe(true)
+
+    await expect(standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: CODE, fn: 'getBlockHeight', args: [] }, never)).resolves.toBe(7)
+  })
+
   it('answer in the order of the rows, follow a reorder, and skip a row that is off or asks', async () => {
     const { service, standards } = setup()
     expect(ids(standards)).toEqual(['a', 'b'])

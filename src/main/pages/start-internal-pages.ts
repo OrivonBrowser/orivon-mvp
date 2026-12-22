@@ -243,7 +243,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({
+    integrations: afterStartTail(integrationsDomain({
       service: integrations,
       modules: OFFICIAL_MODULES,
       runner: {
@@ -319,10 +319,10 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       ...librariesFacts(ctx),
       ...detailDeps(ctx),
       ...unpackedDeps(ctx, services)
-    }),
+    }), async () => await ctx.integrationInstall?.putBack),
     pages: pagesDomain(services.windows),
     // The channels of the hosts are published after the pages start, so the standards' hub is read at each opening.
-    packageGui: packageGuiDomainFor(ctx, services, () => ctx.standards === undefined ? undefined : hostedChannelsOf(ctx.standards)),
+    packageGui: afterStartTail(packageGuiDomainFor(ctx, services, () => ctx.standards === undefined ? undefined : hostedChannelsOf(ctx.standards)), async () => await ctx.integrationInstall?.putBack),
     passwords: passwordsDomainFor(services),
     wallet: walletDomainFor(ctx, services),
     extensions: extensionsDomain({

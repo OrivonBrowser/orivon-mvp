@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InternalCaller, InternalDomain } from '../internal-ipc.js'
 
@@ -49,5 +50,30 @@ describe('a domain that answers once the start has restored the installed apps',
 
     expect(waiting.pages).toEqual(['settings'])
     expect(await settled(Promise.resolve(waiting.handle(undefined, caller)))).toBe(true)
+  })
+
+  it('waits for what it is given in place of the gate, read at each call', async () => {
+    const { afterStartTail, openWebContent } = await load()
+    let finish: () => void = () => {}
+    let until = new Promise<void>((resolve) => { finish = resolve })
+    const waiting = afterStartTail({ pages: ['settings'], handle: () => 'listed' }, async () => await until)
+
+    openWebContent()
+    const first = Promise.resolve(waiting.handle(undefined, caller))
+    expect(await settled(first)).toBe(false)
+    finish()
+    expect(await first).toBe('listed')
+
+    until = new Promise<void>(() => {})
+    expect(await settled(Promise.resolve(waiting.handle(undefined, caller)))).toBe(false)
+  })
+})
+
+// The wiring itself starts a whole shell, so it is read as text.
+describe('the pages that read or change installed integrations', () => {
+  const source = readFileSync(new URL('../start-internal-pages.ts', import.meta.url), 'utf8')
+
+  it.each([['integrations', /^ {4}integrations: afterStartTail\(integrationsDomain\([\s\S]*?^ {4}\}\), async \(\) => await ctx\.integrationInstall\?\.putBack\),$/m], ['packageGui', /^ {4}packageGui: afterStartTail\(packageGuiDomainFor\(.*, async \(\) => await ctx\.integrationInstall\?\.putBack\),$/m]])('make %s wait for the installed integrations to be put back', (_name, wiring) => {
+    expect(source).toMatch(wiring)
   })
 })
