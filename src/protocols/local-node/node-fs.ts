@@ -51,7 +51,8 @@ function statOf (real: { size: number, mtimeMs: number, isFile: () => boolean, i
   return { size: real.size, isFile: real.isFile(), isDirectory: real.isDirectory(), mtimeMs: real.mtimeMs }
 }
 
-function fileHandle (real: NodeFileHandle, name: string, release: () => void): FileHandle {
+/** `appends`: the file was opened to append, so a write names no position; macOS would write at a named one, over what is in the file. */
+function fileHandle (real: NodeFileHandle, name: string, appends: boolean, release: () => void): FileHandle {
   let done: () => void = () => {}
   const closed = new Promise<void>((resolve) => { done = resolve })
   let shut = false
@@ -72,7 +73,7 @@ function fileHandle (real: NodeFileHandle, name: string, release: () => void): F
       const { bytesRead } = await real.read({ buffer, position, length: wanted })
       return new Uint8Array(buffer.subarray(0, bytesRead))
     }),
-    write: async ({ position, data }) => await translated(async () => (await real.write(data, 0, data.length, position)).bytesWritten),
+    write: async ({ position, data }) => await translated(async () => (await real.write(data, 0, data.length, appends ? null : position)).bytesWritten),
     readable: () => { throw Object.assign(new Error('streams are not served'), { code: 'ENOSYS' }) },
     writable: () => { throw Object.assign(new Error('streams are not served'), { code: 'ENOSYS' }) },
     stat: async () => await translated(async () => statOf(await real.stat())),
@@ -119,7 +120,7 @@ export async function createConfinedFs (directory: string): Promise<WasiFs> {
       if (openFiles >= MAX_OPEN_FILES) throw Object.assign(new Error('too many open files'), { code: 'EMFILE' })
       openFiles += 1
       try {
-        return fileHandle(await open(real, flags, 0o600), basename(real), () => { openFiles -= 1 })
+        return fileHandle(await open(real, flags, 0o600), basename(real), flags.startsWith('a'), () => { openFiles -= 1 })
       } catch (error) {
         openFiles -= 1
         throw error

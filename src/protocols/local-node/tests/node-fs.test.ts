@@ -1,9 +1,12 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
 import { MAX_OPEN_FILES, createConfinedFs } from '../node-fs.js'
+
+// The system that writes at a named position even on a file opened to append.
+vi.mock('node:fs/promises', async (original) => (await import('../../../broker/adapters/tests/positioned-append.test-helpers.js')).promisesMock(await original()))
 
 let base: string
 let outside: string
@@ -44,6 +47,16 @@ describe('inside the directory', () => {
     await fs.rm('sub/b.txt')
     await fs.rm('sub', { recursive: true })
     expect(await fs.readdir('.')).toEqual([])
+  })
+
+  it.each(['a', 'a+'])('%s writes at the end, whatever position is named', async (flags) => {
+    const opened = await fs.open('log.txt', flags)
+
+    await opened.write({ position: 0, data: new TextEncoder().encode('one') })
+    await opened.write({ position: 0, data: new TextEncoder().encode('two') })
+    await opened.close()
+
+    expect(await readFile(join(root, 'log.txt'), 'utf8')).toBe('onetwo')
   })
 
   it('reads at most a bounded piece however large the length asked', async () => {
