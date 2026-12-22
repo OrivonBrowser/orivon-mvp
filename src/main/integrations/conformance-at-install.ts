@@ -80,7 +80,7 @@ export interface ConformanceDeps {
   readonly claims?: readonly ClaimedContract[] | undefined
   /** The Address lists of `code` the wallet offers already (the installed ones that are on): a new list may not give an address one of them gives to another site. Absent, none. */
   readonly offeredLists?: ((code: string) => readonly { readonly label: string, readonly pathTemplate: string }[]) | undefined
-  /** Set for a declaration the build carries (`InstallRunDeps.carriedByBuild`): no test host is started for it, a decoder's vectors are not run, and what an Address list would answer is what the build declares. Every check that reads only the declaration, the files or the profile still runs. Absent for every other install. */
+  /** Set for a declaration the build carries (`InstallRunDeps.carriedByBuild`): no test host is started for it, a decoder's vectors are not run, no node is asked about the contracts it declares, and what an Address list would answer is what the build declares. Every check that reads only the declaration, the files or the profile still runs. Absent for every other install. */
   readonly carriedChecks?: CarriedChecks | undefined
 }
 
@@ -215,13 +215,16 @@ export async function checkNode (declaration: PageIntegration, deps: Conformance
 /**
  * The contracts a name resolver declares, held to what the declaration may claim and to what the person's node shows of each one. A
  * declaration that fails refuses the install, with the contract and the reason in words. A node that does not answer, or answers without
- * proof, within the deadline leaves them `unchecked`: they are installed, and the signing sheet checks them again each time. Never writes.
+ * proof, within the deadline leaves them `unchecked`: they are installed, and the signing sheet checks them again each time. For one the build
+ * carries no node is asked, and every contract is `unchecked`. Never writes.
  */
 export async function checkNameContracts (declaration: NameResolutionIntegration, deps: ConformanceDeps): Promise<{ readonly unchecked: number } | { readonly refusal: RunRefusal }> {
   const { contracts, name } = declaration
   if (contracts === undefined) return { unchecked: 0 }
   const declared = checkNameCallContracts(contracts, declaration.namespaces, deps.claims ?? [], SUPPORTED_CHAINS)
   if (!declared.ok) return { refusal: contractDeclarationRefused(name, subjectOf(contracts, declared), declarationWhy(declared.reason, declared.by)) }
+  // A declaration the build carries is not held to a node: at a first start none has a proven answer yet, and the signing sheet checks the contracts again each time.
+  if (deps.carriedChecks !== undefined) return { unchecked: contracts.length }
   const reads = deps.chain === undefined ? [] : await readDeclared(contracts, deps.chain, deps.files.origin)
   let unchecked = 0
   for (const [at, entry] of contracts.entries()) {

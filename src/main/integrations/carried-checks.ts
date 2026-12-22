@@ -1,6 +1,7 @@
 // What an install takes in place of its test hosts for an integration the build itself carries. The vectors those hosts run prove a fact about
 // the build's own bytes, so the build's tests prove it (`test/integrations/e2e-packet-checks.test.ts`); the install of a person's Add, an update
 // and a Try again keep every check. What reads only the declaration, the files or the profile still runs here as it does for any install.
+// Nor is a node asked about the contracts a name resolver it carries declares (`checkNameContracts`): the signing sheet checks them again each time.
 // The one value the hosts' answers gave that the browser needs is the description each Address list is pinned under: the build declares it.
 import type { Integration, StandardCode } from '../../contracts/index.js'
 
@@ -22,7 +23,7 @@ export interface CarriedByBuild {
   readonly describe: ListDescriber
 }
 
-/** What the checks of one declaration take when it came with the build (`ConformanceDeps.carried`): its test hosts are not started. */
+/** What the checks of one declaration take when it came with the build (`ConformanceDeps.carried`): its test hosts are not started and no node is asked about its contracts. */
 export interface CarriedChecks {
   readonly describe: ListDescriber
 }

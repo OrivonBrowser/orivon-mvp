@@ -153,7 +153,7 @@ agree: every write saves the built-ins first, and a start puts a built-in that h
 says. Without that, a built-in with no remembered place would land below an installed row the person put under it. A
 choice for a built-in this build did not describe this time is kept, so a built-in that returns is where it was left.
 
-**A name resolver's contracts are checked once, at install, and never write.** `checkNameContracts` runs inside `checkItem`, so an install and an update make the same check: a mismatch refuses the install, and a contract that cannot be read installs unchecked and says so ([`DESIGN.md`](DESIGN.md)).
+**A name resolver's contracts are checked once, at install, and never write.** `checkNameContracts` runs inside `checkItem`, so an install and an update make the same check: a mismatch refuses the install, and a contract that cannot be read installs unchecked and says so, and a declaration the build carries is read from no node ([`DESIGN.md`](DESIGN.md)).
 
 **An installed row is rebuilt, not trusted.** The files are the person's to edit. A row survives a read only when its
 declaration reads as exactly one integration by the loader's own reader for pinned manifests, hashes to the hash the row

@@ -16,9 +16,11 @@ integration came with the build from one field, `carriedByBuild`, which only tha
 packet store the build embedded; a person's Add, an update, a Try again on a name resolver, the vendored sites' pass and a site a test hands in by folder never get it and make every check.
 
 What a carried integration still meets: its files are refused unless they hash to what the build embedded; the plan's refusals; a standard's file, hash,
-validation and code; a decoder's file, hash and limits; the name contracts' declared shape and chain read; the search address and the catalogue feed; and, for an
+validation and code; a decoder's file, hash and limits; the name contracts' declared shape; the search address and the catalogue feed; and, for an
 Address list, its fit to the coin's keys and to the lists the profile already offers. What it does not meet: the vectors of the codes a page or a component provides,
 a decoder's vectors, and the Crypto and Address list tests, which are the steps that start a host.
+Nor does it meet the chain read of the contracts a name resolver declares: at a first start the light client has no head, so the read cannot succeed, and nothing
+rests on its answer, since the signing sheet checks the same contracts again each time it is asked to sign a call to one.
 
 Two values the hosts' answers used to give are supplied by the build. The description an Address list is pinned under (which the wallet compares every later answer with)
 is declared by the package's listing (`PacketListing.describes`), computed from the same table the list's page answers from. The grant record's test count is left
