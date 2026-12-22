@@ -71,9 +71,10 @@ describe('the providers of the wallet codes', () => {
     expect(seatedSendBook()).not.toBe(first)
   })
 
-  it('come with the Ethereum compatibility shim, published for the control channel even while no Account can answer', async () => {
+  it('come with the page doors, published for the control channel even while no Account can answer, and with no name of a coin beside them', async () => {
     const { ctx } = await setup({ phrase: false })
-    expect(typeof ctx.compat?.ethereum).toBe('function')
+    expect(typeof ctx.compat?.doors?.request).toBe('function')
+    expect(Object.keys(ctx.compat ?? {})).toEqual(['doors'])
   })
 
   it('are added for no code while there is no Account: the codes then have no provider and a site that was allowed reads null', async () => {
