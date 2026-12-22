@@ -24,7 +24,7 @@ export type ChannelCall = (fn: 'quote' | 'prepare' | 'status', args: readonly un
 
 /** What the quote fixed for a leg. */
 export interface QuoteMemo {
-  /** Whether the leg is signed as Ethereum calls or paid as a Bitcoin deposit. */
+  /** Whether the leg is signed as contract calls or paid by one deposit. */
   readonly shape: 'calls' | 'deposit'
   readonly contracts: readonly string[]
   readonly signs: number

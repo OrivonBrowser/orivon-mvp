@@ -123,21 +123,18 @@ it('[app:boltz-net-0-1-answers-pairs-swaps-and-status] the browser\'s own paymen
   expect(value(await ask('pairs'))['hash']).toBe(PAIR_HASH)
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('a site cannot reach the node: its ask for the code is the ask for a code nothing defines, the page is answered null and the node is never asked', async () => {
+it('a site may ask for the code, with the question every code draws: the words are the module\'s own, the page is answered a handle and asking reaches no server', async () => {
   const before = mock.requests.length
   const { site, view } = await openSite(app, chrome, 'boltz-site')
   try {
     const asked = askUseTracked(site, view, [CODE])
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
-    // The question is the one for any code this browser does not describe: it names the code the page typed and nothing of Boltz.
     const rows = await readRows(panel)
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.words).toBe(`Use ${CODE}, a standard this browser does not describe`)
-    expect(rows[0]?.detail?.endsWith('Nothing answers it yet.')).toBe(true)
-    expect(`${rows[0]?.words} ${rows[0]?.detail}`.replaceAll(CODE, '')).not.toMatch(/Boltz|swap|Lightning|invoice/i)
+    expect(rows.map((row) => row.words).join('\n')).toContain('Make a swap at Boltz')
+    expect(rows.map((row) => row.words).join('\n')).not.toContain('does not describe')
     await answerQuestion(app, 'Allow on this site')
-    expect(await asked.outcome).toEqual({ handles: [null] })
+    expect(await asked.outcome).toEqual({ handles: [expect.anything()] })
     expect(await questionGone(app)).toBe(true)
   } finally {
     await site.close()
