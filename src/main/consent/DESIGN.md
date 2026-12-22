@@ -12,8 +12,11 @@ this computer (`bare.worker`, provisional):
   revoke and nothing for it reaches `grants.json`.
 - A loopback origin is always asked, under the highest warning level (`../shell/question/question-spec.ts`) with two presses, and a
   yes is a ledger grant of no patterns. The ledger never persists a loopback grant (T13c), `heldSync` answers it, and
-  `onGrantsChanged` shows it going. A "no" is remembered nowhere: the next call asks again, and calls that overlap from one tab
-  share one question.
+  `onGrantsChanged` shows it going. The pack folder and entries the question showed are kept with it: a manifest that
+  differs is asked again, and the grant is revoked when the origin's last page closes, since another program may serve that
+  port later. The close is judged a microtask after the page tracker reports it, because a reload closes and opens in one step.
+  A "no" stands for the page that was asked, until it loads another document: an app asks through `paths()` as it starts and
+  again through `run()`. Calls that overlap from one tab share one question.
 - Every other origin is refused and nothing is asked.
 
 No Web3 Score level is read: `grant-level.ts` keeps the row's warning at Level 4, and the consent never takes a level.

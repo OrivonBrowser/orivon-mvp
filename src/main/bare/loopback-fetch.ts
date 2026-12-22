@@ -9,7 +9,7 @@ const FETCH_TIMEOUT_MS = 30_000
 export const netFetchCapped: FetchCapped = async (url, cap) => {
   const { net } = await import('electron')
   try {
-    const response = await net.fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    const response = await net.fetch(url, { credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
     if (!response.ok) return null
     return await readCapped(response.body, cap)
   } catch {

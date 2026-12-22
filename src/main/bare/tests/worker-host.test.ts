@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -50,7 +51,13 @@ function setup (changes: { runtime?: BareRuntime, declaration?: WorkerDeclaratio
   const deps: BareWorkerHostDeps = {
     consent: {
       granted: (origin) => state.granted.has(origin),
-      ask: async (origin) => { state.order.push('consent'); state.asked.push(origin); if (state.answer) state.granted.add(origin); return state.answer },
+      ask: async (origin) => {
+        if (state.granted.has(origin)) return true
+        state.order.push('consent')
+        state.asked.push(origin)
+        if (state.answer) state.granted.add(origin)
+        return state.answer
+      },
       onRevoked: (listener) => { state.revoked.push(listener); return () => undefined }
     },
     allowList: { listedKeyOf: (origin) => state.listed.get(origin) ?? null, onChange: (listener) => { state.unlisted.push(listener); return () => undefined } },
@@ -98,7 +105,7 @@ describe('the first gate: who may run a worker, and whether the person is asked'
     no.state.answer = false
     expect(refusalOf(await no.host.start(LOOPBACK, 'main.js', [], undefined))).toMatchObject({ code: 'denied', gate: 'consent' })
     expect(no.state.asked).toEqual([LOOPBACK])
-    expect(no.state.order).toEqual(['consent'])
+    expect(no.state.order).toEqual(['route', 'runtime', 'entry', 'consent'])
     const yes = setup()
     const worker = workerOf(await yes.host.start(LOOPBACK, 'main.js', [], undefined))
     expect(yes.state.asked).toEqual([LOOPBACK])
@@ -142,11 +149,11 @@ describe('the gates after it, in their order', () => {
     expect(state.order).toEqual(['route', 'runtime'])
   })
 
-  it('runs consent, route, runtime, manifest entry and pack in that order', async () => {
+  it('runs route, runtime, manifest entry, the question and pack in that order', async () => {
     const { host, state } = setup()
     state.granted.delete(LOOPBACK)
     const worker = workerOf(await host.start(LOOPBACK, 'main.js', [], undefined))
-    expect(state.order.slice(0, 5)).toEqual(['consent', 'route', 'runtime', 'entry', 'pack'])
+    expect(state.order.slice(0, 6)).toEqual(['route', 'runtime', 'entry', 'consent', 'entry', 'pack'])
     worker.ipc.end()
     await worker.exited
   })
@@ -345,5 +352,143 @@ describe('the functions the broker calls', () => {
     expect(await bareWorkerPaths(LISTED, undefined)).toMatchObject({ root: expect.any(String) })
     worker.ipc.end()
     await worker.exited
+  })
+})
+
+/** A process that never exits by itself: what a start puts in `held` while the test acts. */
+function fakeProcesses () {
+  const made: StartedProcess[] = []
+  const stopped: StartedProcess[] = []
+  const start = async (): Promise<{ ok: true, process: StartedProcess }> => {
+    const exited = new Promise<{ code: null, signal: null }>(() => undefined)
+    const fake: StartedProcess = { ipc: new PassThrough() as unknown as Duplex, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 2000 + made.length, exited, kill: () => true }
+    made.push(fake)
+    return { ok: true, process: fake }
+  }
+  return { made, stopped, start, stop: async (worker: StartedProcess) => { stopped.push(worker); return { code: null, signal: null } } }
+}
+
+describe('what happens during the last waits of a start', () => {
+  it.each([
+    ['the grant is revoked while the process starts', 'consent', 'revoked', (state: ReturnType<typeof setup>['state']) => { state.granted.delete(LISTED); for (const listener of state.revoked) listener(LISTED) }],
+    ['the key leaves the list while the process starts', 'consent', 'unlisted', (state: ReturnType<typeof setup>['state']) => { state.listed.delete(LISTED); for (const listener of state.unlisted) listener() }]
+  ] as const)('stops the worker and refuses when %s', async (_what, gate, _reason, trigger) => {
+    const processes = fakeProcesses()
+    const made = setup({ deps: { startProcess: async () => { trigger(made.state); return await processes.start() }, stopProcess: processes.stop } })
+    expect(refusalOf(await made.host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ gate, code: 'denied' })
+    expect(processes.stopped).toEqual(processes.made)
+    expect(processes.made).toHaveLength(1)
+  })
+
+  it('reads the grant after the route, so a revocation during the route look starts no process', async () => {
+    const processes = fakeProcesses()
+    let looks = 0
+    const made = setup({ deps: { startProcess: processes.start, routeRefusal: async () => { looks += 1; if (looks === 2) made.state.granted.delete(LISTED); return undefined } } })
+    expect(refusalOf(await made.host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ gate: 'consent' })
+    expect(processes.made).toEqual([])
+  })
+
+  it('starts no process for a page that stopped waiting while it was being asked', async () => {
+    const processes = fakeProcesses()
+    const abandoned = new AbortController()
+    const made = setup({ deps: { startProcess: processes.start } })
+    const read = made.pack.source.read
+    made.pack.source.read = async (path, max) => { abandoned.abort(); return await read(path, max) }
+    expect(refusalOf(await made.host.start(LISTED, 'main.js', [], undefined, abandoned.signal))).toMatchObject({ gate: 'abandoned', code: 'unavailable' })
+    expect(processes.made).toEqual([])
+  })
+
+  it('starts no process for a start that was waiting when Orivon quit, and takes no new one', async () => {
+    const processes = fakeProcesses()
+    let release: (() => void) | undefined
+    const made = setup({ deps: { startProcess: processes.start, stopProcess: processes.stop, runtime: async () => { await new Promise<void>((resolve) => { release = resolve }); return { ok: true, path: 'x', version: 'x' } } } })
+    const waiting = made.host.start(LISTED, 'main.js', [], undefined)
+    await vi.waitFor(() => { expect(release).toBeDefined() })
+    await made.host.stopAll('quit')
+    release?.()
+    expect(refusalOf(await waiting)).toMatchObject({ gate: 'host', code: 'unavailable' })
+    expect(refusalOf(await made.host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ gate: 'host' })
+    expect(processes.made).toEqual([])
+  })
+
+  it('stops a worker whose process was starting when Orivon quit', async () => {
+    const processes = fakeProcesses()
+    const made = setup({ deps: { startProcess: async () => { await made.host.stopAll('quit'); return await processes.start() }, stopProcess: processes.stop } })
+    expect(refusalOf(await made.host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ gate: 'host' })
+    expect(processes.stopped).toEqual(processes.made)
+  })
+})
+
+describe('the limit with starts made together', () => {
+  it('lets only LIMITS.bareWorkers of 50 starts made at once run, and frees every refused place', async () => {
+    const processes = fakeProcesses()
+    const made = setup({ deps: { startProcess: processes.start, stopProcess: processes.stop } })
+    const answers = await Promise.all(Array.from({ length: 50 }, async () => await made.host.start(LISTED, 'main.js', [], undefined)))
+    expect(answers.filter((answer) => !('gate' in answer))).toHaveLength(LIMITS.bareWorkers)
+    expect(answers.filter((answer) => 'gate' in answer && answer.gate === 'limit')).toHaveLength(50 - LIMITS.bareWorkers)
+    expect(processes.made).toHaveLength(LIMITS.bareWorkers)
+  })
+
+  it('frees the place of a start that a later gate refuses', async () => {
+    const made = setup({ files: { 'lib.js': 'x' } })
+    for (let index = 0; index < LIMITS.bareWorkers + 2; index += 1) expect(refusalOf(await made.host.start(LISTED, 'main.js', [], undefined))).toMatchObject({ gate: 'pack' })
+  })
+})
+
+describe('the order of the gates for a page on this computer', () => {
+  it.each([
+    ['a tunnel applies', 'route', (state: ReturnType<typeof setup>['state']) => { state.route = 'a tunnel applies' }, 'main.js'],
+    ['the runtime is missing', 'runtime', (state: ReturnType<typeof setup>['state']) => { state.runtime = { ok: false, reason: 'missing', detail: 'x' } }, 'main.js'],
+    ['the manifest does not list the entry', 'entry', () => undefined, 'other.js']
+  ] as const)('asks nothing when %s', async (_what, gate, change, entry) => {
+    const made = setup()
+    change(made.state)
+    expect(refusalOf(await made.host.start(LOOPBACK, entry, [], undefined))).toMatchObject({ gate })
+    expect(made.state.asked).toEqual([])
+  })
+
+  it('asks nothing for paths() while a tunnel applies', async () => {
+    const made = setup()
+    made.state.route = 'a tunnel applies'
+    expect(await made.host.paths(LOOPBACK, undefined)).toMatchObject({ gate: 'route' })
+    expect(made.state.asked).toEqual([])
+  })
+
+  it('asks nothing when the limit is reached', async () => {
+    const processes = fakeProcesses()
+    const made = setup({ deps: { startProcess: processes.start, stopProcess: processes.stop } })
+    made.state.granted.add(LOOPBACK)
+    for (let index = 0; index < LIMITS.bareWorkers; index += 1) workerOf(await made.host.start(LOOPBACK, 'main.js', [], undefined))
+    made.state.granted.delete(LOOPBACK)
+    expect(refusalOf(await made.host.start(LOOPBACK, 'main.js', [], undefined))).toMatchObject({ gate: 'limit' })
+    expect(made.state.asked).toEqual([])
+  })
+})
+
+describe('the folders paths() names and the packs kept', () => {
+  it('makes the files folder before naming it', async () => {
+    const { host } = setup()
+    const answer = await host.paths(LISTED, undefined)
+    expect(existsSync((answer as { root: string }).root)).toBe(true)
+  })
+
+  it('removes a dev server\'s earlier pack as soon as a new one is written, and keeps a listed app\'s for a while', async () => {
+    let source = memoryPack({ 'main.js': ECHO_WORKER }).source
+    const made = setup({ deps: { packSource: () => source } })
+    made.state.granted.add(LOOPBACK)
+    const native = (origin: string): string => join(appDataRoot(userData, origin), 'native')
+    for (const origin of [LOOPBACK, LISTED]) {
+      const first = workerOf(await made.host.start(origin, 'main.js', [], undefined))
+      first.ipc.end()
+      await first.exited
+    }
+    source = memoryPack({ 'main.js': `${ECHO_WORKER}\n// next build` }).source
+    for (const origin of [LOOPBACK, LISTED]) {
+      const next = workerOf(await made.host.start(origin, 'main.js', [], undefined))
+      next.ipc.end()
+      await next.exited
+    }
+    expect(await readdir(native(LOOPBACK))).toHaveLength(1)
+    expect(await readdir(native(LISTED))).toHaveLength(2)
   })
 })

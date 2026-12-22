@@ -3,8 +3,8 @@
 // all (its consent gate, then the route, the runtime, the entry and the pack); this file never asks and never grants, so
 // `app.requestGrant('bare.worker')` stays unsupported (`../policy/request-grant.ts`).
 //
-// The handle is filed under the ledger's `bare.worker` grant when there is one (a page on this computer holds a session
-// grant), and otherwise under a per-origin grant id of its own: the pre-grant of a listed publisher is derived from the
+// The handle of a page on this computer is filed under the ledger's session grant, so a revoke in the ledger reaches it, and
+// the worker is stopped when that grant has gone. A listed publisher's is filed under a per-origin grant id of its own: the pre-grant of a listed publisher is derived from the
 // allow-list at each start and is never in the ledger. Either way `HandleTable.revoke` closes it. A stop the host begins
 // for `'revoked'` or `'unlisted'` revokes the per-origin id, so the page sees `closed` reject `revoked` and its streams
 // error `revoked` at once while the process gets its grace time (`handle-contracts.md` section BareWorker).
@@ -17,6 +17,7 @@ import { fail } from '../errors.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { DestroyResource } from '../handles/handle-contracts.js'
 import type { HandleTable } from '../handles/handles.js'
+import { isLoopbackHost, isPersistableOrigin } from '../policy/origin.js'
 
 export interface BareCapabilityOptions {
   readonly handleTable: HandleTable
@@ -43,15 +44,25 @@ function newPreGrantId (): GrantId {
   return `pre-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
 }
 
+/** A page on this computer, whose only grant is the session one in the ledger. */
+function onThisComputer (origin: string): boolean {
+  try {
+    return isLoopbackHost(new URL(origin).hostname) && !isPersistableOrigin(origin)
+  } catch {
+    return false
+  }
+}
+
 export function createBareCapability ({ handleTable, ledger, canonical, host }: BareCapabilityOptions): BrokerBareMethods {
   /** One id per origin for the pre-grant, replaced after a revocation: `HandleTable` refuses a grant it has seen withdrawn. */
   const preGrants = new Map<string, GrantId>()
   /** The open handles, for the report: each is dropped when its `closed` settles, however it settles. */
   const open = new Map<string, { exited: boolean }>()
 
-  function authorisingGrant (key: string): GrantId {
+  function authorisingGrant (key: string): GrantId | undefined {
     const held = ledger.currentGrant(key, 'bare.worker')
     if (held !== undefined) return held.id
+    if (onThisComputer(key)) return undefined
     let pre = preGrants.get(key)
     if (pre === undefined) {
       pre = newPreGrantId()
@@ -67,8 +78,12 @@ export function createBareCapability ({ handleTable, ledger, canonical, host }: 
   }
 
   /** Files a started process as a handle, or stops it and throws when the origin may no longer hold one. */
-  function adopt (key: string, worker: BareProcessPort): FailableBareWorker {
+  async function adopt (key: string, worker: BareProcessPort): Promise<FailableBareWorker> {
     const grantId = authorisingGrant(key)
+    if (grantId === undefined) {
+      await worker.stop()
+      throw refusalError({ code: 'denied', gate: 'consent', message: 'the grant was withdrawn while the worker was starting' })
+    }
     const state = { exited: false }
     const exited: Promise<BareExit> = worker.exited.then((exit) => { state.exited = true; return exit }, () => { state.exited = true; return { code: null, signal: null } })
 
@@ -109,11 +124,11 @@ export function createBareCapability ({ handleTable, ledger, canonical, host }: 
   }
 
   return {
-    async run (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined): Promise<FailableBareWorker> {
+    async run (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined, abandoned?: AbortSignal): Promise<FailableBareWorker> {
       const key = canonical(origin)
-      const started = await hostOrRefuse().start(key, entry, args, caller)
+      const started = await hostOrRefuse().start(key, entry, args, caller, abandoned)
       if (isRefusal(started)) throw refusalError(started)
-      return adopt(key, started)
+      return await adopt(key, started)
     },
     async paths (origin: string, caller: BareCaller | undefined): Promise<BarePaths> {
       const answer = await hostOrRefuse().paths(canonical(origin), caller)

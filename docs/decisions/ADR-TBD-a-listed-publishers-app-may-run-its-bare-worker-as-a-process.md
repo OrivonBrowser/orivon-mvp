@@ -18,7 +18,7 @@ its manifest declares the capability `bare.worker` and one of two things is true
 - **The page is published under an IPNS key on the allow-list** (`https://<label>.ipns.orivon`). The capability is
   granted with no question, on the first start and after every update of the app. The person may switch it off in the
   site's permissions, and the list never switches it back on.
-- **The page is on a loopback address.** The person is asked at every session, under a warning level above any Orivon
+- **The page is on a loopback address.** The person is asked (at each session, and again once the origin's last page has closed or its worker declaration has changed), under a warning level above any Orivon
   shows today, and allowing takes two presses. Whether the developer's key is listed makes no difference.
 
 Any other origin is refused with no question. Starting is refused too while a tunnel or proxy route applies to the app,
@@ -48,15 +48,17 @@ page is always asked, under the highest warning Orivon shows.
 
 ## The gates
 
-Main checks all of these on every `orivon.bare.run` and `orivon.bare.paths`, in this order; each refusal names its
-gate in the error's message.
+Main checks these on every `orivon.bare.run`, and the ones that apply to a folder on every `orivon.bare.paths`; each
+refusal names its gate in the error's message. The person is asked only after everything that would refuse the start
+anyway has passed.
 
 1. **The origin decides whether the person is asked.**
    - *A listed key:* granted. The pre-grant is derived from the list at each start and never written to the grant
      store, so a key that leaves the list loses it and nothing stored needs cleaning. A person's "off" is stored and wins
      over the list.
-   - *A loopback origin* (`127.0.0.1`, `localhost`, `[::1]`): always asked. It carries no key Orivon can verify, so
-     the list is never read for it. Loopback grants last one session, so the question comes back.
+   - *A loopback origin* (`127.0.0.1`, `localhost`, `[::1]`): asked, at gate 5. It carries no key Orivon can verify, so
+     the list is never read for it. A yes covers the pack folder and entries the question showed and ends when the
+     origin's last page closes (a reload keeps it); a no stands until the page that asked is loaded again.
    - *Anything else* is refused `'denied'`: an IPNS key not on the list, an ENS name (even one whose content hash is a
      listed key), an https site, a local file. A developer's key is the IPNS key their app is published under, which is
      the one publisher key Orivon already verifies.
@@ -66,7 +68,10 @@ gate in the error's message.
 3. **The platform is supported and the pinned runtime verifies.** Elsewhere the call refuses `'unavailable'`. Linux and
    macOS are the first targets; the Windows binary is pinned and the code path is built for it, untested. A Microsoft
    Store install refuses until the execution-alias question that package type raises is answered.
-4. **The entry is one the manifest lists and the pack is sound**, else `'invalid'`.
+4. **The entry is one the manifest lists**, else `'invalid'`, and the app is under its worker limit.
+5. **The person's answer, for loopback**, else `'denied'`.
+6. **The pack is sound**, else `'invalid'`. The route, the grant and the listing are looked at again before the process
+   starts, and the grant and listing once more after it.
 
 A start that is refused behaves, to the app, as Node does when a program cannot start: its `Sidecar` gets `'error'` and
 `'close'`, with the message that names the gate.
@@ -134,6 +139,8 @@ when Orivon quits. No worker outlives Orivon. `handle-contracts.md` section Bare
   key is the feature's single point of compromise and is kept offline. This is the new threat T-TBD.
 - **On loopback, the prompt is the only gate.** Any program on the computer that serves a page there can ask, including
   a local server that relays content from the network, and what it serves is what runs.
+- **A yes is for an origin, not for a program.** Another program that takes the same port while a page of the origin is
+  still open runs under the earlier yes.
 - **A first start of the pinned runtime may raise the operating system's own firewall question** about a program the
   person has never heard of.
 

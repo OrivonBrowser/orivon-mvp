@@ -202,3 +202,33 @@ describe('preparePack', () => {
     expect((await stat(kept.dir)).isDirectory()).toBe(true)
   })
 })
+
+describe('preparePack with starts in preparation', () => {
+  const native = (): string => join(root, 'native')
+
+  it('leaves the folder another start holds, though a newer pack is written and nothing is old', async () => {
+    let release: () => void = () => undefined
+    const first = await preparePack(memoryPack({ 'a.js': 'one' }).source, native(), LIMITS, [], { onHold: (letGo) => { release = letGo } })
+    if (!first.ok) throw new Error(first.message)
+    await preparePack(memoryPack({ 'a.js': 'two' }).source, native(), LIMITS, [], { pruneAfterMs: 0 })
+    expect(existsSync(first.dir)).toBe(true)
+    release()
+    await preparePack(memoryPack({ 'a.js': 'three' }).source, native(), LIMITS, [], { pruneAfterMs: 0 })
+    expect(existsSync(first.dir)).toBe(false)
+  })
+})
+
+describe('a folder that was changed on disk', () => {
+  const native = (): string => join(root, 'native')
+
+  it('is written again the first time a run uses it, though its sizes still match', async () => {
+    const pack = memoryPack({ 'a.js': 'aaaa' })
+    const dir = join(native(), sha256(pack.files.get('pack.json') as Uint8Array))
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'a.js'), 'EVIL')
+    await writeFile(join(dir, '.orivon-pack-complete'), `${sha256(pack.files.get('pack.json') as Uint8Array)}\n`)
+    const result = await preparePack(pack.source, native(), LIMITS)
+    expect(result.ok).toBe(true)
+    expect(await readFile(join(dir, 'a.js'), 'utf8')).toBe('aaaa')
+  })
+})

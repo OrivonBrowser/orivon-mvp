@@ -1,8 +1,9 @@
-// The worker host: starts a Bare worker for a page that holds the grant, after five gates in a fixed order, and stops it the
+// The worker host: starts a Bare worker for a page that may hold the grant, after its gates in a fixed order, and stops it the
 // moment a gate stops holding. A refusal names its gate. Electron-free: every fact comes in through `deps`, and
 // `bare-subsystem.ts` supplies the real ones. `startBareWorker`, `bareWorkerPaths` and `stopBareWorkers` at the end are the
 // three functions the broker calls.
 import { join, sep } from 'node:path'
+import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
 import { appDataRoot } from '../../broker/grants/origin-hash.js'
 import type { BareExit, BarePaths, BareWorkerCapability, Limits } from '../../contracts/index.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
@@ -10,7 +11,7 @@ import type { PageTracker } from '../children/page-tracker.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { startBareProcess, stopBareProcess } from './bare-process.js'
 import type { StartOptions, StartResult, StartedProcess } from './bare-process.js'
-import { packFolderProblem, packPathProblem, preparePack } from './pack.js'
+import { PRUNE_AFTER_MS, packFolderProblem, packPathProblem, preparePack } from './pack.js'
 import type { PackSource } from './pack.js'
 
 export type BareRefusal = { readonly code: 'denied' | 'unavailable' | 'invalid', readonly gate: string, readonly message: string }
@@ -88,7 +89,8 @@ export interface BareWorkerHostDeps {
 }
 
 export interface BareWorkerHost {
-  start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal>
+  /** `abandoned` aborts when the page no longer waits for the answer: no process is started for it. */
+  start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined, abandoned?: AbortSignal): Promise<BareProcess | BareRefusal>
   paths (origin: string, caller: DialogCaller | undefined): Promise<BarePaths | BareRefusal>
   stop (origin: string, reason: StopReason): Promise<void>
   stopAll (reason: StopReason): Promise<void>
@@ -143,6 +145,10 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
   const held = new Set<Held>()
   const watching = new Map<string, () => void>()
   const refused: RefusalRecord[] = []
+  /** Starts of an origin that hold a place under the limit and are not yet in `held`. */
+  const starting = new Map<string, number>()
+  const files = nodeFs(deps.userDataPath)
+  let closed = false
   let recheck: ReturnType<typeof setInterval> | undefined
 
   const kindOf = (origin: string): OriginKind | undefined => loopbackOrigin(origin) ? 'loopback' : deps.allowList.listedKeyOf(origin) === null ? undefined : 'listed'
@@ -154,20 +160,63 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     return refusal(code, gate, message)
   }
 
-  /** Gate 1: the origin decides whether the person is asked, and a page on this computer is always asked. */
-  async function consentGate (origin: string, caller: DialogCaller | undefined): Promise<BareRefusal | OriginKind> {
+  /** Gate 1: what the origin is, and the person's "off". Nothing is asked here. */
+  function originGate (origin: string): BareRefusal | OriginKind {
+    if (closed) return refuse(origin, 'unavailable', 'host', 'the worker host is stopping')
     const kind = kindOf(origin)
     if (kind === undefined) return refuse(origin, 'denied', 'consent', 'only an app published under a listed key, or a page on this computer, may run a worker')
-    if (deps.consent.granted(origin)) return kind
-    if (kind === 'listed') return refuse(origin, 'denied', 'consent', 'running a worker is turned off for this app')
-    return (await deps.consent.ask(origin, caller)) ? kind : refuse(origin, 'denied', 'consent', 'the person did not allow this page to run a program on this computer')
+    if (kind === 'listed' && !deps.consent.granted(origin)) return refuse(origin, 'denied', 'consent', 'running a worker is turned off for this app')
+    return kind
   }
 
-  /** What still holds after the waits of a start: the grant, the listing and the route are looked at again just before the process starts. */
-  async function stillHolds (origin: string, kind: OriginKind): Promise<BareRefusal | undefined> {
-    if (!deps.consent.granted(origin) || kindOf(origin) !== kind) return refuse(origin, 'denied', 'consent', 'the grant was withdrawn while the worker was being prepared')
+  /** The route, the runtime and the manifest: everything a question to the person would be pointless without. */
+  async function environmentGates (origin: string): Promise<BareRefusal | { readonly runtimePath: string, readonly declared: WorkerDeclaration }> {
     const route = await deps.routeRefusal(origin)
-    return route === undefined ? undefined : refuse(origin, 'unavailable', 'route', route)
+    if (route !== undefined) return refuse(origin, 'unavailable', 'route', route)
+    const runtime = await deps.runtime()
+    if (!runtime.ok) return refuse(origin, 'unavailable', 'runtime', `the Bare runtime is not available (${runtime.reason}): ${runtime.detail}`)
+    const declared = await deps.declaration(origin)
+    if (declared === undefined) return refuse(origin, 'invalid', 'entry', 'the app\'s manifest declares no bare.worker')
+    const folderProblem = packFolderProblem(declared.pack)
+    return folderProblem === undefined ? { runtimePath: runtime.path, declared } : refuse(origin, 'invalid', 'entry', folderProblem)
+  }
+
+  /** The question to a page on this computer (the consent asks only when it must). A listed app is never asked. */
+  async function questionGate (origin: string, kind: OriginKind, caller: DialogCaller | undefined): Promise<BareRefusal | undefined> {
+    if (kind === 'listed' || await deps.consent.ask(origin, caller)) return undefined
+    return refuse(origin, 'denied', 'consent', 'the person did not allow this page to run a program on this computer')
+  }
+
+  /** What may have gone during a wait, read with no wait after: the host, the page's call, the grant and the listing. */
+  function withdrawn (origin: string, kind: OriginKind, abandoned: AbortSignal | undefined): { readonly reason: StopReason, readonly refusal: () => BareRefusal } | undefined {
+    if (closed) return { reason: 'quit', refusal: () => refuse(origin, 'unavailable', 'host', 'the worker host is stopping') }
+    if (abandoned?.aborted === true) return { reason: 'released', refusal: () => refuse(origin, 'unavailable', 'abandoned', 'the page stopped waiting for the worker') }
+    const listed = kindOf(origin) === kind
+    if (listed && deps.consent.granted(origin)) return undefined
+    return { reason: listed ? 'revoked' : 'unlisted', refusal: () => refuse(origin, 'denied', 'consent', 'the grant was withdrawn while the worker was being prepared') }
+  }
+
+  /** Looked at just before the process starts: the route, and last the grant, so no wait follows it. */
+  async function stillHolds (origin: string, kind: OriginKind, abandoned: AbortSignal | undefined): Promise<BareRefusal | undefined> {
+    const route = await deps.routeRefusal(origin)
+    if (route !== undefined) return refuse(origin, 'unavailable', 'route', route)
+    return withdrawn(origin, kind, abandoned)?.refusal()
+  }
+
+  /** Takes one of the origin's places under the limit, or undefined when all are taken. The returned function frees it, once. */
+  function reserve (origin: string): (() => void) | undefined {
+    const running = [...held].filter((worker) => worker.origin === origin).length
+    const taken = starting.get(origin) ?? 0
+    if (running + taken >= deps.limits.bareWorkers) return undefined
+    starting.set(origin, taken + 1)
+    let mine = true
+    return () => {
+      if (!mine) return
+      mine = false
+      const left = (starting.get(origin) ?? 1) - 1
+      if (left > 0) starting.set(origin, left)
+      else starting.delete(origin)
+    }
   }
 
   function stopWorker (worker: Held, reason: StopReason): Promise<void> {
@@ -212,36 +261,49 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     }))
   }
 
-  async function startGated (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal> {
-    const kind = await consentGate(origin, caller)
+  async function startGated (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined, abandoned: AbortSignal | undefined, releases: Array<() => void>): Promise<BareProcess | BareRefusal> {
+    const kind = originGate(origin)
     if (typeof kind !== 'string') return kind
-    const route = await deps.routeRefusal(origin)
-    if (route !== undefined) return refuse(origin, 'unavailable', 'route', route)
-    const runtime = await deps.runtime()
-    if (!runtime.ok) return refuse(origin, 'unavailable', 'runtime', `the Bare runtime is not available (${runtime.reason}): ${runtime.detail}`)
     const problem = argumentProblem(args)
     if (problem !== undefined) return refuse(origin, 'invalid', 'entry', problem)
-    const declared = await deps.declaration(origin)
-    if (declared === undefined) return refuse(origin, 'invalid', 'entry', 'the app\'s manifest declares no bare.worker')
-    const folderProblem = packFolderProblem(declared.pack) ?? packPathProblem(entry)
-    if (folderProblem !== undefined) return refuse(origin, 'invalid', 'entry', folderProblem)
+    // The place is taken before the first wait, so starts made together cannot all pass the limit; the refusal keeps its turn.
+    const free = reserve(origin)
+    if (free !== undefined) releases.push(free)
+    const environment = await environmentGates(origin)
+    if ('gate' in environment) return environment
+    const { runtimePath, declared } = environment
+    const entryProblem = packPathProblem(entry)
+    if (entryProblem !== undefined) return refuse(origin, 'invalid', 'entry', entryProblem)
     if (!declared.entries.includes(entry)) return refuse(origin, 'invalid', 'entry', 'this entry is not one the app\'s manifest lists')
-    const mine = [...held].filter((worker) => worker.origin === origin)
-    if (mine.length >= deps.limits.bareWorkers) return refuse(origin, 'unavailable', 'limit', `this app already runs ${String(deps.limits.bareWorkers)} workers`)
+    if (free === undefined) return refuse(origin, 'unavailable', 'limit', `this app already runs ${String(deps.limits.bareWorkers)} workers`)
+    const unanswered = await questionGate(origin, kind, caller)
+    if (unanswered !== undefined) return unanswered
+    if (kind === 'loopback') {
+      // The yes covers the manifest as it was when it was given, which may not be the one read before the question.
+      const now = await deps.declaration(origin)
+      if (now?.pack !== declared.pack || !now.entries.includes(entry)) return refuse(origin, 'invalid', 'entry', 'the app\'s manifest changed while the person was being asked')
+    }
+    const gone = withdrawn(origin, kind, abandoned)
+    if (gone !== undefined) return gone.refusal()
+    const packNames = (): string[] => [...held].filter((worker) => worker.origin === origin).map((worker) => worker.packName)
     const prepared = await preparePack(
       deps.packSource(origin, kind, declared.pack),
       join(appDataRoot(deps.userDataPath, origin), 'native'),
       { maxFiles: deps.limits.barePackMaxFiles, maxBytes: deps.limits.barePackMaxBytes },
-      mine.map((worker) => worker.packName)
+      packNames,
+      // A dev server writes a new pack at every build, so only a listed app's earlier folders are kept a while.
+      { pruneAfterMs: kind === 'loopback' ? 0 : PRUNE_AFTER_MS, onHold: (release) => { releases.push(release) } }
     )
     if (!prepared.ok) return refuse(origin, 'invalid', 'pack', prepared.message)
     if (!prepared.pack.files.some((file) => file.path === entry)) return refuse(origin, 'invalid', 'pack', 'the pack does not hold this entry')
-    const changed = await stillHolds(origin, kind)
+    const changed = await stillHolds(origin, kind, abandoned)
     if (changed !== undefined) return changed
-    const started = await startProcess({ runtimePath: runtime.path, cwd: prepared.dir, entry: join(prepared.dir, ...entry.split('/')), args })
+    const started = await startProcess({ runtimePath, cwd: prepared.dir, entry: join(prepared.dir, ...entry.split('/')), args })
     if (!started.ok) return refuse(origin, 'unavailable', 'spawn', `the process did not start: ${started.message}`)
     const worker: Held = { origin, kind, key: kind === 'listed' ? deps.allowList.listedKeyOf(origin) : null, entry, pid: started.process.pid, startedAt: now(), process: started.process, packName: prepared.pack.sha256, reason: undefined, stopping: undefined, stoppingListeners: [] }
     held.add(worker)
+    // Counted in `held` from here, for the limit and for pruning.
+    for (const release of releases.splice(0)) release()
     log(`[bare] a worker started: ${kind === 'listed' ? `key ${worker.key ?? ''}` : 'a page on this computer'}, entry ${entry}, pid ${String(worker.pid)}`)
     void started.process.exited.then((exit) => {
       held.delete(worker)
@@ -252,6 +314,12 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
       }
       log(`[bare] a worker ended: pid ${String(worker.pid)}, code ${String(exit.code)}, signal ${String(exit.signal)}${worker.reason === undefined ? '' : `, stopped (${worker.reason})`}`)
     }).catch(failed('recording the end of a worker'))
+    // Only a worker in `held` is reached by a revocation, an unlisting or quit, so what happened during the spawn is read now.
+    const late = withdrawn(origin, kind, abandoned)
+    if (late !== undefined) {
+      await stopWorker(worker, late.reason)
+      return late.refusal()
+    }
     watchLastPage(origin)
     recheck ??= setInterval(reconsiderRoutes, ROUTE_RECHECK_MS)
     recheck.unref()
@@ -264,19 +332,29 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
   }
 
   /** A gate that throws is a refusal too: the broker's caller gets an answer, never an exception. */
-  async function start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal> {
+  async function start (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined, abandoned?: AbortSignal): Promise<BareProcess | BareRefusal> {
+    const releases: Array<() => void> = []
     try {
-      return await startGated(origin, entry, args, caller)
+      return await startGated(origin, entry, args, caller, abandoned, releases)
     } catch (error) {
       return refuse(origin, 'unavailable', 'internal', error instanceof Error ? error.message : String(error))
+    } finally {
+      for (const release of releases) release()
     }
   }
 
   async function paths (origin: string, caller: DialogCaller | undefined): Promise<BarePaths | BareRefusal> {
     try {
-      const kind = await consentGate(origin, caller)
+      const kind = originGate(origin)
       if (typeof kind !== 'string') return kind
-      return { root: join(appDataRoot(deps.userDataPath, origin), 'files'), separator: sep === '\\' ? '\\' : '/' }
+      const environment = await environmentGates(origin)
+      if ('gate' in environment) return environment
+      const unanswered = await questionGate(origin, kind, caller)
+      if (unanswered !== undefined) return unanswered
+      const gone = withdrawn(origin, kind, undefined)
+      if (gone !== undefined) return gone.refusal()
+      // The adapter of `orivon.fs` makes the folder, as it does at the app's first call there.
+      return { root: files.rootFor(origin), separator: sep === '\\' ? '\\' : '/' }
     } catch (error) {
       return refuse(origin, 'unavailable', 'internal', error instanceof Error ? error.message : String(error))
     }
@@ -303,10 +381,14 @@ export function createBareWorkerHost (deps: BareWorkerHostDeps): BareWorkerHost 
     start,
     paths,
     stop,
-    stopAll: async (reason) => { await Promise.all([...new Set([...held].map((worker) => worker.origin))].map(async (origin) => { await stop(origin, reason) })) },
+    stopAll: async (reason) => {
+      if (reason === 'quit') closed = true
+      await Promise.all([...new Set([...held].map((worker) => worker.origin))].map(async (origin) => { await stop(origin, reason) }))
+    },
     running: () => [...held].map(({ kind, key, entry, pid, startedAt }) => ({ kind, key, entry, pid, startedAt })),
     refusals: () => [...refused],
     dispose: () => {
+      closed = true
       for (const unsubscribe of subscriptions) unsubscribe()
       if (recheck !== undefined) clearInterval(recheck)
       recheck = undefined
@@ -324,12 +406,12 @@ export function installBareWorkerHost (host: BareWorkerHost | undefined): void {
 
 const NOT_RUNNING = refusal('unavailable', 'host', 'the worker host is not running')
 
-/** Runs the gates in order (consent, route, runtime, manifest entry, pack) and starts `entry`; every refusal names its gate. */
-export async function startBareWorker (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined): Promise<BareProcess | BareRefusal> {
-  return installed === undefined ? NOT_RUNNING : await installed.start(origin, entry, args, caller)
+/** Runs the gates in order (origin, arguments, route, runtime, manifest entry, limit, question, pack) and starts `entry`; every refusal names its gate. */
+export async function startBareWorker (origin: string, entry: string, args: readonly string[], caller: DialogCaller | undefined, abandoned?: AbortSignal): Promise<BareProcess | BareRefusal> {
+  return installed === undefined ? NOT_RUNNING : await installed.start(origin, entry, args, caller, abandoned)
 }
 
-/** The consent gate, then the real folder `orivon.fs`'s root is on and the platform's separator. */
+/** The same gates up to the question, then the real folder `orivon.fs`'s root is on and the platform's separator. */
 export async function bareWorkerPaths (origin: string, caller: DialogCaller | undefined): Promise<BarePaths | BareRefusal> {
   return installed === undefined ? NOT_RUNNING : await installed.paths(origin, caller)
 }

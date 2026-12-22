@@ -439,7 +439,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 
 > **`bare.worker` (provisional) is decided by where a page is served from, not by a question per app.** A page published
 > under a key on the allow-list holds it with no question; a page on a loopback address is asked under the highest
-> warning, every session, and allows with two presses; every other origin is refused `denied`. It is the one capability
+> warning, each session and again after its last page closes, and allows with two presses; every other origin is refused `denied`. It is the one capability
 > whose use runs outside the broker, so no host pattern, quota or per-grant revocation applies to the process it starts.
 > Section `orivon.bare` specifies it.
 
@@ -606,7 +606,7 @@ and the entries of it that may be started; whether the page holds the grant depe
 | Origin | What it gets |
 |---|---|
 | `https://<label>.ipns.orivon`, published under an IPNS key on the allow-list | The grant, with no question, on the first start and after every update of the app. The person sees a granted row in the site's permissions and may turn it off; that "off" is stored and the list never turns it back on |
-| A loopback origin: `http://127.0.0.1:<port>`, `localhost`, `[::1]` | A question at every session, whether or not the developer's key is listed, under the highest warning Orivon shows, and allowing takes two presses. The answer lasts the session |
+| A loopback origin: `http://127.0.0.1:<port>`, `localhost`, `[::1]` | A question, whether or not the developer's key is listed, under the highest warning Orivon shows, and allowing takes two presses. A yes covers the pack folder and entries shown, and lasts until the origin's last page closes (a reload keeps it) or the session ends. A no stands until the page that asked is loaded again |
 | Any other origin: an IPNS key off the list, an ENS name (even one whose content hash is a listed key), an https site, a local file | `'denied'`, with no question |
 
 The allow-list is one file at one IPNS name compiled into the build, read again every hour; a copy that could not be
@@ -614,15 +614,23 @@ refreshed stands for 24 hours and then the feature is off until a read succeeds.
 from the list at each start and never stored, so a key that leaves the list loses it, and its workers stop, at the next
 fresh read. A build with no list has every IPNS origin refused and loopback working.
 
-**Gates, in this order, at every `run` and `paths`.** Each refuses with an `OrivonError` whose message names the gate:
+**Gates, in this order.** Each refuses with an `OrivonError` whose message names the gate. `paths()` goes through 1,
+3, 4 and, for its manifest, 5, then asks as 7 does; `run` goes through all of them.
 
-1. The origin is one of the first two rows above and, for a listed key, the person has not turned the row off, or, for
-   loopback, the person allowed it this session: otherwise `'denied'`.
-2. No tunnel or proxy route applies to the app, for a listed key too: the process dials the network itself, outside the
+1. The origin is one of the first two rows above and, for a listed key, the person has not turned the row off:
+   otherwise `'denied'`.
+2. The arguments are a list of strings without a NUL, within their limits: otherwise `'invalid'`.
+3. No tunnel or proxy route applies to the app, for a listed key too: the process dials the network itself, outside the
    broker and the tunnel, so a start under one would show the person's address. Otherwise `'unavailable'`.
-3. The platform is supported and the pinned runtime's size and SHA-256 verify, checked before every start: otherwise
+4. The platform is supported and the pinned runtime's size and SHA-256 verify, checked before every start: otherwise
    `'unavailable'`.
-4. `entry` is one of the declared `entries` and the pack passes the checks below: otherwise `'invalid'`.
+5. The manifest declares a `bare.worker` pack folder, and `entry` is one of its `entries`: otherwise `'invalid'`.
+6. The app runs fewer than `LIMITS.bareWorkers` workers, those still starting included: otherwise `'unavailable'`.
+7. For loopback, the person allowed it: otherwise `'denied'`. Nobody is asked about a start that an earlier gate refuses.
+8. The pack passes the checks below: otherwise `'invalid'`.
+
+The route, the grant and the listing are looked at again before the process starts, and the grant and listing once more
+after it: a worker whose authority went while it started is stopped and the call refused.
 
 **The worker pack** is a folder of the app's bundle holding `pack.json` and the files it lists:
 
@@ -636,7 +644,8 @@ another, and a pack past `LIMITS.barePackMaxFiles` files or `LIMITS.barePackMaxB
 checks its bytes and hash, and writes it as a regular file, never following a link, under
 `<user data>/app-data/<origin hash>/native/<sha256 of pack.json>/`, beside the app's `files/` folder (the root of
 `orivon.fs`) and never in it,
-so the app's own writes cannot change a pack. A folder that is complete is reused. Only an `entries` path inside that
+so the app's own writes cannot change a pack. A folder that is complete is reused, its files hashed again the first time
+a run of Orivon uses it. Only an `entries` path inside that
 folder is started. A loopback pack is never pinned: what runs is what the page's server answers at that moment.
 
 **What the process is.** `[entry, ...args]` under the pinned runtime, never detached, with the person's own rights: the

@@ -6,6 +6,7 @@ import { BareWorkerOff } from '../bare-worker-off.js'
 const askCaller = vi.fn()
 const release = vi.fn()
 vi.mock('../ask-caller.js', () => ({ askCaller, holdCaller: () => release }))
+const { createPageTracker } = await import('../../children/page-tracker.js')
 const { createBareWorkerConsent, isLoopbackOrigin } = await import('../bare-worker-consent.js')
 const { BARE_WORKER, BARE_WORKER_QUESTION_TITLE } = await import('../bare-worker-words.js')
 const { normaliseSpec } = await import('../../shell/question/question-spec.js')
@@ -21,6 +22,13 @@ function rig (options: { listed?: readonly string[], manifest?: () => Manifest |
   const held = new Set<string>()
   const changed = new Set<() => void>()
   const listed = new Set(options.listed ?? [LISTED])
+  const pages = createPageTracker()
+  pages.recordPageOpened(LOOPBACK)
+  const revoke = vi.fn(async (origin: string) => {
+    held.delete(`${origin}|bare.worker`)
+    for (const listener of changed) listener()
+  })
+  const grants = async (origin: string): Promise<never> => (held.has(`${origin}|bare.worker`) ? [{ id: 'g', capability: 'bare.worker' }] : []) as never
   const grant = vi.fn(async (origin: string, capability: string, patterns: readonly string[]) => {
     held.add(`${origin}|${capability}`)
     for (const listener of changed) listener()
@@ -30,14 +38,16 @@ function rig (options: { listed?: readonly string[], manifest?: () => Manifest |
     allowList: { listedKeyOf: (origin) => listed.has(origin) ? 'k51key' : null },
     off: new BareWorkerOff(null),
     broker: {
-      app: { heldSync: (origin, capability) => held.has(`${origin}|${capability}`), manifest: async () => await (options.manifest?.() ?? withWorker()) },
+      app: { heldSync: (origin, capability) => held.has(`${origin}|${capability}`), manifest: async () => await (options.manifest?.() ?? withWorker()), grants },
       grant: grant as never,
+      revoke: revoke as never,
       onGrantsChanged: (listener) => { changed.add(listener as () => void); return () => { changed.delete(listener as () => void) } }
-    }
+    },
+    pages
   })
   /** What the person revoking the session grant does: the ledger drops it and says so. */
   const revokeSession = (origin: string): void => { held.delete(`${origin}|${BARE_WORKER}`); for (const listener of changed) listener() }
-  return { consent, grant, listed, revokeSession, changed }
+  return { consent, grant, listed, revokeSession, changed, pages, revoke }
 }
 
 const specOf = (call = 0): Record<string, unknown> => askCaller.mock.calls[call]?.[1] as Record<string, unknown>
@@ -109,7 +119,7 @@ describe('an origin whose key is on the allow-list', () => {
 
   it('stays off after a restart: a new consent over the same record still refuses', () => {
     const off = new BareWorkerOff(null)
-    const make = () => createBareWorkerConsent({ allowList: { listedKeyOf: () => 'k' }, off, broker: { app: { heldSync: () => false, manifest: async () => withWorker() }, grant: vi.fn() as never, onGrantsChanged: () => () => {} } })
+    const make = () => createBareWorkerConsent({ allowList: { listedKeyOf: () => 'k' }, off, broker: { app: { heldSync: () => false, manifest: async () => withWorker(), grants: async () => [] }, grant: vi.fn() as never, revoke: vi.fn() as never, onGrantsChanged: () => () => {} }, pages: createPageTracker() })
     make().turnOff(LISTED)
     expect(make().bareWorkerGranted(LISTED)).toBe(false)
   })
@@ -304,5 +314,77 @@ describe('the status the report shows, and dispose', () => {
     consent.turnOff(LISTED)
     expect(after).toHaveBeenCalledOnce()
     error.mockRestore()
+  })
+})
+
+/** A tab: its contents say when they load another document. */
+function tab () {
+  const listeners: Array<() => void> = []
+  const contents = { once: (_event: 'did-navigate', listener: () => void) => { listeners.push(listener) } }
+  return { caller: { id: contents, stillOn: () => true, contents: () => contents } as never, reload: () => { for (const listener of listeners.splice(0)) listener() } }
+}
+
+describe('a loopback yes, after it was given', () => {
+  it('is asked again when the manifest names another folder or other programs', async () => {
+    let entries = ['main.js']
+    const { consent, revoke, grant } = rig({ manifest: () => withWorker(entries) })
+    askCaller.mockResolvedValue(yes)
+    await consent.askBareWorker(LOOPBACK, undefined)
+    expect(await consent.askBareWorker(LOOPBACK, undefined)).toBe(true)
+    expect(askCaller).toHaveBeenCalledOnce()
+    entries = ['main.js', 'other.js']
+    expect(await consent.askBareWorker(LOOPBACK, undefined)).toBe(true)
+    expect(askCaller).toHaveBeenCalledTimes(2)
+    expect(revoke).toHaveBeenCalledOnce()
+    expect(grant).toHaveBeenCalledTimes(2)
+  })
+
+  it('is dropped when the last page of the origin closes, and its listeners are told', async () => {
+    const { consent, pages, revoke } = rig()
+    const told = vi.fn()
+    consent.onBareWorkerRevoked(told)
+    askCaller.mockResolvedValueOnce(yes)
+    await consent.askBareWorker(LOOPBACK, undefined)
+    pages.recordPageClosed(LOOPBACK)
+    await vi.waitFor(() => { expect(consent.bareWorkerGranted(LOOPBACK)).toBe(false) })
+    expect(revoke).toHaveBeenCalledOnce()
+    expect(told).toHaveBeenCalledExactlyOnceWith(LOOPBACK)
+  })
+
+  it('stands across a reload, which closes the old document and opens the new one at once, and still ends with the last page', async () => {
+    const { consent, pages, revoke } = rig()
+    askCaller.mockResolvedValueOnce(yes)
+    await consent.askBareWorker(LOOPBACK, undefined)
+    for (let reload = 0; reload < 2; reload += 1) {
+      pages.recordPageClosed(LOOPBACK)
+      pages.recordPageOpened(LOOPBACK)
+      await Promise.resolve()
+    }
+    expect(revoke).not.toHaveBeenCalled()
+    expect(consent.bareWorkerGranted(LOOPBACK)).toBe(true)
+    pages.recordPageClosed(LOOPBACK)
+    await vi.waitFor(() => { expect(consent.bareWorkerGranted(LOOPBACK)).toBe(false) })
+  })
+})
+
+describe('a loopback no', () => {
+  it('is not asked again until the page that was asked is loaded again', async () => {
+    const { consent } = rig()
+    const page = tab()
+    askCaller.mockResolvedValue(no)
+    expect(await consent.askBareWorker(LOOPBACK, page.caller)).toBe(false)
+    expect(await consent.askBareWorker(LOOPBACK, page.caller)).toBe(false)
+    expect(askCaller).toHaveBeenCalledOnce()
+    page.reload()
+    await consent.askBareWorker(LOOPBACK, page.caller)
+    expect(askCaller).toHaveBeenCalledTimes(2)
+  })
+
+  it('is the asking page\'s own: another tab of the origin is asked', async () => {
+    const { consent } = rig()
+    askCaller.mockResolvedValue(no)
+    await consent.askBareWorker(LOOPBACK, tab().caller)
+    await consent.askBareWorker(LOOPBACK, tab().caller)
+    expect(askCaller).toHaveBeenCalledTimes(2)
   })
 })

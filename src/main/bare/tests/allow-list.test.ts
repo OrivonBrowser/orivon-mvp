@@ -163,17 +163,6 @@ describe('the kept copy', () => {
     list.stop()
   })
 
-  it('does not count from a time ahead of the clock', async () => {
-    const store = memoryStore({ readAt: START + 30 * 24 * HOUR, issued: START, keys: [keyOf('a')] })
-    const list = createBareAllowList({ readList: reads({ kind: 'failed', reason: 'down' }), store })
-    list.start()
-    await settled()
-    expect(list.status().readAt).toBe(START)
-    await vi.advanceTimersByTimeAsync(EXPIRES_AFTER_MS)
-    expect(list.status().state).toBe('expired')
-    list.stop()
-  })
-
   it('that cannot be read is no copy, and the reason is said', async () => {
     const store = { read: () => { throw new Error('disk gone') }, write: vi.fn() }
     const list = createBareAllowList({ readList: reads({ kind: 'missing' }), store })
@@ -333,6 +322,40 @@ describe('start and stop', () => {
     await settled()
     expect(read.asked).toBe(2)
     expect(list.listedKeyOf(originOf(keyOf('a')))).toBe(keyOf('a'))
+    list.stop()
+  })
+})
+
+describe('a copy dated ahead of the clock, and a list older than the one in hand', () => {
+  it('is expired when the read is dated far ahead, and the date is written back', async () => {
+    const store = memoryStore({ readAt: START + 30 * 24 * HOUR, issued: START, keys: [keyOf('a')] })
+    const list = createBareAllowList({ readList: reads({ kind: 'failed', reason: 'down' }), store })
+    list.start()
+    await settled()
+    expect(list.status().state).toBe('expired')
+    expect(list.listedKeyOf(originOf(keyOf('a')))).toBeNull()
+    expect(store.kept?.readAt).toBe(START - EXPIRES_AFTER_MS)
+    list.stop()
+  })
+
+  it('counts from now when the read is a few minutes ahead', async () => {
+    const store = memoryStore({ readAt: START + 60_000, issued: START, keys: [keyOf('a')] })
+    const list = createBareAllowList({ readList: reads({ kind: 'failed', reason: 'down' }), store })
+    list.start()
+    await settled()
+    expect(list.status()).toMatchObject({ state: 'fresh', readAt: START })
+    expect(store.kept?.readAt).toBe(START)
+    list.stop()
+  })
+
+  it('keeps the list in hand and says so when a read gives one issued before it', async () => {
+    const store = memoryStore({ readAt: START - HOUR, issued: Date.parse('2026-12-21'), keys: [keyOf('a')] })
+    const list = createBareAllowList({ readList: reads(lists(keyOf('b'))), store })
+    list.start()
+    await settled()
+    expect(list.listedKeyOf(originOf(keyOf('a')))).toBe(keyOf('a'))
+    expect(list.listedKeyOf(originOf(keyOf('b')))).toBeNull()
+    expect(list.status().lastError).toBe('The list was refused: it was issued before the one in hand.')
     list.stop()
   })
 })

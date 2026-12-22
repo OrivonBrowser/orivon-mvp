@@ -13,7 +13,7 @@ export const PACK_JSON_MAX_BYTES = 8 * 1024 * 1024
 const COMPLETE_MARKER = '.orivon-pack-complete'
 /** How many files are read and written at once: a loopback dev server and a disk both keep up with a few. */
 const PARALLEL_FILES = 4
-/** A folder of an earlier pack is removed only once it is this old, so a start that is about to use it is never raced. */
+/** How old a folder of an earlier pack is before it is removed, where the app's files are pinned; a loopback page's earlier folders go at once. */
 export const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000
 const OWN_NAME = /^[0-9a-f]{64}(\.partial-[0-9a-f]+)?$/
 
@@ -136,7 +136,32 @@ export function parsePack (bytes: Uint8Array, limits: PackLimits): PackResult<{ 
   return { ok: true, pack: { sha256: sha256Hex(bytes), files } }
 }
 
-/** Whether `dir` holds exactly this pack as an earlier run wrote it: its marker, and every file a regular file of the right size. */
+/** Folders whose every file this run of Orivon has hashed: after that, sizes are enough. */
+const verified = new Set<string>()
+
+/** Folders a start is preparing or about to use, with how many hold each: pruning leaves them and their staging folders. */
+const preparing = new Map<string, number>()
+
+/** The pruning under way in each app's folder; a start waits for it before it reads a folder it holds. */
+const pruning = new Map<string, Promise<void>>()
+
+/** Marks `dir` as in use by a start; the returned function lets go, once. */
+function hold (dir: string): () => void {
+  preparing.set(dir, (preparing.get(dir) ?? 0) + 1)
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    const left = (preparing.get(dir) ?? 1) - 1
+    if (left > 0) preparing.set(dir, left)
+    else preparing.delete(dir)
+  }
+}
+
+/**
+ * Whether `dir` holds exactly this pack as an earlier run wrote it: its marker, and every file a regular file of the right
+ * size. The first time this run uses a folder every file's hash is checked too, since the disk may have changed under it.
+ */
 async function isComplete (dir: string, pack: Pack): Promise<boolean> {
   try {
     const folder = await lstat(dir)
@@ -144,9 +169,12 @@ async function isComplete (dir: string, pack: Pack): Promise<boolean> {
     const marker = join(dir, COMPLETE_MARKER)
     if (!(await lstat(marker)).isFile() || (await readFile(marker, 'utf8')) !== `${pack.sha256}\n`) return false
     for (const file of pack.files) {
-      const stat = await lstat(join(dir, ...file.path.split('/')))
+      const path = join(dir, ...file.path.split('/'))
+      const stat = await lstat(path)
       if (!stat.isFile() || stat.size !== file.bytes) return false
+      if (!verified.has(dir) && sha256Hex(await readFile(path)) !== file.sha256) return false
     }
+    verified.add(dir)
     return true
   } catch {
     return false
@@ -189,18 +217,33 @@ async function writeFiles (source: PackSource, staging: string, pack: Pack): Pro
   })
 }
 
-/** Removes the earlier packs of this app that nothing needs: not `keep`, and old enough that no start is about to use them. Never throws; names that are not ours are left alone. */
-export async function prunePacks (nativeRoot: string, keep: readonly string[], now: number = Date.now()): Promise<void> {
+async function removeEarlier (nativeRoot: string, keep: () => readonly string[], now: number, minAgeMs: number): Promise<void> {
   try {
     for (const name of await readdir(nativeRoot)) {
-      if (!OWN_NAME.test(name) || keep.includes(name)) continue
+      if (!OWN_NAME.test(name)) continue
       const path = join(nativeRoot, name)
       const stat = await lstat(path)
-      if (now - stat.mtimeMs >= PRUNE_AFTER_MS) await rm(path, { recursive: true, force: true })
+      if (minAgeMs > 0 && now - stat.mtimeMs < minAgeMs) continue
+      // Read after the wait above, with nothing between it and the removal: a start that holds the folder now keeps it.
+      if (keep().includes(name) || preparing.has(join(nativeRoot, name.slice(0, 64)))) continue
+      verified.delete(path)
+      await rm(path, { recursive: true, force: true })
     }
   } catch {
     // Disk space only: the next start tries again.
   }
+}
+
+/**
+ * Removes the earlier packs of this app that nothing needs: not in `keep`, not held by a start, and at least `minAgeMs`
+ * old. Never throws; names that are not ours are left alone.
+ */
+export async function prunePacks (nativeRoot: string, keep: readonly string[] | (() => readonly string[]), now: number = Date.now(), minAgeMs: number = PRUNE_AFTER_MS): Promise<void> {
+  const kept = typeof keep === 'function' ? keep : () => keep
+  const run = (pruning.get(nativeRoot) ?? Promise.resolve()).then(async () => { await removeEarlier(nativeRoot, kept, now, minAgeMs) })
+  pruning.set(nativeRoot, run)
+  await run
+  if (pruning.get(nativeRoot) === run) pruning.delete(nativeRoot)
 }
 
 export interface PreparedPack {
@@ -211,12 +254,21 @@ export interface PreparedPack {
 
 const inflight = new Map<string, Promise<PackResult<PreparedPack>>>()
 
-async function ensureFolder (source: PackSource, nativeRoot: string, pack: Pack, keep: readonly string[]): Promise<PackResult<PreparedPack>> {
+export interface PrepareOptions {
+  /** How old an earlier folder must be to be removed once a new one is written; `PRUNE_AFTER_MS` by default, 0 for a loopback page. */
+  readonly pruneAfterMs?: number
+  /** Takes the way to let go of the folder. It is kept from pruning until then, so call it once a running worker is counted in `keep`. */
+  readonly onHold?: (release: () => void) => void
+}
+
+async function ensureFolder (source: PackSource, nativeRoot: string, pack: Pack, keep: () => readonly string[], pruneAfterMs: number): Promise<PackResult<PreparedPack>> {
   const dir = join(nativeRoot, pack.sha256)
   try {
+    await pruning.get(nativeRoot)
     if (await isComplete(dir, pack)) return { ok: true, dir, pack }
     await mkdir(nativeRoot, { recursive: true, mode: 0o700 })
     // Something is there that is not this complete pack: a half-made folder, or a file or link put in its place.
+    verified.delete(dir)
     await rm(dir, { recursive: true, force: true })
     const staging = join(nativeRoot, `${pack.sha256}.partial-${randomBytes(6).toString('hex')}`)
     await mkdir(staging, { mode: 0o700 })
@@ -225,11 +277,12 @@ async function ensureFolder (source: PackSource, nativeRoot: string, pack: Pack,
       // Last, so a folder with the marker is a folder every file was written to.
       await writeFile(join(staging, COMPLETE_MARKER), `${pack.sha256}\n`, { flag: 'wx', mode: 0o600 })
       await rename(staging, dir)
+      verified.add(dir)
     } catch (error) {
       await rm(staging, { recursive: true, force: true }).catch(() => undefined)
       throw error
     }
-    await prunePacks(nativeRoot, [pack.sha256, ...keep])
+    await prunePacks(nativeRoot, () => [pack.sha256, ...keep()], Date.now(), pruneAfterMs)
     return { ok: true, dir, pack }
   } catch (error) {
     return refuse(error instanceof PackFailure ? error.message : `the pack could not be written: ${reasonOf(error)}`)
@@ -239,17 +292,18 @@ async function ensureFolder (source: PackSource, nativeRoot: string, pack: Pack,
 /**
  * Reads `pack.json` from `source`, checks it and every file it lists, and returns the folder holding them under
  * `nativeRoot`: reused when it is already complete, written otherwise. `keep` names folders (by `pack.sha256`) a running
- * worker still reads, which pruning never removes. Two calls for one pack share one write.
+ * worker still reads, which pruning never removes; it is read when pruning runs. Two calls for one pack share one write.
  */
-export async function preparePack (source: PackSource, nativeRoot: string, limits: PackLimits, keep: readonly string[] = []): Promise<PackResult<PreparedPack>> {
+export async function preparePack (source: PackSource, nativeRoot: string, limits: PackLimits, keep: readonly string[] | (() => readonly string[]) = [], options: PrepareOptions = {}): Promise<PackResult<PreparedPack>> {
   const head = await source.read(PACK_JSON, PACK_JSON_MAX_BYTES)
   if (!head.ok) return refuse(`${PACK_JSON} could not be read: ${head.reason}`)
   const parsed = parsePack(head.bytes, limits)
   if (!parsed.ok) return parsed
   const key = join(nativeRoot, parsed.pack.sha256)
+  options.onHold?.(hold(key))
   const running = inflight.get(key)
   if (running !== undefined) return await running
-  const work = ensureFolder(source, nativeRoot, parsed.pack, keep).finally(() => { inflight.delete(key) })
+  const work = ensureFolder(source, nativeRoot, parsed.pack, typeof keep === 'function' ? keep : () => keep, options.pruneAfterMs ?? PRUNE_AFTER_MS).finally(() => { inflight.delete(key) })
   inflight.set(key, work)
   return await work
 }
