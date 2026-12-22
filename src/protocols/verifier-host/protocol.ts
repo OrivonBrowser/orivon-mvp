@@ -194,8 +194,8 @@ export type LightClientState =
   | { readonly state: 'off' }
   | { readonly state: 'starting' }
   | { readonly state: 'syncing', readonly since: number }
-  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. */
-  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number }
+  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. `clockLeadBroad`: three operators agree on it with none differing, so main lends it to the IPFS node too. */
+  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number, readonly clockLeadBroad?: true }
   /**
    * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
    * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their

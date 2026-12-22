@@ -4,6 +4,7 @@
 // traffic does not betray the site; otherwise the site's IPFS is read from gateways, through the tunnel, only after the
 // person's yes. A tunnel that is down fails every fetch; nothing here has another way out to fall back to.
 
+import { correctedNow } from './light-client/clock.js'
 import { defineProtocol } from '../protocol.js'
 import type { Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
@@ -87,7 +88,7 @@ function startNames (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
 function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean): Protocol {
   const dohFetch = allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS')
   const gatewayFetch = allowlisted([...config.gateways, ...config.ipnsNameServices], fetch, 'the IPFS gatherer')
-  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route }
+  const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route, ipnsNow: correctedNow }
   const viaGateways = {
     fetch: async (url: string, init: Parameters<Fetch>[1]) => await gatewayFetch(url, init),
     gateways: config.gateways,

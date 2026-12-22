@@ -31,6 +31,8 @@ export interface LocalNodeConfig {
    * dials directly, as before.
    */
   readonly routed?: true
+  /** How far this computer's clock is behind the true time, in ms, negative when ahead, for the node's wall clock; absent: its own. */
+  readonly clockLeadMs?: number
 }
 
 /** Where the SOCKS5 server that carries a routed node is, and how to sign in to it. Sent over the parent port only, never in an argument or a log line. */
@@ -52,6 +54,8 @@ export type ToNode =
   | { readonly type: 'route', readonly id: number, readonly endpoint?: RouteEndpoint, readonly refusal?: string }
   /** The route the node was given is gone (the tunnel's process restarted): ask again before the next connection. */
   | { readonly type: 'route-reset' }
+  /** The lead the node's wall clock carries from now on; 0 takes it back. */
+  | { readonly type: 'clock', readonly leadMs: number }
 
 /** `port`: the API port was taken, so the next start needs another. */
 export type FailureStage = 'artifact' | 'compile' | 'start' | 'run' | 'port'
