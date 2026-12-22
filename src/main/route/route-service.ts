@@ -357,6 +357,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         const before = activeTunnel()
         const moved = takeTunnels(tunnels.on())
         for (const which of moved) hub.tunnelChanged(which)
+        // Which tunnels have an address to leave by is read once when the verifier host's config is built.
+        if (moved.length > 0) options.onTunnelMoved?.()
         // A server a node was given belongs to an integration that was on; the node asks again.
         const gone = [...handedOutIntegrations].filter((principal) => !up.some((tunnel) => tunnel.principal === principal))
         if (gone.length > 0) {
