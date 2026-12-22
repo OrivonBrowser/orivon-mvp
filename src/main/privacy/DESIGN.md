@@ -9,7 +9,7 @@ hijacked addresses. `secure-dns-fallback.ts` applies `secure` with Quad9 at laun
 one stable name, and applies `automatic` (which degrades to the platform's DNS) only when that does not answer in 3 s.
 On a network with only IPv6, where the computer's DNS writes each IPv4 server inside a translator's addresses (DNS64
 and NAT64), an answer from Quad9 is a bare IPv4 address with no route. The default choice leaves such a network to this
-computer's DNS for as long as the computer has no IPv4 address and `ipv4only.arpa` resolves to an IPv6 one. Asking a
+computer's DNS for as long as the computer has no route to IPv4 and `ipv4only.arpa` resolves to an IPv6 one. Asking a
 DNS64 provider over HTTPS instead would keep the lookups encrypted, but only for the one well-known prefix, and at
 another company. A choice of Quad9 or Cloudflare alone is kept as made.
 

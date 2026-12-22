@@ -71,6 +71,13 @@ export function secureDnsAnswering (): string {
   return answering()
 }
 
+let history: () => { readonly forSeconds: number, readonly failedTries: number } | undefined = () => undefined
+
+/** Since when Orivon's Quad9 check has had the answer come from where it does, and how often it failed; nothing while it does not run. */
+export function secureDnsHistory (): { readonly forSeconds: number, readonly failedTries: number } | undefined {
+  return history()
+}
+
 export const installPrivacyNet: ShellInstaller = {
   name: 'privacy-net',
   install: (app, services) => {
@@ -126,6 +133,10 @@ export const installPrivacyNet: ShellInstaller = {
       if (value !== 'quad9Fallback') return value
       const mode = quad9First?.mode()
       return mode === 'fallback' ? 'system-quad9-silent' : mode === 'translated' ? 'system-translated-network' : 'quad9'
+    }
+    history = () => {
+      const seen = quad9First?.history()
+      return seen === undefined ? undefined : { forSeconds: Math.round((Date.now() - seen.since) / 1000), failedTries: seen.failedTries }
     }
     const applyDns = (): void => {
       quad9First?.stop()

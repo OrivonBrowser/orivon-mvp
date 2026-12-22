@@ -201,7 +201,7 @@ A row on a slowed line waits 300 s for the whole page. A `known` mark is removed
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
 
-An `ipv6` row's namespace has no IPv4 address or route. Its DNS server (unbound) answers every name with an address
+An `ipv6` row's namespace has no IPv4 route; one dummy adapter holds 172.17.0.1, as a container bridge does. Its DNS server (unbound) answers every name with an address
 inside `64:ff9b::/96`, and a translator outside (tayga) carries the connections on. A runner has no IPv6 of its own, so
 the servers Orivon is known to ask keep their own IPv6 address, mapped to their IPv4 one; a peer's IPv6 address cannot
 be reached. `connect.txt` in the row's evidence is every `connect()` of the browser, and the table lists what was

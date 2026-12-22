@@ -61,6 +61,7 @@ export interface Quad9FallbackDeps {
   readonly translated: () => Promise<boolean>
   /** The network was seen to come back. */
   readonly reconnected?: () => void
+  readonly now?: () => number
   readonly log: (line: string) => void
   /** Runs `task` every `ms` until the returned function is called. */
   readonly every: (task: () => void, ms: number) => () => void
@@ -73,6 +74,8 @@ export interface Quad9Fallback {
   stop: () => void
   /** Who the lookups ask now: Quad9 (`secure`), or this computer's DNS because Quad9 is silent (`fallback`) or its answers have no route (`translated`). */
   mode: () => 'secure' | 'fallback' | 'translated'
+  /** Since when `mode` has been what it is, and how many checks Quad9 failed in this fallback. */
+  history: () => { readonly since: number, readonly failedTries: number }
 }
 
 export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
@@ -83,6 +86,9 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
   let checking = false
   let stopped = false
   let tries = 0
+  const now = deps.now ?? Date.now
+  let since = now()
+  let failedTries = 0
   let cancels: Array<() => void> = []
   let cancelRetry: () => void = () => {}
 
@@ -102,6 +108,8 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
       const answered = await deps.probe(QUAD9_PROBE_TIMEOUT_MS).catch(() => false)
       if (stopped || answered || mode !== 'secure') return
       mode = 'fallback'
+      since = now()
+      failedTries = 1
       deps.log('[privacy] Secure DNS: Quad9 does not answer, so this computer\'s DNS answers until it does')
       deps.configure(fallback)
       tries = 0
@@ -125,10 +133,13 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
         if (!answered) deps.configure(fallback)
       }
       if (!answered) {
+        failedTries += 1
         retryLater()
         return
       }
       mode = 'secure'
+      since = now()
+      failedTries = 0
       forget()
       deps.log('[privacy] Secure DNS: Quad9 answers again, so it is used first')
     } finally {
@@ -144,12 +155,15 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
     if (stopped) return
     if (translated && mode !== 'translated') {
       mode = 'translated'
+      since = now()
+      failedTries = 0
       cancelRetry()
       deps.log('[privacy] Secure DNS: this network has only IPv6 and translates IPv4, so this computer\'s DNS answers')
       deps.configure(system)
       forget()
     } else if (!translated && mode === 'translated') {
       mode = 'secure'
+      since = now()
       tries = 0
       deps.configure(secure)
       forget()
@@ -172,9 +186,12 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
 
   return {
     mode: () => mode,
+    history: () => ({ since, failedTries }),
     start: () => {
       stopped = false
       mode = 'secure'
+      since = now()
+      failedTries = 0
       tries = 0
       deps.configure(secure)
       forget()

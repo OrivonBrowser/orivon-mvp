@@ -157,7 +157,7 @@ function netFor (config: LocalNodeConfig, deps: NodeServiceDeps, trace: ((line: 
     return createRoutedNetDeps(deps.route, config.dohEndpoints ?? [], undefined, trace)
   }
   const bind6: typeof bindUdp = async (ranges, signal, scope) => await bindUdp(ranges, signal, scope, undefined, 'udp6')
-  return { ...REAL, dial: throughNat64(REAL.dial), bind: bindThroughNat64(REAL.bind, bind6), lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) } }) }
+  return { ...REAL, dial: throughNat64(REAL.dial), bind: bindThroughNat64(REAL.bind, bind6), lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) }, report: (reading) => { deps.post({ type: 'dns', reading }) } }) }
 }
 
 /** A node that ended after its own API port was refused to it died of that, whatever it printed. */

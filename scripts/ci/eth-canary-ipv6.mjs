@@ -1,6 +1,6 @@
 /**
  * A network with only IPv6 for the eth canary (eth-canary-network.mjs), as a mobile operator gives: the namespace has
- * no IPv4 address or route, its DNS server answers every name with an address made from the IPv4 one (DNS64,
+ * no IPv4 route (one adapter has an IPv4 address that leads nowhere, as a container bridge does), its DNS server answers every name with an address made from the IPv4 one (DNS64,
  * unbound) and a translator outside carries the connections on (NAT64, tayga).
  *
  * The runner has no IPv6 of its own, and a person on such a network does: the DNS server sets a name's real AAAA
@@ -91,6 +91,10 @@ export function setUpIpv6 ({ ns, outer, inner, upstream, pairs, sudo }) {
   inside(['ip', '-6', 'addr', 'add', `${INNER_V6}/64`, 'dev', inner, 'nodad'])
   inside(['ip', 'link', 'set', inner, 'up'])
   inside(['ip', '-6', 'route', 'add', 'default', 'via', OUTER_V6])
+  // A container bridge or a virtual machine's adapter: an IPv4 address that leads nowhere, which many computers have.
+  inside(['ip', 'link', 'add', 'docker0', 'type', 'dummy'])
+  inside(['ip', 'addr', 'add', '172.17.0.1/16', 'dev', 'docker0'])
+  inside(['ip', 'link', 'set', 'docker0', 'up'])
   sudo(['mkdir', '-p', `/etc/netns/${ns}`])
   sudo(['tee', `/etc/netns/${ns}/resolv.conf`], { input: `nameserver ${OUTER_V6}\n` })
   sudo(['sysctl', '-qw', 'net.ipv4.ip_forward=1', 'net.ipv6.conf.all.forwarding=1'])

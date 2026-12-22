@@ -2,7 +2,7 @@
 // node only reports; nothing asks it anything.
 
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
-import type { FailureStage, FromNode, LocalNodeConfig } from '../../protocols/local-node/protocol.js'
+import type { FailureStage, FromNode, LocalNodeConfig, NodeDnsReading } from '../../protocols/local-node/protocol.js'
 import { isFromNode } from './host-messages.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { ProcessDeps, ProcessEvents } from './process-supervisor.js'
@@ -14,6 +14,7 @@ export interface LocalNodeEvents extends ProcessEvents {
   /** The node said why it cannot run, before `down` reports it. */
   failed?: (stage: FailureStage) => void
   listening: () => void
+  dns?: (reading: NodeDnsReading) => void
   peers: (count: number) => void
   ready: (peers: number) => void
   /** A routed node wants to know where its tunnel is; the answer goes back with the same id. */
@@ -38,6 +39,7 @@ export class LocalNodeSupervisor extends ProcessSupervisor<LocalNodeConfig, From
     const { events } = this.deps
     switch (message.type) {
       case 'listening': events.listening(); break
+      case 'dns': events.dns?.(message.reading); break
       case 'peers': events.peers(message.count); break
       case 'ready': events.ready(message.peers); break
       case 'route-ask': events.routeAsk?.(message.id); break

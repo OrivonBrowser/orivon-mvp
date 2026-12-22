@@ -3,6 +3,7 @@
 // record, or answered by another DNS server) has no route there. This finds such a network and its prefix
 // (RFC 7050), and writes an IPv4 address inside it. No Electron.
 
+import { createSocket } from 'node:dgram'
 import { lookup } from 'node:dns/promises'
 import { networkInterfaces } from 'node:os'
 import type { NetworkInterfaceInfo } from 'node:os'
@@ -14,8 +15,12 @@ import { parseIpv6 } from '../policy/address-parse.js'
 export const IPV4_ONLY_NAME = 'ipv4only.arpa'
 /** How long what was found is kept: a computer moves between networks while it runs. */
 export const NAT64_KEEP_MS = 30_000
+/** How long the routing table's answer is kept: a node asks at every dial, and listing the interfaces is slow on some systems. */
+export const ROUTE_KEEP_MS = 5_000
+/** A public address the routing table is asked about. A connected datagram socket sends nothing. */
+const ROUTE_PROBE = '1.1.1.1'
 
-/** Whether this computer has an IPv4 address beyond itself: its own, or the one a translator on it (464XLAT) gives. */
+/** Whether this computer has any IPv4 address beyond itself. One may lead nowhere: a container bridge or a virtual machine's adapter. */
 export function hasOwnIpv4 (interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): boolean {
   return Object.values(interfaces).some((list) => (list ?? []).some((entry) => entry.family === 'IPv4' && !entry.internal && !entry.address.startsWith('169.254.')))
 }
@@ -46,8 +51,23 @@ export function untranslated (address: string, prefix: string | undefined): stri
   return bytes.subarray(12).join('.')
 }
 
+/** Whether the routing table has a way to a public IPv4 address. Any failure but "no route" counts as one. */
+export async function routesIpv4 (): Promise<boolean> {
+  return await new Promise((done) => {
+    const socket = createSocket('udp4')
+    const end = (routed: boolean): void => { socket.close(); done(routed) }
+    try {
+      // Node passes the error to the callback, which its types do not say.
+      socket.connect(53, ROUTE_PROBE, ((error?: NodeJS.ErrnoException) => { end(!['ENETUNREACH', 'EHOSTUNREACH', 'EADDRNOTAVAIL'].includes(error?.code ?? '')) }) as () => void)
+    } catch {
+      end(true)
+    }
+  })
+}
+
 export interface Nat64Deps {
   readonly interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>
+  readonly routesIpv4: () => Promise<boolean>
   /** The system resolver's IPv6 addresses for a name. */
   readonly lookup6: (name: string) => Promise<readonly string[]>
   readonly now: () => number
@@ -55,18 +75,23 @@ export interface Nat64Deps {
 
 const REAL_DEPS: Nat64Deps = {
   interfaces: networkInterfaces,
+  routesIpv4,
   lookup6: async (name) => (await lookup(name, { all: true, family: 6 })).map((answer) => answer.address),
   now: Date.now
 }
 
 /**
- * The translator's prefix when IPv6 is all this computer has, and undefined everywhere else. A computer with an IPv4
- * address is answered at once, with no lookup.
+ * The translator's prefix when this computer has no way to an IPv4 address of its own, and undefined everywhere else,
+ * with no lookup there. The 464XLAT translator some systems run is such a way.
  */
 export function createNat64 (deps: Nat64Deps = REAL_DEPS): () => Promise<string | undefined> {
   let found: { readonly prefix: Promise<string | undefined>, readonly until: number } | undefined
+  let route: { readonly has: Promise<boolean>, readonly until: number } | undefined
   return async () => {
-    if (hasOwnIpv4(deps.interfaces())) {
+    if (route === undefined || route.until <= deps.now()) {
+      route = { has: hasOwnIpv4(deps.interfaces()) ? deps.routesIpv4() : Promise.resolve(false), until: deps.now() + ROUTE_KEEP_MS }
+    }
+    if (await route.has) {
       found = undefined
       return undefined
     }

@@ -9,7 +9,8 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
-import type { LocalNodeConfig, LocalNodeState, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
+import type { NodeDns } from '../diagnostics/eth-names-facts.js'
+import type { LocalNodeConfig, LocalNodeState, NodeDnsReading, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { RefusedToStart } from './process-supervisor.js'
 import type { HostProcess, ProcessInfo } from './process-supervisor.js'
@@ -96,6 +97,8 @@ export class LocalNodeController {
   /** A refusal made by `configure`, which `down` then need not turn into a failure. */
   private refusal: string | undefined
   private portWasTaken = false
+  /** The last word of the newest process on its lookups, kept while it sleeps. */
+  private lookups: { readonly reading: NodeDnsReading, readonly at: number } | undefined
   private readonly stopWatchingRoute: (() => void) | undefined
   private readonly stopWatchingClock: (() => void) | undefined
   /** Counts the starts of the process, so an answer to a route ask goes only to the process that asked. */
@@ -109,13 +112,14 @@ export class LocalNodeController {
       fork: deps.fork,
       config: async () => await this.configure(),
       events: {
-        starting: () => { this.starts += 1; this.set({ state: 'starting' }) },
+        starting: () => { this.starts += 1; this.lookups = undefined; this.set({ state: 'starting' }) },
         idle: () => { this.set({ state: 'off' }) },
         failed: (stage) => {
           this.portWasTaken = stage === 'port'
           if (stage === 'port') deps.apiPortTaken?.()
         },
         listening: () => {},
+        dns: (reading) => { this.lookups = { reading, at: this.now() } },
         peers: (count) => { this.set(this.current.state === 'ready' ? { state: 'ready', peers: count } : { state: 'starting', peers: count }) },
         ready: (peers) => { this.set({ state: 'ready', peers }) },
         routeAsk: (id) => { this.answerRoute(id).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for its route failed:`, error) }) },
@@ -149,6 +153,13 @@ export class LocalNodeController {
 
   state (): LocalNodeState {
     return this.current
+  }
+
+  /** How the node's newest process has looked names up; null when it has said nothing. */
+  dns (): NodeDns | null {
+    if (this.lookups === undefined) return null
+    const { reading: { restingMs, ...reading }, at } = this.lookups
+    return { ...reading, resting: this.now() < at + restingMs }
   }
 
   /** The node's process while it runs. */

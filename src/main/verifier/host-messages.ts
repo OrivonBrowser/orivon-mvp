@@ -191,6 +191,10 @@ export function isFromNode (message: unknown): message is FromNode {
   if (!isRecord(message)) return false
   switch (message.type) {
     case 'listening': return true
+    case 'dns': {
+      const reading = message['reading']
+      return isRecord(reading) && (reading['lastAnswer'] === null || reading['lastAnswer'] === 'secure' || reading['lastAnswer'] === 'system') && ['changes', 'notPublic', 'wrongCertificate', 'restingMs'].every((key) => typeof reading[key] === 'number' && Number.isFinite(reading[key]) && (reading[key]) >= 0)
+    }
     case 'peers': return Number.isInteger(message['count']) && (message['count'] as number) >= 0
     case 'ready': return Number.isInteger(message['peers']) && (message['peers'] as number) >= 0
     case 'failed': return FAILURE_STAGES.has(message['stage']) && typeof message['message'] === 'string' && message['message'].length <= MAX_FAILURE_MESSAGE
