@@ -333,6 +333,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
   'ETH_0_1.plan': 'Can send data out through the wallet (store data in transactions you confirm)',
   'ETH_0_1.series': 'Can send data out through Ethereum (a series of transactions you confirm)',
+  'CRYPTO_RULES_0_2.send': 'Can send data out through the network of its coin (a signed payment)',
   'ETHFS_0_1.write': 'Can send data out through Ethereum (store files with EthFS)',
   'FACILITATOR_0_1.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
   'FACILITATOR_0_2.prepare': 'Can send data out through a payment facilitator (prepare a payment)',

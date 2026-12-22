@@ -79,7 +79,7 @@ lower-case hexadecimal digits.
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
 | `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
-| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
+| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes`, `page?` (at most 4 names pages find the coin under, as data the browser draws them from; this build reads them and draws none), `assets?` (at most 64 coins and tokens that can be held and paid with it; this build reads them and uses none) | `page` |
 | `address-list` | Addresses for a crypto code | `codes` | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_2` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |

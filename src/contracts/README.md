@@ -31,7 +31,7 @@ directory in the same PR as an implementation.
 **Source of truth.** These files are a *transcription* of
 [`capability-api.md`](../../docs/architecture/capability-api.md),
 [`handle-contracts.md`](../../docs/architecture/handle-contracts.md) and, for `integrations.ts`,
-`account-descriptors.ts`, `integration-protocols.ts`, `name-gateways.ts` and `integration-search.ts`,
+`account-descriptors.ts`, `integration-protocols.ts`, `name-gateways.ts`, `integration-search.ts` and `crypto-integration.ts`,
 [`integrations.md`](../../docs/architecture/integrations.md) and, for `integration-host.ts`,
 [`integration-hosting.md`](../../docs/architecture/integration-hosting.md). Those documents are the
 specification. If the two disagree, the documents win and this directory is wrong.

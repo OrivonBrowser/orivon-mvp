@@ -74,9 +74,6 @@ export type {
   IntegrationUse,
   IntegrationBase,
   CryptoIntegration,
-  PageDoor,
-  PageDoorError,
-  CoinAsset,
   AddressListIntegration,
   PaymentIntegration,
   NetworkNodeIntegration,
@@ -99,6 +96,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
+export type { CoinAsset, PageDoor, PageDoorError } from './crypto-integration.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 
 export type {
