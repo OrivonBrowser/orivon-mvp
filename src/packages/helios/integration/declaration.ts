@@ -29,6 +29,9 @@ export const GNOSIS_FOLDER = '/orivon-helios-gnosis'
 export const GNOSIS_GLUE_PATH = `${GNOSIS_FOLDER}/index.js`
 export const GNOSIS_WASM_PATH = `${GNOSIS_FOLDER}/index_bg.wasm`
 
+/** Where Ethereum's WebAssembly is served: the file `@a16z/helios` ships, carried by the packet, which the page compiles when a first client of Ethereum or of a test network starts. */
+export const ETHEREUM_WASM_PATH = '/helios_bg.wasm'
+
 export const HELIOS_DECLARATION_ID = 'helios'
 export const HELIOS_ENTRY = 'helios.html'
 export const HELIOS_SCRIPT_PATH = '/helios.js'

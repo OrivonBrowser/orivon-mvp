@@ -13,7 +13,7 @@ import type { ConformanceDeps } from '../../../main/integrations/conformance-at-
 import type { StartedNode } from '../../../main/integrations/node-hosting.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { GNOSIS_FOLDER, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
+import { ETHEREUM_WASM_PATH, GNOSIS_FOLDER, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
 import { OFFER_INDEX, OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { HELIOS_PACKET } from '../main/index.js'
 import { GNOSIS_FRAME } from '../integration/light-client/clock.js'
@@ -41,7 +41,7 @@ describe('the files of the Helios packet, made from the package folder', () => {
   })
 
   it('holds the hidden page, its script, the package\'s own page with its script, its mark and the manifest, and nothing else', () => {
-    expect([...built.files.keys()].sort()).toEqual([`/${HELIOS_ENTRY}`, HELIOS_SCRIPT_PATH, `/${HELIOS_GUI}`, HELIOS_GUI_SCRIPT_PATH, `/${HELIOS_ICON}`, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, MANIFEST_PATH].sort())
+    expect([...built.files.keys()].sort()).toEqual([`/${HELIOS_ENTRY}`, HELIOS_SCRIPT_PATH, `/${HELIOS_GUI}`, HELIOS_GUI_SCRIPT_PATH, `/${HELIOS_ICON}`, ETHEREUM_WASM_PATH, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, MANIFEST_PATH].sort())
     expect(textOf(built.files.get(`/${HELIOS_ENTRY}`))).toContain(`<script src="${HELIOS_SCRIPT_PATH}"></script>`)
     expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain('Ethereum servers')
     expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain(`<script src="${HELIOS_GUI_SCRIPT_PATH}"></script>`)
@@ -156,6 +156,12 @@ describe('Gnosis Chain\'s light client in the packet', () => {
       expect(createHash('sha256').update(held as Uint8Array).digest('hex')).toBe(pinned?.sha256)
       expect(Buffer.from(held as Uint8Array).equals(readFileSync(join(ROOT, 'resources/gnosis-light-client', name)))).toBe(true)
     }
+  })
+
+  it('carries Ethereum's WebAssembly as the installed package ships it, listed in the manifest', () => {
+    const held = built.files.get(ETHEREUM_WASM_PATH) as Uint8Array
+    expect((JSON.parse(textOf(built.files.get(MANIFEST_PATH))) as { assets: string[] }).assets).toContain(ETHEREUM_WASM_PATH.slice(1))
+    expect(Buffer.from(held).equals(readFileSync(join(ROOT, 'node_modules/@a16z/helios/pkg/index_bg.wasm')))).toBe(true)
   })
 
   it('answers the code from the one declaration that answers Ethereum\'s', () => {
