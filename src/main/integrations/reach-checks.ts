@@ -90,12 +90,15 @@ function keysBesideDataOut (type: Integration['type'], uses: readonly PlannedUse
   })
 }
 
-/** A declaration that runs a program provides only AI models: each code it provides is one whose module is known and of the node kind `model`. */
-function programsForModels (declaration: Integration, view: Pick<StandardRegistryView, 'lookup'>): readonly UseRefusal[] {
+/**
+ * A declaration that runs a program provides only AI models: each code it provides has a module of the node kind `model`. A code with no module held is let through unless
+ * `unknownToo`: the plan is read before a site's own standards are, and the run checks ask again over them (`item-run-checks.ts`).
+ */
+export function programRefusals (declaration: Integration, view: Pick<StandardRegistryView, 'lookup'>, unknownToo = false): readonly UseRefusal[] {
   if (!runsPrograms(declaration)) return []
   return providesOf(declaration).filter((code) => {
     const module = view.lookup(code)
-    return module === null || nodeKindOf(module) !== 'model'
+    return module === null ? unknownToo : nodeKindOf(module) !== 'model'
   }).map((code) => ({ code, refusal: programNotModel(declaration.type, code) }))
 }
 
@@ -107,7 +110,7 @@ function reachVerdicts (declaration: Integration, uses: readonly PlannedUse[], v
   const keyUses = (): readonly UseRefusal[] => uses.filter((use) => use.reachesKeys || !use.defined).map((use) => ({ code: use.code, refusal: use.defined ? egressKeys(type, use.code) : unknownReach(type, use.code) }))
   if (!SECRET_HOLDERS.has(type)) {
     const network = declared ? keyUses() : tab || answersOthers(declaration, view) ? standingKnowledge(type, uses, view) : []
-    return [...programsForModels(declaration, view), ...network, ...(declared || REACH_CLASS_BY_TYPE[type] === 'open' ? [] : keysBesideDataOut(type, uses))]
+    return [...programRefusals(declaration, view), ...network, ...(declared || REACH_CLASS_BY_TYPE[type] === 'open' ? [] : keysBesideDataOut(type, uses))]
   }
   return [...(declared || tab ? keyUses() : []), ...uses.flatMap((use): UseRefusal[] => {
     if (!use.official) return [{ code: use.code, refusal: notOrivonsCode(type, use.code) }]

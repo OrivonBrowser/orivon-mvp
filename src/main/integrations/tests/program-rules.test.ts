@@ -5,7 +5,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { plannedUses } from '../planned-uses.js'
 import { capabilityGrantId, grantsOf } from '../planned-grants.js'
-import { installReachRefusals } from '../reach-checks.js'
+import { installReachRefusals, programRefusals } from '../reach-checks.js'
 import { standardsWith } from './plan-support.js'
 
 const { profiles: _, ...base } = moduleJson()
@@ -28,7 +28,9 @@ describe('the codes of a declaration that runs a program', () => {
     expect(refusalsOf(node(['CHAT_0_1@bisq.eth']))).toEqual([])
     expect(refusalsOf(node(['CHAT_0_1@bisq.eth', 'CHAIN_0_1@bisq.eth']))).toContain('program-not-model')
     expect(refusalsOf(node(['CHAIN_0_1@bisq.eth']))).toContain('program-not-model')
-    expect(refusalsOf(node(['UNKNOWN_0_1@bisq.eth']))).toContain('program-not-model')
+    // A code the site may define in the same step is judged once its standard is read, where a code still unknown is refused.
+    expect(refusalsOf(node(['UNKNOWN_0_1@bisq.eth']))).not.toContain('program-not-model')
+    expect(programRefusals(node(['UNKNOWN_0_1@bisq.eth']), standards.view, true).map((each) => each.refusal.code)).toEqual(['program-not-model'])
   })
 })
 
