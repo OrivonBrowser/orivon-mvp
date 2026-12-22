@@ -9,8 +9,8 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 `private-session.ts` makes, marks, removes and sweeps the directories of private sessions, and
 `private-extensions.ts` gives a new one the extensions its opener allows in private windows, with a copy of their data;
 `partition-folders.ts` renames, before any session is made, each `Partitions/<kind>-<64 hex>` folder to the 32-digit name its session opens (ADR-0110), never copying or deleting;
-`compile-cache.ts` turns on Node's compile cache before `start.ts` loads the bundle, in a `compiled-code-cache/` folder of the data directory every profile shares (made `0700`, and used only while it is a real folder of the running user that no one else can write), and trims it (`docs/development/packaging.md` section Compiled code cache);
-`shipped-code.ts` makes and loads the compiled form of the bundle that a package carries, handing it to V8 only after its hashes match (ADR-0121);
+`shipped-code.ts` loads the compiled form of the bundle a package carries (ADR-0121), and where there is none
+`compile-cache.ts` turns on Node's compile cache, in a folder every profile shares (`docs/development/packaging.md` section Compiled code cache);
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
@@ -33,7 +33,7 @@ directory: the launch has to run before one exists.
 
 **Electron dependence.** Everything but `start-launch.ts` is plain Node and would outlive a change of the
 engine beneath it; `start-launch.ts` calls Electron's `app.setPath` and single-instance lock and is tied to it.
-`compile-cache.ts` and `shipped-code.ts` import no Electron: they use the V8 compile cache and cached data Node offers, and go with any Node engine.
+`compile-cache.ts` and `shipped-code.ts` import no Electron and go with any Node engine.
 
 ## Design notes
 
