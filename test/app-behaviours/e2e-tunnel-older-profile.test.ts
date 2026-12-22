@@ -36,6 +36,7 @@ let chrome: Page
 let decoy: Hosted
 let real: Hosted
 let profile = ''
+let logFile = ''
 const cleanups: Array<() => Promise<void> | void> = []
 const address = (name: string): string => `http://${name}:${String(decoy.port)}/`
 
@@ -45,7 +46,7 @@ beforeAll(async () => {
   decoy = await host('direct')
   real = await host('tunnelled')
   cleanups.push(async () => { await decoy.close(); await real.close() })
-  const logFile = join(dir, 'fake.log')
+  logFile = join(dir, 'fake.log')
   writeFileSync(logFile, '')
   const configFile = join(dir, 'fake.json')
   const through = { host: '127.0.0.1', port: real.port }
@@ -90,9 +91,9 @@ it('records which installed tunnel the shared key stands for', async () => {
 })
 
 it('stops a website whose tunnel cannot run, and sends nothing for it directly or through another tunnel', async () => {
-  const before = real.hits()
   await clickAddressBarRetrying(chrome, address(ON_GONE))
   await delay(8_000)
   expect(decoy.hits(), 'nothing went direct').toBe(0)
-  expect(real.hits(), 'and nothing went through the built-in tunnel in its place').toBe(before)
+  // By name: the first site's icon can be asked for late, so a count of the server's requests says nothing of this one.
+  expect(readFileSync(logFile, 'utf8').split('\n').filter((line) => line.includes(ON_GONE)), 'and nothing went through the Nym tunnel in its place').toEqual([])
 }, 3 * QA_TEST_TIMEOUT_MS)

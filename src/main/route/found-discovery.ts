@@ -50,7 +50,7 @@ export function domainOfLoad (load: StartedLoad): string | undefined {
 /** Who resolved a name a session carried: the person's proxy for a session on it, the integration that supplies its tunnel for one on that, nobody for any other. */
 export function carrierOf (via: Leaving, proxy: FoundCarrier | undefined, tunnelPrincipal: string | undefined): FoundCarrier | undefined {
   if (via === 'socks5') return proxy
-  return via !== undefined && via !== 'held' && via !== 'nym' && tunnelPrincipal !== undefined ? { kind: 'integration', principal: tunnelPrincipal } : undefined
+  return via !== undefined && via !== 'held' && tunnelPrincipal !== undefined ? { kind: 'integration', principal: tunnelPrincipal } : undefined
 }
 
 export interface FoundDiscoveryDeps {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { setPrivateWindows, setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { installedTunnelsOn, NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
+import { installedTunnelsOn, SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { privateView } from '../registry-assembly.js'
@@ -12,14 +12,16 @@ import { builtIn, installed, profile, seeded } from './support.js'
 const TUNNEL: Integration = { type: 'tunnel', id: 'tor', name: 'Tor', kinds: ['tcp'] }
 const PRINCIPAL = 'integration:https://site.example#tor'
 const REF = { id: 'https://site.example#tor', key: 'browser' }
+/** A second built-in tunnel row: the registry's rules hold for any number of them. */
+const OTHER_ID = 'builtin:other'
 
 function open (): IntegrationsService {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-  service.seedBuiltIns([builtIn('nym', 'tunnel', 'browser', { id: NYM_ID }), builtIn('socks5', 'tunnel', 'browser', { id: SOCKS5_ID })])
+  service.seedBuiltIns([builtIn('other', 'tunnel', 'browser', { id: OTHER_ID }), builtIn('socks5', 'tunnel', 'browser', { id: SOCKS5_ID })])
   return service
 }
 
-const NYM_ROW = { id: NYM_ID, key: 'browser' }
+const OTHER_ROW = { id: OTHER_ID, key: 'browser' }
 const SECOND: Integration = { type: 'tunnel', id: 'other', name: 'Other', kinds: ['tcp'] }
 
 describe('the installed tunnels that are on', () => {
@@ -46,7 +48,7 @@ describe('the installed tunnels that are on', () => {
   })
 
   it('are in a private window unless the person said no for one', () => {
-    const rows: readonly IntegrationEntry[] = seeded(builtIn('nym', 'tunnel', 'browser', { id: NYM_ID }), installed(TUNNEL, 'browser'))
+    const rows: readonly IntegrationEntry[] = seeded(builtIn('other', 'tunnel', 'browser', { id: OTHER_ID }), installed(TUNNEL, 'browser'))
     expect(tunnelsOnOf({ entries: () => privateView(rows, []) })).toMatchObject([{ principal: PRINCIPAL }])
 
     const refused = setPrivateWindows(rows, REF.id, false)
@@ -71,7 +73,7 @@ describe('the tunnels handed to the routes', () => {
     expect(stopped.at(-1)).toEqual([false, true])
 
     heard.mockClear()
-    service.change((rows) => setState(rows, NYM_ROW, 'off'))
+    service.change((rows) => setState(rows, OTHER_ROW, 'off'))
     expect(heard).toHaveBeenCalled()
     expect(stopped.at(-1), 'a tunnel the person can still pick keeps its server').toEqual([false, true])
 

@@ -1,5 +1,5 @@
 // What the person set for the tunnel, per origin, kept across restarts in `routes.json` under the profile (memory only in
-// a private session): the origins that go through a tunnel (Nym, the person's proxy, or the active third-party tunnel), the ones that are `off`, and the
+// a private session): the origins that go through a tunnel (a tunnel integration's or the person's proxy's), the ones that are `off`, and the
 // websites that have storage in each profile.
 // The proxy itself lives in the settings. Disposable: plain JSON, tied to nothing but Node. A file that is there but
 // cannot be trusted is not "nothing set": see `unreadable`.
@@ -34,9 +34,9 @@ export interface ParsedRoutes {
   readonly profiles: boolean
   /** False for a file written before each origin named its own tunnel: every origin it lists then goes through the tunnel that was the choice. */
   readonly kinds: boolean
-  /** How many starts have tried to move the proxy-era storage out of Nym's profile folder and failed; the file stays unmarked until one succeeds or `MOVE_ATTEMPTS` is reached. */
+  /** How many starts have tried to move the proxy-era storage out of the tunnel profile's folder and failed; the file stays unmarked until one succeeds or `MOVE_ATTEMPTS` is reached. */
   readonly moveAttempts: number
-  /** The websites whose storage in Nym's profile is the proxy's (a move that could not be made), so Nym is never handed those cookies: moving one to Nym clears it first. */
+  /** The websites whose storage in the tunnel profile is the proxy's (a move that could not be made), so its tunnel is never handed those cookies: moving one there clears it first. */
   readonly foreign: ReadonlySet<string>
   /** Which integration each earlier key stands for: empty when there was none to record, undefined for a file written before this was decided. */
   readonly tunnels?: Readonly<Record<string, string>>
@@ -45,7 +45,7 @@ export interface ParsedRoutes {
 /** A key no tunnel has: what a stored value that is no key is read as, so the routes refuse it rather than pick another tunnel. */
 const UNUSABLE_KEY: TunnelKind = 'unknown'
 
-/** Starts that try to move the proxy-era storage before it is given up as foreign to Nym's profile. */
+/** Starts that try to move the proxy-era storage before it is given up as foreign to the tunnel profile. */
 export const MOVE_ATTEMPTS = 3
 
 /** The file's own field for the websites that have storage in `profile`, or undefined for one listed under `apartIn`. */
@@ -88,7 +88,7 @@ function originsOf (listed: unknown): Set<string> | undefined {
  * The file is user-writable, so every entry is untrusted: kept only under the exact origin the broker would derive. An
  * origin listed both ways is on a tunnel. A file without the `kinds` marker names no tunnel for its origins: they take
  * `legacyKind`, the tunnel that was the choice when it was written. With the marker, an origin goes through the proxy only
- * when `via` says so, and through Nym otherwise. Undefined when the file is not a routes file at all.
+ * when `via` says so, and through the build's tunnel otherwise. Undefined when the file is not a routes file at all.
  */
 export function parseRoutes (raw: string, legacyKind: TunnelKind = defaultTunnelOfBuild()): ParsedRoutes | undefined {
   let data: unknown
@@ -232,9 +232,9 @@ export class RouteStore {
 
   /**
    * Records that every origin the file lists goes through `legacyKind`, and marks the file. With `storageMoved`, the storage
-   * the websites had in Nym's profile was moved to the proxy's profile (the profile of the tunnel that carried them), so the
+   * the websites had in the tunnel profile was moved to the proxy's profile (the profile of the tunnel that carried them), so the
    * list of websites that have storage there moves with it; without it, when the proxy carried them, that storage stays in
-   * Nym's profile and is recorded as the proxy's, so Nym is never handed it unannounced. Throws `RouteStoreError` when it cannot
+   * the tunnel profile and is recorded as the proxy's, so its tunnel is never handed it unannounced. Throws `RouteStoreError` when it cannot
    * be saved, and then the migration runs again next start.
    */
   migrateToKinds (storageMoved: boolean): void {
@@ -274,16 +274,16 @@ export class RouteStore {
   }
 
   /**
-   * Whether the storage the website has in Nym's profile is the proxy's: from a move that could not be made, or one still to be
-   * made. Moving the website to Nym must clear it first, and tell the person.
+   * Whether the storage the website has in the tunnel profile is the proxy's: from a move that could not be made, or one still to be
+   * made. Moving the website to that tunnel must clear it first, and tell the person.
    */
-  isForeignToNym (origin: string): boolean {
+  isForeignToEarlier (origin: string): boolean {
     const routes = this.#loaded()
     if (this.#unreadable) return false
     return routes.foreign.has(origin) || (!routes.kinds && this.#legacyKind === SOCKS5_KEY && routes.profiles && apartOf(routes, defaultTunnelOfBuild()).has(origin))
   }
 
-  /** The storage the website has in Nym's profile was cleared, so it is Nym's own again. */
+  /** The storage the website has in the tunnel profile was cleared, so it is that tunnel's own again. */
   dropForeign (origin: string): void {
     const routes = this.#loaded()
     if (!routes.foreign.has(origin) || this.#unreadable) return
@@ -311,7 +311,7 @@ export class RouteStore {
    */
   setEntry (origin: string, entry: TunnelEntry | undefined): boolean {
     if (this.#onlyKind !== undefined && entry !== undefined && entry !== this.#onlyKind) {
-      throw new RouteStoreError(entry === 'off' ? 'This private window always goes through the tunnel, so nothing in it can be switched off.' : 'This private window always goes through Nym, so nothing in it can use another tunnel.')
+      throw new RouteStoreError(entry === 'off' ? 'This private window always goes through the tunnel, so nothing in it can be switched off.' : 'This private window always goes through one tunnel, so nothing in it can use another tunnel.')
     }
     const routes = this.#loaded()
     const previous = this.stateOf(origin)

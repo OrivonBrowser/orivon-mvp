@@ -19,7 +19,7 @@ import { lookedUpDirect } from './name-relay/direct-lookup.js'
 import { setLeavingRoutes } from './leaving-routes.js'
 import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
 import { followsSystem, hasOwnProxy } from './own-proxy.js'
-import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
+import { migrateRouteKinds, moveTunnelProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
 import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
@@ -72,7 +72,6 @@ import { frontAnswerOf } from './proxy-mirror/name-test.js'
 import { announceWebsiteSession, forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createTemporaryRoutes, temporarySessionShowing } from './temporary-routes.js'
-import { createNym } from './nym-launch.js'
 import { createRouteService } from './route-service.js'
 import { SHARED_ORIGIN } from './route-hub.js'
 import type { TunnelKind } from './route-state.js'
@@ -141,7 +140,7 @@ export const routeSubsystem: Subsystem = {
     // A private window held to a tunnel can give no origin an `off` entry or another tunnel. A file written before each origin named its own took the tunnel that was the choice.
     const store = new RouteStore(ctx.privateSession ? null : join(userData, 'routes.json'), { ...(held === null ? {} : { onlyKind: held }), legacyKind: savedKind })
     // Before any session is made: the folder a session opens is moved first, and the choice is not guessed when the settings cannot be read.
-    migrateRouteKinds(store, () => moveNymProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
+    migrateRouteKinds(store, () => moveTunnelProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
     const isolationSecret = profileIsolationSecret(userData)
     // A proxy the start names outranks the computer's setting in Chromium (a session set to `{ mode: 'system' }` reads the computer's instead): it is the base the mirror composes over, read once.
     const startProxy = startedWithProxy()
@@ -170,7 +169,6 @@ export const routeSubsystem: Subsystem = {
       savedKind,
       // The nodes follow the tunnel from the first call of a node host that starts with the browser, as the person last said, not after the settings are followed.
       savedNodes: readSettingBeforeReady(join(userData, 'settings.json'), 'network.tunnel.nodes'),
-      nym: createNym(readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.privacy'), heldToATunnel || readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.enabled')),
       // Asked only when the list of tunnel settings cannot be read; the broker exists by then.
       installed: () => [...new Set([...(ctx.broker?.app.registeredOriginsSync() ?? []), ...(ctx.broker?.app.persistedAppsSync().map((installed) => installed.origin) ?? [])])],
       followRelay: (settings) => {

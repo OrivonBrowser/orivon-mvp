@@ -22,7 +22,7 @@ export interface ParsedSettings {
 /**
  * A file written before the route had a choice of where it leaves holds an address and no choice: that person set up
  * their own SOCKS5 server, so that stays their choice. Only the file's version says so, because a choice left at its
- * default is never written, so a version 2 file with an address and no choice is a person who chose Nym.
+ * default is never written, so a version 2 file with an address and no choice is a person who chose the build's tunnel.
  */
 function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
   const address = overrides.get('network.route.proxy')
@@ -107,8 +107,7 @@ export function everywhereBeforeReady (filePath: string): boolean {
 }
 
 /**
- * What a private window held to the tunnel `key` is held to: the whole browser through the tunnel, that tunnel, Nym allowed to
- * run, and no proxy address (the person's own proxy is not for this window to edit, show or test). The Ethereum and Gnosis servers are
+ * What a private window held to the tunnel `key` is held to: the whole browser through the tunnel, that tunnel, and no proxy address (the person's own proxy is not for this window to edit, show or test). The Ethereum and Gnosis servers are
  * Orivon's too, and the person's own are left out of the copy: an address with a key in it would tie this window's lookups to
  * the person's account. The settings copy it starts from is written with these (`forceSettingsFile`), so the first thing the process reads
  * already says so, and its settings store reads them whatever the file holds and refuses a change to any of them.
@@ -117,7 +116,6 @@ export function heldSettings (key: TunnelKind): ReadonlyMap<SettingKey, SettingV
   return new Map<SettingKey, SettingValue>([
     ['network.tunnel.everywhere', true],
     ['network.route.kind', key],
-    ['network.nym.enabled', true],
     ['network.route.proxy', ''],
     ['web3.ethServers', 'orivon'],
     ['web3.ethRpcs', ''],

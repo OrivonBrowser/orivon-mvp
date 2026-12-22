@@ -12,7 +12,7 @@ import type { BuiltinEnv } from '../builtins/index.js'
 import { loadOrderOf } from '../builtins/loading.js'
 import { PASSWORDS_CRYPTO_ID, PASSWORDS_PROVIDER_ID } from '../builtins/passwords.js'
 import { ENS_PACKET_KEY, ENS_PACKET_ROW_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
-import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
+import { SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { RegistryStore, readBuiltInChoicesIfPresent, readInstalledEntries } from '../registry-store.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -48,9 +48,8 @@ describe('seeding the built-ins', () => {
     const ids = service.entries().map((row) => row.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(service.entries().every((row) => row.builtIn)).toBe(true)
-    expect(ids).toEqual(expect.arrayContaining([NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
+    expect(ids).toEqual(expect.arrayContaining([SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
     expect(ids.filter((id) => id.startsWith('builtin:std-'))).toHaveLength(OFFICIAL_MODULES.length)
-    expect(stateOf(service, NYM_ID)).toBe('on')
     expect(stateOf(service, SOCKS5_ID)).toBe('on')
     // Core describes no `.eth` resolver: the row of `.eth` is the ENS package's, added from its site as any row is.
     expect(service.entries().filter((row) => row.type === 'name-resolution' && row.key === ENS_PACKET_KEY && row.engine !== true)).toEqual([])
@@ -67,12 +66,12 @@ describe('seeding the built-ins', () => {
     const userData = profile()
     const first = open(userData)
     seedBuiltins(first, envOf())
-    first.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'off'))
+    first.change((rows) => setState(rows, { id: SOCKS5_ID, key: 'browser' }, 'off'))
     first.change((rows) => move(rows, { id: 'builtin:std-SWARM_0_1', key: 'standard' }, 0))
 
     const second = open(userData)
     seedBuiltins(second, envOf())
-    expect(stateOf(second, NYM_ID)).toBe('off')
+    expect(stateOf(second, SOCKS5_ID)).toBe('off')
     expect(second.entries().find((row) => row.id === 'builtin:std-SWARM_0_1')?.order).toBe(0)
     expect(describeBuiltins(envOf())).toEqual(describeBuiltins(envOf()))
   })
@@ -82,7 +81,7 @@ describe('seeding the built-ins', () => {
     const first = open(userData)
     seedBuiltins(first, envOf())
     expect(entry(first, PASSWORDS_CRYPTO_ID)?.provider).toBe(PASSWORDS_PROVIDER_ID)
-    expect(first.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'off')).ok).toBe(true)
+    expect(first.change((rows) => setState(rows, { id: SOCKS5_ID, key: 'browser' }, 'off')).ok).toBe(true)
     // What is saved is the person's choice for each row, so a file written before a row named its provider is the file written now.
     const saved = readFileSync(join(userData, INTEGRATIONS_DIR, BUILTINS_FILE), 'utf8')
     expect(saved).toContain(PASSWORDS_CRYPTO_ID)
@@ -92,7 +91,7 @@ describe('seeding the built-ins', () => {
     expect(entry(restarted, PASSWORDS_CRYPTO_ID)).toBeUndefined()
     seedBuiltins(restarted, envOf())
     expect(entry(restarted, PASSWORDS_CRYPTO_ID)?.provider).toBe(PASSWORDS_PROVIDER_ID)
-    expect(stateOf(restarted, NYM_ID)).toBe('off')
+    expect(stateOf(restarted, SOCKS5_ID)).toBe('off')
     expect(restarted.entries().filter((row) => row.provider !== undefined).map((row) => [row.id, row.provider])).toEqual([[PASSWORDS_CRYPTO_ID, PASSWORDS_PROVIDER_ID]])
   })
 
@@ -101,18 +100,18 @@ describe('seeding the built-ins', () => {
     const service = open(userData)
     seedBuiltins(service, envOf())
     const before = service.entries().length
-    const tunnel = { id: NYM_ID, key: 'browser' }
+    const tunnel = { id: SOCKS5_ID, key: 'browser' }
     expect(service.change((rows) => remove(rows, tunnel))).toEqual({ ok: false, reason: 'built-in' })
-    expect(service.change((rows) => removeIntegration(rows, NYM_ID))).toEqual({ ok: false, reason: 'built-in' })
-    expect(service.uninstall(NYM_ID)).toEqual({ ok: false, reason: 'built-in' })
-    expect(service.change((rows) => ({ ok: true, entries: rows.filter((row) => row.id !== NYM_ID) }))).toEqual({ ok: false, reason: 'built-in' })
+    expect(service.change((rows) => removeIntegration(rows, SOCKS5_ID))).toEqual({ ok: false, reason: 'built-in' })
+    expect(service.uninstall(SOCKS5_ID)).toEqual({ ok: false, reason: 'built-in' })
+    expect(service.change((rows) => ({ ok: true, entries: rows.filter((row) => row.id !== SOCKS5_ID) }))).toEqual({ ok: false, reason: 'built-in' })
     expect(service.change(() => ({ ok: true, entries: [] }))).toEqual({ ok: false, reason: 'built-in' })
     expect(service.entries()).toHaveLength(before)
 
     expect(service.change((rows) => setState(rows, tunnel, 'off')).ok).toBe(true)
     const restarted = open(userData)
     seedBuiltins(restarted, envOf())
-    expect(stateOf(restarted, NYM_ID)).toBe('off')
+    expect(stateOf(restarted, SOCKS5_ID)).toBe('off')
     expect(restarted.entries()).toHaveLength(before)
   })
 
@@ -120,7 +119,7 @@ describe('seeding the built-ins', () => {
     const userData = profile()
     const first = open(userData)
     seedBuiltins(first, envOf())
-    first.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'off'))
+    first.change((rows) => setState(rows, { id: SOCKS5_ID, key: 'browser' }, 'off'))
     const rowsBefore = first.entries().map((row) => ({ id: row.id, key: row.key, state: row.state, order: row.order }))
     const earlier = { id: 'builtin:ethfs', key: 'ETHFS_0_1', order: 0, state: 'off' as const, privateWindows: false }
     const kept = readBuiltInChoicesIfPresent(userData) ?? []
@@ -133,7 +132,7 @@ describe('seeding the built-ins', () => {
     expect(entry(restarted, 'builtin:ethfs')).toBeUndefined()
     expect(restarted.entries().some((row) => row.id === 'builtin:ethfs' || row.key === 'ETHFS_0_1' && row.builtIn)).toBe(false)
     expect(restarted.entries().map((row) => ({ id: row.id, key: row.key, state: row.state, order: row.order }))).toEqual(rowsBefore)
-    expect(stateOf(restarted, NYM_ID)).toBe('off')
+    expect(stateOf(restarted, SOCKS5_ID)).toBe('off')
   })
 
   it('lets the person remove the row of the ENS package as any row added from a site, which seeding the built-ins does not bring back', () => {
@@ -155,9 +154,9 @@ describe('the rows that mirror a setting', () => {
     seedBuiltins(service, envOf())
     const sources = sourcesOf({ 'network.route.kind': 'socks5' })
     mirrorBuiltins(service, sources)
-    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'on'])
+    expect(stateOf(service, SOCKS5_ID)).toBe('on')
     sources.set('network.route.kind', 'nym')
-    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'on'])
+    expect(stateOf(service, SOCKS5_ID)).toBe('on')
   })
 
   it('leave an installed tunnel the person made active alone', () => {
@@ -168,7 +167,7 @@ describe('the rows that mirror a setting', () => {
     service.change((rows) => setState(rows, { id: 'https://site.example#mytunnel', key: 'browser' }, 'on'))
     mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'nym' }))
     expect(stateOf(service, 'https://site.example#mytunnel')).toBe('on')
-    expect(stateOf(service, NYM_ID)).toBe('on')
+    expect(stateOf(service, SOCKS5_ID)).toBe('on')
   })
 
   it('settle while the active installed tunnel waits for its publisher to be accepted, and edit nothing again and again', () => {
@@ -185,11 +184,11 @@ describe('the rows that mirror a setting', () => {
     service.grants.put(grantFor(TUNNEL, undefined, { stopped: { reason: 'new-publisher', at: 1 } }))
     expect(lines).toEqual([])
     expect(heard).toBe(1)
-    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['off', 'on'])
+    expect([stateOf(service, mine.id), stateOf(service, SOCKS5_ID)]).toEqual(['off', 'on'])
     service.grants.put(grantFor(TUNNEL))
     expect(lines).toEqual([])
     expect(heard).toBe(2)
-    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['on', 'on'])
+    expect([stateOf(service, mine.id), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'on'])
   })
 
   it('start the loading rows in the recommended order and modes, and no setting moves them', () => {
@@ -219,17 +218,17 @@ describe('the rows that mirror a setting', () => {
     expect(heard).toBe(settled)
   })
 
-  it('apply in a private session in memory, and leave alone a row the session was not given, whose idle neighbour serves there', () => {
+  it('apply in a private session in memory, and leave alone a row the session was not given, which the mirrors do not bring back', () => {
     const userData = profile()
     const normal = open(userData)
     seedBuiltins(normal, envOf())
-    normal.setPrivateWindows(NYM_ID, false)
+    normal.setPrivateWindows(SOCKS5_ID, false)
     const session = open(userData, true)
     const env = envOf()
     seedBuiltins(session, env)
-    expect(entry(session, NYM_ID)).toBeUndefined()
+    expect(entry(session, SOCKS5_ID)).toBeUndefined()
     mirrorBuiltins(session, sourcesOf({ 'network.route.kind': 'nym' }))
-    expect(stateOf(session, SOCKS5_ID)).toBe('on')
+    expect(entry(session, SOCKS5_ID)).toBeUndefined()
   })
 })
 
@@ -240,7 +239,7 @@ describe('the mirrors and the registry', () => {
     mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'socks5' }))
     service.install(installed(TUNNEL, 'browser'))
     expect(service.uninstall('https://site.example#mytunnel').ok).toBe(true)
-    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'on'])
+    expect(stateOf(service, SOCKS5_ID)).toBe('on')
   })
 
   it('leave an installed loading row where the person placed it', () => {

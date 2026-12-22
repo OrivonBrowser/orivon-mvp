@@ -42,7 +42,7 @@ function rowOf (tunnel: Tunnel, part: RoutePart, state: SettingsState, makeDefau
       h('p', { className: tunnel.state === 'failing' || tunnel.state === 'missing' ? 'problem' : 'muted', role: 'status', textContent: stateWords(tunnel) }),
       tunnel.row === undefined ? h('span') : h('a', { className: 'link-btn', href: pageOf(tunnel.row), textContent: 'Open its page' })),
     h('div', { className: 'tunnel-row-actions' },
-      testControl(part, tunnel.key, own ? address : tunnel.key, unusable || (own && (address === '' || state.isHeld('network.route.proxy'))), tunnel.name, !tunnel.installed && !own),
+      testControl(part, tunnel.key, own ? address : tunnel.key, unusable || (own && (address === '' || state.isHeld('network.route.proxy'))), tunnel.name),
       make))
   row.dataset['tunnel'] = tunnel.key
   return row

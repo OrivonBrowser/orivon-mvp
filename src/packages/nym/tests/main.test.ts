@@ -6,6 +6,12 @@ import { copyPackagePreferences } from '../../../main/launch/package-preferences
 import { carryEarlierNym, EARLIER_SWITCH } from '../main/carry.js'
 import type { CarryDeps, CarryRow } from '../main/carry.js'
 import { createPreference } from '../main/preference-file.js'
+import { carryNym } from '../main/index.js'
+import type { NymInputs } from '../main/index.js'
+import { NYM_PACKET } from '../listing.js'
+import { NYM_ID } from '../declaration.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
 
 let dir = ''
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'orivon-nym-main-')) })
@@ -90,5 +96,36 @@ describe('what an earlier version kept of Nym', () => {
     expect(carried({}, [{ id: 'new' }], answered).done).toEqual(['private new'])
     expect(carried({}, [{ id: 'new', privateWindows: true }], answered).done).toEqual([])
     expect(carried({}, [{ id: 'new' }], { earlierPrivateWindows: () => true }).done).toEqual([])
+  })
+})
+
+describe('the carry as the start of the browser runs it', () => {
+  const principal = integrationPrincipal(originOf(NYM_PACKET), NYM_ID)
+
+  function started (isPrivate: boolean) {
+    mkdirSync(join(dir, 'integrations'), { recursive: true })
+    writeFileSync(join(dir, 'integrations', 'builtins.json'), JSON.stringify({ version: 1, entries: [{ id: 'builtin:nym', key: 'browser', order: 0, state: 'on', privateWindows: false }] }))
+    let rows = [{ id: 'installed:nym', principal, type: 'tunnel', key: 'browser', builtIn: false, state: 'on', order: 0 }, { id: 'installed:other', principal: 'integration:https://other.example#tor', type: 'tunnel', key: 'browser', builtIn: false, state: 'on', order: 1 }]
+    let dropped = false
+    const inputs = {
+      isPrivate, folder: dir, say: () => {},
+      settings: { loaded: () => true, retiredValue: () => dropped ? undefined : false, dropRetired: () => { dropped = true } },
+      registry: () => ({ entries: () => rows, change: (edit: (entries: typeof rows) => { ok: boolean, entries?: typeof rows }) => { const next = edit(rows); if (next.entries !== undefined) rows = next.entries; return next } })
+    } as unknown as NymInputs
+    return { inputs, state: () => rows.map((row) => [row.id, row.state, (row as { privateWindows?: boolean }).privateWindows]), dropped: () => dropped }
+  }
+
+  it('turns the package\'s own row off and keeps it out of private windows, and touches no other tunnel\'s', () => {
+    const world = started(false)
+    carryNym(world.inputs)
+    expect(world.state()).toEqual([['installed:nym', 'off', false], ['installed:other', 'on', undefined]])
+    expect(world.dropped()).toBe(true)
+  })
+
+  it('does nothing in a private session', () => {
+    const world = started(true)
+    carryNym(world.inputs)
+    expect(world.state()).toEqual([['installed:nym', 'on', undefined], ['installed:other', 'on', undefined]])
+    expect(world.dropped()).toBe(false)
   })
 })

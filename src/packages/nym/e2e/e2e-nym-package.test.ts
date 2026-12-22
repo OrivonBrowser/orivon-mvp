@@ -30,13 +30,20 @@ const TUNNEL = integrationPrincipal(ORIGIN, 'nym') ?? ''
 
 /**
  * The exports the client's glue has. A stream says first which level and which instance it came from, and echoes after; a name that begins `silent`
- * is never answered, so the tunnel that looks it up stalls.
+ * is never answered, so the tunnel that looks it up stalls. The first tunnel any Worker sets up fails, as a gateway that does not come up does; the
+ * count of set-ups is kept in the origin's cache storage, which the Workers share, and a stream says it after the instance.
  */
 const STAND_IN = `
 let made = ''
 export function initSync () {}
 export function main () {}
-export async function setupMixTunnel (options) { made = (options.disablePoissonTraffic ? 'balanced' : 'strongest') + ' ' + crypto.randomUUID() }
+export async function setupMixTunnel (options) {
+  const counts = await caches.open('stand-in')
+  const before = Number(await (await counts.match('/stand-in-setups'))?.text() ?? '0')
+  await counts.put('/stand-in-setups', new Response(String(before + 1)))
+  if (before === 0) throw new Error('the gateway did not come up')
+  made = (options.disablePoissonTraffic ? 'balanced' : 'strongest') + ' ' + crypto.randomUUID() + ' ' + before
+}
 export async function connectTcp (host, port) {
   const inbox = [new TextEncoder().encode(made + ' ' + host + ':' + port + '\\n')]
   let wake
@@ -127,9 +134,9 @@ describe('the Nym package in the browser, over a stand-in client', () => {
     expect(await assertNoElectronSurvivors()).toEqual([])
   }, 120_000)
 
-  it('carries a stream through a tunnel in a Worker, giving the client the address it looked up through the tunnel', async () => {
+  it('[app:nym-tunnel-tries-another-gateway] carries a stream through a tunnel in a Worker, giving the client the address it looked up through the tunnel, though the first gateway failed to come up', async () => {
     const got = await stream('alice', 'service.example')
-    expect(got.first).toMatch(/^balanced [0-9a-f-]{36} 203\.0\.113\.7:80$/)
+    expect(got.first).toMatch(/^balanced [0-9a-f-]{36} 1 203\.0\.113\.7:80$/)
     expect(got.echo).toBe('hello')
   }, 120_000)
 
@@ -161,7 +168,7 @@ describe('the Nym package in the browser, over a stand-in client', () => {
     }
   }, 120_000)
 
-  it('replaces a tunnel that carries nothing, so the next stream gets one that works', async () => {
+  it('[app:nym-dead-tunnel-is-replaced] replaces a tunnel that carries nothing, so the next stream gets one that works', async () => {
     const before = (await stream('carol', '203.0.113.9')).first.split(' ')[1]
     // The tunnel has opened a stream, so it is replaced at its third stall in a row.
     for (let asked = 0; asked < 3; asked += 1) await expect(stream('carol', `silent${String(asked)}.example`)).rejects.toThrow()
@@ -169,7 +176,7 @@ describe('the Nym package in the browser, over a stand-in client', () => {
     expect(after).not.toBe(before)
   }, 240_000)
 
-  it('shows the tunnels on the package\'s page, and the level the person picks reaches the next tunnel', async () => {
+  it('[app:nym-privacy-level-applies] shows the tunnels on the package\'s page, and the level the person picks reaches the next tunnel', async () => {
     const chrome = (await waitForChromeView(app))!
     await openPackagePage(app, chrome, PACKAGE)
     const url = `${ORIGIN}/nym.html`

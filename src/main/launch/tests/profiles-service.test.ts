@@ -10,6 +10,10 @@ import { isPrivateDirName } from '../private-session.js'
 import type { Runtime } from '../start-launch.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed } from '../../integrations/tests/support.js'
+import { serializeInstalled } from '../../integrations/entry-codec.js'
+import { INSTALLED_FILE, INTEGRATIONS_DIR } from '../../integrations/stored-file.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { NYM_ENTRY } from '../../permissions/tests/tunnel-fixtures.test-helpers.js'
 
 let root: string
 let home: string
@@ -19,6 +23,14 @@ beforeEach(async () => {
   await mkdir(home, { recursive: true })
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
+
+/** Puts in `home` the installed row of the tunnel kept under the key `nym`, which a private session is held to by. */
+async function holdNym (): Promise<void> {
+  const declaration = { id: 'nym', name: 'Nym mixnet', type: 'tunnel' as const, hosting: 'page' as const, kinds: ['tcp' as const] }
+  const row = { ...NYM_ENTRY, name: declaration.name, installedAt: 0, origin: NYM_ENTRY.id.split('#')[0], declaration, declarationHash: declarationHashOf(declaration) }
+  await mkdir(join(home, INTEGRATIONS_DIR), { recursive: true })
+  await writeFile(join(home, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([row as never], []))
+}
 
 function service (options: { isPrivate?: boolean, tunnel?: 'nym', lentIdentity?: string, profileId?: string, inherit?: string[], alive?: boolean, preferenceFiles?: string[] } = {}): { service: ProfilesService, spawn: ReturnType<typeof vi.fn>, store: ProfileStore, children: EventEmitter[] } {
   const store = new ProfileStore(home, () => 5, () => options.alive === true)
@@ -54,7 +66,8 @@ describe('the profiles service', () => {
     expect(service({ isPrivate: true }).service.look()).toEqual({ name: 'Private', color: 'purple', isPrivate: true, shown: true })
   })
 
-  it('says in the chrome which tunnel a private session is held to', () => {
+  it('says in the chrome which tunnel a private session is held to', async () => {
+    await holdNym()
     const held = service({ isPrivate: true, tunnel: 'nym' })
     expect(held.service.look()).toEqual({ name: 'Private with Nym mixnet', color: 'purple', isPrivate: true, tunnel: 'nym', shown: true })
     expect(held.service.tunnel).toBe('nym')
@@ -228,6 +241,8 @@ describe('the profiles service', () => {
   })
 
   describe('a private session held to a tunnel', () => {
+    beforeEach(holdNym)
+
     const argsOf = (spawn: ReturnType<typeof vi.fn>, call = 0): string[] => (spawn.mock.calls[call] as [unknown, string[]])[1]
     const dirOf = (args: string[]): string => String(args.find((argument) => argument.startsWith('--orivon-private-dir='))).replace('--orivon-private-dir=', '')
 
@@ -241,7 +256,7 @@ describe('the profiles service', () => {
       expect(args.at(-1)).toBe('https://a.example/')
       const written = JSON.parse(readFileSync(join(dirOf(args), 'settings.json'), 'utf8')) as { version: number, values: Record<string, unknown> }
       expect(written.version).toBe(2)
-      expect(written.values).toMatchObject({ 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.nym.enabled': true, 'appearance.theme': 'dark' })
+      expect(written.values).toMatchObject({ 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'appearance.theme': 'dark' })
       expect(JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8')).values['network.tunnel.everywhere'], 'the opening profile\'s own file is untouched').toBe(false)
       for (const child of children) child.emit('exit')
     })

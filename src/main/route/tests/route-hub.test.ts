@@ -8,10 +8,12 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import type { RouteTarget } from '../../../broker/route/table.js'
-import { createRouteHub, DIRECT_PROFILE_ORIGIN, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route-hub.js'
+import { createRouteHub, DIRECT_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route-hub.js'
 import type { TunnelKind } from '../route-state.js'
 import type { RouteHub } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
+
+const NYM_PROFILE_ORIGIN = profileOrigin('nym')
 
 const NYM_TARGET: RouteTarget = { host: 'nym.invalid', port: 0 }
 const APP = 'https://one.example'

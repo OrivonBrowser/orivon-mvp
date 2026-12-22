@@ -3,11 +3,11 @@ import { ADDRESSES } from '../../../protocols/address.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { chosenRowsFor } from '../site-uses.js'
-import { buildView, nodeOnlyBy, tunnelFor } from '../site-info-tunnel.js'
+import { nodeOnlyBy, tunnelFor } from '../site-info-tunnel.js'
 import type { Routes } from '../site-info-tunnel.js'
 import { thirdPartyTunnelView } from '../site-info.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { TOR_ENTRY, TOR_KEY, TOR_PRINCIPAL, tunnelEntry } from './tunnel-fixtures.test-helpers.js'
+import { NYM_ENTRY, TOR_ENTRY, TOR_KEY, TOR_PRINCIPAL, tunnelEntry } from './tunnel-fixtures.test-helpers.js'
 
 const SITE = 'https://news.example'
 const TOR = { principal: TOR_PRINCIPAL, name: 'Tor' }
@@ -26,7 +26,6 @@ function routesFor (options: Options = {}): { readonly routes: Routes, readonly 
     hub: { kindOf: () => options.via, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined },
     store: { stateOf: () => options.entry, entries: () => [] },
     defaultKind: () => options.defaultKind ?? 'nym',
-    nym: { state: () => ({ state: 'off' }) },
     targetOf: () => ({ host: '127.0.0.1', port: 9050 }),
     routeSwitch: {
       blockedFor: (_origin: string, kind: string) => { asked.push(kind); return options.blocked?.[kind] },
@@ -36,7 +35,7 @@ function routesFor (options: Options = {}): { readonly routes: Routes, readonly 
   return { routes, asked }
 }
 
-const sourcesFor = (routes: Routes, installed: readonly IntegrationEntry[] = []) => ({ routes, views: { routes, build: () => buildView(routes), entries: () => installed } })
+const sourcesFor = (routes: Routes, installed: readonly IntegrationEntry[] = []) => ({ routes, views: { routes, entries: () => [NYM_ENTRY, ...installed] } })
 
 const tunnelOf = (options: Options, isCachedApp = false) => {
   const { routes, asked } = routesFor(options)
@@ -50,13 +49,13 @@ describe('the tunnel integration as a third tunnel of a site', () => {
     const { tunnel, asked } = tunnelOf({ installed: [TOR_ENTRY], via: TOR_KEY, entry: TOR_KEY, defaultKind: TOR_KEY })
     expect(tunnel).toMatchObject({ via: TOR_KEY, following: false, defaultKind: TOR_KEY })
     expect(tunnel?.tunnels[2]).toMatchObject({ key: TOR_KEY, name: 'Tor', from: 'https://tor.example', state: 'idle' })
-    expect(asked).toEqual(['nym', 'socks5', TOR_KEY])
+    expect(asked).toEqual(['socks5', 'nym', TOR_KEY])
   })
 
   it('is not offered, and not asked about, while none is on: a private window that does not allow it, or one held to Nym, has none', () => {
     const { tunnel, asked } = tunnelOf({ via: 'nym' })
-    expect(tunnel?.tunnels.map((view) => view.key)).toEqual(['nym', 'socks5'])
-    expect(asked).toEqual(['nym', 'socks5'])
+    expect(tunnel?.tunnels.map((view) => view.key)).toEqual(['socks5', 'nym'])
+    expect(asked).toEqual(['socks5', 'nym'])
   })
 
   it('asks the storage notice first for the profile of the installed tunnel, and says an app\'s files must be held here', () => {
@@ -71,8 +70,8 @@ describe('the tunnel integration as a third tunnel of a site', () => {
     expect(gone?.blocked).toEqual({ [TOR_KEY]: 'missing' })
     expect(gone?.tunnels[2]).toMatchObject({ key: TOR_KEY, name: 'Tor', state: 'missing', reason: 'Tor is not available, so nothing is sent through it. Pick another tunnel.' })
     expect(gone?.tunnels.slice(0, 2).map((view) => view.state), 'another can be picked').toEqual(['idle', 'idle'])
-    expect(listed({ via: 'nym', entry: 'nym' }), 'a site that chose another tunnel').toEqual(['nym', 'socks5'])
-    expect(listed({ via: 'nym' }), 'a site that follows the default').toEqual(['nym', 'socks5'])
+    expect(listed({ via: 'nym', entry: 'nym' }), 'a site that chose another tunnel').toEqual(['socks5', 'nym'])
+    expect(listed({ via: 'nym' }), 'a site that follows the default').toEqual(['socks5', 'nym'])
     expect(tunnelOf({ installed: [TOR_ENTRY], via: TOR_KEY, entry: TOR_KEY }).tunnel?.blocked, 'once it is on again').toEqual({})
   })
 

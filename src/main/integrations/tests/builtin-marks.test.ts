@@ -21,7 +21,6 @@ describe('the marks of the built-in rows', () => {
     expect(marks.has('ens')).toBe(false)
     expect(marks.has('ipfs')).toBe(false)
     const own: Readonly<Record<string, string>> = {
-      'builtin:nym': 'nym',
       'builtin:sqlite3': 'sqlite',
       'builtin:load-owner': ORIVON_MARK,
       'builtin:load-https': ORIVON_MARK,
@@ -46,7 +45,7 @@ describe('the marks of the built-in rows', () => {
     const standIns = rows.filter((row) => row.placeholder === true)
     expect(standIns.map((row) => row.id).sort()).toEqual(['builtin:no-source-arw', 'builtin:no-source-magnet'])
     for (const row of standIns) expect(row.icon, row.id).toBe(ORIVON_MARK)
-    expect([...marks].sort()).toEqual(['nym', ORIVON_MARK, 'sqlite'])
+    expect([...marks].sort()).toEqual([ORIVON_MARK, 'sqlite'])
   })
 
   it('describe no search engine, which the package\'s site adds with the icon each carries in its own files', () => {

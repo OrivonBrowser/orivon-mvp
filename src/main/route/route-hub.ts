@@ -1,7 +1,7 @@
 // Which origins (installed apps and websites alike) go through the proxy, and what each needs running for it: its
 // route (read by the broker and the loader), its loopback front (read by Chromium) and its health (read by the Settings
 // page and the site-info popover). Electron-free. Every tunnel has a front, an identity and a route of its own, by its key. A routed origin whose tunnel has no address,
-// or is gone, gets a route that refuses: it never falls back to a direct one or to another tunnel. When the store cannot say what the person set, every origin goes through the default tunnel, or through Nym when that is the person's address and none is set.
+// or is gone, gets a route that refuses: it never falls back to a direct one or to another tunnel. When the store cannot say what the person set, every origin goes through the default tunnel, or through the build's tunnel when that is the person's address and none is set.
 
 import type { Route, RouteFor, RouteProvider } from '../../broker/route/provider.js'
 import { createSocks5Provider, isolationCredentials } from '../../broker/route/socks5.js'
@@ -15,6 +15,7 @@ import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import { TUNNEL_GONE_TITLE, tunnelGoneSentence } from './tunnel-gone.js'
 import type { TunnelKind } from './route-state.js'
+import { defaultTunnelOfBuild } from './tunnel-keys.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
 import { answeredRoutes } from './answered-routes.js'
 import { answering, nodeRouteNoter, REFUSING_PROVIDER, REFUSING_ROUTE, resolvingByRoute, tracked } from './route-providers.js'
@@ -36,7 +37,7 @@ export const SHARED_ORIGIN = 'orivon-shared-tunnel'
 export const DIRECT_PROFILE_ORIGIN = 'orivon-direct-profile'
 
 /** The identities whose names are fixed; every other tunnel's profile is `TUNNEL_PROFILE_PREFIX` and its key. Neither is an origin a page can have. */
-const FIXED_ORIGINS: ReadonlyMap<TunnelKind, string> = new Map([['nym', 'orivon-tunnel-profile'], ['socks5', 'orivon-proxy-profile'], ['integration', 'orivon-third-party-tunnel-profile']])
+const FIXED_ORIGINS: ReadonlyMap<TunnelKind, string> = new Map([['socks5', 'orivon-proxy-profile'], ['integration', 'orivon-third-party-tunnel-profile']])
 const TUNNEL_PROFILE_PREFIX = 'orivon-tunnel-profile:'
 
 /** The identity a profile's session is prepared under: one front and one set of tunnel credentials for every website whose entry is that tunnel. */
@@ -50,8 +51,7 @@ export function keyOfProfileOrigin (identity: string): TunnelKind | undefined {
   return identity.startsWith(TUNNEL_PROFILE_PREFIX) ? identity.slice(TUNNEL_PROFILE_PREFIX.length) : undefined
 }
 
-/** The identities of the built-in tunnels' profiles and of the shared installed key's. */
-export const NYM_PROFILE_ORIGIN = profileOrigin('nym')
+/** The identities of the person's proxy's profile and of the shared installed key's. */
 export const PROXY_PROFILE_ORIGIN = profileOrigin('socks5')
 export const THIRD_PARTY_PROFILE_ORIGIN = profileOrigin('integration')
 
@@ -102,7 +102,7 @@ export interface RouteHubOptions {
   readonly store: RouteStore
   /** Where traffic of the tunnel `kind` leaves now, read on every use; undefined for the proxy when no address is set and for a tunnel that is gone, off or unknown, which refuses. */
   readonly targetOf: (kind: TunnelKind) => RouteTarget | undefined
-  /** The tunnel everything with no choice of its own goes through (the whole browser while it is on a tunnel, an unreadable list). Nym when left out. */
+  /** The tunnel everything with no choice of its own goes through (the whole browser while it is on a tunnel, an unreadable list). The build's when left out. */
   readonly defaultKind?: () => TunnelKind
   /** Whether the whole browser goes through the tunnel unless an origin says otherwise: the default an origin with no entry follows. */
   readonly everywhere?: () => boolean
@@ -112,7 +112,7 @@ export interface RouteHubOptions {
   readonly installed?: () => readonly string[]
   /** The secret of the profile the SOCKS5 user names are made under, kept across runs. Without it the names last as long as the run. */
   readonly isolationSecret?: Uint8Array
-  /** Builds the provider for one app and proxy where the proxy is not a SOCKS5 address (Nym); undefined falls back to SOCKS5 with a distinct username and password per app. */
+  /** Builds the provider for one app and proxy where the proxy is not a SOCKS5 address (a tunnel integration's server); undefined falls back to SOCKS5 with a distinct username and password per app. */
   readonly providerFor?: (key: string, target: RouteTarget) => RouteProvider | undefined
   /** The DNS-over-HTTPS endpoints a route with no name resolution of its own (a SOCKS5 proxy) looks a name up through, over the route (`resolvingByRoute`), for the host of a network node (`nodeHost`) alone; left out, such a route resolves nothing. */
   readonly lookupEndpoints?: readonly string[]
@@ -220,7 +220,7 @@ export interface RouteHub {
 export function createRouteHub (options: RouteHubOptions): RouteHub {
   const { store } = options
   const everywhere = options.everywhere ?? (() => false)
-  const defaultKind = options.defaultKind ?? ((): TunnelKind => 'nym')
+  const defaultKind = options.defaultKind ?? (defaultTunnelOfBuild)
   const credentials = isolationCredentials(undefined, options.isolationSecret)
   const health = new Map<string, 'ok' | 'down'>()
   const fronts = new Map<string, Promise<RouteFront>>()
@@ -233,8 +233,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const isApp = options.isApp ?? (() => true)
   const lookupEndpoints = options.lookupEndpoints ?? []
   const build = (key: string, target: RouteTarget): RouteProvider => options.providerFor?.(key, target) ?? createSocks5Provider({ host: target.host, port: target.port, credentials: credentials(key) })
-  /** An unreadable list does not say which tunnel an origin picked: every origin goes through the default one, or through Nym while the default is the person's own address and none is set. Never direct, and an installed tunnel that is gone stays the default, which refuses. */
-  const unreadableKind = (fallback: TunnelKind): TunnelKind => fallback === 'socks5' && options.targetOf(fallback) === undefined ? 'nym' : fallback
+  /** An unreadable list does not say which tunnel an origin picked: every origin goes through the default one, or through the build's while the default is the person's own address and none is set. Never direct, and an installed tunnel that is gone stays the default, which refuses. */
+  const unreadableKind = (fallback: TunnelKind): TunnelKind => fallback === 'socks5' && options.targetOf(fallback) === undefined ? defaultTunnelOfBuild() : fallback
   /** The tunnel `origin` goes through when the default tunnel is `fallback` and the whole browser is `onEverywhere`, or undefined when it is not routed. */
   const kindWith = (origin: string, fallback: TunnelKind, onEverywhere: boolean): TunnelKind | undefined => {
     const own = keyOfProfileOrigin(origin)
@@ -436,7 +436,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       carrierMoved('socks5')
       const candidates = new Set([...(routed(SHARED_ORIGIN) || fronts.has(SHARED_ORIGIN) ? [SHARED_ORIGIN] : []), ...store.origins(), ...fronts.keys(), ...(store.unreadable() || everywhere() ? options.installed?.() ?? [] : [])])
       for (const origin of candidates) {
-        // With the list unreadable the address appearing or going moves every origin between Nym and the proxy.
+        // With the list unreadable the address appearing or going moves every origin between the build's tunnel and the proxy.
         if (kindOf(origin) !== 'socks5' && !(store.unreadable() && origin !== SHARED_ORIGIN && defaultKind() === 'socks5')) continue
         void fronts.get(origin)?.then((front) => { front.closeTunnels() }, () => {})
         emit(origin, routed(origin), 'proxy')

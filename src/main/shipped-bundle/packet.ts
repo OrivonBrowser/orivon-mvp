@@ -104,8 +104,17 @@ export interface PaymentCarry {
   readonly earlier?: (held: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>> | undefined
 }
 
-export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry
+/**
+ * A setting an earlier build kept that the package's own door reads and acts on (`main/index.ts`), rather than a row or a page taking it: the
+ * settings file keeps it until the door drops it. Core names no key: this is where a packet does.
+ */
+export interface DoorCarry {
+  readonly keeps: string
+}
 
+export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry | DoorCarry
+
+export const isDoorCarry = (carry: PacketCarry): carry is DoorCarry => 'keeps' in carry
 export const isPaymentCarry = (carry: PacketCarry): carry is PaymentCarry => 'payment' in carry
 export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry
 export const isFileCarry = (carry: PacketCarry): carry is FileCarry => 'file' in carry

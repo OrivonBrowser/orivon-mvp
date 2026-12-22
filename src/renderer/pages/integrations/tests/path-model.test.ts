@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE, OTHER_NAMES_KEY } from '../../../../integrations/registry-model.js'
-import { NYM_ID, SOCKS5_ID } from '../../../../main/integrations/builtins/tunnels.js'
+import { SOCKS5_ID } from '../../../../main/integrations/builtins/tunnels.js'
 import { BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, NO_TUNNEL_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup, searchPath } from '../path-model.js'
 import type { PathChip, PathCause } from '../path-model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from '../types.js'
@@ -196,6 +196,7 @@ describe('the path of an address-bar search', () => {
 })
 
 describe('the path of a site that has no tunnel of its own', () => {
+  const NYM_ID = 'https://nym.example#nym'
   const nym = row(NYM_ID, 0, 'tunnel', 'browser', { name: 'Nym mixnet' })
   const proxy = row(SOCKS5_ID, 1, 'tunnel', 'browser', { name: 'Your proxy', state: 'idle' })
   const acme = (extra: Partial<IntegrationRow> = {}): IntegrationRow => row('https://acme.example#relay', 2, 'tunnel', 'browser', { name: 'Acme tunnel', builtIn: false, state: 'idle', ...extra })

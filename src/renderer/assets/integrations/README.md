@@ -12,7 +12,7 @@ integration names no mark: the icon its declaration names is vetted in main and 
 `src/main/integrations/builtins/mark-digests.ts` guarantees by holding the digest of every file here and in
 [`../tunnels/`](../tunnels/README.md); a unit test fails for a file it lacks, so a new mark is added there with its file. A PNG stays under 4 KiB, so the build inlines it; an SVG is
 minified and carries no script, no address to fetch and no foreign content, which `pages/shared/tests/service-icon.test.ts`
-checks. Nym's mark is the one the tunnel list bundles ([`../tunnels/`](../tunnels/README.md)).
+checks.
 
 A mark that vanishes on one theme is drawn on a plate in its own file: `swarm.png` (black hexagons on a light plate).
 

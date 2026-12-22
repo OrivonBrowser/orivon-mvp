@@ -7,7 +7,7 @@ import { NYM_PAGE } from './integration/document.js'
 import { NYM_GUI_PAGE } from './gui/page.js'
 import { nymManifest } from './manifest.js'
 import { checkedPin, NYM_PINS, NYM_PINS_FOLDER } from './pins.js'
-import icon from './icon.png?inline'
+import icon from './nym.png?inline'
 
 /** The bytes of a `data:` URL that carries base64, which is how Vite inlines a PNG. */
 const bytesOfDataUrl = (url: string): Uint8Array => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (character) => character.charCodeAt(0))

@@ -1,4 +1,4 @@
-// The tunnels a page draws, one `TunnelView` each: the build's own, the person's SOCKS5 address and every installed tunnel
+// The tunnels a page draws, one `TunnelView` each: the person's SOCKS5 address and every installed tunnel
 // that is on, then each tunnel something chose that is not among them, as off or missing. Read from the routes, the registry and
 // the tunnel health; nothing here changes them.
 
@@ -10,7 +10,6 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-render.js'
 import { installedTunnelsOn } from '../integrations/builtins/tunnels.js'
 import type { SubsystemContext } from '../registry.js'
 import { integrationOf } from '../route/integration-identity.js'
-import { UNLISTED_BUILD_KEY } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { SOCKS5_KEY, tunnelKeyOf } from '../route/tunnel-keys.js'
 import type { TunnelView } from '../route/tunnel-view.js'
@@ -24,13 +23,11 @@ export type TunnelTestReply =
 
 export interface TunnelViewSources {
   readonly routes: Pick<Routes, 'targetOf'>
-  /** The build's own tunnel, listed while no installed row answers to its key (`site-info-tunnel.ts`). */
-  readonly build: () => TunnelView
   /** The integrations of this session: a private window's copy holds those allowed there. */
   readonly entries?: () => readonly IntegrationEntry[]
   /** How the tunnel of an installed integration is doing. */
   readonly conditionOf?: (principal: Principal) => HostedCondition | undefined
-  /** The one tunnel a window is held to: no installed one is offered beside it. */
+  /** The one tunnel a window is held to: no other installed one is offered beside it. */
   readonly held?: TunnelKind
 }
 
@@ -78,11 +75,9 @@ function absentView (key: TunnelKind, entries: readonly IntegrationEntry[]): Tun
 /** The tunnels offered, then one for each key of `chosen` that is not among them. */
 export function tunnelViews (sources: TunnelViewSources, chosen: ReadonlyArray<TunnelKind | 'direct' | null | undefined> = []): readonly TunnelView[] {
   const entries = sources.entries?.() ?? []
-  const installed = sources.held === undefined || sources.held !== UNLISTED_BUILD_KEY
-    ? installedTunnelsOn(entries).filter(withPrincipal).map((row) => installedView(row, sources.conditionOf))
-    : []
-  const listed = installed.some((view) => view.key === UNLISTED_BUILD_KEY)
-  const views = [...(listed ? [] : [sources.build()]), proxyView(sources.routes), ...installed]
+  const { held } = sources
+  const installed = installedTunnelsOn(entries).filter(withPrincipal).map((row) => installedView(row, sources.conditionOf)).filter((view) => held === undefined || view.key === held)
+  const views = [proxyView(sources.routes), ...installed]
   for (const view of views) seen.set(view.key, view.name)
   for (const key of chosen) {
     if (key === null || key === undefined || key === 'direct' || views.some((view) => view.key === key)) continue

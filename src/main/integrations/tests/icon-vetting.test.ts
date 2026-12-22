@@ -202,7 +202,7 @@ describe('digestOf', () => {
 })
 
 describe('the marks the build bundles', () => {
-  const folders = [new URL('../../../renderer/assets/integrations/', import.meta.url), new URL('../../../renderer/assets/tunnels/', import.meta.url)]
+  const folders = [new URL('../../../renderer/assets/integrations/', import.meta.url)]
   const files = folders.flatMap((folder) => readdirSync(folder).filter((name) => !name.endsWith('.md')).map((name) => ({ name, bytes: readFileSync(new URL(name, folder)) })))
 
   it('are each in the table an installed icon is compared with, and none is there for nothing', () => {
@@ -243,7 +243,7 @@ describe('takesBuiltInPlace', () => {
   })
 
   it('keeps a name that holds a built-in\'s name as a word, or as a run of words, and not one that holds its letters inside a longer word', () => {
-    for (const name of ['Helios Connect', 'My Helios', 'L\u0435dger Connect', 'Ledger Live Connect', 'ENS Tools', 'Swapping by Boltz swaps', 'H\u0435lios-lite', 'He|ios Connect', 'Nym (beta)', 'L.e.d.g.e.r Pro']) {
+    for (const name of ['Helios Connect', 'My Helios', 'L\u0435dger Connect', 'Ledger Live Connect', 'ENS Tools', 'Swapping by Boltz swaps', 'H\u0435lios-lite', 'He|ios Connect', 'IPFS (beta)', 'L.e.d.g.e.r Pro']) {
       expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
     }
     for (const name of ['Lens', 'Sensors', 'Heliosphere', 'Densities', 'Nymph', 'Dnsmasq', 'Hello', 'Acme feed', 'Bolt swaps']) {

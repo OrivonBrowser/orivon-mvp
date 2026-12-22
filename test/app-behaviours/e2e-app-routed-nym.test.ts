@@ -1,6 +1,6 @@
-// An installed app the person routed with the built-in Nym tunnel (the default choice) sends its connections through
-// the Nym host, which carries them through a tunnel of the app's own. The module is a stand-in with the same exports
-// that connects to local servers and writes a log line for everything it is asked, so the log says what went where.
+// An installed app the person routed with the Nym tunnel (the default choice) sends its connections through the
+// package's tunnel, a tunnel of the app's own. The package is a stand-in one that connects to local servers and writes
+// a log line for everything it is asked, so the log says what went where.
 // Every name the app dials has a decoy on the same port on loopback: this machine answers an unknown name with a
 // loopback address, so a dial that skipped Nym would land on a decoy, and a decoy that counts a connection fails
 // the test. With a module that cannot start, the app fails closed: nothing answers, nothing goes anywhere else.
@@ -60,7 +60,7 @@ interface Scenario {
   readonly ports: { readonly tcp: number, readonly udp: number }
   readonly log: () => string[]
   readonly directHits: () => number
-  readonly settings: (section: 'apps' | 'tunnels') => Promise<Page>
+  readonly settings: (section: 'apps') => Promise<Page>
   readonly call: (name: 'tcp' | 'datagram', host: string, port: number) => Promise<Attempt>
 }
 
@@ -94,8 +94,6 @@ async function scenario (failStart: boolean): Promise<Scenario> {
     log: logFile,
     targets: {
       [`tcp.nym.test:${String(ports.tcp)}`]: { host: '127.0.0.1', port: echo.port },
-      // The name the Settings page's Test of Nym opens a stream to.
-      'example.com:443': { host: '127.0.0.1', port: echo.port },
       [`udp.nym.test:${String(ports.udp)}`]: { host: '127.0.0.1', port: udpReal.address().port }
     }
   }))
@@ -133,7 +131,7 @@ async function scenario (failStart: boolean): Promise<Scenario> {
   await view.waitForLoadState('load')
   await waitForPageGlobal(view, 'routedNetworkE2e')
 
-  const settings = async (section: 'apps' | 'tunnels'): Promise<Page> => {
+  const settings = async (section: 'apps'): Promise<Page> => {
     await chrome.evaluate((path) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', path) }, `/${section}`)
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith(SETTINGS_URL_PREFIX) && w.url().includes(section)))).toBe(true)
     return app.windows().find((w) => w.url().startsWith(SETTINGS_URL_PREFIX) && w.url().includes(section)) as Page
@@ -165,7 +163,7 @@ async function switchRouteOn (scene: Scenario): Promise<void> {
   await waitForPageGlobal(scene.view, 'routedNetworkE2e')
 }
 
-it('[app:routed-app-on-nym-sends-nothing-direct] an installed app routed with the built-in Nym tunnel dials by name and by datagram through a Nym tunnel of its own, the Nym host starts at the first connection, and nothing reaches the same address and port directly', async () => {
+it('[app:routed-app-on-nym-sends-nothing-direct] an installed app routed with the Nym tunnel dials by name and by datagram through a Nym tunnel of its own, the tunnel starts at the first connection, and nothing reaches the same address and port directly', async () => {
   const scene = await scenario(false)
   // Nothing is up until the route is on, though the app has been open for a while.
   expect(scene.log(), 'no tunnel before the app is routed').toEqual([])
@@ -184,15 +182,9 @@ it('[app:routed-app-on-nym-sends-nothing-direct] an installed app routed with th
   expect(lines.some((line) => line.startsWith('tcp ') && line.endsWith(` tcp.nym.test:${String(scene.ports.tcp)}`)), 'the name reached the module unresolved').toBe(true)
   expect(lines.some((line) => line.startsWith('udp ') && line.endsWith(` udp.nym.test:${String(scene.ports.udp)}`))).toBe(true)
   expect(scene.directHits(), 'no decoy, on the same ports on loopback, was reached').toBe(0)
-
-  // Settings says so, in the words of the status line.
-  const tunnels = await scene.settings('tunnels')
-  await expect.poll(async () => await tunnels.locator('#row-route-nym-status').innerText(), { timeout: 10_000 }).toContain('Nym tunnel ready')
-  await tunnels.locator('#row-route-nym-test button').click()
-  await expect.poll(async () => await tunnels.locator('#row-route-nym-test').innerText(), { timeout: 20_000 }).toContain('Nym answered')
 }, 3 * QA_TEST_TIMEOUT_MS)
 
-it('[app:routed-app-on-nym-fails-closed] with a Nym that cannot start, the routed app\'s connections fail, nothing is sent direct, and Settings says Nym is not answering', async () => {
+it('[app:routed-app-on-nym-fails-closed] with a Nym that cannot start, the routed app\'s connections fail, nothing is sent direct', async () => {
   const scene = await scenario(true)
   await switchRouteOn(scene)
 
@@ -200,9 +192,6 @@ it('[app:routed-app-on-nym-fails-closed] with a Nym that cannot start, the route
   expect(attempts.map((attempt) => attempt.ok), JSON.stringify(attempts)).toEqual([false, false])
   expect(scene.directHits(), 'nothing went to the decoys').toBe(0)
   expect(scene.log().filter((line) => line.startsWith('tcp ') || line.startsWith('udp ')), 'the module carried nothing').toEqual([])
-
-  const tunnels = await scene.settings('tunnels')
-  await expect.poll(async () => await tunnels.locator('#row-route-nym-status').innerText(), { timeout: 10_000 }).toContain('Nym is not answering')
 }, 3 * QA_TEST_TIMEOUT_MS)
 
 it('leaves no Electron process behind', async () => {

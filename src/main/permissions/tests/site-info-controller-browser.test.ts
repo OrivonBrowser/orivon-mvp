@@ -1,4 +1,3 @@
-import { NYM_SWITCHED_OFF } from '../../route/nym-subsystem.js'
 import { describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
@@ -6,7 +5,7 @@ import type { SubsystemContext } from '../../registry.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
-import { TOR_ENTRY, TOR_KEY } from './tunnel-fixtures.test-helpers.js'
+import { TOR_ENTRY, TOR_KEY, NYM_ENTRY, NYM_PRINCIPAL, tunnelEntry } from './tunnel-fixtures.test-helpers.js'
 import type { BrowserTunnels } from '../site-info-browser.js'
 import type { BrowserTunnelTab, SiteTunnelKind } from '../site-info.js'
 
@@ -60,16 +59,18 @@ function world (start: Partial<World> = {}, refuse: Partial<Record<'kind' | 'eve
     store: { entries: () => [], stateOf: () => undefined },
     defaultKind: () => state.kind,
     targetOf: (kind: SiteTunnelKind) => kind === 'socks5' && state.noProxy === true || kind === TOR_KEY && state.installed !== true ? undefined : { host: '127.0.0.1', port: 9050 },
-    nym: { state: () => state.nymOff === true ? { state: 'unavailable', cause: 'other', reason: NYM_SWITCHED_OFF } : { state: 'ready' } }
   } as unknown as SubsystemContext['routes']
   return { state, calls, setters, tunnels, routes }
 }
+
+/** The row of the tunnel kept under `nym`, switched off when `nymOff`. */
+const nymRows = (nymOff: boolean | undefined) => nymOff === true ? [tunnelEntry(NYM_PRINCIPAL, 'Nym', 'off')] : [NYM_ENTRY]
 
 /** What the popup draws for the tab `t1`: its info and the tunnel of the whole browser. */
 const popupInfo = async (controller: ReturnType<typeof controllerFor>) => controller.withBrowserTunnel(await controller.tabInfoFor('t1') as never)
 
 const controllerFor = (w: ReturnType<typeof world> | undefined, routes: SubsystemContext['routes'], privateTunnel: 'nym' | null = null) =>
-  createSiteInfoController({ broker: createBroker(baseDeps()), routes, privateTunnel, integrations: { entries: () => w?.state.installed === true ? [TOR_ENTRY] : [] } } as unknown as SubsystemContext, NO_TRUST, undefined, undefined, undefined, { choiceOf: () => ({ choice: undefined }), set: () => {} }, w?.tunnels)
+  createSiteInfoController({ broker: createBroker(baseDeps()), routes, privateTunnel, integrations: { entries: () => [...nymRows(w?.state.nymOff), ...w?.state.installed === true ? [TOR_ENTRY] : []] } } as unknown as SubsystemContext, NO_TRUST, undefined, undefined, undefined, { choiceOf: () => ({ choice: undefined }), set: () => {} }, w?.tunnels)
 
 describe('what the controller says of the browser\'s tunnel', () => {
   it('is on no tunnel, with the default one named, while the whole browser is not on a tunnel', async () => {
@@ -82,12 +83,11 @@ describe('what the controller says of the browser\'s tunnel', () => {
   it('is on the default tunnel while the whole browser is on one, and reads the shared route, and what Nym is doing', async () => {
     const w = world({ everywhere: true, nodes: true, routeState: 'down' })
     const browser = (await popupInfo(controllerFor(w, w.routes)))?.browserTunnel
-    expect(browser).toMatchObject({ via: 'nym', nodes: true, route: 'down', nym: { state: 'ready' } })
+    expect(browser).toMatchObject({ via: 'nym', nodes: true, route: 'down' })
     expect(w.calls).toContain('state:orivon-shared-tunnel')
     const proxy = world({ everywhere: true, kind: 'socks5' })
     const onProxy = (await popupInfo(controllerFor(proxy, proxy.routes)))?.browserTunnel
     expect(onProxy).toMatchObject({ via: 'socks5', route: 'ok', proxy: { users: { everything: true } } })
-    expect(onProxy?.nym).toBeUndefined()
   })
 
   it('lists the tabs that keep a choice of their own, as the browser names them', async () => {
@@ -111,7 +111,7 @@ describe('what the controller says of the browser\'s tunnel', () => {
   it('says why a tunnel cannot be chosen, and that the settings could not be read', async () => {
     const noProxy = world({ noProxy: true })
     expect((await popupInfo(controllerFor(noProxy, noProxy.routes)))?.browserTunnel?.blocked).toEqual({ socks5: 'no-proxy' })
-    const nymOff = world({ nymOff: true })
+    const nymOff = world({ nymOff: true, everywhere: true })
     expect((await popupInfo(controllerFor(nymOff, nymOff.routes)))?.browserTunnel?.blocked).toEqual({ nym: 'off' })
     const unreadable = world({ unreadable: true, everywhere: true })
     expect((await popupInfo(controllerFor(unreadable, unreadable.routes)))?.browserTunnel).toMatchObject({ unreadable: true, via: 'nym' })
@@ -141,7 +141,7 @@ describe('the installed tunnel in the Browser-wide panel', () => {
   })
 
   it('is not offered while it is not on', async () => {
-    expect((await browserOf(world()))?.tunnels.map((view) => view.key)).toEqual(['nym', 'socks5'])
+    expect((await browserOf(world()))?.tunnels.map((view) => view.key)).toEqual(['socks5', 'nym'])
   })
 
   it('keeps the browser on it, listed by name as stopped, when the one it was set to is gone', async () => {
@@ -152,7 +152,7 @@ describe('the installed tunnel in the Browser-wide panel', () => {
   })
 
   it('says nothing of it while the browser was never set to the tunnel', async () => {
-    expect((await browserOf(world({ kind: 'nym' })))?.tunnels.map((view) => view.key)).toEqual(['nym', 'socks5'])
+    expect((await browserOf(world({ kind: 'nym' })))?.tunnels.map((view) => view.key)).toEqual(['socks5', 'nym'])
   })
 })
 

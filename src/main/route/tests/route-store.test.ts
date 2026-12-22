@@ -76,7 +76,7 @@ describe('a store held to one tunnel', () => {
     const heard = vi.fn()
     store.onChange(heard)
     expect(() => store.setEntry(APP, 'off')).toThrow(RouteStoreError)
-    expect(() => store.setEntry(APP, 'socks5')).toThrow(/Nym/)
+    expect(() => store.setEntry(APP, 'socks5')).toThrow(/one tunnel/)
     expect(store.stateOf(APP)).toBeUndefined()
     expect(store.entries()).toEqual([])
     expect(heard).not.toHaveBeenCalled()

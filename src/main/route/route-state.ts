@@ -8,14 +8,8 @@
 /** A tunnel's key. A key no tunnel answers to is refused by the routes, never read as no tunnel. */
 export type TunnelKind = string
 
-/** The build's own tunnel while its packet list carries none under a key (`tunnel-keys.ts`): it goes when the package that owns it is listed. */
-export const UNLISTED_BUILD_KEY: TunnelKind = 'nym'
-
 /** Words that stand for something else where a key is stored, so no tunnel may have one. */
 const TAKEN: ReadonlySet<string> = new Set(['off', 'direct', 'held', 'own', 'browser'])
-
-/** A tunnel Orivon provides itself, as the tunnel pages list them. */
-export type BuiltInTunnel = 'nym' | 'socks5'
 
 /** What a person set for one origin: a tunnel, or `off` for none. */
 export type TunnelEntry = TunnelKind | 'off'

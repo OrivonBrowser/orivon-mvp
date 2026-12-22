@@ -17,7 +17,6 @@ import type { TabTunnels } from './site-info-tab.js'
 import { viewsBlocked, viewSources } from './site-info-tunnel.js'
 import { isOffered, tunnelViews } from './tunnel-views.js'
 import type { Routes } from './tunnel-views.js'
-import { UNLISTED_BUILD_KEY } from '../route/route-state.js'
 
 /** What the tab popup's controller reads of the rest of the site-info controller, injected so neither imports the other. */
 export interface TabControllerParts {
@@ -102,7 +101,6 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
       tunnel,
       ...held(),
       ...(route === 'off' ? {} : { route }),
-      ...(via === UNLISTED_BUILD_KEY ? { nym: routes.nym.state() } : {})
     }
   }
 

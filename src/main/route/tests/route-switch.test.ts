@@ -295,7 +295,7 @@ describe('a website whose storage in Nym\'s profile is the proxy\'s', () => {
       await routeSwitch.choose(SITE, 'nym')
       expect(removed).toEqual([`${profilePartitionFor('nym', SITE)} ${SITE}`])
       expect(store.stateOf(SITE)).toBe('nym')
-      expect(store.isForeignToNym(SITE)).toBe(false)
+      expect(store.isForeignToEarlier(SITE)).toBe(false)
       expect(routeSwitch.noticeFor(SITE, 'nym')).toBeUndefined()
     } finally {
       rmSync(dir, { recursive: true, force: true })
