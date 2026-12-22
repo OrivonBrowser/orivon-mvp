@@ -37,7 +37,7 @@ const STATES = ['off', 'switched-off', 'asleep', 'down', 'starting', 'syncing', 
 const CHECKPOINT_SOURCES = ['release', 'this-install', 'fetched'] as const
 const CHECKPOINT_PROBLEMS = ['clock-behind', 'too-old', 'not-served'] as const
 const DNS_SETTINGS = ['quad9Fallback', 'off', 'automatic', 'cloudflare', 'quad9'] as const
-const DNS_ANSWERING = ['quad9', 'cloudflare', 'automatic', 'system', 'unknown'] as const
+const DNS_ANSWERING = ['quad9', 'cloudflare', 'automatic', 'system', 'system-quad9-silent', 'unknown'] as const
 const NODE_STATES = ['off', 'starting', 'ready', 'failed'] as const
 const LOAD_CODES = ['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable'] as const
 
@@ -119,7 +119,7 @@ export function ethNamesWords (eth: EthNames): string[] {
     clockWords(eth.clock),
     ...(own.length === 0 ? [] : [`The person uses their own ${own.join(' and ')} servers; those are not counted.`]),
     ...eth.servers.map((s) => `${ROLE_WORDS[s.role]} ${String(s.place)}: answered ${String(s.answered)}, refused ${String(s.refused)}, silent ${String(s.silent)}, name not found ${String(s.nameNotFound)}, unreachable ${String(s.unreachable)}.`),
-    `Secure DNS: set to ${secureDns.setting}; answering now: ${secureDns.answering}.`,
+    `Secure DNS: set to ${secureDns.setting}; answering now: ${secureDns.answering === 'system-quad9-silent' ? 'system, because Quad9 does not answer' : secureDns.answering}.`,
     `IPFS: from ${ipfsNode.source}; the node is ${ipfsNode.state}${ipfsNode.reason === null ? '' : ` (${ipfsNode.reason})`}${ipfsNode.peers === null ? '' : `, ${String(ipfsNode.peers)} peers`}.`,
     `.eth pages: ${String(pageLoads.opened)} opened, ${String(pageLoads.failedAtName)} failed at the name, ${String(pageLoads.failedAtContent)} failed at the content.${last}`
   ]

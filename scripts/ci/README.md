@@ -174,6 +174,12 @@ the workflow, the live spec, these scripts or the default servers' test. It is n
   today and does not turn a job red; when one opens, the table says to remove the mark.
 - **newest release**, nightly and on demand: the published package installed and started, opening one site.
 
+A clock that jumps hours or days forward makes Windows start every overdue task (Defender's update among them), which
+fills a runner's processors and disk for a minute or more and is nothing a person with a wrong clock meets. So on
+Windows the row after such a jump (into `clock-2d-ahead`, or back from a clock hours behind) starts only once the
+processors have been under 15% busy for 10 s, at the earliest after 20 s and at the latest after 8 minutes, and its
+note says how long it waited. Those rows are the last ones, so nothing else starts into that work.
+
 The clock, time zone and language rows change the computer, so they run only on a GitHub runner. Anywhere else the
 script runs the rest and says which it left out:
 
@@ -194,6 +200,10 @@ what opening means), how much of the page's files had arrived, and how old the b
 A row on a slowed line waits 300 s for the whole page. A `known` mark is removed only once its row opens repeatedly.
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
+
+A `filtered` row gives the namespace a provider of its own, `eth-canary-filter.mjs`: its DNS server at 10.213.0.1 answers
+the names in `FILTERED` wrongly and passes the rest to the runner's upstream, and the names it takes to its own server
+meet a certificate for another name.
 
 A row's namespace is made by `setUp` in `eth-canary-network.mjs`, once per row, and removed after it:
 

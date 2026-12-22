@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { FILTERED, FILTER_ADDRESS, filteredAnswer, question } from '../eth-canary-filter.mjs'
 import { OTHER_SITES, SITES } from '../eth-canary-sites.mjs'
 import { ROWS, blockAges, chosenRows, gather, groupsOf, netemArgs, notApplied, passedOn, readingFiles, rowRed, ruleset, table, verdict } from '../eth-canary-network.mjs'
 
@@ -105,5 +106,41 @@ describe('the eth canary\'s network rows', () => {
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the filtering provider', () => {
+  /** One question, as a resolver sends it: id 7, recursion wanted. */
+  const query = (name: string, type: number): Buffer => Buffer.concat([
+    Buffer.from([0, 7, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]),
+    ...name.split('.').map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label)])),
+    Buffer.from([0, 0, type, 0, 1])
+  ])
+
+  it('answers its names with its own server or this computer, and no other type', () => {
+    for (const [name, address] of Object.entries(FILTERED)) {
+      const answer = filteredAnswer(query(name, 1))
+      expect(answer?.readUInt16BE(0)).toBe(7)
+      expect(answer?.readUInt16BE(6)).toBe(1)
+      expect(answer?.subarray(-4).join('.')).toBe(address)
+    }
+    expect(Object.values(FILTERED)).toContain(FILTER_ADDRESS)
+    expect(filteredAnswer(query('delegated-ipfs.dev', 28))?.readUInt16BE(6)).toBe(0)
+  })
+
+  it('passes on every other name, and what is not one plain question', () => {
+    expect(filteredAnswer(query('dns.google', 1))).toBeUndefined()
+    expect(question(query('Trustless-Gateway.link', 1))?.name).toBe('trustless-gateway.link')
+    expect(question(Buffer.alloc(5))).toBeUndefined()
+  })
+
+  it('says a name does not exist when that is what the provider answers', () => {
+    const answer = filteredAnswer(query('gone.example', 1), { 'gone.example': null })
+    expect(answer?.readUInt16BE(2)).toBe(0x8183)
+    expect(answer?.readUInt16BE(6)).toBe(0)
+  })
+
+  it('has its rows: alone, on a slow line, and with Quad9 blocked', () => {
+    expect(ROWS.filter((row) => row.filtered !== undefined).map((row) => row.id)).toEqual(['filtered-dns', 'filtered-dns-slow', 'filtered-dns-quad9', 'nxdomain-first-beacon'])
   })
 })
