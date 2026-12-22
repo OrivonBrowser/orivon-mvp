@@ -27,11 +27,14 @@ concurrency:
 permissions:
   contents: read
 
+# The schedule is the official repository's alone: a copy of it would spend its owner's minutes every night on the same
+# answer. Anywhere else the check runs on demand and on a pull request.
 jobs:
   # Every default server still resolves on Quad9 and answers: a server a DNS provider starts to block, or one that
   # stops answering, is seen here the next night.
   servers:
     name: default servers
+    if: github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -58,6 +61,7 @@ jobs:
 
   source:
     name: from source (${{ matrix.system }})
+    if: github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -119,7 +123,7 @@ jobs:
 
   release:
     name: newest release (${{ matrix.platform }})
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
