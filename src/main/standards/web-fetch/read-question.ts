@@ -18,23 +18,16 @@ export const REFUSE_ALL_FACT = 'Refuse all: turns down every other website this 
 
 /**
  * Who asks: a site by its origin alone, or an integration by the name its declaration gives, which the site that offered it chose, and that site, which the
- * browser knows; the agent that comes with the browser by its own name.
+ * browser knows.
  */
 export type ReadCaller = Asker | { readonly site: string, readonly name?: undefined }
 
-/**
- * The caller of a read from the principal the call serves. `nameOf` gives the name an integration's declaration chose; `isBuiltIn` says whether the
- * registry's own row for it is the agent that comes with the browser.
- */
-export function readCallerOf (
-  caller: Principal,
-  nameOf: (caller: Principal) => string | undefined,
-  isBuiltIn: (caller: Principal) => boolean = () => false
-): ReadCaller {
+/** The caller of a read from the principal the call serves. `nameOf` gives the name an integration's declaration chose. */
+export function readCallerOf (caller: Principal, nameOf: (caller: Principal) => string | undefined): ReadCaller {
   const parsed = parsePrincipal(caller)
   if (parsed?.kind === 'site') return { site: parsed.origin }
   const site = siteOfCaller(caller)
-  return { name: nameOf(caller) ?? '', ...(site === undefined ? {} : { site }), ...(isBuiltIn(caller) ? { builtIn: true as const } : {}) }
+  return { name: nameOf(caller) ?? '', ...(site === undefined ? {} : { site }) }
 }
 
 export function readQuestion (caller: ReadCaller, url: URL): QuestionSpec {

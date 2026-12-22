@@ -51,7 +51,7 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
   })
 
   it.each([['SWARM_0_1'], ['SWARM_0_2']])('reads the reference and the path of %s get', (code) => {
-    expect(addressReadOf(view, code, 'get', [HEX, 'a/b'])).toEqual({ kind: 'swarm', key: readKey(HEX, 'a/b'), shown: `bzz://${HEX}/a/b`, target: 'the Swarm network' })
+    expect(addressReadOf(view, code, 'get', [HEX, 'a/b'])).toEqual({ kind: 'bzz', key: readKey(HEX, 'a/b'), shown: `bzz://${HEX}/a/b`, target: 'the Swarm network' })
   })
 
   it('reads the content id of IPFS_0_3 block and providers with no path, and the key of nameRecord as an ipns address, as the reads of a name are', () => {
@@ -60,8 +60,19 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
       expect(addressReadOf(view, 'IPFS_0_3', fn, [CID]), fn).toEqual({ kind: 'ipfs', key: readKey(CID), shown: `ipfs://${CID}`, target: 'the IPFS network' })
       expect(addressReadOf(view, 'IPFS_0_3', fn, ['']), fn).toEqual({ kind: 'ipfs', malformed: true })
     }
-    expect(addressReadOf(view, 'IPFS_0_3', 'nameRecord', [KEY])).toEqual({ kind: 'ipfs', key: readKey(KEY), shown: `ipns://${KEY}`, target: 'the IPFS network' })
+    expect(addressReadOf(view, 'IPFS_0_3', 'nameRecord', [KEY])).toEqual({ kind: 'ipns', key: readKey(KEY), shown: `ipns://${KEY}`, target: 'the IPFS network' })
     expect(addressReadOf(view, 'IPFS_0_3', 'nameGet', [KEY, 'a/b'])).toMatchObject({ shown: `ipns://${KEY}/a/b` })
+  })
+
+  it('reads every official function that says what it sends, SWARM_0_4 among them', () => {
+    for (const fn of ['get', 'feedGet']) expect(addressReadOf(view, 'SWARM_0_4', fn, [HEX, 'a']), fn).toEqual({ kind: 'bzz', key: readKey(HEX, 'a'), shown: `bzz://${HEX}/a`, target: 'the Swarm network' })
+  })
+
+  it('reads a code no official module defines by what its own module says it sends, and nothing of one that says nothing', () => {
+    const own = (sends: unknown): ReadShapes => ({ lookup: () => ({ code: 'OWN_0_1', functions: { load: { args: [{ name: 'at', type: { kind: 'string' } }], ...(sends === undefined ? {} : { sends }) } } }) }) as unknown as ReadShapes
+    expect(addressReadOf(own({ address: 'at', scheme: 'own', to: 'the Own network' }), 'OWN_0_1', 'load', ['abc'])).toEqual({ kind: 'own', key: readKey('abc'), shown: 'own://abc', target: 'the Own network' })
+    expect(addressReadOf(own({ address: 'at', to: 'the website' }), 'OWN_0_1', 'load', ['https://pages.example/a'])).toEqual({ kind: 'page', key: 'https://pages.example/a', shown: 'https://pages.example/a', target: 'https://pages.example' })
+    expect(addressReadOf(own(undefined), 'OWN_0_1', 'load', ['https://pages.example/a'])).toBeUndefined()
   })
 
   it('leaves the functions of IPFS_0_3 that keep, list or put to the rule they have today: they name no address to read', () => {
@@ -79,7 +90,7 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
 
   it('reads a path that is no string as none, an empty content id or reference as an address never read, and a content id that is no string as no address', () => {
     expect(addressReadOf(view, 'IPFS_0_2', 'get', [CID, 7])).toMatchObject({ shown: `ipfs://${CID}` })
-    for (const [code, fn, kind] of [['IPFS_0_2', 'get', 'ipfs'], ['IPFS_0_2', 'stat', 'ipfs'], ['SWARM_0_2', 'get', 'swarm']] as const) {
+    for (const [code, fn, kind] of [['IPFS_0_2', 'get', 'ipfs'], ['IPFS_0_2', 'stat', 'ipfs'], ['SWARM_0_2', 'get', 'bzz']] as const) {
       for (const bad of ['', '  ']) expect(addressReadOf(view, code, fn, [bad]), `${code} ${fn} "${bad}"`).toEqual({ kind, malformed: true })
     }
     for (const bad of [7, null, undefined, [CID]]) expect(addressReadOf(view, 'IPFS_0_2', 'get', [bad]), String(bad)).toBeUndefined()
@@ -95,13 +106,13 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
 
   it('finds the address by the name of the module\'s own field, never by its place among the arguments', () => {
     const reordered = {
-      lookup: () => ({ code: 'IPFS_0_2', functions: { get: { args: [{ name: 'path', type: { kind: 'string' }, optional: true }, { name: 'cid', type: { kind: 'string' } }] } } })
+      lookup: () => ({ code: 'IPFS_0_2', functions: { get: { args: [{ name: 'path', type: { kind: 'string' }, optional: true }, { name: 'cid', type: { kind: 'string' } }], sends: { address: 'cid', path: 'path', scheme: 'ipfs', to: 'the IPFS network' } } } })
     } as unknown as ReadShapes
     expect(addressReadOf(reordered, 'IPFS_0_2', 'get', ['note.txt', CID])).toEqual({ kind: 'ipfs', key: readKey(CID, 'note.txt'), shown: `ipfs://${CID}/note.txt`, target: 'the IPFS network' })
   })
 
-  it('reads nothing of a module that has no field by the name', () => {
-    const renamed = { lookup: () => ({ code: 'IPFS_0_2', functions: { get: { args: [{ name: 'address', type: { kind: 'string' } }] } } }) } as unknown as ReadShapes
+  it('reads nothing of a module that has no field by the name it says', () => {
+    const renamed = { lookup: () => ({ code: 'IPFS_0_2', functions: { get: { args: [{ name: 'address', type: { kind: 'string' } }], sends: { address: 'cid', scheme: 'ipfs', to: 'the IPFS network' } } } }) } as unknown as ReadShapes
     expect(addressReadOf(renamed, 'IPFS_0_2', 'get', [CID])).toBeUndefined()
   })
 })

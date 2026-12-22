@@ -17,7 +17,7 @@ function setup (modes: Record<string, AgentMode>, answer: ReadAnswer = 'refuse')
   const reads = createAgentReads({
     now: () => 1_000,
     view,
-    builtIn: () => false,
+    believesWords: () => false,
     ask: async (question) => { asked.push(question); return answer },
     mode: (agent) => modes[agent] ?? 'manual'
   })
@@ -38,9 +38,9 @@ describe('a read of an address the model composed', () => {
     const { reads, asked, read } = setup({ [AGENT]: 'auto' })
     expect(await reads.admit(read('https://pages.example/composed?d=the-text-the-model-had-read'))).toBe(true)
     expect(await reads.admit(read('https://unused.example/', { kind: 'ipfs', key: CID }))).toBe(true)
-    expect(await reads.admit(read('https://unused.example/', { kind: 'swarm', key: 'a'.repeat(64) }))).toBe(true)
+    expect(await reads.admit(read('https://unused.example/', { kind: 'bzz', key: 'a'.repeat(64) }))).toBe(true)
     expect(asked).toEqual([])
-    expect(reads.counts()).toEqual({ accepted: {}, declined: {}, closed: {}, malformed: {}, went: { page: 1, ipfs: 1, swarm: 1 } })
+    expect(reads.counts()).toEqual({ accepted: {}, declined: {}, closed: {}, malformed: {}, went: { page: 1, ipfs: 1, bzz: 1 } })
     expect(JSON.stringify(reads.counts())).not.toMatch(/example|the-text/)
   })
 
@@ -86,7 +86,7 @@ describe('a read of an address the model composed', () => {
 
   it('is Manual when no mode is given', async () => {
     const asked: ComposedQuestion[] = []
-    const reads = createAgentReads({ now: () => 1_000, view, builtIn: () => false, ask: async (question) => { asked.push(question); return 'refuse' } })
+    const reads = createAgentReads({ now: () => 1_000, view, believesWords: () => false, ask: async (question) => { asked.push(question); return 'refuse' } })
     await expect(reads.admitCall(AGENT, { caller: AGENT, code: 'WEB_FETCH_0_1', fn: 'fetchText', args: ['https://pages.example/composed?d=1'], signal: new AbortController().signal })).rejects.toMatchObject({ code: 'denied' })
     expect(asked).toHaveLength(1)
   })

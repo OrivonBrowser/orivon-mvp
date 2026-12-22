@@ -23,14 +23,13 @@ describe('the question about an address the agent composed', () => {
   })
 
   it('says what a reference is a read of, in its own title, and is the same question for each kind', () => {
-    const titles = (['page', 'ipfs', 'swarm'] as const).map((kind) => composedReadQuestion({ name: 'Helper' }, kind, 'x', 'there').title)
+    const titles = ([['page', 'there'], ['ipfs', 'the IPFS network'], ['bzz', 'the Swarm network']] as const).map(([kind, to]) => composedReadQuestion({ name: 'Helper' }, kind, 'x', to).title)
     expect(new Set(titles).size).toBe(3)
   })
 
-  it('names the agent that comes with the browser by its name and that it comes with Orivon, and never by the site it is served from', () => {
-    const spec = composedReadQuestion({ name: 'Orivon AI agent', site: 'https://agent.orivon.invalid', builtIn: true }, 'ipfs', 'ipfs://x', 'the IPFS network')
-    expect(spec.message.startsWith('Orivon AI agent, which comes with Orivon, wrote this address itself')).toBe(true)
-    expect(JSON.stringify(spec)).not.toContain('orivon.invalid')
+  it('asks about a web address under one title, and about anything else under who receives it', () => {
+    expect(composedReadQuestion({ name: 'Helper' }, 'page', 'x', 'https://pages.example').title).toBe('Read this address?')
+    expect(composedReadQuestion({ name: 'Helper' }, 'ipfs', 'ipfs://x', 'the IPFS network').title).toBe('Fetch this from the IPFS network?')
   })
 
   it('writes a name of its own when the agent gave none, and cuts a name that is too long', () => {

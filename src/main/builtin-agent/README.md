@@ -14,12 +14,11 @@ come from, who it is, and what it was granted.
 | `host-spec.ts` | `AGENT_PRINCIPAL`, `builtinHostSource` and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's, by the shipped-bundle host spec configured for this row |
 | `first-run.ts` | The question the person is asked the first time the panel opens, with only the rows that read switched on, and the record of the answer |
 | `grant-seam.ts` | Draws that question in the window whose panel is opening |
-| `shown-origin.ts` | How a question or a sheet names the agent: `Orivon AI agent (comes with Orivon)` in place of the reserved origin, which names no website; any other origin is shown as it is. The header of every question passes through it (`../shell/question/question-spec.ts`) |
 | `delete-data.ts` | "Delete its data": closes the panels and ends the host with its session cleared; `registerAgentClear` gives the agent's row that button (`../integrations/row-actions.ts`) |
 | `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations and bytes, how its tasks ended with their steps and tokens, what its workspace holds and how its tools were called, how its builds ended and which templates sites started from, how its calls of codes and its plans ended, and how its saves as a folder ended |
 
 **Tied to Electron?** `grant-seam.ts`, `delete-data.ts`, `facts-seam.ts` and `host-spec.ts` (through the host service types) are tied to
-Electron; `assemble.ts`, `embedded.ts`, `first-run.ts`, `shown-origin.ts` and `facts.ts` import nothing from `electron` and run
+Electron; `assemble.ts`, `embedded.ts`, `first-run.ts` and `facts.ts` import nothing from `electron` and run
 under plain vitest.
 
 **What it depends on.** [`../integration-host/`](../integration-host/) (the host spec, the handler, the panel view),

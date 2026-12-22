@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_ORIGIN } from '../../../../packages/agent/integration/declaration.js'
 import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
 import type { ProviderLook } from '../../../../trust/provider-look.js'
 import { changedSpec, cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChange, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
@@ -184,8 +183,7 @@ describe('sanitizePageText', () => {
 })
 
 describe('normaliseSpec', () => {
-  it('names the agent that comes with the browser by its name in the header, and every other origin as it is', () => {
-    expect(normaliseSpec(spec({ origin: AGENT_ORIGIN })).origin).toBe('Orivon AI agent (comes with Orivon)')
+  it('shows an origin in the header as it is', () => {
     expect(normaliseSpec(spec({ origin: 'https://agent.example' })).origin).toBe('https://agent.example')
   })
 

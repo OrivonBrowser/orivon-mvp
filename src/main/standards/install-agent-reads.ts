@@ -6,7 +6,7 @@ import { modeOf, seatAgentReads } from '../agent-floor/seat.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { SubsystemContext } from '../registry.js'
 import { askQuestion } from '../shell/question/ask-question.js'
-import { askerOf, isBuiltInAgent } from './asker-of.js'
+import { askerOf } from './asker-of.js'
 
 async function ask (ctx: SubsystemContext, question: ComposedQuestion, signal: AbortSignal): Promise<ReadAnswer> {
   const result = await askQuestion({}, composedReadQuestion(askerOf(ctx, question.caller), question.kind, question.shown, question.target), { signal })
@@ -18,8 +18,8 @@ export function installAgentReads (ctx: SubsystemContext, view: Pick<StandardReg
   const reads = createAgentReads({
     now,
     view,
-    // The registry's row, never anything a call says of itself: only the agent that comes with the browser has the person's own words.
-    builtIn: (principal) => isBuiltInAgent(ctx, principal),
+    // No agent is believed about what the person typed: only the agent knows it, and it could pass off an address of its own, so the person is asked.
+    believesWords: () => false,
     // Auto is the person's choice not to be asked about an address the model composed.
     mode: modeOf,
     ask: async (question, signal) => await ask(ctx, question, signal)

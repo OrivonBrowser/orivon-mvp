@@ -50,6 +50,13 @@ describe('referenceKeys and readKey', () => {
     expect(referenceKeys(asCid)).toContain(`ref:${HEX}`)
   })
 
+  it('do not take a content id that holds a shown digest under another codec for the one that was shown', () => {
+    const shown = CID.parse(referenceCid(HEX))
+    const recoded = CID.createV1(0x1234, shown.multihash).toString()
+    expect(keysIn(`see ${HEX}`).references.has(readKey(recoded))).toBe(false)
+    expect(keysIn(`see ${shown.toString()}`).references.has(readKey(recoded))).toBe(false)
+  })
+
   it('give a spelling that is no reference a key of its own that no text names', () => {
     expect(readKey('not a cid')).toBe('raw:not a cid')
     expect(readKey('not a cid', 'x')).toBe('raw:not a cid/x')

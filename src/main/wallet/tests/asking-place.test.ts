@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AGENT_ORIGIN } from '../../../packages/agent/integration/declaration.js'
 import { integrationPrincipal, PAYMENTS_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
 import { ADDRESSES } from '../../../protocols/address.js'
 import { ethOnTheIntegrationPath, noNamesOnThePath } from '../../integrations/tests/ens-row.test-helpers.js'
@@ -142,17 +141,16 @@ describe('the spelling of the site the sheet names', () => {
   })
 })
 
-describe('how the sheet names the agent that comes with the browser', () => {
-  const AGENT = integrationPrincipal(AGENT_ORIGIN, 'agent') as Principal
+describe('how the sheet names an agent', () => {
+  const AGENT = integrationPrincipal('https://agent.orivon.invalid', 'agent') as Principal
   const score = async (): Promise<{ level: 3 }> => ({ level: 3 })
 
-  it('names it by its name and that it comes with Orivon, whether it is anchored or the chain\'s root, and never by the origin it is served from', async () => {
+  it('names it as any integration, by its site, whether it is anchored or the chain\'s root', async () => {
     const anchored = await askingFor(placeOf({ caller: AGENT }, deps()), { caller: AGENT }, score)
-    expect(anchored.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
+    expect(anchored.asker).toEqual({ kind: 'internal', label: 'The integration from https://agent.orivon.invalid' })
     const chain = { caller: PAYMENTS_PRINCIPAL, onBehalfOf: AGENT }
     const worked = await askingFor(placeOf(chain, deps()), chain, score)
-    expect(worked.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
-    expect(JSON.stringify([anchored, worked])).not.toContain('orivon.invalid')
+    expect(worked.asker).toEqual({ kind: 'internal', label: 'The integration from https://agent.orivon.invalid' })
   })
 })
 

@@ -6,7 +6,6 @@ import { spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-c
 import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
 import { providerLine } from '../../../trust/provider-name.js'
-import { shownOrigin } from '../../builtin-agent/shown-origin.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { amountAllows, doublePressNote, type QuestionAmount, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
@@ -370,7 +369,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     message: clean(spec.message, page ? MAX_PAGE_MESSAGE : MAX_MESSAGE),
     ...(spec.detail === undefined ? {} : { detail: clean(spec.detail, page ? MAX_PAGE_MESSAGE : MAX_DETAIL) }),
     ...(spec.warning === true ? { warning: true } : {}),
-    ...(spec.origin === undefined ? {} : { origin: cleanText(shownOrigin(spec.origin), MAX_ORIGIN) }),
+    ...(spec.origin === undefined ? {} : { origin: cleanText(spec.origin, MAX_ORIGIN) }),
     buttons,
     cancelId: inRange(spec.cancelId, buttons.length) ? spec.cancelId : buttons.length - 1,
     guarded: [...new Set([...(spec.guarded ?? []), ...doublePress, ...whenRisky])].filter((index) => inRange(index, buttons.length)),
