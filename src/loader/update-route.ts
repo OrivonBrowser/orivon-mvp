@@ -230,10 +230,15 @@ function newKeys (old: Integration, declaration: Integration): boolean {
   return declaration.descriptors.some((descriptor) => !was.some((prior) => coveredBy(prior, descriptor)))
 }
 
-/** Whether `next` runs another way than the person was asked about. An Address list that moves to `data` runs no code at all, so it asks for nothing more. */
+/**
+ * Whether `next` runs another way than the person was asked about. A move that only takes away asks for nothing more: an Address list that
+ * becomes `data` runs no code, and a page that becomes a Worker loses its document and its storage and may hold no grant.
+ */
 function runsAnotherWay (installed: Integration, next: Integration): boolean {
-  const hosting = effectiveHosting(next)
-  return hosting !== effectiveHosting(installed) && !(next.type === 'address-list' && hosting === 'data')
+  const from = effectiveHosting(installed)
+  const to = effectiveHosting(next)
+  if (next.type === 'address-list' && to === 'data') return false
+  return to !== from && !(from === 'page' && to === 'worker')
 }
 
 /**

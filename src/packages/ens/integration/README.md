@@ -1,11 +1,11 @@
 # `src/packages/ens/integration/`: the `.eth` resolver
 
-**What lives here.** The resolver's reads and its page, as the hidden page of the integration runs them. The resolver only reads: it uses `ETH_NET_0_1_READONLY` and no other code, so it holds no key, no address and no broadcast, and a site's `setRecord` is answered `unavailable`. Changing a record is the record page in `../records/`.
+**What lives here.** The resolver's reads and its script, which the browser runs as a Worker with no document, storage or network of its own. The resolver only reads: it uses `ETH_NET_0_1_READONLY` and no other code, so it holds no key, no address and no broadcast, and a site's `setRecord` is answered `unavailable`. Changing a record is the record page in `../records/`.
 
 | File | What it is |
 |---|---|
 | `declaration.ts` | The `name-resolution` declaration: its codes, what it uses, `.eth`, the gateways, and the contracts of the resolvers a change is signed at (which only describe the call to the sheet) |
-| `host.ts`, `pages.ts` | The page and the script that provides the four name codes through `window.orivonIntegration` |
+| `host.ts`, `pages.ts` | The script that provides the four name codes through `self.orivonIntegration`, and the icon |
 | `answers.ts` | `NAMES_0_1`, `NAMES_0_2`, `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` over the reads below, with the answer's proof word |
 | `use-nodes.ts` | The person's Ethereum nodes as one entry of an `EthNetSelection`, read through the `ETH_NET_0_1_READONLY` handle of the call, and the tally of which reads were proven |
 | `resolver.ts`, `resolver-pick.ts`, `chain-read.ts`, `contenthash-forms.ts`, `name.ts` | The records of a name: ENSIP-15 normalisation, the Universal Resolver, the contenthash decoded |

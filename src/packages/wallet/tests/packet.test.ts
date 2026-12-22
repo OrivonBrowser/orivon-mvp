@@ -11,11 +11,11 @@ import { WALLET_PACKET } from '../main/index.js'
 const BUILD_TIMEOUT_MS = 120_000
 
 describe('the wallet packet as the build makes it', () => {
-  it('assembles into a site that declares the Account, the Ethereum and Nostr Cryptos, the links row and the Address lists, carries the pages, the six scripts and the marks of its rows, and hashes as the browser checks it', async () => {
+  it('assembles into a site that declares the Account, the Ethereum and Nostr Cryptos, the links row and the Address lists, carries the pages, the scripts and the marks of its rows, and hashes as the browser checks it', async () => {
     const [built, ...rest] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
     expect(rest).toEqual([])
     expect(built?.store).toBe('wallet')
-    expect([...built?.files.keys() ?? []].sort()).toEqual(['/.well-known/orivon.json', '/btc-host.js', '/btc.html', '/eth-host.js', '/eth.html', '/host.js', '/icons/bitcoin.png', '/icons/ethereum.svg', '/icons/ledger.png', '/icons/nostr.png', '/icons/orivon.png', '/index.html', '/links.html', '/links.js', '/nostr-host.js', '/nostr.html', '/panel.html', '/panel.js'].sort())
+    expect([...built?.files.keys() ?? []].sort()).toEqual(['/.well-known/orivon.json', '/btc-host.js', '/eth-host.js', '/host.js', '/icons/bitcoin.png', '/icons/ethereum.svg', '/icons/ledger.png', '/icons/nostr.png', '/icons/orivon.png', '/index.html', '/links.js', '/nostr-host.js', '/panel.html', '/panel.js'].sort())
     expect(built?.site).toMatchObject({ address: 'wallet.orivon.eth', ids: ['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS], folder: 'wallet' })
     await expect(checkSnapshot(built!.site, built!.files)).resolves.toBeDefined()
     expect(carriedPackets([built!])).toEqual([{ store: 'wallet', bundleHash: built?.site.bundleHash, namespaces: [], look: built?.look, ...built?.facts }])

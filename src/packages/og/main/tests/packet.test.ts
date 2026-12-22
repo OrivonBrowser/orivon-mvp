@@ -21,17 +21,17 @@ describe('the .og packet', () => {
 
   it('declares a name resolver of .og that answers NAMES_0_1 and asks for no more than the Ethereum read code', () => {
     const [declared] = manifest.integrations
-    expect(declared).toMatchObject({ type: 'name-resolution', hosting: 'page', namespaces: [OG_NAMESPACE], codes: ['NAMES_0_1'] })
+    expect(declared).toMatchObject({ type: 'name-resolution', hosting: 'worker', namespaces: [OG_NAMESPACE], codes: ['NAMES_0_1'] })
     expect(declared?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
     expect(declared).toEqual(JSON.parse(JSON.stringify(OG_DECLARATION)))
     expect(manifest.capabilities).toEqual({})
   })
 
-  it('holds the entry page, its icon and the one script it loads, from a source that exists', () => {
-    expect(Object.keys(packet.pages).sort()).toEqual([`/${OG_ENTRY}`, `/${OG_ICON}`].sort())
-    expect(packet.pages[`/${OG_ENTRY}`]).toContain(`src="${OG_SCRIPT_PATH}"`)
+  it('holds its icon and its one script, which is the entry, from a source that exists, and no page', () => {
+    expect(Object.keys(packet.pages).sort()).toEqual([`/${OG_ICON}`].sort())
+    expect(OG_DECLARATION.entry).toBe(OG_SCRIPT_PATH.slice(1))
     expect(manifest.entry).toBe(OG_ENTRY)
-    expect(manifest.assets).toEqual([OG_ICON, 'host.js'].sort((a, b) => paths.indexOf(a) - paths.indexOf(b)))
+    expect(manifest.assets).toEqual([OG_ICON].sort((a, b) => paths.indexOf(a) - paths.indexOf(b)))
     expect(existsSync(join(ROOT, packet.scripts[OG_SCRIPT_PATH] as string))).toBe(true)
   })
 })

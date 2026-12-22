@@ -9,7 +9,7 @@ names, [`resolver.ts`](resolver.ts), and what it is made of:
 | [`pins.ts`](pins.ts) | The three contracts, the one resolver implementation vouched for, its upgrade list, the event topics, the text keys read |
 | [`chain.ts`](chain.ts) | The reads over an EIP-1193 provider: the newest verified block, `eth_call`, `eth_getLogs`, `eth_getStorageAt`, a transaction by hash |
 | [`use-chain.ts`](use-chain.ts) | The same reads as one call's `use` makes them: state and the newest blocks' transactions asked `proof: 'only'`, the newest blocks' logs listed `'with'` and each held to a receipt asked `'only'`, older history `'with'` and a node's word |
-| [`declaration.ts`](declaration.ts), [`host.ts`](host.ts), [`pages.ts`](pages.ts) | The `name-resolution` declaration (`.og`, `NAMES_0_1`, `uses` the Ethereum read code), the host that provides the code, the hidden page and the icon |
+| [`declaration.ts`](declaration.ts), [`host.ts`](host.ts), [`pages.ts`](pages.ts) | The `name-resolution` declaration (`.og`, `NAMES_0_1`, `uses` the Ethereum read code), the script that provides the code, and the icon |
 | [`state.ts`](state.ts) | A name's registry, wrapper and resolver state at one block, in one `aggregate3` of Multicall3 |
 | [`freshness.ts`](freshness.ts) | The rule that decides which records count: pure, no network, no clock |
 | [`registry-calls.ts`](registry-calls.ts) | What a transaction did to a name in the registry, read by selector |
@@ -23,7 +23,7 @@ names, [`resolver.ts`](resolver.ts), and what it is made of:
 The descriptor (`descriptor.ts`, the `.og` top-level domain) is the shell's side of the same protocol; this
 README is about the resolver.
 
-**Not tied to Electron.** Durable. It runs in the hidden page of its package's integration host, but nothing here knows that.
+**Not tied to Electron.** Durable. It runs in the Worker of its package's integration, but nothing here knows that.
 
 **What it depends on.** [`../resolution/`](../../../protocols/resolution), the `Eip1193Provider` type of
 [`../../../protocols/resolution/eth-net-selection.ts`](../../../protocols/resolution/eth-net-selection.ts), [`record-reading.ts`](../../../standards/record-reading.ts) (the one reading of

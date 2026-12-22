@@ -1,6 +1,6 @@
 # `src/packages/ethfs/integration/`: the pages of the EthFS package that comes with the browser
 
-**What lives here.** The source of the two hidden pages of the package: the one that answers `eth://` addresses (a file in EthFS's `FileStore`, Ethereum mainnet) and the one that answers `ETHFS_0_1`, the files a site reads from and stores on Ethereum. The package declares a `protocol` integration and a `network-node` integration that come with the browser: the build bundles each page into one script and makes
+**What lives here.** The source of the two integrations of the package (the protocol, run as a Worker, and the node, a hidden page): the one that answers `eth://` addresses (a file in EthFS's `FileStore`, Ethereum mainnet) and the one that answers `ETHFS_0_1`, the files a site reads from and stores on Ethereum. The package declares a `protocol` integration and a `network-node` integration that come with the browser: the build bundles each into one script and makes
 the packet of them ([`../packet.ts`](../packet.ts)), with a manifest that declares both like any site would, and the browser adds that packet at the first start of a profile ([`../main/`](../main/)). The protocol page provides `PROTOCOL_0_1` for the scheme `eth`
 and reads Ethereum only through `ETH_NET_0_1_READONLY`, each call over the code it was handed (`context.use`), as an installed protocol's page does. The node page provides `ETHFS_0_1` over the same read-only code, and stores by handing the wallet a plan of transactions through `ETH_0_1_PLAN` (`sendPlan`, `planStatus`, `planCancel`): the person confirms the whole plan once, and the wallet signs and sends it. Reading and verifying a file, and planning a store, is the library
 [`library/`](library/); this folder puts the Ethereum reads under it.
@@ -13,9 +13,9 @@ and reads Ethereum only through `ETH_NET_0_1_READONLY`, each call over the code 
 | `lines.ts` | What the loading screen says: where the file is being read from and how much is checked |
 | `node-row.ts` | The seven functions of `ETHFS_0_1`: the three reads, `uploadFile` and `uploadFolder` (plan the store, hand the plan to the wallet, answer once the person confirmed it), `uploadStatus` and `uploadCancel` (answered from the wallet's record of the caller's own plan); every refusal turned into the error the browser reads, the long sentence kept for the log |
 | `uploads.ts` | What the node keeps of an upload in the page's own storage: the files it stores and the kind of each step, so a status asked after the page slept still names them; dropped with the wallet's record |
-| `icon.ts`, `pages.ts`, `protocol-host.ts`, `node-host.ts` | The picture, the two documents, and the two scripts that hand `row.ts` and `node-row.ts` to the browser |
+| `icon.ts`, `pages.ts`, `protocol-host.ts`, `node-host.ts` | The picture, the document of the node, and the two scripts that hand `row.ts` and `node-row.ts` to the browser |
 
-**Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; `protocol-host.ts` is the only file that touches `window`. Durable: nothing here would change with the engine.
+**Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; `protocol-host.ts` and `node-host.ts` are the only files that touch `self` or `window`. Durable: nothing here would change with the engine.
 
 **What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declarations, [`library/`](library/) for the library, and
 [`../../../protocols/resolution/`](../../../protocols/resolution/) for the form of an `eth://` address, the record's address and the loading screen's tally. None is a native module.

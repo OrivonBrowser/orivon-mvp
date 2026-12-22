@@ -1,6 +1,6 @@
 // How the `.og` package declares itself: one `name-resolution` integration in the manifest of a site, as any site that resolves a namespace declares itself. The browser
 // reads the declaration as it reads every other, and the files come from the build instead of the network. Imported by the build (which writes the manifest) and by
-// the page (which provides the code the declaration lists).
+// the script (which provides the code the declaration lists).
 import type { NameResolutionIntegration } from '../../../contracts/index.js'
 
 /** The package, as its manifest names it. */
@@ -13,11 +13,12 @@ export const OG_DECLARATION_ID = 'og'
 /** What the person reads for the resolver, on its row. */
 export const OG_NAME = 'Linagee .og names'
 export const OG_NAMESPACE = '.og'
-export const OG_ENTRY = 'og.html'
+/** The one script the Worker runs: the path it is served at, and the declaration's `entry` and the site's. */
 export const OG_SCRIPT_PATH = '/host.js'
+export const OG_ENTRY = 'host.js'
 export const OG_ICON = 'icon.svg'
 
-/** The code the page answers, and the one it reads Ethereum through. */
+/** The code the script answers, and the one it reads Ethereum through. */
 export const NAMES_CODE = 'NAMES_0_1'
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
 
@@ -25,7 +26,7 @@ export const OG_DECLARATION: NameResolutionIntegration = {
   type: 'name-resolution',
   id: OG_DECLARATION_ID,
   name: OG_NAME,
-  hosting: 'page',
+  hosting: 'worker',
   entry: OG_ENTRY,
   icon: OG_ICON,
   namespaces: [OG_NAMESPACE],

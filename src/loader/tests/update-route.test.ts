@@ -357,3 +357,21 @@ describe('an Address list and the way it runs', () => {
     expect(integrationWideningFrom(page, { ...data, codes: ['ETH_0_1', 'BTC_0_1'] })).toEqual({ id: 'mine', provides: ['BTC_0_1'] })
   })
 })
+
+describe('an integration that moves between a page and a Worker', () => {
+  const page: Integration = { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.eth'], entry: 'names.html' }
+  const worker: Integration = { ...page, hosting: 'worker', entry: 'names.js' }
+
+  it('asks for nothing more when a page becomes a Worker, which can do less', () => {
+    expect(integrationWideningFrom(page, worker)).toBeNull()
+  })
+
+  it('asks when a Worker becomes a page or a component', () => {
+    expect(integrationWideningFrom(worker, page)).toEqual({ id: 'names', hosting: true })
+    expect(integrationWideningFrom(worker, { ...page, hosting: 'component', module: 'names.wasm', hash: 'a'.repeat(64) })).toEqual({ id: 'names', hosting: true })
+  })
+
+  it('still asks for what it newly uses in the same move', () => {
+    expect(integrationWideningFrom(page, { ...worker, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads names.' }] })).toMatchObject({ id: 'names', uses: ['ETH_NET_0_1_READONLY'] })
+  })
+})

@@ -53,7 +53,7 @@ describe('the Address lists of the wallet package', () => {
       const list = WALLET_LISTS[at] as WalletList
       expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'data', icon: list.icon, codes: [list.code], paths: [{ code: list.code, pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) }] })
     }
-    const paths = ['index.html', 'panel.html', 'eth.html', 'btc.html', 'nostr.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js']
+    const paths = ['index.html', 'panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js']
     const read = parseManifest(walletManifest(paths))
     expect(read.ok).toBe(true)
     expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
