@@ -14,6 +14,7 @@ import { chainOf, createEthCrypto, limited, Refusal } from './crypto.js'
 import { ethFacts, withDangers } from './facts.js'
 import { preparePlan, prepareSeries } from './many.js'
 import { createChainReader } from './net.js'
+import { createEthPage } from './page/ethereum.js'
 import { addSteps, decodeSoFar, EMPTY, factsSoFar, MAX_SO_FAR } from './read-many.js'
 import { RISK_NUMBER, screenEth, subjectsOf } from './risk.js'
 
@@ -110,6 +111,8 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
   }
 
   return {
+    page: createEthPage(),
+
     addressFromKey: (_context: IntegrationCallContext, coin: unknown, publicKey: unknown) => coin === ETH_CODE && publicKey instanceof Uint8Array ? ethAddressFromKey(publicKey) : null,
 
     prepare: async (context: IntegrationCallContext, coin: unknown, text: unknown, from: unknown, _keys?: unknown, about?: unknown) => {

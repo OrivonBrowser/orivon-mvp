@@ -14,6 +14,7 @@ import type { Finished } from './finish.js'
 import { btcRisk } from './risk.js'
 import { btcFacts } from './facts.js'
 import { createTransactionReader } from './net.js'
+import { createBtcPage } from './page/index.js'
 
 /** The longest text a call or an answer carries: the standard's own bound. */
 const MAX_TEXT = 262_144
@@ -64,6 +65,8 @@ function aboutOf (value: unknown): BtcAbout | undefined {
 export function createBtcRules (deps: BtcRulesDeps = {}): IntegrationImplementation {
   const reader = deps.reader ?? createTransactionReader()
   return {
+    page: createBtcPage(),
+
     addressFromKey: async (_context: IntegrationCallContext, coin: unknown, publicKey: unknown, path: unknown, format: unknown) => {
       if (coin !== BTC_CODE || !(publicKey instanceof Uint8Array) || typeof path !== 'string' || (format !== null && typeof format !== 'string')) return null
       return await createBtcCrypto({ getTransaction: async () => null }).addressFromKey(publicKey, { path, ...(format === null ? {} : { format }) })
