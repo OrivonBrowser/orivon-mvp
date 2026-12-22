@@ -14,10 +14,8 @@ export interface AgentPage {
   readonly declarationId: string
   /** What the person reads: the declaration's name. */
   readonly name: string
-  /** The site that offered it, as the person reads an address: the host of its origin. The agent that comes with the browser has no site, so it says so. */
+  /** The site that offered it, as the person reads an address: the host of its origin. */
   readonly site: string
-  /** The agent is the one that comes with the browser, which runs from the files the browser carries. */
-  readonly builtIn: boolean
   /** The agent's panel page at its own origin, which the session of its host answers from the pinned bundle. */
   readonly url: string
 }
@@ -34,13 +32,10 @@ export type AgentState =
 
 type Source = Pick<IntegrationsService, 'entries' | 'grants' | 'privateSession'>
 
-/** The agent whose row is on (an installed one, or the one that comes with the browser), whether or not AI agents are switched on: the one a switch-off ends. */
+/** The agent whose row is on, whether or not AI agents are switched on: the one a switch-off ends. */
 export function chosenAgent (rows: readonly IntegrationEntry[]): IntegrationEntry | undefined {
   return rows.find((row) => row.type === 'ai-agent' && row.principal !== undefined && row.state === 'on')
 }
-
-/** What the frame around the built-in agent's panel names as its site. */
-export const BUILT_IN_SITE = 'Built in'
 
 export function agentStateOf (integrations: Source, agentsOn: boolean): AgentState {
   const rows = integrations.entries()
@@ -54,11 +49,11 @@ export function agentStateOf (integrations: Source, agentsOn: boolean): AgentSta
   const declaration = running.declaration
   const parsed = running.principal === undefined ? null : parsePrincipal(running.principal)
   if (declaration?.type !== 'ai-agent' || running.principal === undefined || parsed?.kind !== 'integration' || parsed.declarationId !== declaration.id) return { kind: 'unavailable', name }
-  // An installed agent runs from the bundle the person accepted; the built-in one from the files the browser carries, which its host checks against their pin as it starts.
-  if (!running.builtIn && integrations.grants.get(running.principal)?.bundleHash === undefined) return { kind: 'unavailable', name }
+  // An agent runs from the bundle the person accepted.
+  if (integrations.grants.get(running.principal)?.bundleHash === undefined) return { kind: 'unavailable', name }
   const path = entryCanonicalPath(parsed.origin, declaration.panel)
   if (path === null) return { kind: 'unavailable', name }
-  return { kind: 'ready', page: { principal: running.principal, origin: parsed.origin, declarationId: parsed.declarationId, name: declaration.name, site: running.builtIn ? BUILT_IN_SITE : new URL(parsed.origin).host, builtIn: running.builtIn, url: `${parsed.origin}${path}` } }
+  return { kind: 'ready', page: { principal: running.principal, origin: parsed.origin, declarationId: parsed.declarationId, name: declaration.name, site: new URL(parsed.origin).host, url: `${parsed.origin}${path}` } }
 }
 
 /** The principal of the agent the person chose, whatever the switch says: what a Stop or a switch-off ends. */

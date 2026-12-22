@@ -73,6 +73,8 @@ import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { installPageReads } from './browsing/install-page-reads.js'
 import { forgetEvents } from './verifier/forget-events.js'
 import { installStandards } from './standards/install-standards.js'
+import { agentModes } from './agent-floor/seat.js'
+import { carryBuiltInRecords } from './integrations/built-in-carry.js'
 import { lendEarlierSettings } from '../packages/preinstalled.js'
 import { alsoAfterEachPass, carryInputsOf } from './preinstalled/carry-inputs.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
@@ -305,6 +307,12 @@ export function boot (runtime: Runtime): void {
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
     // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
+    // What the person allowed a built-in row of an earlier version goes to the row that took it over, once that row is there (integrations/built-in-carry.ts).
+    const carryBuiltIns = alsoAfterEachPass(() => {
+      const { integrations, broker } = ctx
+      if (integrations === undefined || broker === undefined) return
+      carryBuiltInRecords({ integrations, use: broker.use, moveMode: (was, now) => agentModes()?.move(was, now) ?? false, log: (message) => { console.warn(message) } }, ctx.integrationInstall?.builtInCarries ?? [])
+    })
     const storesRead = loads.then(() => {
       markStartup('storesLoaded')
       carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
@@ -318,8 +326,12 @@ export function boot (runtime: Runtime): void {
       bring: () => {
         if (ctx.integrations === undefined) return
         shell.scoreSources.override(bringKeptSettings({ service: ctx.integrations, install: ctx.integrationInstall, settings: shell.settings, isDevEthName }))
+        carryBuiltIns()
       },
-      bringModes: () => { ctx.integrations?.carryModes(ctx.integrationInstall?.rowCarries ?? []) }
+      bringModes: () => {
+        ctx.integrations?.carryModes(ctx.integrationInstall?.rowCarries ?? [])
+        carryBuiltIns()
+      }
     })
     await storesRead
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.

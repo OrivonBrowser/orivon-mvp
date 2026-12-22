@@ -1,6 +1,6 @@
 // Making an installed AI agent the one in use. An agent turns what the person says into calls to the standards they let it use and
 // reads what those calls answer, so it takes the place of the agent in use only on the person's answer, a second press. The agent it
-// replaces stays installed and idle, one click back. Going back to the browser's own agent asks nothing: it is the one already trusted.
+// replaces stays installed and idle, one click back.
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -20,14 +20,12 @@ export interface AgentReplaceDeps {
   readonly turnedOff: (entry: IntegrationEntry) => boolean
 }
 
-const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
-
 /** The question: which agent leaves and which takes its place, answered by a second press. Nothing changes by the first. */
 export function replaceQuestion (next: IntegrationEntry, current: IntegrationEntry): QuestionSpec {
   return {
     kind: 'consent',
     title: 'Replace your AI agent?',
-    message: `${next.name} would take the place of ${nameOf(current)}. ${current.name} stays installed but idle, so you can go back in one click (Integrations > AI agent).`,
+    message: `${next.name} would take the place of ${current.name}. ${current.name} stays installed but idle, so you can go back in one click (Integrations > AI agent).`,
     detail: `${next.name} would turn what you ask into calls to the standards you allowed it, and read what they answer. It has no network of its own. Anything that signs with your account is still confirmed on its own sheet.`,
     warning: true,
     risk: 'high',
@@ -56,7 +54,7 @@ export function createAgentReplace (deps: AgentReplaceDeps): AgentReplace {
     const dry = replaceActive(deps.service.entries(), ref)
     if (!dry.ok) return { ok: false, reason: dry.reason }
     const { replaced } = dry
-    if (!row.builtIn && replaced !== undefined) {
+    if (replaced !== undefined) {
       const answer = await ask(replaceQuestion(row, replaced))
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
     }
@@ -69,7 +67,7 @@ export function createAgentReplace (deps: AgentReplaceDeps): AgentReplace {
     async offer (rows, ask) {
       for (const ref of rows) {
         const row = findEntry(deps.service.entries(), ref)
-        if (row === undefined || row.type !== 'ai-agent' || row.builtIn || row.state !== 'idle') continue
+        if (row === undefined || row.type !== 'ai-agent' || row.state !== 'idle') continue
         try {
           const reply = await use(ref, ask)
           if (reply.ok) return

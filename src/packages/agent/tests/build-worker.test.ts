@@ -2,7 +2,8 @@ import { Worker } from 'node:worker_threads'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { REACHES, esbuildWasmPacked } from '../../../../scripts/build/bundles/agent-build-data.js'
-import { builtinAgentWorkerScript } from '../../../../scripts/build/bundles/builtin-agent-bundle.js'
+import { buildDataPlugin } from '../../../../scripts/build/bundles/agent-build-data.js'
+import { pageScript } from '../../../../scripts/build/bundles/page-script.js'
 import type { BuildReply, BuildRequest } from '../integration/build/protocol.js'
 import { parseBuildReply } from '../integration/build/protocol.js'
 
@@ -19,7 +20,7 @@ parentPort.on('message', (data) => { globalThis.onmessage?.({ data }) })
 
 let script = ''
 const started: Worker[] = []
-beforeAll(async () => { script = await builtinAgentWorkerScript(ROOT) }, 60_000)
+beforeAll(async () => { script = await pageScript(ROOT, 'src/packages/agent/integration/build/worker.ts', 'orivonPacket', [buildDataPlugin(ROOT)]) }, 60_000)
 afterAll(async () => { await Promise.all(started.map(async (worker) => await worker.terminate())) })
 
 function spawn (): { ask: (request: BuildRequest) => Promise<BuildReply | null>, worker: Worker } {

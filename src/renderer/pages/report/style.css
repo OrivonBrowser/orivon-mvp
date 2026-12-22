@@ -23,8 +23,6 @@
 .include { align-items: flex-start; }
 .include[hidden] { display: none; }
 .include-text { display: grid; gap: 1px; }
-.task-shown { max-height: 220px; padding: 8px 12px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
-.task-shown[hidden] { display: none; }
 
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 

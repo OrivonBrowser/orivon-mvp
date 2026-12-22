@@ -6,7 +6,6 @@ import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { AGENT_MODES, AUTO_ANSWERS, isAgentMode, MODE_ORIGINS } from '../agent-floor/modes.js'
 import type { AgentMode, AutoAnswer, ModeOrigin } from '../agent-floor/modes.js'
 import { modelCallsStated } from './agent-model-calls.js'
-import { builtInStated } from './builtin-agent-reading.js'
 import type { AgentReading } from './diagnostics-facts.js'
 
 /** Counts by the section of the call, for the outcomes of one kind of question. A section that never happened is absent. */
@@ -118,15 +117,14 @@ function modesStated (modes: readonly AgentModeReading[]): AgentModeReading[] {
 }
 
 export function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, type, panelOpen, lastEnd, modelCalls, builtIn, asks, modes } = reading
+  const { switchOn, inUse, panelOpen, lastEnd, modelCalls, exports, asks, modes } = reading
   return {
     switchOn,
     inUse,
-    ...(type === 'built-in' || type === 'installed' ? { type } : {}),
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
     ...(modelCalls === undefined ? {} : { modelCalls: modelCallsStated(modelCalls) }),
-    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
+    ...(exports === undefined ? {} : { exports: { saved: exports.saved, cancelled: exports.cancelled, refused: exports.refused, failed: exports.failed } }),
     ...(modes === undefined ? {} : { modes: modesStated(modes) }),
     ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }), ...(asks.byMode === undefined ? {} : { byMode: byModeStated(asks.byMode) }), ...(asks.modeChanges === undefined ? {} : { modeChanges: modeChangesStated(asks.modeChanges) }), ...(asks.autoAnswers === undefined ? {} : { autoAnswers: autoAnswersStated(asks.autoAnswers) }) } })
   }

@@ -39,8 +39,6 @@ export interface AgentPanelDeps {
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly tunnelOf: TunnelOf
   readonly work: AgentWork
-  /** The agent that comes with the browser is granted nothing until the person says: `ensureGrants` asks, in `window`, what it may use if they have not answered. */
-  readonly builtIn?: { readonly ensureGrants: (window: ShellWindow) => Promise<unknown> }
   /** Lets an agent's panel save its files as a folder the person picks. */
   readonly folders: FolderExporter
 }
@@ -59,8 +57,6 @@ export interface AgentFacts {
   readonly switchOn: boolean
   /** The declaration id of the agent in use, or null. */
   readonly inUse: string | null
-  /** The agent in use is the one that comes with the browser or one the person installed; absent while none is in use. */
-  readonly type?: 'built-in' | 'installed'
   readonly panelOpen: boolean
   readonly lastEnd: LastEnd | null
 }
@@ -144,10 +140,6 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
     opening.add(window)
     try {
       words(window, 'starting')
-      if (page.builtIn) {
-        await deps.builtIn?.ensureGrants(window)
-        if (stale()) return
-      }
       const started = await deps.start(page.principal)
       if (stale()) return
       if (!started.ok) { words(window, { refused: startRefusalWords(started.reason) }); return }
@@ -244,7 +236,7 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
   return {
     reading: () => {
       const inUse = agentInUse(integrations.entries(), agentsOn())
-      return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, ...(inUse === undefined ? {} : { type: inUse.builtIn ? 'built-in' as const : 'installed' as const }), panelOpen: shown.size > 0, lastEnd: work.last() }
+      return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, panelOpen: shown.size > 0, lastEnd: work.last() }
     },
     dataDeleted: () => {
       epoch += 1
