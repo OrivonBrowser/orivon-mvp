@@ -6,7 +6,8 @@ bundle's files as a map.
 
 - `files/` and `site.mjs`: the plain relay. Its page (`relay.js`) dials the target with `orivonIntegration.net.connect`, returns that
   socket's streams, and records each target it was asked for, with the isolation token the browser gave it. `probe.js` tells what the
-  page was handed and what it was asked to open.
+  page was handed and what it was asked to open. A host whose first label is `nxdomain` is answered `notFound`, `closed-door` `reset`.
+  Given `datagrams`, it also carries `udp`: each datagram channel is one socket of the page's own, sent only where the list says.
 - `named-site.mjs`: the plain relay with a page of its own, built on `site.mjs`. It relays each stream to the address a map gives for
   the host it was asked for, and to the target itself when the map has none, so a spec can serve a website under a name no resolver
   knows: the tunnel is the one place that name means anything. Each stream is recorded with the name that was asked and the address that

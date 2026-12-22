@@ -5,7 +5,8 @@
 // `orivon.integration-router`, which `installHostApi` takes as `orivonIntegration.router`, and `orivon.internal-net`, the dialling path the routed fetch, XMLHttpRequest, EventSource and WebSocket installers read (src/preload/routed/).
 // The stream builders are the ones a page's `orivon.net` uses, taken from the slot `installStreamBuilders` left. In the host of a tunnel
 // integration it leaves a third, `orivon.integration-tunnel`, which `installHostApi` takes as `orivonIntegration.provideTunnel`: the
-// page's opener and the streams it returns stay in this world, and what crosses to the isolated side is the bytes of a socket.
+// page's openers and the streams they return stay in this world, and what crosses to the isolated side is the bytes of a socket or
+// the datagrams of one.
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import type { HostNetBridge } from './integration-host-net.js'
 import type { MakeStreamBuilders } from './surface/main-world-streams.js'
@@ -105,9 +106,30 @@ export function installHostNet (
   if (tunnel !== undefined) {
     const provideTunnel = (open: unknown, datagrams?: unknown): void => {
       if (typeof open !== 'function') throw toOrivonError('invalid', { message: 'provideTunnel takes a function that opens a stream' })
-      // Taken and not run: the browser is told of the stream opener alone.
       if (datagrams !== undefined && (typeof datagrams !== 'function' || !tunnel.datagrams)) throw toOrivonError('invalid', { message: 'provideTunnel takes a second function, which opens a datagram channel, only for an entry whose kinds hold udp' })
       const opener = open as (target: unknown) => Promise<unknown>
+      /** Asks the page for one stream with `ask`, and tells `opened` how it went: the stream when both ends are there, undefined (and the refusal told) when not. */
+      const take = async (ask: () => Promise<unknown>, gone: () => boolean, opened: (ok: boolean, code?: unknown, words?: unknown) => void): Promise<{ readable: ReadableStream, writable: WritableStream } | undefined> => {
+        let stream = null as { readable?: unknown, writable?: unknown } | null
+        let refused: { code?: string, words?: string } | undefined
+        try {
+          stream = await ask() as { readable?: unknown, writable?: unknown } | null
+        } catch (error) {
+          refused = refusalOf(error)
+        }
+        const readable = stream?.readable
+        const writable = stream?.writable
+        if (gone() || !(readable instanceof ReadableStream) || !(writable instanceof WritableStream)) {
+          // A stream that came too late is cancelled, so the tunnel does not keep a connection nobody holds.
+          if (readable instanceof ReadableStream) readable.cancel().catch(() => {})
+          if (writable instanceof WritableStream) writable.abort().catch(() => {})
+          const told = refused ?? (gone() ? {} : { words: 'the opener returned no stream' })
+          opened(false, told.code, told.words)
+          return undefined
+        }
+        opened(true)
+        return { readable, writable }
+      }
       /** One connection: opens the page's stream over the browser's socket, then pipes the two together until either ends. */
       const run = async (socket: Parameters<typeof streams.buildSocket>[0], target: { host: string, port: number, isolation: string }, opened: (ok: boolean, code?: unknown, words?: unknown) => void): Promise<void> => {
         const tcp = streams.buildSocket(socket) as { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, closed: Promise<void>, close: () => Promise<void> }
@@ -115,35 +137,42 @@ export function installHostNet (
         const release = async (): Promise<void> => { released ??= tcp.close().catch(() => {}); await released }
         let gone = false
         tcp.closed.then(() => { gone = true }, () => { gone = true })
-        let stream = null as { readable?: unknown, writable?: unknown } | null
-        let refused: { code?: string, words?: string } | undefined
-        try {
-          stream = await opener(Object.freeze({ host: target.host, port: target.port, isolation: target.isolation })) as { readable?: unknown, writable?: unknown } | null
-        } catch (error) {
-          refused = refusalOf(error)
-        }
-        const readable = stream?.readable
-        const writable = stream?.writable
-        if (gone || !(readable instanceof ReadableStream) || !(writable instanceof WritableStream)) {
-          // A stream that came too late is cancelled, so the tunnel does not keep a connection nobody holds.
-          if (readable instanceof ReadableStream) readable.cancel().catch(() => {})
-          if (writable instanceof WritableStream) writable.abort().catch(() => {})
-          const told = refused ?? (gone ? {} : { words: 'the opener returned no stream' })
-          opened(false, told.code, told.words)
-          await release()
-          return
-        }
-        opened(true)
-        const toIntegration = tcp.readable.pipeTo(writable)
-        const toBrowser = (readable as ReadableStream<Uint8Array>).pipeTo(tcp.writable)
+        const stream = await take(async () => await opener(Object.freeze({ host: target.host, port: target.port, isolation: target.isolation })), () => gone, opened)
+        if (stream === undefined) { await release(); return }
+        const toIntegration = tcp.readable.pipeTo(stream.writable)
+        const toBrowser = (stream.readable as ReadableStream<Uint8Array>).pipeTo(tcp.writable)
         // One side failing ends the other: the socket's close errors the writable, which cancels the page's readable.
         toIntegration.catch(() => { release().catch(() => {}) })
         toBrowser.catch(() => { release().catch(() => {}) })
         await Promise.allSettled([toIntegration, toBrowser])
         await release()
       }
+      /** One datagram channel, piped the same way: a datagram carries its own far end both ways. */
+      const runDatagrams = async (socket: Parameters<typeof streams.buildUdpSocket>[0], target: { isolation: string }, opened: (ok: boolean, code?: unknown, words?: unknown) => void): Promise<void> => {
+        type Sent = { data: Uint8Array, address: string, port: number, family: 'IPv4' | 'IPv6' }
+        const udp = streams.buildUdpSocket(socket) as unknown as { readable: ReadableStream<Sent>, writable: WritableStream<Sent>, closed: Promise<void>, close: () => Promise<void> }
+        let released: Promise<void> | undefined
+        const release = async (): Promise<void> => { released ??= udp.close().catch(() => {}); await released }
+        const ending = new AbortController()
+        let gone = false
+        // The browser's end of the channel ends both pipes: nothing else ends a channel whose far end stays quiet.
+        const over = (): void => { gone = true; ending.abort() }
+        udp.closed.then(over, over)
+        const stream = await take(async () => await (datagrams as (target: unknown) => Promise<unknown>)(Object.freeze({ isolation: target.isolation })), () => gone, opened)
+        if (stream === undefined) { await release(); return }
+        const plain = new TransformStream<Sent, { data: Uint8Array, address: string, port: number }>({
+          transform: (datagram, controller) => { controller.enqueue({ data: datagram.data, address: datagram.address, port: datagram.port }) }
+        })
+        const toIntegration = udp.readable.pipeThrough(plain, { signal: ending.signal }).pipeTo(stream.writable, { signal: ending.signal })
+        const toBrowser = (stream.readable as ReadableStream<Sent>).pipeTo(udp.writable, { signal: ending.signal })
+        // Either side ending ends the channel.
+        toIntegration.then(release, release).catch(() => {})
+        toBrowser.then(release, release).catch(() => {})
+        await Promise.allSettled([toIntegration, toBrowser])
+        await release()
+      }
       try {
-        tunnel.provide(run as never)
+        tunnel.provide(run as never, datagrams === undefined ? undefined : runDatagrams as never)
       } catch (error) {
         throw revive(error)
       }

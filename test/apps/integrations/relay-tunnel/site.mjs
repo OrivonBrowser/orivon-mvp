@@ -6,12 +6,23 @@ import { connectCapabilities, siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
+/** The loopback ports a relay that carries datagrams binds its channels on, one each. */
+export const DATAGRAM_PORTS = { first: 24610, last: 24629 }
+
 /**
- * @param {{ version?: string, connect?: string[] }} [options] `connect`: the addresses (`host:port`) the tunnel may dial, each declared as a `tcp.connect` pattern; none declares no network kind
+ * @param {{ version?: string, connect?: string[], datagrams?: string[] }} [options] `connect`: the addresses (`host:port`) the tunnel may dial, each declared as a `tcp.connect` pattern; none declares no network kind.
+ *   `datagrams`: the addresses (`host:port`) it may send datagrams to; given, the tunnel carries `udp` and gives an opener of datagram channels
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function relayTunnelSiteFiles ({ version = '1.0.0', connect = [] } = {}) {
+export function relayTunnelSiteFiles ({ version = '1.0.0', connect = [], datagrams = [] } = {}) {
   const files = siteFiles(ROOT)
+  if (datagrams.length > 0) {
+    files['udp.js'] = `window.__datagramPorts = ${String(DATAGRAM_PORTS.first)}\n`
+    files['index.html'] = files['index.html'].replace('<script src="/relay.js">', '<script src="/udp.js"></script>\n<script src="/relay.js">')
+  }
+  const net = connect.length === 0 ? undefined : connectCapabilities(...connect).net
+  const udp = datagrams.length === 0 ? undefined : { bind: { local: [`${String(DATAGRAM_PORTS.first)}-${String(DATAGRAM_PORTS.last)}`] }, send: datagrams }
+  const capabilities = net === undefined && udp === undefined ? undefined : { net: { ...net, ...(udp === undefined ? {} : { udp }) } }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
@@ -22,7 +33,7 @@ export function relayTunnelSiteFiles ({ version = '1.0.0', connect = [] } = {}) 
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
-      integrations: [{ type: 'tunnel', id: 'relay', name: 'Relay tunnel', kinds: ['tcp'], entry: 'index.html', ...(connect.length === 0 ? {} : { capabilities: connectCapabilities(...connect) }) }]
+      integrations: [{ type: 'tunnel', id: 'relay', name: 'Relay tunnel', kinds: udp === undefined ? ['tcp'] : ['tcp', 'udp'], entry: 'index.html', ...(capabilities === undefined ? {} : { capabilities }) }]
     })
   }
 }
