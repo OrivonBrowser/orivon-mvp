@@ -1,7 +1,7 @@
 // A private window held to Nym asks Orivon's servers only: the person's own, which may carry a key that ties the window's lookups to their account, are left out of it. On the Helios package's page
 // (`orivon://integrations/GUI/orivon.helios`) such a window says so, refuses a save of either chain's servers in the page's words and keeps nothing; and a choice found in the page's storage all
 // the same is not asked: the light client asks Orivon's servers, never the fixtures that stand for the person's. An ordinary window is told nothing of the kind. The window is the process the command
-// "Open a private window with Nym" starts (`--orivon-private --orivon-private-tunnel=nym`) over a profile that allowed the package in private windows; the Nym module is the stand-in `e2e-app-routed-nym` uses.
+// "Open a private window with Nym" starts (`--orivon-private --orivon-private-tunnel=nym`) over a profile that allowed the package in private windows; the tunnel is the stand-in of `test/support/stand-in-tunnel.ts`.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-helios-page-held-choice.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../../../../test/app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../../../../test/support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
@@ -45,7 +45,13 @@ it('a private window held to Nym says its servers are Orivon\'s, refuses a save 
   // Each name of Orivon's Gnosis servers reaches the counter through the seam of the integrations' sockets; the person's servers are loopback addresses, which the seam leaves alone.
   const names = hostsOf([...GNOSIS_ENDPOINTS.executionRpcs, GNOSIS_ENDPOINTS.consensusRpc, ...GNOSIS_ENDPOINTS.checkpointBeaconApis])
   const servers = JSON.stringify(Object.fromEntries(names.map((name) => [`${name}:443`, counter.port])))
-  const env = { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_SERVERS: servers }
+  // The tunnel the profile is given, and the held window is held to: a stand-in that reaches nothing.
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-helios-held-e2e-'))
+  cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
+  const configFile = join(dir, 'fake.json')
+  writeFileSync(configFile, JSON.stringify({ failStart: false, log: join(dir, 'fake.log'), targets: {} }))
+  writeFileSync(join(dir, 'fake.log'), '')
+  const env = { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_SERVERS: servers, ...(await standInTunnel(configFile, { cleanups })).env }
 
   // ---- 1. an ordinary window: the page says nothing of a held choice, and the profile allows the package in private windows afterwards ----
   const ordinary = await launchShell({ env })
@@ -53,6 +59,7 @@ it('a private window held to Nym says its servers are Orivon\'s, refuses a save 
   try {
     profile = profileDirOf(ordinary.app) ?? ''
     expect(await waitFor(() => readInstalledEntries(profile).some((entry) => entry.origin === HELIOS_ORIGIN), 60_000), 'the package\'s rows were not added').toBe(true)
+    expect(await waitFor(() => readInstalledEntries(profile).some((entry) => entry.type === 'tunnel'), 60_000), 'the tunnel\'s row was not added').toBe(true)
     const page = await openHeliosPage(ordinary.app, 'gnosis')
     expect(await shownWords(page), 'an ordinary window was told its choice is held').not.toContain(HELD_WORDS)
   } finally {
@@ -64,16 +71,7 @@ it('a private window held to Nym says its servers are Orivon\'s, refuses a save 
   writeFileSync(file, JSON.stringify(record))
 
   // ---- 2. the held window, over that profile ----
-  const dir = mkdtempSync(join(tmpdir(), 'orivon-helios-held-e2e-'))
-  cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
-  const configFile = join(dir, 'fake.json')
-  writeFileSync(configFile, JSON.stringify({ failStart: false, log: join(dir, 'fake.log'), targets: {} }))
-  writeFileSync(join(dir, 'fake.log'), '')
-  const held = await launchShell({ reuseProfile: profile, args: ['--orivon-private', '--orivon-private-tunnel=nym'], env: { ...env, ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile } })
+  const held = await launchShell({ reuseProfile: profile, args: ['--orivon-private', '--orivon-private-tunnel=nym'], env })
   const app: ElectronApplication = held.app
   cleanups.push(async () => { await Promise.all(sites.map(async (site) => { await site.close() })); await closeElectron(app) })
 

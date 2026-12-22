@@ -13,7 +13,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
 import { namedRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/named-site.mjs'
 import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -97,10 +97,6 @@ function siteFiles (label: string, names: Record<string, { host: string, port: n
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-two-tunnels-e2e-'))
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   directA = await host('direct-leak-a')
   directB = await host('direct-leak-b')
   realA = await host('through-a')
@@ -117,8 +113,7 @@ beforeAll(async () => {
   cleanups.push(async () => { for (const hosted of [directA, directB, realA, realB, plain]) await hosted.close(); await rig.close() }, () => { rmSync(dir, { recursive: true, force: true }) })
   const launched = await launchShell({
     env: {
-      ORIVON_TEST_NYM_MODULE: moduleDir,
-      ORIVON_TEST_NYM_FAKE: nymConfig,
+      ...(await standInTunnel(nymConfig, { cleanups })).env,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE_A]: { contenthash: `ipfs://${rig.gateway.roots['a']!}`, owner: SITE_PUBLISHER }, [SITE_B]: { contenthash: `ipfs://${rig.gateway.roots['b']!}`, owner: SITE_PUBLISHER } }),
       ...ipfsGatewayEnv(rig.gateway)
     },
