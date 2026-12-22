@@ -8,9 +8,8 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
 import { referenceCid } from '../../../../packages/swarm/library/reference.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_CODE_MOUNTS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, SITE_TTL_MS, STALE_SERVE_MS, failedLoadingContent, timedOutLoadingContent } from '../sites.js'
-import { whileNodeStarts } from '../../mount-progress.js'
-import type { Sites } from '../sites.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_CODE_MOUNTS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, SITE_TTL_MS, STALE_SERVE_MS, Sites, failedLoadingContent, timedOutLoadingContent } from '../sites.js'
+import { bytesArrived, whileNodeStarts } from '../../mount-progress.js'
 
 /** The mounts that serve anything but a page the person opened may prove at once: the rest of `MAX_CONCURRENT_MOUNTS` is kept for that page. */
 const OTHER_MOUNTS = MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM
@@ -803,12 +802,12 @@ describe('a mount whose content is slow', () => {
         void held.then(() => { resolve(site) })
       })
     }
-    return { registry: new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]), release: () => { release() } }
+    return { registry: new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]), release: () => { release() } }
   }
 
   it('that gives nothing fails when the deadline ends, and says it was time that ran out', async () => {
     vi.useFakeTimers()
-    const sites = new Sites(slow().registry, Date.now, 45_000)
+    const sites = sitesOf(slow().registry, Date.now, 45_000)
     const failed = sites.get('a.eth', P).then(() => undefined, (error: unknown) => error)
     await vi.advanceTimersByTimeAsync(45_000 + 500)
     const error = await failed
@@ -828,9 +827,90 @@ describe('a mount whose content is slow', () => {
         return site
       }
     }
-    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]), Date.now, 45_000)
+    const sites = sitesOf(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]), Date.now, 45_000)
     const mounted = sites.get('a.eth', P)
     await vi.advanceTimersByTimeAsync(60_000)
-    expect((await mounted).site).toBe(site)
+    expect((await mounted).site.root).toBe(site.root)
+  })
+})
+
+describe('a row of the walk inside a slow mount', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  const after = async (ms: number): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }
+  /** `count` arrivals of bytes, ten seconds apart. */
+  async function trickle (count: number): Promise<void> {
+    for (let i = 0; i < count; i++) {
+      await after(10_000)
+      bytesArrived()
+    }
+  }
+  /** A row that does `work` and then has the site, unless its limit ends it first. */
+  function gathererOf (id: string, work: () => Promise<void>): DataGatherer & { readonly asked: () => number } {
+    let asked = 0
+    return {
+      id,
+      supports: () => true,
+      asked: () => asked,
+      mount: async (_name, _records, signal) => await new Promise<MountedSite>((resolve, reject) => {
+        asked++
+        signal?.addEventListener('abort', () => { reject(new ResolutionError('unavailable', 'aborted')) })
+        void work().then(() => { resolve({ ...site, gatherer: id }) })
+      })
+    }
+  }
+  /** The mount of a name with one row, or with a second that would answer at once. */
+  function mounting (first: DataGatherer, second?: DataGatherer): Promise<{ readonly servedBy?: string, readonly error?: unknown }> {
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+    const sources = [rowOf(first), ...(second === undefined ? [] : [rowOf(second, GATEWAYS_ROW_ID)])]
+    const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources })])
+    const sites = sitesOf(registry, Date.now, 45_000, undefined, undefined, undefined, GATEWAYS_ON)
+    return sites.get('a.eth', P).then((mounted) => ({ servedBy: mounted.site.gatherer }), (error: unknown) => ({ error }))
+  }
+  const quick = (): ReturnType<typeof gathererOf> => gathererOf('second', async () => {})
+
+  it('is waited on while bytes arrive, past the time a silent one has', async () => {
+    vi.useFakeTimers()
+    const done = mounting(gathererOf('first', async () => { await trickle(6) }))
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect((await done).servedBy).toBe('first')
+  })
+
+  it('gives way at its share when it is silent', async () => {
+    vi.useFakeTimers()
+    const second = quick()
+    const done = mounting(gathererOf('first', async () => { await new Promise<void>(() => {}) }), second)
+    await vi.advanceTimersByTimeAsync(22_000)
+    expect(second.asked()).toBe(0)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect((await done).servedBy).toBe('second')
+  })
+
+  it('is not dropped for the next row while bytes arrive', async () => {
+    vi.useFakeTimers()
+    const second = quick()
+    const done = mounting(gathererOf('first', async () => { await trickle(4) }), second)
+    await vi.advanceTimersByTimeAsync(41_000)
+    expect((await done).servedBy).toBe('first')
+    expect(second.asked()).toBe(0)
+  })
+
+  it('ends at the hard limit of the mount, whatever still arrives', async () => {
+    vi.useFakeTimers()
+    let ended = false
+    const done = mounting(gathererOf('first', async () => { await trickle(100) })).then((outcome) => { ended = true; return outcome })
+    await vi.advanceTimersByTimeAsync(134_000)
+    expect(ended).toBe(false)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect((await done).error).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('does not pay for the start of its node out of its share', async () => {
+    vi.useFakeTimers()
+    const second = quick()
+    const done = mounting(gathererOf('first', async () => { await whileNodeStarts(after(20_000)); await after(10_000) }), second)
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect((await done).servedBy).toBe('first')
+    expect(second.asked()).toBe(0)
   })
 })

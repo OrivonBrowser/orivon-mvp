@@ -31,7 +31,7 @@ export type { ProgressPost, TunnelOfTable }
 export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-source.js'
 export { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, MAX_MOUNTS_PER_PRINCIPAL, MAX_CONCURRENT_CODE_MOUNTS } from './site-limits.js'
 import { watchMount } from '../mount-progress.js'
-import { MountDeadline } from './mount-deadline.js'
+import { MountDeadline, walkTimeOf } from './mount-deadline.js'
 
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 const ABORT_GRACE_MS = 200
@@ -467,6 +467,7 @@ export class Sites {
       }
     })
     const watch = new MountDeadline(timeoutMs, (afterMs) => { expire(afterMs) })
+    const time = walkTimeOf(watch, ABORT_GRACE_MS)
     const work = this.steps.asLoad(progress, async () => await watchMount(watch, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
       stopped.throwIfAborted()
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
@@ -475,7 +476,7 @@ export class Sites {
       if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
         stage = 'loading its content'
         watch.loadingContent()
-        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
+        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, time, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
@@ -489,6 +490,7 @@ export class Sites {
         order,
         signal: stopped,
         deadlineAt,
+        time,
         progress,
         ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const, ...(fixed.readerCounts !== undefined && { readerCounts: fixed.readerCounts }) }),
         ...(choice.from !== undefined && { prefer: choice.from }),

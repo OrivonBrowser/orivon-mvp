@@ -18,7 +18,12 @@ export async function watchMount<T> (progress: MountProgress, mount: () => Promi
   return await current.run(progress, mount)
 }
 
-hearReceived(() => { current.getStore()?.received() })
+/** Bytes of the content arrived, for the mount under way. */
+export function bytesArrived (): void {
+  current.getStore()?.received()
+}
+
+hearReceived(bytesArrived)
 
 export async function whileNodeStarts<T> (work: Promise<T>): Promise<T> {
   const progress = current.getStore()
