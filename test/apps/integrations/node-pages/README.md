@@ -126,3 +126,6 @@ packet, the integration it brings beside the node (`companion`: its files and de
 explorer it reads, and `node-port/` reads `btc/probe.js` and `local-node/node.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
 
 **What it must never import.** Anything under `src/`.
+
+**`sepolia/` and `sepolia-site.mjs`.** A node that answers `SEPOLIA_NET_0_1`, a code only the browser's own calls reach. The block number and a
+broadcast go to the service named in its configuration, over the node's own connection; every other reading is a fixed value.
