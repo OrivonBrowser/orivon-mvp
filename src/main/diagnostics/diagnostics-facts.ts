@@ -374,7 +374,7 @@ const EARLIER_LIGHT_CLIENT_SWITCHES: readonly SettingKey[] = ['web3.lightClient'
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
-  'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
+  'network.route.kind', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers') && !EARLIER_LIGHT_CLIENT_SWITCHES.includes(key))
 ]
 

@@ -22,7 +22,7 @@ import type { RouteStore } from './route-store.js'
 import type { TunnelKind } from './route-state.js'
 import type { ActiveTunnel, InstalledTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
 import { tunnelKeyOfTarget, tunnelTarget } from './tunnel-targets.js'
-import { defaultTunnelOfBuild, principalOfKey, SHARED_INSTALLED_KEY } from './tunnel-keys.js'
+import { defaultTunnelOfBuild, isBuildTunnel, principalOfKey, SHARED_INSTALLED_KEY } from './tunnel-keys.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 
 /** Which hosts a move of the route ends: those that hold a call handed for a tunnel, or every one that runs. */
@@ -139,7 +139,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   let thirdParty: ThirdPartyTunnels | undefined
   /** The tunnels that are on, as the routes read them: changed only together with the hub being told, so the two always agree. */
   let up: readonly InstalledTunnel[] = []
-  /** The integration the shared installed key stands for when nothing recorded one: the first one on, in the person's order, never another after it; written down once something is kept under that key. */
+  /** The integration the shared installed key stands for when nothing recorded one: the first one on that the person added, in their order, never another after it; written down once something is kept under that key. */
   let sharedHolder: string | undefined
   const principalFor = (which: TunnelKind): string | undefined => which === SHARED_INSTALLED_KEY ? principalOfKey(which) ?? sharedHolder : principalOfKey(which)
   const onTunnel = (which: TunnelKind): InstalledTunnel | undefined => {
@@ -148,7 +148,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   }
   const claimShared = (tunnels: readonly InstalledTunnel[]): void => {
     if (principalFor(SHARED_INSTALLED_KEY) !== undefined) return
-    sharedHolder = tunnels[0]?.principal
+    sharedHolder = tunnels.find((tunnel) => !isBuildTunnel(tunnel.principal))?.principal
     if (sharedHolder !== undefined) options.store.recordShared(sharedHolder)
   }
   const targetOf = (which: TunnelKind): RouteTarget | undefined => {

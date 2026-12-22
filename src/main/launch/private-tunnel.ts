@@ -4,7 +4,7 @@ import { entriesOf, BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readInstalledEntries } from '../integrations/registry-store.js'
 import type { TunnelKind } from '../route/route-state.js'
-import { SHARED_INSTALLED_KEY, SOCKS5_KEY, ownKeyOf, principalOfKey, tunnelKeyOf } from '../route/tunnel-keys.js'
+import { SHARED_INSTALLED_KEY, SOCKS5_KEY, isBuildTunnel, ownKeyOf, principalOfKey, tunnelKeyOf } from '../route/tunnel-keys.js'
 
 const installedTunnels = (dir: string): readonly IntegrationEntry[] =>
   entriesOf(readInstalledEntries(dir), 'tunnel', BROWSER_SCOPE).filter((row) => !row.builtIn && row.principal !== undefined && row.state !== 'off')
@@ -30,6 +30,6 @@ export function tunnelToOpen (dir: string, kind: TunnelKind): TunnelKind | null 
   const first = installedTunnels(dir)[0]
   if (kind === SOCKS5_KEY) return first?.principal === undefined ? null : ownKeyOf(first.principal)
   if (kind !== SHARED_INSTALLED_KEY) return kind
-  const principal = principalOfKey(kind) ?? first?.principal
+  const principal = principalOfKey(kind) ?? installedTunnels(dir).find((row) => row.principal !== undefined && !isBuildTunnel(row.principal))?.principal
   return principal === undefined ? kind : ownKeyOf(principal)
 }

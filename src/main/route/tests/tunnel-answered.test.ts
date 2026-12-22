@@ -1,12 +1,14 @@
 // Which tunnels have carried a response back, and who is told the first time: each route once, the routes read by a host that starts, and the route a front answers for.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { answeredRouteOf, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, DIRECT_PROFILE_ORIGIN } from '../route-hub.js'
+import { answeredRouteOf, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, DIRECT_PROFILE_ORIGIN, profileOrigin } from '../route-hub.js'
 import { isAnsweredRoute } from '../../../protocols/verifier-host/protocol.js'
 import { knownTunnels } from '../tunnel-keys.js'
 import { isTunnelKind } from '../route-state.js'
 import { isTunnelRoute } from '../../../protocols/verifier-host/tunnel-routes.js'
 import { forgetTunnelAnswered, noteTunnelAnswered, onTunnelAnswered, onTunnelForgotten, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
+
+const NYM_PROFILE_ORIGIN = profileOrigin('nym')
 
 afterEach(() => { resetTunnelsAnswered() })
 

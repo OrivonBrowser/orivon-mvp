@@ -1,6 +1,6 @@
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
-import { tunnelKeyOf } from '../../route/tunnel-keys.js'
+import { principalOfKey, tunnelKeyOf } from '../../route/tunnel-keys.js'
 import type { TunnelView } from '../../route/tunnel-view.js'
 
 // Installed tunnels as the registry holds them, and the rows a page is given of the tunnels, for the tests of the tunnel popup.
@@ -15,6 +15,10 @@ export const tunnelEntry = (principal: string, name: string, state: 'on' | 'off'
 
 export const TOR_ENTRY = tunnelEntry(TOR_PRINCIPAL, 'Tor')
 export const RELAY_ENTRY = tunnelEntry(RELAY_PRINCIPAL, 'Relay')
+
+/** The tunnel the build's packet list carries over under the key `nym`: an installed row like any other. */
+export const NYM_PRINCIPAL = principalOfKey('nym') ?? ''
+export const NYM_ENTRY = tunnelEntry(NYM_PRINCIPAL, 'Nym')
 
 export const NYM_VIEW: TunnelView = { key: 'nym', name: 'Nym', state: 'idle', connections: 0 }
 export const PROXY_VIEW: TunnelView = { key: 'socks5', name: 'Your proxy', state: 'idle', connections: 0 }

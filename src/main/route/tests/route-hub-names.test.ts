@@ -10,10 +10,12 @@ import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { FrontRefusal } from '../front.js'
 import type { FrontTarget, RouteFront } from '../front.js'
-import { askRouteOfIdentity, createRouteHub, DIRECT_PROFILE_ORIGIN, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
+import { askRouteOfIdentity, createRouteHub, DIRECT_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, profileOrigin } from '../route-hub.js'
 import type { RouteHub, RouteHubOptions } from '../route-hub.js'
 import type { TunnelKind } from '../route-state.js'
 import { RouteStore } from '../route-store.js'
+
+const NYM_PROFILE_ORIGIN = profileOrigin('nym')
 
 const APP = 'https://app.example'
 const SITE = 'https://site.example'

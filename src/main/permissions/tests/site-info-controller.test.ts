@@ -1,5 +1,3 @@
-import { NYM_TARGET } from '../../route/nym-provider.js'
-import { NYM_SWITCHED_OFF } from '../../route/nym-subsystem.js'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +14,10 @@ import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
 import type { InstalledExtension } from '../../extensions/registry.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
 import { setCookieMirrorStatusSource } from '../../route/cookie-mirror/mirror-status.js'
+import { NYM_ENTRY, NYM_PRINCIPAL, tunnelEntry } from './tunnel-fixtures.test-helpers.js'
+
+/** Where a route through the tunnel kept under `nym` points, as the fakes here tell one apart. */
+const NYM_TARGET = { host: 'nym.invalid', port: 0 }
 
 const OTHER = 'https://not-a-real-origin.invalid'
 
@@ -83,7 +85,7 @@ function fakeLoader (overrides: Partial<Loader> = {}): Loader {
 describe('createSiteInfoController -- the route of a routed app', () => {
   const routesWith = (state: string, proxy: unknown = { host: '127.0.0.1', port: 9050 }): SubsystemContext['routes'] => {
     const kind = proxy === NYM_TARGET ? 'nym' : 'socks5'
-    return ({ hub: { state: () => state, isRouted: () => state !== 'off', kindOf: () => state === 'off' ? undefined : kind, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined }, routeSwitch: { blockedFor: () => undefined, noticeFor: () => 'nym' }, store: { stateOf: () => undefined, entries: () => [] }, defaultKind: () => kind, activeTunnel: () => undefined, proxy: () => proxy, targetOf: () => ({ host: '127.0.0.1', port: 9050 }), nym: { state: () => ({ state: 'connecting' }) } }) as unknown as SubsystemContext['routes']
+    return ({ hub: { state: () => state, isRouted: () => state !== 'off', kindOf: () => state === 'off' ? undefined : kind, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined }, routeSwitch: { blockedFor: () => undefined, noticeFor: () => 'nym' }, store: { stateOf: () => undefined, entries: () => [] }, defaultKind: () => kind, activeTunnel: () => undefined, proxy: () => proxy, targetOf: () => ({ host: '127.0.0.1', port: 9050 }) }) as unknown as SubsystemContext['routes']
   }
 
   it('carries the state of the app\'s route, so the popover can say where its traffic goes and when the tunnel is not answering', async () => {
@@ -93,16 +95,9 @@ describe('createSiteInfoController -- the route of a routed app', () => {
     }
   })
 
-  it('carries what Nym is doing when the app leaves through Nym, and not when it leaves through an address', async () => {
-    const onNym = { ...ctxWith(createBroker(baseDeps())), routes: routesWith('ok', NYM_TARGET) } as unknown as SubsystemContext
-    expect((await createSiteInfoController(onNym, NO_TRUST).siteInfoFor(OTHER)).nym).toEqual({ state: 'connecting' })
-    const onAddress = { ...ctxWith(createBroker(baseDeps())), routes: routesWith('ok') } as unknown as SubsystemContext
-    expect('nym' in await createSiteInfoController(onAddress, NO_TRUST).siteInfoFor(OTHER)).toBe(false)
-  })
-
   it('says a private window is held to Nym, and refuses to switch a website off or to the other tunnel in it', async () => {
     const choose = vi.fn(async () => {})
-    const held = { ...ctxWith(createBroker(baseDeps())), privateTunnel: 'nym', routes: { ...routesWith('ok', NYM_TARGET), routeSwitch: { blockedFor: () => undefined, noticeFor: () => undefined, choose } } } as unknown as SubsystemContext
+    const held = { ...ctxWith(createBroker(baseDeps())), integrations: { entries: () => [NYM_ENTRY] }, privateTunnel: 'nym', routes: { ...routesWith('ok', NYM_TARGET), routeSwitch: { blockedFor: () => undefined, noticeFor: () => undefined, choose } } } as unknown as SubsystemContext
     const controller = createSiteInfoController(held, NO_TRUST)
     expect((await controller.siteInfoFor(OTHER)).tunnelHeld).toBe('nym')
     expect(await controller.setTunnel(OTHER, null)).toBe(false)
@@ -587,13 +582,13 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
   }
   function routesFor (options: Options = {}): SubsystemContext['routes'] {
     return {
+      installed: options.nymOff === true ? [tunnelEntry(NYM_PRINCIPAL, 'Nym', 'off')] : [NYM_ENTRY],
       hub: { state: () => options.via === undefined ? 'off' : 'ok', isRouted: () => options.via !== undefined, kindOf: () => options.via, unreadable: () => options.unreadable === true, isEverywhere: () => options.everywhere === true, profileFor: () => undefined },
       store: { stateOf: () => options.own === true ? options.via ?? 'off' : undefined, entries: () => options.entries ?? [] },
       defaultKind: () => options.defaultKind ?? 'socks5',
       targetOf: (kind: string) => kind === 'socks5' && options.blocked?.socks5 === 'no-proxy' ? undefined : { host: '127.0.0.1', port: 9050 },
       activeTunnel: () => undefined,
       controller: { tunnelOf: () => options.sessionKind },
-      nym: { state: () => options.nymOff === true ? { state: 'unavailable', cause: 'other', reason: NYM_SWITCHED_OFF } : { state: 'off' } },
       routeSwitch: {
         blockedFor: (_origin: string, kind: 'nym' | 'socks5') => options.blocked?.[kind],
         noticeFor: (_origin: string, kind: 'nym' | 'socks5' | null) => options.notices?.[kind ?? 'none'],
@@ -602,12 +597,12 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
     } as unknown as SubsystemContext['routes']
   }
   const controllerWith = (routes: SubsystemContext['routes'], trust: SiteTrustSources = NO_TRUST, proxy?: ProxySetup, privateTunnel: 'nym' | null = null) =>
-    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes, privateTunnel } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
+    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes, privateTunnel, integrations: { entries: () => (routes as unknown as { installed?: unknown[] } | undefined)?.installed ?? [NYM_ENTRY] } } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
   const AS_APP: SiteTrustSources = { ...NO_TRUST, isOriginServedFromCacheSync: () => true }
 
   it('offers both tunnels for an ordinary website, with nothing chosen and what the popover needs to ask first', async () => {
     const info = await controllerWith(routesFor({ notices: { nym: 'nym', socks5: 'socks5' } })).siteInfoFor(SITE)
-    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, nodeOnly: false, unreadable: false, defaultKind: 'socks5', tunnels: [expect.objectContaining({ key: 'nym', name: 'Nym' }), expect.objectContaining({ key: 'socks5', name: 'Your proxy' })], proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
+    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, nodeOnly: false, unreadable: false, defaultKind: 'socks5', tunnels: [expect.objectContaining({ key: 'socks5', name: 'Your proxy' }), expect.objectContaining({ key: 'nym', name: 'Nym' })], proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
   })
 
   it('says which tunnel the site goes through, whether that is its own choice or the default, and names the direct profile when giving the tunnel up would move it there', async () => {
@@ -638,7 +633,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
 
   it('says why a tunnel cannot be chosen: the proxy has no address, Nym is switched off, an app\'s files are not held here', async () => {
     expect((await controllerWith(routesFor({ blocked: { socks5: 'no-proxy' } })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ socks5: 'no-proxy' })
-    expect((await controllerWith(routesFor({ nymOff: true })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'off' })
+    expect((await controllerWith(routesFor({ nymOff: true, via: 'nym' })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'off' })
     expect((await controllerWith(routesFor({ blocked: { nym: 'not-cached', socks5: 'not-cached' } }), AS_APP).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'not-kept', socks5: 'not-kept' })
     expect((await controllerWith(routesFor({ unreadable: true, via: 'nym' })).siteInfoFor(SITE)).tunnel?.unreadable).toBe(true)
   })
@@ -659,10 +654,9 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
 
   it('names the tunnel the site goes through when it is not the one chosen for the browser, and asks what Nym is doing for it', async () => {
     const info = await controllerWith(routesFor({ via: 'nym', own: true, defaultKind: 'socks5' })).siteInfoFor(SITE)
-    expect(info).toMatchObject({ tunnelKind: 'nym', nym: { state: 'off' } })
+    expect(info).toMatchObject({ tunnelKind: 'nym' })
     const proxied = await controllerWith(routesFor({ via: 'socks5', own: true, defaultKind: 'nym' })).siteInfoFor(SITE)
     expect(proxied.tunnelKind).toBe('socks5')
-    expect('nym' in proxied).toBe(false)
   })
 
   it('marks an address of a scheme whose integration reaches a node, with its name, and no other name or address', async () => {
@@ -715,7 +709,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
     const info = await controller.siteInfoFor(SITE)
     const adopted = controller.inSession(info, {})
     expect(adopted.tunnel).toMatchObject({ via: 'nym', following: false, fixed: 'opened', notices: {} })
-    expect(adopted).toMatchObject({ tunnelKind: 'nym', route: 'idle', nym: { state: 'off' } })
+    expect(adopted).toMatchObject({ tunnelKind: 'nym', route: 'idle' })
   })
 
   it('says a page is not on its tunnel yet when its session is not pointed at one, instead of showing the tunnel it will have', async () => {
@@ -755,7 +749,7 @@ describe('createSiteInfoController -- the proxy set from the menu', () => {
   }) as unknown as SubsystemContext['routes']
   const setup = (over: Partial<ProxySetup> = {}): ProxySetup => ({ address: () => '127.0.0.1:9050', save: vi.fn(() => 'ok' as const), test: vi.fn(async () => ({ ok: true as const, authentication: 'none' as const })), ...over })
   const controller = (rt: SubsystemContext['routes'], proxy: ProxySetup, privateTunnel: 'nym' | null = null, trust: SiteTrustSources = NO_TRUST) =>
-    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes: rt, privateTunnel } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
+    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes: rt, privateTunnel, integrations: { entries: () => [NYM_ENTRY] } } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
 
   it('carries the saved address and how many sites and apps go through the proxy now', async () => {
     const entries = [['https://a.example', 'socks5'], ['https://b.example', 'socks5'], ['https://c.example', 'nym'], ['https://d.example', 'off'], ['https://e.example', 'socks5']] as const

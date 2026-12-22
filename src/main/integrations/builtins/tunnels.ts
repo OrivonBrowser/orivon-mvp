@@ -4,7 +4,7 @@
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, entriesOf, findEntry } from '../../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../../integrations/registry-model.js'
-import { SHARED_INSTALLED_KEY, SOCKS5_KEY, principalOfKey, tunnelKeyOf } from '../../route/tunnel-keys.js'
+import { SHARED_INSTALLED_KEY, SOCKS5_KEY, isBuildTunnel, principalOfKey, tunnelKeyOf } from '../../route/tunnel-keys.js'
 import { ORIVON_MARK } from './marks.js'
 
 export const SOCKS5_ID = 'builtin:socks5'
@@ -25,8 +25,8 @@ export function installedTunnelsOn (entries: readonly IntegrationEntry[]): reado
 export function defaultTunnelRow (entries: readonly IntegrationEntry[], kind: unknown): IntegrationEntry | undefined {
   if (kind === SOCKS5_KEY) return findEntry(entries, { id: SOCKS5_ID, key: BROWSER_SCOPE })
   const on = installedTunnelsOn(entries)
-  // While no tunnel is known by the shared key, the first one on answers to it, as the routes read it.
-  if (kind === SHARED_INSTALLED_KEY && principalOfKey(SHARED_INSTALLED_KEY) === undefined) return on[0]
+  // While no tunnel is known by the shared key, the first one on that the person added answers to it, as the routes read it.
+  if (kind === SHARED_INSTALLED_KEY && principalOfKey(SHARED_INSTALLED_KEY) === undefined) return on.find((row) => row.principal !== undefined && !isBuildTunnel(row.principal))
   return on.find((row) => row.principal !== undefined && tunnelKeyOf(row.principal) === kind)
 }
 

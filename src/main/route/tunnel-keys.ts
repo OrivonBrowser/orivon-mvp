@@ -71,6 +71,9 @@ export function ownKeyOf (principal: Principal): TunnelKind {
   return buildTunnels().find((tunnel) => tunnel.principal === principal)?.key ?? `t-${digest(principal)}`
 }
 
+/** Whether the build's list carries `principal` over under a key of its own: such a tunnel never stands for the shared installed key, which names one a person added. */
+export const isBuildTunnel = (principal: Principal): boolean => buildTunnels().some((tunnel) => tunnel.principal === principal)
+
 /** The tunnel integration `key` stands for, when one is known by it. Undefined for the person's own address and for a key nobody answers to. */
 export function principalOfKey (key: TunnelKind): Principal | undefined {
   if (key === SOCKS5_KEY) return undefined
