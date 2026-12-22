@@ -67,8 +67,8 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
   it('gives its client lane names of its own, so it and the mainnet client of one route are told apart', async () => {
     const factory = plugIn()
     vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
-    const gnosisFetch = vi.fn(async () => new Response('gnosis'))
-    const mainnetFetch = vi.fn(async () => new Response('mainnet'))
+    const gnosisFetch = vi.fn(async () => new Response('"gnosis"'))
+    const mainnetFetch = vi.fn(async () => new Response('"mainnet"'))
     const gnosis = startHeliosLightClient(GNOSIS, gnosisFetch as never, () => {}, 'direct', undefined, async () => FRESH)
     const mainnet = startHeliosLightClient(MAINNET, mainnetFetch as never, () => {})
     await settled(gnosis, 'synced')
@@ -78,9 +78,9 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     const names = (vi.mocked(createHeliosProvider).mock.calls[0] as unknown as [ClientOptions])[0]
     expect(names.consensusRpc).toBe('https://direct-consensus.orivon.invalid')
     // Each lane's requests leave by its own client's fetch, to its own client's servers.
-    expect(await (await globalThis.fetch(new Request(`${given.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('gnosis')
+    expect(await (await globalThis.fetch(new Request(`${given.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('"gnosis"')
     expect(gnosisFetch).toHaveBeenCalledWith('https://gnosis-beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
-    expect(await (await globalThis.fetch(new Request(`${names.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('mainnet')
+    expect(await (await globalThis.fetch(new Request(`${names.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('"mainnet"')
     expect(mainnetFetch).toHaveBeenCalledWith('https://beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
   })
 
@@ -116,31 +116,17 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     expect(factory).not.toHaveBeenCalled()
   })
 
-  it('answers a read that waits for the first sync with the reason at once when the start fails, if the pace says so, and tries again behind it', async () => {
+  it('answers a read that waits for the first sync with the reason at once when the start fails, and tries again behind it', async () => {
     const factory = plugIn()
     let asked = 0
     const renewal = async (): Promise<string | undefined> => (++asked === 1 ? undefined : FRESH)
-    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 20_000, startAfterMs: 0, releaseOnFailure: true }, renewal)
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 20_000, startAfterMs: 0 }, renewal)
     const read = client.provider.request({ method: 'eth_blockNumber' }).catch((error: unknown) => error)
     expect(String(await read)).toContain('Helios failed: no recent Gnosis Chain checkpoint could be fetched')
     expect(factory).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(5_000)
     await settled(client, 'synced')
     expect(factory).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps a read waiting through a failed start when the pace does not say to release it', async () => {
-    plugIn()
-    let asked = 0
-    const renewal = async (): Promise<string | undefined> => (++asked === 1 ? undefined : FRESH)
-    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 20_000, startAfterMs: 0 }, renewal)
-    let settledRead = false
-    const read = client.provider.request({ method: 'eth_chainId' }).then(() => { settledRead = true }, () => { settledRead = true })
-    await vi.advanceTimersByTimeAsync(500)
-    expect(settledRead).toBe(false)
-    await vi.advanceTimersByTimeAsync(20_000)
-    await read
-    expect(settledRead).toBe(true)
   })
 
   it('still starts a mainnet client from the host\'s checkpoint when the renewal gives none', async () => {

@@ -21,11 +21,12 @@ import { lendPublishingCarry } from './lend-publishing-carry.js'
 import type { KeptNamesOwners } from './kept-names-carry.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
+import { clockLeadValues } from '../../../main/verifier/node-clock.js'
 import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
 import { IPFS_PINNING_DECLARATION_ID } from '../pinning/declaration.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { IPFS_NODE_DECLARATION_ID, NODE_API_PORT } from '../node/declaration.js'
-import { configureIpfsNode, lendIpfsNode } from './node-subsystem.js'
+import { configureIpfsNode, ipfsNode, lendIpfsNode } from './node-subsystem.js'
 import { ipfsGatewaysOn, ipfsNodeRowUsed } from './node-rows.js'
 import { installNodeSettings } from './node-settings/install-node-settings.js'
 import type { EarlierSetting } from './node-settings/node-settings.js'
@@ -71,16 +72,18 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   const node = integrationPrincipal(originOf(IPFS_PACKET), IPFS_NODE_DECLARATION_ID)
   publishing.install(IPFS_PACKET.name)
   // The relay is the person's setting, and the router's port is a way only while the node's integration holds its grant, read from the broker when the report is made, as the broker starts after the standards.
-  publishing.follow({ relaySet: () => Object.keys(relayOptions(settings.publishRelay())).length > 0, portOpens: () => node !== null && (ctx.broker?.app.heldSync(node, 'tcp.router') ?? true), apiPort: () => node === null ? undefined : apiPortWordOf(portHolderOf(ctx.broker?.app, node, NODE_API_PORT)) })
+  publishing.follow({ relaySet: () => Object.keys(relayOptions(settings.publishRelay())).length > 0, portOpens: () => node !== null && (ctx.broker?.app.heldSync(node, 'tcp.router') ?? true), apiPort: () => node === null ? undefined : apiPortWordOf(portHolderOf(ctx.broker?.app, node, NODE_API_PORT)), node: () => ipfsNode.state() })
   // The pinning page says whether a service is set, and how its own setup calls ended, through the door its host is lent.
   const pinned = integrationPrincipal(originOf(IPFS_PACKET), IPFS_PINNING_DECLARATION_ID)
   pinning.install(`${IPFS_PACKET.name}-pinning`)
   if (pinned !== null) lendHostReport(pinned, pinning.take)
   const report = installNodeReport({ settings: () => settings, publishing, ...(node !== null && { withdrawRouter: async () => { await ctx.broker?.revokePersisted(node, 'tcp.router') } }) })
   if (node !== null) lendHostReport(node, report.take)
+  // The node's page and the reader's page judge records by the time the browser was told, and the node's own clock is moved by it.
+  if (node !== null) lendHostValues(node, clockLeadValues)
   // The reader's page asks a name service for an IPNS record only while the person's lookup-service switch is on: it reads the switch from the values its host is lent, which is what the node's page last reported.
   const reader = integrationPrincipal(originOf(IPFS_PACKET), IPFS_DECLARATION_ID)
-  if (reader !== null) lendHostValues(reader, () => ({ [LOOKUP_SERVICE_VALUE]: settings.lookupService() ? LOOKUP_ON : LOOKUP_OFF }))
+  if (reader !== null) lendHostValues(reader, () => ({ [LOOKUP_SERVICE_VALUE]: settings.lookupService() ? LOOKUP_ON : LOOKUP_OFF, ...clockLeadValues() }))
   // The names sites kept put again, which an earlier version wrote in the profile, are moved into the node's page under the id each site carries now.
   if (node !== null && inputs.folder !== undefined && !inputs.isPrivate && inputs.keptNamesOwners !== undefined) lendKeptNamesCarry({ folder: inputs.folder, principal: node, ...inputs.keptNamesOwners })
   // Who made a lasting address in the node, which an earlier version wrote in the profile, is moved the same way: every id of each principal is recorded for the page, and the ids a Delete owed it are offered.

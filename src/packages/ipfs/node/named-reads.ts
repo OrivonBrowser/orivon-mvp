@@ -260,7 +260,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
       const read = async (url: string, init: RequestInit): Promise<Response> => await deps.node.send(url, { ...init, headers: { ...init.headers, ...ready.headers } })
       try {
         // Only the node is asked: a name service would learn which name a page looked for, and is not the node's own network.
-        const record = await resolveIpnsKey(name, read, { pool, nameServices: [] }, deps.sequences, { blockTimeoutMs: RECORD_WAIT_MS, recordTimeoutMs: RECORD_WAIT_MS, hedgeDelayMs: DEFAULT_LIMITS.hedgeDelayMs }, signal, () => {})
+        const record = await resolveIpnsKey(name, read, { pool, nameServices: [], ...(deps.node.now !== undefined && { now: deps.node.now }) }, deps.sequences, { blockTimeoutMs: RECORD_WAIT_MS, recordTimeoutMs: RECORD_WAIT_MS, hedgeDelayMs: DEFAULT_LIMITS.hedgeDelayMs }, signal, () => {})
         const validUntil = endOf(record.validUntil)
         if (validUntil === undefined) return fail('unverifiable', 'the record names no end the browser can read')
         return { ok: true, answer: { state: 'found', record: record.bytes, value: record.value, ...sequenceOf(record.sequence), validUntil } }

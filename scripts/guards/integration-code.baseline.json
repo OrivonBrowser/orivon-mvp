@@ -49,7 +49,7 @@
     "src/loader/manifest/domain.ts": 1,
     "src/loader/manifest/integration-values.ts": 6,
     "src/loader/name-update.ts": 2,
-    "src/loader/serve/content-type.ts": 2,
+    "src/loader/serve/content-type.ts": 1,
     "src/main/agent-floor/address-keys.ts": 13,
     "src/main/agent-floor/plan-card.ts": 1,
     "src/main/agent-floor/read-calls.ts": 45,

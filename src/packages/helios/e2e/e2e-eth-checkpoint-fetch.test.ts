@@ -1,9 +1,11 @@
-// A release whose own checkpoint has aged out renews it at run time: opening a .eth name asks two beacon servers for
-// the finalized block, uses the first block of its epoch if they agree on it and the first server serves its bootstrap,
-// and the Helios package's page says where the checkpoint came from. When they disagree it is not used, the page says why,
-// and the servers are not asked again for a while. The beacon servers are two loopback fixtures the test build lends the
-// page (`orivonIntegration.testValue`), with the age the release's checkpoint is taken to be (30 days); the spec reads
-// what the page says of its checkpoint through the host seam's call of the page's `orivonHeliosCheckpoint`.
+// A release whose own checkpoint has aged out renews it at run time: opening a .eth name asks two beacon servers and a
+// checkpoint server, uses the first block of the finalized epoch when two of them name it and none says otherwise, the
+// first beacon server serving its bootstrap, and the Helios package's page says where the checkpoint came from. A server
+// that refuses connections or limits how often a block root is asked does not stop it. When they disagree it is not used,
+// the page says why, and the servers are not asked again for a while. With the servers' time an hour ahead of this
+// computer's, the checkpoint is judged by theirs and a bug report says so. The servers are loopback fixtures the test build
+// lends the page (`orivonIntegration.testValue`), with the age the release's checkpoint is taken to be (30 days); the spec
+// reads what the page says of its checkpoint through the host seam's call of the page's `orivonHeliosCheckpoint`.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
@@ -15,6 +17,7 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { CheckpointReading } from '../integration/checkpoints.js'
 import { READING_GLOBAL, TEST_VALUE_NAME } from '../integration/test-seam.js'
 import { seamRaw } from '../../../../test/integrations/channel-support.js'
+import { reportStatingTheClock } from './helios-page-support.js'
 import type { ElectronApplication } from 'playwright'
 
 afterAll(async () => {
@@ -26,25 +29,56 @@ const ROOT_A = `0x${'a'.repeat(64)}`
 const ROOT_B = `0x${'b'.repeat(64)}`
 const HEADER_PATH = '/eth/v1/beacon/headers/finalized'
 const ROOT_HEAD = `0x${'e'.repeat(64)}`
+const ROOT_EARLIER = `0x${'c'.repeat(64)}`
 
 interface Beacon { readonly server: Server, readonly origin: string, readonly seen: string[] }
 
+/** How far the beacon servers' time is ahead of this computer's in the last case: what a computer an hour behind sees. */
+const HOUR_AHEAD_MS = 3_600_000
+
+interface Behaviour {
+  /** The server's clock is this far ahead of this computer's (its `Date` header says so). */
+  readonly aheadMs?: number
+  /** How old the finalized head is. */
+  readonly behindSeconds?: number
+  /** A checkpoint server: a block root without `0x`, and nothing else. */
+  readonly rootOnly?: true
+  /** Only the block of the epoch before the finalized one can be bootstrapped from. */
+  readonly newestUnserved?: true
+  /** One block-root request is answered, the rest refused with 429, as one public server does. */
+  readonly limitsBlockRoots?: true
+}
+
 /**
  * A beacon server whose finalized head is the last slot of an epoch about an hour before now, and whose block at that
- * epoch's first slot is `root`, served as a bootstrap too. It records the paths asked; anything else is a 404.
+ * epoch's first slot, and at the one before, is `root`, served as a bootstrap too. It records the paths asked; anything
+ * else is a 404.
  */
-async function startBeacon (root: string): Promise<Beacon> {
+async function startBeacon (root: string, behaviour: Behaviour = {}): Promise<Beacon> {
+  const { aheadMs = 0, behindSeconds = 3600 } = behaviour
   const seen: string[] = []
-  const head = Math.floor((Date.now() / 1000 - 3600 - GENESIS_SECONDS) / 12) | 31
+  const head = Math.floor(((Date.now() + aheadMs) / 1000 - behindSeconds - GENESIS_SECONDS) / 12) | 31
   const first = head - 31
-  const answers = new Map<string, unknown>([
-    ['/eth/v1/beacon/headers/finalized', { execution_optimistic: false, finalized: true, data: { root: ROOT_HEAD, canonical: true, header: { message: { slot: String(head) } } } }],
-    [`/eth/v1/beacon/blocks/${String(first)}/root`, { execution_optimistic: false, finalized: true, data: { root } }],
-    [`/eth/v1/beacon/light_client/bootstrap/${root}`, { version: 'fulu', data: { header: { beacon: { slot: String(first) } } } }]
-  ])
+  const header = (at: string, slot: number): unknown => ({ execution_optimistic: false, finalized: true, data: { root: at, canonical: true, header: { message: { slot: String(slot) } } } })
+  const answers = new Map<string, unknown>(behaviour.rootOnly === true ? [] : [[HEADER_PATH, header(ROOT_HEAD, head)]])
+  const blocks: Array<{ slot: number, block: string, served: boolean }> = behaviour.newestUnserved === true
+    ? [{ slot: first, block: root, served: false }, { slot: first - 32, block: ROOT_EARLIER, served: true }]
+    : [{ slot: first, block: root, served: true }]
+  for (const { slot, block, served } of blocks) {
+    answers.set(`/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root: behaviour.rootOnly === true ? block.slice(2) : block } })
+    if (behaviour.rootOnly === true) continue
+    answers.set(`/eth/v1/beacon/headers/${String(slot)}`, header(block, slot))
+    if (served) answers.set(`/eth/v1/beacon/light_client/bootstrap/${block}`, { version: 'fulu', data: { header: { beacon: { slot: String(slot) } } } })
+  }
+  let blockRoots = 0
   const server = createServer((request, response) => {
     const url = request.url ?? ''
     seen.push(url)
+    response.setHeader('date', new Date(Date.now() + aheadMs).toUTCString())
+    if (behaviour.limitsBlockRoots === true && url.endsWith('/root') && ++blockRoots > 1) {
+      response.writeHead(429, { 'content-type': 'application/json' }).end('{"message":"rate limited"}')
+      return
+    }
     const answer = answers.get(url)
     if (answer === undefined) response.writeHead(404, { 'content-type': 'application/json' }).end('{"message":"not found"}')
     else response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
@@ -55,8 +89,8 @@ async function startBeacon (root: string): Promise<Beacon> {
 
 const HELIOS_PRINCIPAL = integrationPrincipal('https://helios.orivon.eth', 'helios') as string
 
-async function launch (beacons: readonly Beacon[]): Promise<ElectronApplication> {
-  const lent = JSON.stringify({ beaconApis: beacons.map((b) => b.origin), shippedCheckpointAgeDays: 30 })
+async function launch (beacons: readonly Beacon[], checkpointServers: readonly Beacon[] = []): Promise<ElectronApplication> {
+  const lent = JSON.stringify({ beaconApis: beacons.map((b) => b.origin), checkpointRootApis: checkpointServers.map((b) => b.origin), shippedCheckpointAgeDays: 30 })
   return await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
@@ -78,30 +112,68 @@ async function readingOf (app: ElectronApplication): Promise<CheckpointReading |
   }
 }
 
-it('fetches a checkpoint from two beacon servers that agree, uses it, and says where it came from', async () => {
+it('fetches a checkpoint from servers that agree, uses it, and says where it came from', async () => {
   await runPhase('checkpoint-fetch-agree', async (check) => {
     const a = await startBeacon(ROOT_A)
     const b = await startBeacon(ROOT_A)
+    const c = await startBeacon(ROOT_A, { rootOnly: true })
     let app: ElectronApplication | undefined
     try {
-      app = await launch([a, b])
+      app = await launch([a, b], [c])
       await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
-      check('no beacon server is asked before a .eth name is needed', a.seen.length === 0 && b.seen.length === 0)
+      check('no beacon server is asked before a .eth name is needed', a.seen.length === 0 && b.seen.length === 0 && c.seen.length === 0)
       await openEthAddress(app, 'checkpoint-fetch.eth')
-      const asked = await waitFor(() => a.seen.length === 3 && b.seen.length === 2, 20_000)
-      check(`both servers are asked for the finalized header and for the block at the epoch's first slot, and only the first for its bootstrap (${a.seen.join(',')} ${b.seen.join(',')})`, asked && a.seen[0] === HEADER_PATH && b.seen[0] === HEADER_PATH && /^\/eth\/v1\/beacon\/blocks\/\d+\/root$/.test(a.seen[1] ?? '') && a.seen[1] === b.seen[1] && a.seen[2] === `/eth/v1/beacon/light_client/bootstrap/${ROOT_A}`)
+      const asked = await waitFor(() => a.seen.length === 3 && b.seen.length === 2 && c.seen.length === 1, 20_000)
+      check(`both servers are asked for the finalized header and for the block at the epoch's first slot, the checkpoint server for the root alone, and only the first for its bootstrap (${a.seen.join(',')} ${b.seen.join(',')})`, asked && a.seen[0] === HEADER_PATH && b.seen[0] === HEADER_PATH && /^\/eth\/v1\/beacon\/headers\/\d+$/.test(a.seen[1] ?? '') && /^\/eth\/v1\/beacon\/blocks\/\d+\/root$/.test(c.seen[0] ?? '') && a.seen[1] === b.seen[1] && a.seen[2] === `/eth/v1/beacon/light_client/bootstrap/${ROOT_A}`)
       let reading: CheckpointReading | undefined
       const said = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === true && reading.source === 'fetched' }, 20_000)
-      check(`the page says the checkpoint was fetched, the hour old head's epoch, from the two servers that agreed (${JSON.stringify(reading)})`, said && reading?.ok === true && (reading.fetchedFrom?.length ?? 0) === 2 && reading.ageSeconds > 3_000 && reading.ageSeconds < 10_000)
-      check('and lists the servers it asks for a fresh checkpoint', JSON.stringify(reading?.asked) === JSON.stringify([a.origin, b.origin]))
+      check(`the page says the checkpoint was fetched, the hour old head's epoch, from the three servers that agreed (${JSON.stringify(reading)})`, said && reading?.ok === true && (reading.fetchedFrom?.length ?? 0) === 3 && reading.ageSeconds > 3_000 && reading.ageSeconds < 10_000)
+      check('and lists the servers it asks for a fresh checkpoint', JSON.stringify(reading?.asked) === JSON.stringify([a.origin, b.origin, c.origin]))
       expect([asked, said]).toEqual([true, true])
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       a.server.close()
       b.server.close()
+      c.server.close()
     }
   })
+}, 120_000)
+
+/** Opens a .eth name with `servers` standing in for the real ones and waits for the page to say a checkpoint was fetched from `from` of them. */
+async function fetchesWith (phase: string, start: () => Promise<{ beacons: Beacon[], checkpointServers: Beacon[] }>, from: number): Promise<void> {
+  await runPhase(phase, async (check) => {
+    const { beacons, checkpointServers } = await start()
+    let app: ElectronApplication | undefined
+    try {
+      app = await launch(beacons, checkpointServers)
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
+      await waitForAddressBarStable(findChrome(app))
+      await openEthAddress(app, 'checkpoint-fetch.eth')
+      let reading: CheckpointReading | undefined
+      const said = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === true && reading.source === 'fetched' }, 30_000)
+      check(`the checkpoint is fetched from ${String(from)} servers and used (${JSON.stringify(reading)})`, said && reading?.ok === true && reading.fetchedFrom?.length === from)
+      expect([said, reading?.ok === true && reading.fetchedFrom?.length]).toEqual([true, from])
+    } finally {
+      if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      for (const { server } of [...beacons, ...checkpointServers]) server.close()
+    }
+  })
+}
+
+it('uses a checkpoint two servers agree on when the third refuses connections', async () => {
+  await fetchesWith('checkpoint-fetch-one-down', async () => {
+    const down = await startBeacon(ROOT_A)
+    await new Promise<void>((resolve) => { down.server.close(() => { resolve() }) })
+    return { beacons: [await startBeacon(ROOT_A), down], checkpointServers: [await startBeacon(ROOT_A, { rootOnly: true })] }
+  }, 2)
+}, 120_000)
+
+it('goes back an epoch without being stopped by a server that limits block-root requests', async () => {
+  await fetchesWith('checkpoint-fetch-rate-limited', async () => ({
+    beacons: [await startBeacon(ROOT_A, { newestUnserved: true }), await startBeacon(ROOT_A, { newestUnserved: true, limitsBlockRoots: true })],
+    checkpointServers: []
+  }), 2)
 }, 120_000)
 
 it('uses nothing when the servers disagree, says why, and does not ask them again at once', async () => {
@@ -114,15 +186,42 @@ it('uses nothing when the servers disagree, says why, and does not ask them agai
       await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
       await waitForAddressBarStable(findChrome(app))
       await openEthAddress(app, 'checkpoint-fetch.eth')
-      await waitFor(() => a.seen.length === 3 && b.seen.length === 2, 20_000)
+      await waitFor(() => a.seen.length === 2 && b.seen.length === 2, 20_000)
       let reading: CheckpointReading | undefined
       const said = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === false && reading.fetchProblem === 'disagree' }, 20_000)
       const days = reading?.ok === false ? Math.round((reading.ageSeconds ?? 0) / 86_400) : undefined
       check(`the page says no checkpoint is usable, that the newest is the release's, 30 days old, and that the servers did not give the same answer (${JSON.stringify(reading)})`, said && reading?.ok === false && reading.problem === 'too-old' && days === 30)
       await openEthAddress(app, 'another-name.eth')
       await delay(ABSENCE_SETTLE_MS)
-      check(`a second name opened within the wait asks nobody again (${String(a.seen.length)}, ${String(b.seen.length)})`, a.seen.length === 3 && b.seen.length === 2)
+      check(`nothing asks again by itself (${String(a.seen.length)}, ${String(b.seen.length)})`, a.seen.length === 2 && b.seen.length === 2)
       expect(said).toBe(true)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      a.server.close()
+      b.server.close()
+    }
+  })
+}, 120_000)
+
+it('uses a checkpoint dated by the servers\' time when this computer\'s clock is an hour behind it, and a report says so', async () => {
+  await runPhase('checkpoint-fetch-clock-behind', async (check) => {
+    // The head is some thirteen minutes old by the servers' clock, so about 47 minutes in the future by this computer's.
+    const a = await startBeacon(ROOT_A, { aheadMs: HOUR_AHEAD_MS, behindSeconds: 800 })
+    const b = await startBeacon(ROOT_A, { aheadMs: HOUR_AHEAD_MS, behindSeconds: 800 })
+    let app: ElectronApplication | undefined
+    try {
+      app = await launch([a, b])
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
+      await waitForAddressBarStable(findChrome(app))
+      await openEthAddress(app, 'checkpoint-fetch.eth')
+      await waitFor(() => a.seen.length === 3 && b.seen.length === 2, 20_000)
+      let reading: CheckpointReading | undefined
+      const said = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === true && reading.source === 'fetched' }, 20_000)
+      check(`the checkpoint is fetched and used (${JSON.stringify(reading)})`, said)
+      const report = await reportStatingTheClock(app)
+      const clock = /Clock: 3[56]\d\d s behind the servers/.test(report)
+      check(`a report says the clock is an hour behind (${report.slice(-600)})`, clock)
+      expect([said, clock]).toEqual([true, true])
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       a.server.close()

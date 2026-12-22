@@ -16,7 +16,7 @@ import { IPFS_NODE_NAME, NODE_ENDPOINT } from './declaration.js'
 const noDns: ResolveTxt = Object.assign(async (): Promise<string[][]> => { throw new ResolutionError('unsupported', 'a code read names content by its CID') }, { refuses: () => true })
 
 /** `sequences` holds the newest record seen of each IPNS name a page reads, so a record older than one seen is never taken; the reads by content id never use it. */
-export function createNodeReader (fetch: Fetch, endpoint: string = NODE_ENDPOINT, limits?: Partial<IpfsLimits>, sequences: SequenceStore = memorySequenceStore()): IpfsGatherer {
+export function createNodeReader (fetch: Fetch, endpoint: string = NODE_ENDPOINT, limits?: Partial<IpfsLimits>, sequences: SequenceStore = memorySequenceStore(), now: () => number = Date.now): IpfsGatherer {
   return createIpfsGatherer({
     fetch,
     gateways: [endpoint],
@@ -24,6 +24,7 @@ export function createNodeReader (fetch: Fetch, endpoint: string = NODE_ENDPOINT
     sourceName: IPFS_NODE_NAME,
     resolveTxt: noDns,
     ipnsSequences: sequences,
+    ipnsNow: now,
     ...(limits !== undefined && { limits }),
     storeKey: { header: PARTITION_HEADER, key: (space) => space }
   })

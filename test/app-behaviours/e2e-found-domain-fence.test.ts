@@ -111,6 +111,8 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
     expect(resolved.connections(), 'the name was looked up and the page was asked for').toBe(0)
     expect(socks.requests, 'nothing went to the proxy').toEqual([])
     expect(await sheetShown(app), 'the sheet over the tab says the page could not load').toBe(true)
+    // The sheet is on screen before its page has drawn the words.
+    expect(await waitFor(async () => (await sheetText(app)) !== ''), 'the sheet says something').toBe(true)
     const text = await sheetText(app)
     expect(text, 'the sheet names the domain and the proxy that opens it').toMatch(/Names ending \.tunnelled open through your proxy, which this tab does not use/)
     expect(text, 'the sheet says where to choose it').toMatch(/Choose it from the tunnel button to open this site/)
@@ -198,6 +200,8 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
     expect(await waitFor(async () => await sheetShown(app), 60_000), 'the sheet over the tab says the page could not load').toBe(true)
     expect(askedForTheName().length, `the proxy was asked for the name though it is switched off: ${JSON.stringify(askedForTheName())}`).toBe(before)
     expect(resolved.connections(), 'the name was looked up').toBe(0)
+    // The sheet is on screen before its page has drawn the words.
+    expect(await waitFor(async () => (await sheetText(app)) !== ''), 'the sheet says something').toBe(true)
     const text = await sheetText(app)
     expect(text, 'the sheet says the domain is switched off in Name resolution').toMatch(/Names ending \.tunnelled are switched off in Name resolution/)
     expect(text, 'and does not send the person to a tunnel that would not open it').not.toMatch(/tunnel button/)
@@ -256,6 +260,8 @@ describe('with the whole browser on Nym and a domain found for the proxy', () =>
   it('[app:found-domain-opens-only-through-its-proxy] a name under the domain is stopped in a tab on Nym before Nym is asked for it, and the sheet says the proxy opens it', async () => {
     await clickAddressBarRetrying(chrome, `http://${ON_NYM}/`)
     expect(await waitFor(async () => await sheetShown(app), 60_000), 'the sheet over the tab says the page could not load').toBe(true)
+    // The sheet is on screen before its page has drawn the words.
+    expect(await waitFor(async () => (await sheetText(app)) !== ''), 'the sheet says something').toBe(true)
     const text = await sheetText(app)
     expect(text).toMatch(/Names ending \.tunnelled open through your proxy, which this tab does not use/)
     const dialled = readFileSync(logFile, 'utf8').split('\n').filter((line) => (line.startsWith('tcp ') || line.startsWith('udp ')) && line.includes(ON_NYM))

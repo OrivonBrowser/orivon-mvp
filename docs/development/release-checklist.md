@@ -193,7 +193,7 @@ release's version, Orivon Browser is in the application menu with its icon and i
 (Settings > Default applications), and running the command again leaves one entry and one install.
 
 **Fails if:** the script asks for a password, the digest check is skipped, it installs a release that is not the
-newest one with an AppImage attached, a computer without `libfuse2` gets an Orivon that does not start, `~/.local/lib/orivon/`
+newest one with an AppImage attached, a computer that cannot mount an AppImage (no `fusermount`) gets an Orivon that does not start, `~/.local/lib/orivon/`
 holds anything but `app/` and `orivon` afterwards, or the first click takes visibly longer than the `.deb`'s (the release
 run's `start-probe-linux` artifact times both).
 
@@ -238,6 +238,9 @@ forgotten.
       Release workflow refuses a checkpoint over 7 days old, because the app refuses one over 14;
       an install of a release past that fetches a fresh one from two beacon servers when they are
       reachable and agree, and verifies no `.eth` name when they are not.
+- [ ] **The eth canary is green on the release candidate** ([`scripts/ci/README.md`](../../scripts/ci/README.md) section
+      The eth canary): run the workflow on the branch or `main` about to be tagged and read its table. A red row is a
+      computer on which this release would open no `.eth` name; its release jobs speak of the previous release.
 - [ ] **The test networks' checkpoints are under 14 days old.** `node scripts/data/refresh-eth-checkpoint.mjs --network sepolia --write`
       and `--network hoodi`, then commit both files; they are the fallback and the age bound, since an install asks the
       networks' beacon servers for a fresh one each time the host starts, and a release past that ships a network off

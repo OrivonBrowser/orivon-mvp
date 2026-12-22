@@ -9,6 +9,8 @@ import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
 import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
 import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
+import { movedWallClock } from '../../../protocols/local-node/wall-clock.js'
+import type { WallClock } from '../../../protocols/local-node/wall-clock.js'
 import { failure } from '../../../protocols/local-node/protocol.js'
 import type { FromNode, LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
 import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY, PROGRAM_NAME, nodeArguments } from './config.js'
@@ -22,6 +24,8 @@ export interface PageNodeDeps {
   readonly post: (message: FromNode) => void
   readonly onLog?: (line: string) => void
   readonly loader?: LoaderSeams
+  /** How far the node's wall clock is moved from this computer's, in ms, read each time the node asks the time. */
+  readonly clockLead?: () => number
 }
 
 export interface RunningPageNode {
@@ -91,6 +95,7 @@ export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | '
       stdout: lineSink(onLine),
       stderr: lineSink(onLine)
     })
+    if (deps.clockLead !== undefined) imports['wasi:clocks/wall-clock'] = movedWallClock(imports['wasi:clocks/wall-clock'] as WallClock, deps.clockLead)
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
     throw error

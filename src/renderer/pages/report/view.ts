@@ -88,6 +88,7 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
   const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row, agentTask.row, agentShown, agentInstalled)
   const raw = h('pre', { className: 'raw-body', id: 'report-preview', tabIndex: 0, textContent: '' })
   const rawSize = h('span', { className: 'hint', id: 'report-size' })
+  const plainWords = h('div', { id: 'report-plain', hidden: true })
   const copyButton = h('button', { className: 'btn', type: 'button', id: 'report-copy', textContent: 'Copy as text' })
   const sendButton = h('button', { className: 'btn primary', type: 'button', id: 'report-send', textContent: 'Send report' })
   const status = h('div', { role: 'status', id: 'report-status' })
@@ -140,6 +141,7 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
       h('div', { className: 'field' }, h('span', { textContent: 'What to include' }), includes)),
     h('details', { className: 'raw', id: 'report-whole' },
       h('summary', { textContent: 'Show the whole report' }),
+      plainWords,
       h('div', { className: 'raw-head' }, rawSize),
       raw),
     h('div', { className: 'actions' }, copyButton, sendButton),
@@ -230,6 +232,12 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
     const taskShown = choices.agentTask ? preview?.agentTask ?? null : null
     agentShown.hidden = taskShown === null
     agentShown.textContent = taskShown ?? ''
+    const plain = preview?.plain ?? []
+    plainWords.hidden = plain.length === 0
+    replaceChildren(plainWords, ...plain.flatMap(({ title, lines }) => [
+      h('p', { className: 'hint', textContent: `${title}, in plain words:` }),
+      h('ul', { className: 'plain-words' }, ...lines.map((line) => h('li', { textContent: line })))
+    ]))
     raw.textContent = preview?.text ?? ''
     rawSize.textContent = preview === null ? '' : `${formatSize(preview.bytes)} as sent`
     sendButton.disabled = !state.canSend

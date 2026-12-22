@@ -17,6 +17,7 @@ import { tellCounts } from './own-node-wire.js'
 import { tellFeedCounts } from './feed-report.js'
 import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
+import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
 import { createPageFiles } from './page-fs.js'
 import { createReader } from '../reader/row.js'
 import { memoryFeedIndexes, partitionedFeedIndexes } from '../reader/feed-indexes.js'
@@ -118,6 +119,10 @@ const facts = createNodeFacts(() => { gui?.changed() })
 // What the node's chain counted (how each call ended, how each transaction was decided) and where its key stands are told to the browser's side for the report, with the counts of the runs before this one (`./chain-report.ts`).
 const chainReporter = createChainReporter()
 
+// How far this computer's clock is off, as the browser's side lends it: the node's wall clock carries the part enough servers agree on.
+const clock = createPageClock(async (path) => await fetch(path))
+clock.watch()
+
 const lifecycle = createNodeLifecycle({
   start: tracked(facts, async () => {
     // A port another program held when the page loaded may be free now: the node takes it, or fails saying which port is not its own.
@@ -126,7 +131,9 @@ const lifecycle = createNodeLifecycle({
     const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
     // The key the node starts with: a kept password whose keystore could not be made ready starts it for this run only.
     chainReporter.keyed(secret.kept)
+    await clock.refresh()
     const node = await startSwarmNode({
+      clockLead: clock.nodeLead,
       net: nodeNet,
       files: await createPageFiles(store, { keep: keptInStorage }),
       secret,

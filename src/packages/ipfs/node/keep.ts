@@ -59,6 +59,8 @@ export class PinTurns {
 export type Send = (url: string, init: RequestInit) => Promise<Response>
 
 export interface KeepDeps {
+  /** The true time as far as it is known, which a signed record's end is judged by; this computer's when absent. */
+  readonly now?: () => number
   /** The node's endpoint, `http://localhost:<port>`. */
   readonly endpoint: string
   /** Reaches the node's endpoint and nothing else: the page's `fetch`, which the browser holds to the pattern the declaration lists. */

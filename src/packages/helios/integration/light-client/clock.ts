@@ -2,19 +2,36 @@
 // it refuses any update signed in a slot the local clock has not reached yet;
 // ahead, it refuses a newest block more than 60 s older than the local clock.
 // This file measures how far off the clock is, from the `Date` header of the
-// servers the light client already talks to, and lends that lead (positive when
-// the clock is behind, negative when ahead) to Helios alone. Nothing here
-// weakens a proof: signatures are still checked, so a wrong clock cannot make
-// Helios accept a forged header. A negative lead lets it take a newest block up
-// to that much older than its 60 s bound, and only when a majority of the
-// servers asked agree on the time. The worst a lie does is hand it older,
-// validly signed data, as a stale server can.
+// servers the light client already talks to (`judgeClock` is the one rule that
+// reads them), and lends that lead (positive when the clock is behind, negative
+// when ahead) to what judges dates: Helios, IPNS records and the IPFS node.
+// Certificate checks are Chromium's and are never lent it, except the node's
+// own TLS, which reads the node's clock; that lead is only a `broad` one.
+// Signatures are still checked, so a wrong clock cannot make Helios accept a
+// forged header. A negative lead lets it take a newest block up to that much
+// older than its 60 s bound, and a lie can at worst hand it, or an IPNS lookup,
+// older, validly signed data, as a stale server can.
+//
+// Up to a day, more than half of the servers asked telling the same time is
+// enough, so servers of one operator cannot decide where the others answer.
+// Where they do not (a network that blocks half of them), three operators
+// agreeing with no answer against them is. That lets three lying operators move
+// a clock a day where the honest ones are made silent, against four of six
+// where they answer. A lead past a day asks for the three operators, since it
+// also moves what it can make Orivon accept by days: the checkpoint's 14-day
+// limit, a record's validity. Past `MAX_BROAD_LEAD_MS` nothing is believed: no
+// server's certificate is valid that far from the true time.
 
+import { getDomain } from 'tldts'
 import type { LightClientNetwork } from '../chain-params.js'
 import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
 
-/** Wall-clock time-zone mistakes are the common cause, and reach 14 hours either way. */
+/** The most that half of the servers asked can move the clock: wall-clock time-zone mistakes are the common cause, and reach 14 hours either way. */
 export const MAX_LEAD_MS = 24 * 60 * 60_000
+/** The most anything can. Public certificates last under 400 days, so a clock further out reaches no server to ask. */
+export const MAX_BROAD_LEAD_MS = 400 * 24 * 60 * 60_000
+/** How many different operators, all agreeing, a lead past `MAX_LEAD_MS` needs, or one half of the servers would not carry. Provisional: nothing measured settles it. */
+const BROAD_OPERATORS = 3
 /** Below this the clock is as right as a `Date` header can tell (it counts whole seconds). */
 const MIN_LEAD_MS = 2_000
 /** Servers whose clocks differ by more than this from each other are not a reference for anything. */
@@ -28,54 +45,90 @@ export interface ClockReading {
   /** The local clock when the request left and when its answer arrived. */
   readonly sentAt: number
   readonly receivedAt: number
+  /** The host name of the server that answered; readings without one never count as different operators. */
+  readonly server?: string
+}
+
+/** Who runs a server, as far as its name says: the registrable domain, or the whole host name where it has none (an address, a local name). */
+export function operatorOf (host: string): string {
+  return getDomain(host) ?? host
+}
+
+export interface ClockLead {
+  /** How far the local clock is behind the servers, in ms, negative when ahead; 0 when they say it is right. */
+  readonly ms: number
+  /** Whether three operators agree on it and no server that answered differs. */
+  readonly broad: boolean
 }
 
 /**
- * How far the local clock is behind the servers, in ms, negative when it is
- * ahead of them: 0 when they say it is right, `undefined` when they cannot be
- * taken as one answer (too few, or no majority of the `asked` servers agreeing
- * within 30 s, or a lead no mistake in a clock would explain). The middle of
- * the largest group that agrees, never one server's word, and a server that is
- * off by itself is left out.
- * `asked` counts the servers that were asked, not only those that answered,
- * so a few answers from servers of one operator cannot decide.
+ * What the readings say of the local clock, or `undefined` when they cannot be
+ * taken as one answer: fewer than two agreeing within 30 s, neither half of the
+ * `asked` servers nor three operators without a dissenter behind them, or a
+ * lead past what that evidence carries. The lead is the middle of the largest
+ * group that agrees, never one server's word.
+ * `asked` counts the servers that were asked, not only those that answered.
  */
-export function clockLead (readings: readonly ClockReading[], asked: number = readings.length): number | undefined {
+export function judgeClock (readings: readonly ClockReading[], asked: number = readings.length): ClockLead | undefined {
   if (readings.length < 2) return undefined
   // A `Date` header counts whole seconds, so the server's real time is half a second past it; the answer was made halfway through the round trip.
-  const leads = readings.map((r) => r.serverMs + 500 - (r.sentAt + r.receivedAt) / 2).sort((a, b) => a - b)
-  let group: number[] = []
+  const leads = readings.map((r) => ({ ms: r.serverMs + 500 - (r.sentAt + r.receivedAt) / 2, server: r.server })).sort((a, b) => a.ms - b.ms)
+  let group: typeof leads = []
   for (let from = 0; from < leads.length; from++) {
-    const inside = leads.slice(from).filter((lead) => lead - leads[from]! <= MAX_SPREAD_MS)
+    const inside = leads.slice(from).filter((lead) => lead.ms - leads[from]!.ms <= MAX_SPREAD_MS)
     if (inside.length > group.length) group = inside
   }
-  if (group.length < 2 || group.length * 2 <= asked) return undefined
-  const median = group.length % 2 === 1 ? group[(group.length - 1) / 2]! : (group[group.length / 2 - 1]! + group[group.length / 2]!) / 2
-  if (Math.abs(median) > MAX_LEAD_MS) return undefined
-  return Math.abs(median) < MIN_LEAD_MS ? 0 : Math.round(median)
+  const operators = new Set(group.flatMap((lead) => lead.server === undefined ? [] : [operatorOf(lead.server)]))
+  const broad = group.length === leads.length && operators.size >= BROAD_OPERATORS
+  if (group.length < 2 || (group.length * 2 <= asked && !broad)) return undefined
+  const median = group.length % 2 === 1 ? group[(group.length - 1) / 2]!.ms : (group[group.length / 2 - 1]!.ms + group[group.length / 2]!.ms) / 2
+  if (Math.abs(median) > (broad ? MAX_BROAD_LEAD_MS : MAX_LEAD_MS)) return undefined
+  return { ms: Math.abs(median) < MIN_LEAD_MS ? 0 : Math.round(median), broad }
 }
 
-/** One `Date` header read from `url`'s server, through the light client's own allowlisted fetch. */
+/** `judgeClock`'s lead alone. */
+export function clockLead (readings: readonly ClockReading[], asked: number = readings.length): number | undefined {
+  return judgeClock(readings, asked)?.ms
+}
+
+/**
+ * One `Date` header read from `url`'s server, through the light client's own allowlisted fetch. Asked with OPTIONS, which a
+ * server answers itself: several public ones redirect a GET or HEAD of their root to a documentation page, and a redirect,
+ * never followed, gives no reading.
+ */
 async function readClock (url: string, fetch: WebFetch, now: () => number): Promise<ClockReading | undefined> {
   const sentAt = now()
   try {
-    const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
+    const response = await fetch(url, { method: 'OPTIONS', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
     const receivedAt = now()
     const header = response.headers.get('date')
     await response.body?.cancel().catch(() => {})
     const serverMs = header === null ? Number.NaN : Date.parse(header)
-    return Number.isFinite(serverMs) ? { serverMs, sentAt, receivedAt } : undefined
+    return Number.isFinite(serverMs) ? { serverMs, sentAt, receivedAt, server: new URL(url).hostname } : undefined
   } catch {
     return undefined
   }
 }
 
-/** The origins asked, each once: the consensus server and every execution RPC. See `clockLead` for what comes back. */
-export async function measureClockLead (servers: readonly string[], fetch: WebFetch, now: () => number = Date.now): Promise<number | undefined> {
+/** A `Date` reading of each origin among `servers`, once each, and how many were asked. */
+export async function readClocks (servers: readonly string[], fetch: WebFetch, now: () => number = Date.now): Promise<{ readonly readings: ClockReading[], readonly asked: number }> {
   const origins = [...new Set(servers.map((server) => new URL(server).origin))]
   const readings = await Promise.all(origins.map(async (origin) => await readClock(`${origin}/`, fetch, now)))
-  return clockLead(readings.filter((reading): reading is ClockReading => reading !== undefined), origins.length)
+  return { readings: readings.filter((reading): reading is ClockReading => reading !== undefined), asked: origins.length }
 }
+
+/** What the consensus server and every execution RPC say of the clock. See `judgeClock` for what comes back. */
+export async function measureClockLead (servers: readonly string[], fetch: WebFetch, now: () => number = Date.now): Promise<ClockLead | undefined> {
+  const { readings, asked } = await readClocks(servers, fetch, now)
+  return judgeClock(readings, asked)
+}
+
+/**
+ * Where Ethereum's Helios shows in a stack: its WebAssembly glue reads the time from there. Run from source that is the package's folder; in the
+ * page script the browser serves (`helios.js`, one file) it is the name of the glue's own import, which the bundler keeps. The build fails when a
+ * copy of the glue has a frame this does not match (`scripts/build/bundles/helios-chunk.ts`).
+ */
+export const HELIOS_FRAME = /[\\/]@a16z[\\/]helios[\\/]|\bwbg\.__wbg_now_\w+ /
 
 /**
  * The name Gnosis Chain's build gives the frames of its glue. Loaded from bytes (`gnosis-build.ts`) it has no path under `node_modules`, and its `data:` URL carries this name;
@@ -84,8 +137,6 @@ export async function measureClockLead (servers: readonly string[], fetch: WebFe
 export const GNOSIS_FRAME = 'orivon-helios-gnosis'
 
 const GNOSIS_FRAME_PATTERN = `;name=${GNOSIS_FRAME};`
-/** Where Ethereum's Helios shows in a stack: its WebAssembly glue reads the time from there. */
-const ETHEREUM_FRAME = /[\\/]@a16z[\\/]helios[\\/]/
 const GNOSIS_ONLY_FRAME = new RegExp(`${GNOSIS_FRAME_PATTERN}|[\\\\/]${GNOSIS_FRAME}[\\\\/]`)
 
 /**
@@ -114,11 +165,16 @@ export function heliosClockLead (network: LightClientNetwork = 'mainnet'): numbe
 
 /** A lead is set, never added to: the next measurement replaces it. One that is not a number is taken as 0. It is the lead of `network`'s chain alone. */
 export function setHeliosClockLead (ms: number, network: LightClientNetwork = 'mainnet'): void {
-  leads[chainOf(network)] = Number.isFinite(ms) ? Math.max(-MAX_LEAD_MS, Math.min(Math.round(ms), MAX_LEAD_MS)) : 0
+  leads[chainOf(network)] = Number.isFinite(ms) ? Math.max(-MAX_BROAD_LEAD_MS, Math.min(Math.round(ms), MAX_BROAD_LEAD_MS)) : 0
+}
+
+/** This computer's time with the lead of `network`'s chain added where one is known: what a server's dates are judged by. */
+export function correctedNow (network: LightClientNetwork = 'mainnet'): number {
+  return trueNow() + leads[chainOf(network)]
 }
 
 /**
- * Test builds only (`service.ts` calls it when `fixturesAllowed`): Gnosis Chain's build reads this instant as the time, however long it runs, so answers
+ * Test builds only (the page calls it with a value the browser lends a test build): Gnosis Chain's build reads this instant as the time, however long it runs, so answers
  * recorded from the chain at that instant are replayed for as long as they are checked. Every check it makes (the checkpoint's age, the slot an update was
  * signed in, how old the newest block may be) still compares against it; only what "now" is changes. Ethereum's client keeps the true time. `undefined` takes the pin back.
  */
@@ -149,7 +205,7 @@ export function installHeliosClock (): void {
       Error.stackTraceLimit = limit
     }
     if (GNOSIS_ONLY_FRAME.test(stack)) return pinned ?? real + leads.gnosis
-    return ETHEREUM_FRAME.test(stack) ? real + leads.ethereum : real
+    return HELIOS_FRAME.test(stack) ? real + leads.ethereum : real
   }
   Date.now = wrapper
 }

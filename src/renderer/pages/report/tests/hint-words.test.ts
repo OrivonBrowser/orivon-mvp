@@ -29,6 +29,11 @@ describe('the words next to the Technical details box', () => {
     expect(DIAGNOSTICS_HINT).toMatch(/how many installed apps' pins follow the latest version their address's source found and how many are fixed to the content's own hash \(counts, never which integration, site or app\)/)
   })
 
+  it('names why .eth names do or do not open and which DNS answers, with no name and no server', () => {
+    expect(DIAGNOSTICS_HINT).toMatch(/why \.eth names do or do not open and the same of any other light client \(states, codes and counts, never which names\)/)
+    expect(DIAGNOSTICS_HINT).toMatch(/which DNS answers lookups now \(a fixed word\)/)
+  })
+
   it('still says what else the section holds', () => {
     for (const part of ['Versions', 'the extensions installed', 'how often the network service restarted', 'model calls by kind of connection and model', 'the problems Orivon noticed in this session']) expect(DIAGNOSTICS_HINT).toContain(part)
   })

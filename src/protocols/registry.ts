@@ -41,10 +41,11 @@ interface Attempt {
   readonly key?: string
   /** The row answered that no integration is on for its scheme. */
   readonly noIntegration?: NoIntegrationNow
+  readonly retryInMs?: number
 }
 
 function attemptOf (provider: string, error: unknown): Attempt {
-  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error instanceof NoIntegrationNow && { noIntegration: error }) }
+  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error.retryInMs !== undefined && { retryInMs: error.retryInMs }), ...(error instanceof NoIntegrationNow && { noIntegration: error }) }
   // A bug is not an answer: it must never look like one, nor like a proven absence.
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
@@ -57,7 +58,8 @@ function exhausted (what: string, attempts: readonly Attempt[], installed?: Inst
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
   // A source fault is kept only when every unverifiable attempt was one.
   const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
-  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined)
+  // The page says one failure, so it is that failure's own wait that says when to try again.
+  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined, attempts.find((a) => a.failure === failure)?.retryInMs)
 }
 
 const WORDS_OF_LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })

@@ -111,6 +111,10 @@ describe('whichFileSection', () => {
     expect(table).toContain('`ipfs.json` lists the SHA-256')
   })
 
+  it('says what to do where the AppImage cannot mount', () => {
+    expect(whichFileSection(base)).toContain('install `fuse3` or run it with `--appimage-extract-and-run`')
+  })
+
   it('leaves out the row of a file the release does not carry', () => {
     const table = whichFileSection({ ...base, assets: ['Orivon-0.0.7-arm64.dmg'] }) ?? ''
     expect(table).toContain('Apple silicon')

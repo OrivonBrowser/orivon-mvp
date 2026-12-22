@@ -49,6 +49,8 @@ export interface RowOptions {
   readonly fetch?: Fetch
   /** The newest IPNS record sequence seen of each key. */
   readonly sequences?: SequenceStore
+  /** The time IPNS records are judged by; this computer's when absent. */
+  readonly now?: () => number
   /** The waits and bounds of the gatherers, where the defaults do not fit the surroundings. */
   readonly limits?: Partial<IpfsLimits>
   /** Test builds only: the wait before the node's reads ask again for a block it could not give, in place of `LOCAL_NODE_BLOCK_RETRY`'s; the gateways' reads keep theirs. */
@@ -185,7 +187,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const lookupAllowed = options.lookupService ?? (() => false)
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
-  const common = { fetch, resolveTxt: noDns, ipnsSequences, ...(options.limits !== undefined && { limits: options.limits }) }
+  const ipnsNow = options.now ?? Date.now
+  const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ...(options.limits !== undefined && { limits: options.limits }) }
   const nodeLimits = options.nodeRetryWaitMs === undefined ? options.limits : { ...options.limits, blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: options.nodeRetryWaitMs } }
   // With the switch off nothing but the node is asked for a record: the key of an `ipns://` address reaches no third party.
   const node = createIpfsGatherer({ ...common, ipnsNameServices: () => lookupAllowed() ? nameServices : [], ...(nodeLimits !== undefined && { limits: nodeLimits }), gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
@@ -203,7 +206,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     if (row.endpoint !== undefined) {
       const { origin } = row.endpoint
       const server = serverReads(origin)
-      return { server, gatherer: createIpfsGatherer({ fetch: server.fetch, resolveTxt: noDns, ipnsSequences, ipnsNameServices: [], gateways: [origin], ...(options.limits !== undefined && { limits: options.limits }) }) }
+      return { server, gatherer: createIpfsGatherer({ fetch: server.fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ipnsNameServices: [], gateways: [origin], ...(options.limits !== undefined && { limits: options.limits }) }) }
     }
     if (row.own === GATEWAYS_ROW) return { gatherer: gateways }
     if (row.own === NODE_ROW) return { gatherer: node }

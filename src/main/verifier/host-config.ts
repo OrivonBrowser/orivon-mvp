@@ -97,7 +97,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
     nameSchemes: stored.allNameSchemes(),
-    ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
+    ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }) }),
     shell: hostShell(),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const })
   }

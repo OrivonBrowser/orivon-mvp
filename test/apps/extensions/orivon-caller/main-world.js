@@ -48,9 +48,23 @@
     // Design notes), so both must refuse. String-eval'd code runs in the
     // global scope, not this IIFE's closure -- everything it needs is
     // inlined rather than reaching for report()/outcomeOf() above.
-    const spoof = (attribute, sourceURL) => setTimeout(
-      "window.orivon.app.manifest().then(function () { document.documentElement.setAttribute('" + attribute + "', 'allowed') }, " +
-      "function (e) { document.documentElement.setAttribute('" + attribute + "', (e && typeof e === 'object' && typeof e.code === 'string') ? e.code : String(e)) })\n" +
+    //
+    // On an app's page the Node shim's setTimeout takes only a function, as
+    // Node's does: a string throws ERR_INVALID_ARG_TYPE and nothing is
+    // compiled. The platform's own setTimeout, which still compiles a
+    // string, is a same-origin frame's, so that is where extension code
+    // gets one: the string calls the page's window.orivon through `parent`.
+    try {
+      setTimeout('void 0', 20)
+      report('sourceurl-shim-timer', 'compiled')
+    } catch (error) {
+      report('sourceurl-shim-timer', outcomeOf(error))
+    }
+    const frame = document.createElement('iframe')
+    document.documentElement.appendChild(frame)
+    const spoof = (attribute, sourceURL) => frame.contentWindow.setTimeout(
+      "parent.orivon.app.manifest().then(function () { parent.document.documentElement.setAttribute('" + attribute + "', 'allowed') }, " +
+      "function (e) { parent.document.documentElement.setAttribute('" + attribute + "', (e && typeof e === 'object' && typeof e.code === 'string') ? e.code : String(e)) })\n" +
       '//# sourceURL=' + sourceURL,
       20
     )

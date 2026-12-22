@@ -45,6 +45,8 @@ export interface EthTestSeam {
   readonly nodes?: FixtureNodes
   /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
   readonly namesInPlaceOf?: string
+  /** How long after its first ask a fixture name answers `not-synced`, as a light client still syncing does. */
+  readonly notSyncedMs?: number
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -91,7 +93,8 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const routerWord = env['ORIVON_TEST_ROUTER_MAPPING']
   const routerMapping: 'mapped' | 'none' | 'not-public' | undefined = routerWord === 'mapped' || routerWord === 'none' || routerWord === 'not-public' ? routerWord : undefined
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(routerMapping !== undefined && { routerMapping }), ...(nodes !== undefined && { nodes }) }
+  const notSyncedMs = Number(env['ORIVON_TEST_ETH_NOT_SYNCED_MS'])
+  return { ...(Number.isFinite(notSyncedMs) && notSyncedMs > 0 && { notSyncedMs }), fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(routerMapping !== undefined && { routerMapping }), ...(nodes !== undefined && { nodes }) }
 }
 
 /**

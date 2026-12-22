@@ -69,6 +69,24 @@ describe('the source of one network in the page', () => {
     expect(states).toEqual(['failed', 'synced', 'off'])
   })
 
+  it('tells the report\'s facts each state of the client and the counts its servers gave, with whose they are', async () => {
+    const { start, started } = standIn()
+    const told: unknown[] = []
+    const facts = {
+      state: (state: { state: string }) => { told.push(state.state) },
+      client: (own: unknown) => { told.push(own); return (counts: unknown) => { told.push(counts) } },
+      checkpointServer: () => {},
+      lead: () => {},
+      changed: () => {}
+    }
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, facts })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    started[0]?.report({ type: 'status', status: { state: 'synced', block: 1, at: 0 } })
+    started[0]?.report({ type: 'eth-servers', servers: [] })
+    source.release()
+    expect(told).toEqual([{ execution: false, consensus: false }, 'synced', [], 'off'])
+  })
+
   it('keeps the newest checkpoint the client reports, and starts the next client from it', async () => {
     const { start, started } = standIn()
     const store = storedCheckpoints(memory())
@@ -122,14 +140,14 @@ describe('the source of one network in the page', () => {
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
     const firstRound = asked
     expect(firstRound).toBeGreaterThan(0)
-    // A page that polls every second for a minute, inside the wait after the first failure, sends nothing more.
-    for (let second = 0; second < 60; second += 1) {
+    // A page that polls every second inside the wait after the first failure sends nothing more.
+    for (let second = 0; second < 9; second += 1) {
       clock += 1000
       await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
     }
     expect(asked).toBe(firstRound)
-    // The wait over, one more round, and again none until the next wait.
-    clock += FIRST_BACKOFF_MS
+    // The wait over, one more round, and again none until the next wait, which is longer.
+    clock += FIRST_BACKOFF_MS - 9_000
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
     expect(asked).toBe(firstRound * 2)
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
@@ -265,7 +283,7 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
       const slot = epochStart(now, ageSeconds)
       for (const server of vouching) {
         answers.set(server, { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } })
-        answers.set(`${server}/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root } })
+        answers.set(`${server}/eth/v1/beacon/headers/${String(slot)}`, { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } })
       }
       answers.set(`${bootstrapping}/eth/v1/beacon/light_client/bootstrap/${root}`, { data: { header: { beacon: { slot: String(slot) } } } })
     }
@@ -289,7 +307,7 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
   it('says its checkpoint is the release\'s while that stands, and asks the servers a test build lends, with the release taken to be as old as it says, when it has aged out', async () => {
     const { started, servers, clock, source } = launch()
     await source.provider.request({ method: 'eth_blockNumber' })
-    expect(source.checkpointReading()).toMatchObject({ ok: true, source: 'release', asked: ETHEREUM_ENDPOINTS.checkpointBeaconApis })
+    expect(source.checkpointReading()).toMatchObject({ ok: true, source: 'release', asked: [...ETHEREUM_ENDPOINTS.checkpointBeaconApis, ...ETHEREUM_ENDPOINTS.checkpointRootApis] })
     expect(started).toHaveLength(1)
     const lent = ['http://127.0.0.1:41001', 'http://127.0.0.1:41002']
     const standing = standIn()

@@ -11,7 +11,8 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 `package-preferences.ts` names the folder of the profile's directory where a package keeps a preference that a private session starts with a copy of, and copies the files its listing names;
 `private-integrations.ts` the installed integrations its opener allows there, with their records, code and capability grants and the bundle each runs from, and with the first public key each Account answered (`wallet/account-keys.json`, copied when an Account is carried);
 `partition-folders.ts` renames, before any session is made, each `Partitions/<kind>-<64 hex>` folder to the 32-digit name its session opens (ADR-0110), never copying or deleting;
-`compile-cache.ts` turns on Node's compile cache before `start.ts` loads the bundle, in a `compiled-code-cache/` folder of the data directory every profile shares (made `0700`, and used only while it is a real folder of the running user that no one else can write), and trims it (`docs/development/packaging.md` section Compiled code cache);
+`shipped-code.ts` loads the compiled form of the bundle a package carries (ADR-0123), and where there is none
+`compile-cache.ts` turns on Node's compile cache, in a folder every profile shares (`docs/development/packaging.md` section Compiled code cache);
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
@@ -34,7 +35,7 @@ directory: the launch has to run before one exists.
 
 **Electron dependence.** Everything but `start-launch.ts` is plain Node and would outlive a change of the
 engine beneath it; `start-launch.ts` calls Electron's `app.setPath` and single-instance lock and is tied to it.
-`compile-cache.ts` imports no Electron: it uses the V8 compile cache Node offers, and goes with any Node engine.
+`compile-cache.ts` and `shipped-code.ts` import no Electron and go with any Node engine.
 
 [`DESIGN.md`](DESIGN.md) holds why a private session carries an extension and an integration as a copy, and why no activation token crosses to a second start.
 

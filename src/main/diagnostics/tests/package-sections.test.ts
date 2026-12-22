@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildDiagnostics } from '../diagnostics-facts.js'
-import { SECTION_LIMITS, boundedSection, clearReportSections, packageSections, registerReportSection, statedSections } from '../package-sections.js'
+import { SECTION_LIMITS, boundedSection, clearReportSections, packageSections, plainSections, registerReportSection, statedSections } from '../package-sections.js'
 import type { ReportSection } from '../package-sections.js'
 import { forgetSecrets, noteSecret } from '../secret-scrub.js'
 import { FACTS } from './report-fixtures.js'
@@ -200,5 +200,25 @@ describe('what a section says goes through the scrub of every value of a report'
   it('reads as it did when nothing was noted', () => {
     registerReportSection('alpha', () => ({ state: 'ready' }), ['state', 'ready'])
     expect(packageSections()).toEqual({ alpha: { state: 'ready' } })
+  })
+})
+
+describe('the sentences a package gives of its section', () => {
+  const words = ['calls', 'state', 'ready']
+
+  it('are made from the stated section, under the package\'s title, and copied with the report', () => {
+    clearReportSections()
+    registerReportSection('example', () => ({ calls: 2 }), words, { title: 'Example', lines: (section) => [`Calls: ${String(section['calls'])}.`] })
+    registerReportSection('quiet', () => ({ state: 'ready' }), words)
+    const stated = statedSections({ example: { calls: 2 }, quiet: { state: 'ready' } })
+    expect(plainSections(stated)).toEqual([{ title: 'Example', lines: ['Calls: 2.'] }])
+    expect(plainSections({})).toEqual([])
+  })
+
+  it('are left out when they cannot be made, and the others stay', () => {
+    clearReportSections()
+    registerReportSection('broken', () => ({ calls: 1 }), words, { title: 'Broken', lines: () => { throw new Error('no') } })
+    registerReportSection('empty', () => ({ calls: 1 }), words, { title: 'Empty', lines: () => [] })
+    expect(plainSections({ broken: { calls: 1 }, empty: { calls: 1 } })).toEqual([])
   })
 })

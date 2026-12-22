@@ -4,6 +4,7 @@
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { lookupSwitch } from './lookup-switch.js'
 import { createIpfsRow } from './row.js'
+import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
 import { storedSequences } from './sequences.js'
 import { ipfsTestFrom } from './test-seam.js'
 
@@ -13,12 +14,14 @@ const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHos
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
 // The node's row asks a name service for an IPNS record only while the person's lookup-service switch is on, which the page reads from the offer its host is lent, at each mount.
 const lookup = lookupSwitch(async (path) => await fetch(path))
+// How far this computer's clock is off, read at each mount: an IPNS record's end is judged by it.
+const clock = createPageClock(async (path) => await fetch(path))
 const test = ipfsTestFrom(surface as typeof surface & { readonly testValue?: (name: string) => string | undefined })
-const row = createIpfsRow({ sequences: storedSequences(window.localStorage), lookupService: lookup.allowed, ...(test?.retryWaitMs !== undefined && { nodeRetryWaitMs: test.retryWaitMs }) })
+const row = createIpfsRow({ sequences: storedSequences(window.localStorage), lookupService: lookup.allowed, now: clock.now, ...(test?.retryWaitMs !== undefined && { nodeRetryWaitMs: test.retryWaitMs }) })
 surface.provide(PROTOCOL_CODE, {
   canonical: row.canonical,
   mount: async (...args: Parameters<typeof row.mount>) => {
-    await lookup.refresh()
+    await Promise.all([lookup.refresh(), clock.refresh()])
     return await row.mount(...args)
   },
   read: row.read

@@ -28,6 +28,7 @@ function beacons (servers: Readonly<Record<string, Beacon>>): { readonly fetch: 
     if (server === undefined || beacon === undefined || beacon.down === true) return new Response('{}', { status: 503 })
     const path = url.slice(server.length)
     if (path === '/eth/v1/beacon/headers/finalized') return json({ data: { root: beacon.finalized ?? root('a'), canonical: true, header: { message: { slot: String(SLOT) } } }, finalized: beacon.finalizedFlag ?? true, execution_optimistic: false })
+    if (path === `/eth/v1/beacon/headers/${String(SLOT)}`) return json({ data: { root: beacon.block ?? root('a'), canonical: true, header: { message: { slot: String(SLOT) } } }, finalized: beacon.finalizedFlag ?? true, execution_optimistic: false })
     if (path === `/eth/v1/beacon/blocks/${String(SLOT)}/root`) return json({ data: { root: beacon.block ?? root('a') }, execution_optimistic: false })
     if (path.startsWith('/eth/v1/beacon/light_client/bootstrap/')) return json({ data: { header: { beacon: { slot: String(SLOT) } } } })
     return new Response('{}', { status: 404 })

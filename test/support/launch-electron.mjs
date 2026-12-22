@@ -173,6 +173,9 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  *   helper and unprivileged user namespaces disabled), the launch throws
  *   a clear error instead of returning a window-less app or hanging -- see
  *   the sandbox check below, bounded by CHROME_READY_TIMEOUT_MS.
+ * @param {string} [options.profileParent] An existing folder the fresh profile is made in, for a spec about the
+ *   profile's own path (letters outside ASCII, very long); the system's temporary folder otherwise, which is where
+ *   Chromium's own temporary files stay.
  * @param {(app: import('playwright').ElectronApplication) => void} [options.onLaunch] Called with the app as
  *   soon as Playwright has it, before any wait here, for a spec that listens to windows from their first load.
  * @param {boolean} [options.chrome] Default true: before returning, wait until the shell's chrome view is
@@ -224,6 +227,7 @@ export async function launchElectron ({
   webReady = true,
   freshDefaultBrowserAsk = false,
   resumeWorkers = false,
+  profileParent,
   onLaunch
 } = {}) {
   const env = { ...process.env, ...envOverrides }
@@ -292,22 +296,13 @@ export async function launchElectron ({
   // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name): no core file names the package. A spec's own values keep their entry; an empty mnemonic hands none. The IPFS package's reader and node page are handed the wait before the node is asked again and the time its answer about being reached takes to count the same way.
   env['ORIVON_TEST_INTEGRATION_VALUES'] = withIpfsTestValue(withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC']), env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'], env['ORIVON_TEST_IPFS_SETTLE_MS'], env['ORIVON_TEST_IPFS_STARTS'])
 
-  // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
-  // defaults to this machine's actual `orivon` profile directory
-  // (app.getPath('userData'), ~/.config/orivon on Linux) -- the SAME one a
-  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/qa/smoke.mjs)
-  // blackholes the network, but nothing blackholed disk state: a leftover
-  // bookmarks.json from an earlier manual run silently added a second tile
-  // to the dashboard's bookmarks grid, which `page.click('#bookmarks-grid
-  // .tile')` (a plain CSS selector, not a strict Locator) clicked instead of
-  // the fixture the test just starred -- confirmed by reading that file's
-  // actual contents on this machine. A fresh, unique directory per launch is
-  // what "hermetic by construction" (this file's own header, and
-  // smoke.mjs's) already promised for the network; it never covered disk.
+  // Without --user-data-dir Electron takes this machine's real `orivon` profile, the one `npm run dev` writes: a leftover
+  // bookmarks.json there once put a second tile on the dashboard and a spec clicked it. A fresh directory per launch makes
+  // disk as hermetic as the network (HERMETIC_RESOLVER, scripts/qa/smoke.mjs).
   if (reuseProfile !== undefined && !isOwnTempProfile(reuseProfile)) {
     throw new Error(`reuseProfile must be a profile directory this process made and kept, got ${reuseProfile}`)
   }
-  const userDataDir = reuseProfile ?? await mkdtemp(join(tmpdir(), 'orivon-test-'))
+  const userDataDir = reuseProfile ?? await mkdtemp(join(profileParent ?? tmpdir(), 'orivon-test-'))
   if (env['ORIVON_TELEMETRY_HOME'] === undefined) env['ORIVON_TELEMETRY_HOME'] = join(userDataDir, 'telemetry-home')
   // The importer lists another browser's profile where one exists: a launch looks in a home that holds none, never in
   // the machine's own, so what it shows does not depend on who runs it.

@@ -99,7 +99,8 @@ function failureOf (error: unknown): ResolutionError {
 function combined (failures: readonly ResolutionError[]): ResolutionError {
   const [first] = failures
   if (failures.length === 1 && first !== undefined) return first
-  return new ResolutionError(mostSpecificFailure(failures.map((failure) => failure.failure)), failures.map((failure) => failure.message).join('; '), failures.every((failure) => failure.sourceFault))
+  const worst = mostSpecificFailure(failures.map((failure) => failure.failure))
+  return new ResolutionError(worst, failures.map((failure) => failure.message).join('; '), failures.every((failure) => failure.sourceFault), undefined, failures.find((failure) => failure.failure === worst)?.retryInMs)
 }
 
 /**

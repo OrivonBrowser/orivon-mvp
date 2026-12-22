@@ -287,6 +287,8 @@ export interface DiagnosticsFacts {
     readonly systemSchemeApps: number
     /** How many installed apps' pins follow the latest version their address's source found and how many are fixed to the content's own hash: two counts, never which app, address or content id. */
     readonly installedPins: PinCounts
+    /** Which DNS the sessions' lookups ask now (`privacy/secure-dns-fallback.ts`): one of `DNS_ANSWERING`, never a server or a name. */
+    readonly secureDnsAnswering: string
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -344,6 +346,9 @@ export interface Diagnostics {
   /** The problem the report is about, when the person chose one: also in `problems`. A report never drops it to fit. */
   readonly problem?: ProblemNote
 }
+
+/** The words `browser.secureDnsAnswering` may hold; any other is stated as `other`. */
+const DNS_ANSWERING: readonly string[] = ['quad9', 'cloudflare', 'automatic', 'system', 'unknown']
 
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
@@ -408,7 +413,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
+    browser: { ...facts.browser, secureDnsAnswering: DNS_ANSWERING.includes(facts.browser.secureDnsAnswering) ? facts.browser.secureDnsAnswering : 'other', aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),

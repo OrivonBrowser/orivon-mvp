@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join } from 'node:path'
 import { relativeToRoot, spawnCommandSync } from '../lib/cli.mjs'
 import { KINDS, buildKey } from './build-key.mjs'
+import { removeShippedFiles } from './shipped-code.mjs'
 
 export const OUTPUT_DIR = 'out'
 export const KEY_FILE = 'out/.build-key'
@@ -139,6 +140,8 @@ function restoreOutput ({ root, kind, key }) {
  */
 export function buildOrReuse ({ root, kind, env, build, log = console.log, runtime }) {
   const run = build ?? (() => spawnCommandSync('npx', ['electron-vite', 'build'], { cwd: root, env }).status ?? 1)
+  // A package's compiled code is no part of a build: left in out/, a later package or run would carry it.
+  removeShippedFiles(root)
   const key = buildKey(root, kind, env, runtime)
   const reuse = (where) => {
     log(`Reusing out/${where}: no build input changed since this ${kind} build (key ${String(key).slice(0, 12)}). ORIVON_FORCE_BUILD=1 builds anyway.`)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../../resolution/load-order.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
-import { errorPageHeaders, renderErrorPage } from '../error-pages.js'
+import { errorPageHeaders, reloadSeconds, renderErrorPage } from '../error-pages.js'
 import type { SourceOffer, VerifierPage } from '../error-pages.js'
 import { arweaveContent, dnslinkName, magnetContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
@@ -276,5 +276,30 @@ describe('the headers of a page the verifier writes itself', () => {
     expect(errorPageHeaders('not-found', { servedRoot: 'bafyroot', loadedUnder: 'unchecked-https' })[LOADED_UNDER_HEADER]).toBe('unchecked-https')
     expect(errorPageHeaders('not-found', { servedRoot: 'bafyroot' })[LOADED_UNDER_HEADER]).toBeUndefined()
     expect(errorPageHeaders('not-found', { loadedUnder: 'checked' })[LOADED_UNDER_HEADER]).toBeUndefined()
+  })
+})
+
+describe('an error page for a failure that passes by itself', () => {
+  const reloading = (page: 'not-synced' | 'unavailable' | 'unverifiable', offer?: SourceOffer): string => renderErrorPage(page, 'https://a.eth', 'syncing', offer, [], undefined, undefined, 4).html
+
+  it('loads again by itself, with no script, says so and keeps Try again', () => {
+    const html = reloading('not-synced')
+    expect(html).toContain('<meta http-equiv="refresh" content="4">')
+    expect(html).toContain('This page opens by itself as soon as it can.')
+    expect(html).toContain('Try again')
+    expect(html).not.toContain('<script')
+    expect(errorPageHeaders('not-synced', { reloadAfter: 4 })['retry-after']).toBe('4')
+  })
+
+  it('never loads again when no time was given, when the failure will not pass, or while it offers a source', () => {
+    expect(renderErrorPage('not-synced', 'x', 'd').html).not.toContain('refresh')
+    expect(reloading('unverifiable')).not.toContain('refresh')
+    expect(reloading('unavailable', offerOf(GATEWAYS))).not.toContain('refresh')
+  })
+
+  it('waits until just past the next attempt, and never less than a floor', () => {
+    expect(reloadSeconds(0)).toBe(3)
+    expect(reloadSeconds(3_000)).toBe(4)
+    expect(reloadSeconds(299_500)).toBe(301)
   })
 })

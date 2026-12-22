@@ -189,6 +189,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly nodesRouted?: boolean
   /** Test builds only: names mapped to content with no light client: a contenthash, or an object of the name's records. */
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
+  /** Test builds only: how long after the first ask a fixture name answers `not-synced`, as a light client still syncing does. */
+  readonly fixturesNotSyncedMs?: number
   /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
   readonly recordUrlsOnLoopback?: true
   /**

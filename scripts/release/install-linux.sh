@@ -245,7 +245,7 @@ remove_old_tree () {
 unpack_app () {
   local package=$1 lib_dir=$2 unpack=$TMP_DIR/unpack log=$TMP_DIR/unpack.log
   mkdir -p "$unpack"
-  # The AppImage's own runtime unpacks itself: no FUSE is involved, so this works where libfuse2 is missing.
+  # The AppImage's own runtime unpacks itself: no FUSE is involved, so this works where an AppImage cannot mount.
   if ! ( cd "$unpack" && "$package" --appimage-extract ) >"$log" 2>&1; then
     tail -n 5 "$log" >&2
     fail "Unpacking Orivon failed (is there room in $lib_dir, and is it a folder programs may run from?). Nothing was changed."

@@ -6,8 +6,8 @@ import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { chooseRunTimeCheckpoint } from './checkpoint.js'
 import { CheckpointFetcher, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
 import type { FetchOutcome } from './checkpoint-fetch.js'
-import { beaconJson } from './checkpoints.js'
-import type { Checkpoints, NetworkServers } from './checkpoints.js'
+import { beaconJson, countedCheckpointGet } from './checkpoints.js'
+import type { CheckpointDeps, Checkpoints, NetworkServers } from './checkpoints.js'
 
 /** How long the beacon servers are given: a client waits for the answer as it starts. */
 const FETCH_DEADLINE_MS = 10_000
@@ -22,16 +22,22 @@ export interface GnosisCheckpointDeps {
   readonly now?: () => number
   /** The servers that vouch for a checkpoint, read at each ask because the person can change them; a consensus server of the person's is the only voice (`sole`). */
   readonly servers: () => NetworkServers & { readonly sole?: boolean }
+  /** As `CheckpointDeps`: told how each request to a checkpoint server ended, and how far the servers' time says this computer's clock is off. */
+  readonly heard?: CheckpointDeps['heard']
+  readonly onLead?: CheckpointDeps['onLead']
 }
 
 export function gnosisCheckpoints (deps: GnosisCheckpointDeps): Checkpoints {
   const now = deps.now ?? Date.now
   const chain = CHAIN_PARAMS.gnosis
   const get = beaconJson(deps.fetch)
+  /** How far this computer's clock was behind the servers' at the last fetch. */
+  let leadMs = 0
   const fetcher = new CheckpointFetcher({
     run: async (): Promise<FetchOutcome> => {
       const servers = deps.servers()
-      return await fetchAgreedCheckpoint(get, servers.checkpointBeaconApis, servers.consensusRpc, Math.floor(now() / 1000), { chain, deadlineMs: FETCH_DEADLINE_MS, ...(servers.sole === true ? { minServers: 1 as const } : {}) })
+      // The servers' time, where their headers agree this computer's clock is off, is what `fetchAgreedCheckpoint` judges the checkpoint by.
+      return await fetchAgreedCheckpoint(countedCheckpointGet(get, servers.checkpointBeaconApis, deps.heard), servers.checkpointBeaconApis, servers.consensusRpc, Math.floor(now() / 1000), { chain, onLead: (lead) => { leadMs = lead.ms; deps.onLead?.(lead) }, deadlineMs: FETCH_DEADLINE_MS, ...(servers.sole === true ? { minServers: 1 as const } : {}) })
     },
     now,
     backoff: FAILURE_WAIT
@@ -52,7 +58,7 @@ export function gnosisCheckpoints (deps: GnosisCheckpointDeps): Checkpoints {
     const outcome = await fetcher.renew()
     if (!outcome.ok) return undefined
     const { root, timestamp, servers: fetchedFrom } = outcome.checkpoint
-    const choice = chooseRunTimeCheckpoint({ root, timestamp, fetchedFrom }, Math.floor(now() / 1000), chain.maxCheckpointAgeSeconds)
+    const choice = chooseRunTimeCheckpoint({ root, timestamp, fetchedFrom }, Math.floor((now() + leadMs) / 1000), chain.maxCheckpointAgeSeconds)
     if (!choice.ok) return undefined
     given = { root: choice.checkpoint.root, at: now() }
     return given.root
@@ -68,6 +74,9 @@ export function gnosisCheckpoints (deps: GnosisCheckpointDeps): Checkpoints {
     retry: async () => undefined,
     bootstrapMissing: () => {},
     note: () => {},
-    reading: () => ({ ok: false, problem: 'none-kept', asked: [...deps.servers().checkpointBeaconApis] })
+    reading: () => {
+      const fetchProblem = fetcher.lastProblem()
+      return { ok: false, problem: 'none-kept', ...(fetchProblem === undefined ? {} : { fetchProblem }), asked: [...deps.servers().checkpointBeaconApis] }
+    }
   }
 }

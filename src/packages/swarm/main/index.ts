@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { lendHostReport, lendHostValues } from '../../../main/integration-host/host-offer-hook.js'
+import { clockLeadValues } from '../../../main/verifier/node-clock.js'
 import { modeOfEarlier } from '../../../main/integrations/builtins/loading.js'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import { localNodeInputs } from '../../../main/verifier/local-nodes.js'
@@ -87,7 +88,7 @@ export function registerSwarmPackage ({ isPrivate, folder, broker, integrations,
   // never read a restart as the browser's node. A private session remembers nothing and has no node of its own to name.
   relay.remember(isPrivate || folder === undefined ? memoryOwnNodeMemory() : fileOwnNodeMemory(folder))
   if (node !== null) {
-    lendHostValues(node, () => relay.lent())
+    lendHostValues(node, () => ({ ...relay.lent(), ...clockLeadValues() }))
     lendHostReport(node, (report) => {
       // The best batch the page last listed is what a bug report says of its storage.
       lead = leadOfReport(report) ?? lead
