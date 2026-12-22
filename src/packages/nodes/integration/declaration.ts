@@ -1,4 +1,4 @@
-// How the nodes package declares its two network nodes: two `network-node` integrations in the manifest of one site, each with a page of its own. They are declared
+// How the nodes package declares its two network nodes: two `network-node` integrations in the manifest of one site: the Bitcoin node with a hidden page, the prices node as a Worker. They are declared
 // exactly as a site that offers a network node declares itself, and the browser adds them from the site's files as it adds any other. Imported by the build (which
 // writes the manifest) and by the packet and its tests.
 import type { NetworkNodeIntegration } from '../../../contracts/index.js'
@@ -28,8 +28,9 @@ export const BTC_PRICE_CODE = 'BTC_PRICE_0_1'
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
 export const PRICES_DECLARATION_ID = 'prices'
 export const PRICES_NAME = 'Chainlink prices'
-export const PRICES_ENTRY = 'prices.html'
 export const PRICES_SCRIPT_PATH = '/prices.js'
+/** The prices node runs as a Worker, so its `entry` is its script. */
+export const PRICES_ENTRY = 'prices.js'
 export const PRICES_ICON = 'chainlink.svg'
 
 const [MEMPOOL_SPACE, BLOCKSTREAM_INFO] = ESPLORA_SERVERS as readonly [string, string]
@@ -51,7 +52,7 @@ export const PRICES_DECLARATION: NetworkNodeIntegration = {
   type: 'network-node',
   id: PRICES_DECLARATION_ID,
   name: PRICES_NAME,
-  hosting: 'page',
+  hosting: 'worker',
   entry: PRICES_ENTRY,
   icon: PRICES_ICON,
   codes: [ETH_PRICE_CODE, BTC_PRICE_CODE],
