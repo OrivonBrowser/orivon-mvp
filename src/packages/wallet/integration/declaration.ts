@@ -3,6 +3,7 @@
 // the manifest), by the hosts and by the panel (which read the ids and the entry paths). It imports nothing of the browser but the contracts.
 import type { AccountDescriptor, AccountIntegration, CryptoIntegration, LinkSchemeIntegration } from '../../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
+import { BITCOIN_DOOR, ETHEREUM_DOOR, NOSTR_DOOR, WEBLN_DOOR } from './doors.js'
 import { LIST_DECLARATIONS } from './lists.js'
 import { BITCOIN_MARK, ETHEREUM_MARK, NOSTR_MARK, ORIVON_MARK } from './marks.js'
 
@@ -60,6 +61,7 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   hosting: 'page',
   entry: ETH_HOST_ENTRY,
   codes: ['ETH_0_1'],
+  page: [ETHEREUM_DOOR],
   uses: [{ code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' }]
 }
 
@@ -80,6 +82,7 @@ export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   hosting: 'page',
   entry: BTC_HOST_ENTRY,
   codes: ['BTC_0_1'],
+  page: [BITCOIN_DOOR, WEBLN_DOOR],
   uses: [{ code: BTC_READ_CODE, optional: true, why: 'Reads the transactions a payment you are asked to sign spends from, so the fee is known, from your Bitcoin nodes.' }]
 }
 
@@ -97,7 +100,8 @@ export const NOSTR_CRYPTO_DECLARATION: CryptoIntegration = {
   icon: NOSTR_MARK,
   hosting: 'page',
   entry: NOSTR_HOST_ENTRY,
-  codes: ['NOSTR_0_1']
+  codes: ['NOSTR_0_1'],
+  page: [NOSTR_DOOR]
 }
 
 /** The declaration id of the row that reads `bitcoin:` links as payments, its page and the script of its page. */

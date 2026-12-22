@@ -8,6 +8,7 @@ import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { createEthCrypto } from './crypto.js'
 import { ethFacts } from './facts.js'
 import { createChainReader } from './net.js'
+import { createEthPage } from './page/ethereum.js'
 
 /** The longest text a call or an answer carries: the standard's own bound. */
 const MAX_TEXT = 262_144
@@ -32,6 +33,8 @@ export interface EthRulesDeps {
 export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementation {
   const reader = deps.reader ?? createChainReader()
   return {
+    page: createEthPage(),
+
     addressFromKey: (_context: IntegrationCallContext, coin: unknown, publicKey: unknown) => coin === ETH_CODE && publicKey instanceof Uint8Array ? ethAddressFromKey(publicKey) : null,
 
     prepare: async (context: IntegrationCallContext, coin: unknown, text: unknown, from: unknown) => {
