@@ -172,7 +172,7 @@ function netFor (config: LocalNodeConfig, deps: NodeServiceDeps, trace: ((line: 
     if (deps.route === undefined) throw new Error('the node must run through a tunnel, and this process has no way to reach one')
     return createRoutedNetDeps(deps.route, config.dohEndpoints ?? [], undefined, trace)
   }
-  return { ...REAL, lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) } }) }
+  return { ...REAL, lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) }, report: (reading) => { deps.post({ type: 'dns', reading }) } }) }
 }
 
 /** A node that ended after its own API port was refused to it died of that, whatever it printed. */

@@ -57,6 +57,19 @@ export type ToNode =
   /** The lead the node's wall clock carries from now on; 0 takes it back. */
   | { readonly type: 'clock', readonly leadMs: number }
 
+/** How a node has been looking names up since it started: counts, flags and words only, never a name or an address. */
+export interface NodeDnsReading {
+  /** Whose answer the last lookup that got one used: DNS-over-HTTPS or this computer's DNS; null before the first. */
+  readonly lastAnswer: 'secure' | 'system' | null
+  /** How often `lastAnswer` moved from one to the other. */
+  readonly changes: number
+  /** This computer's answers dropped as wrong: an address that is not public, or a server with a certificate for another name. */
+  readonly notPublic: number
+  readonly wrongCertificate: number
+  /** How much longer DNS-over-HTTPS is left alone after failing; 0 while it is not resting. */
+  readonly restingMs: number
+}
+
 /** `port`: the API port was taken, so the next start needs another. */
 export type FailureStage = 'artifact' | 'compile' | 'start' | 'run' | 'port'
 
@@ -66,6 +79,8 @@ export const MAX_FAILURE_MESSAGE = 500
 export type FromNode =
   /** The API answers; the node is not ready yet. */
   | { readonly type: 'listening' }
+  /** Sent when the node's way of looking names up changes. */
+  | { readonly type: 'dns', readonly reading: NodeDnsReading }
   /** A node that counts peers reports them as the count changes. */
   | { readonly type: 'peers', readonly count: number }
   /** Sent once, when the node's own readiness rule is met; `peers` is 0 for a node that does not count them. */

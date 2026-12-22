@@ -26,6 +26,7 @@ function harness (): { supervisor: LocalNodeSupervisor, nodes: FakeNode[], log: 
       starting: () => log.push('starting'),
       idle: () => log.push('idle'),
       listening: () => log.push('listening'),
+      dns: (reading) => log.push(`dns ${String(reading.lastAnswer)}`),
       peers: (count) => log.push(`peers ${String(count)}`),
       ready: (peers) => log.push(`ready ${String(peers)}`),
       down: (reason) => log.push(`down ${reason}`)
@@ -171,5 +172,15 @@ describe('LocalNodeSupervisor', () => {
     expect(log).toEqual(['starting', 'idle', 'starting', 'idle'])
     supervisor.start()
     expect(nodes).toHaveLength(2)
+  })
+
+  it("passes on the node's word on its lookups only in its full shape", () => {
+    const { supervisor, nodes, log } = harness()
+    supervisor.start()
+    const reading = { lastAnswer: 'system', changes: 1, notPublic: 0, wrongCertificate: 0, restingMs: 0 }
+    nodes[0]?.emit('message', { type: 'dns', reading: { ...reading, lastAnswer: 'mine.example' } })
+    nodes[0]?.emit('message', { type: 'dns', reading: { ...reading, changes: 'mine.example' } })
+    nodes[0]?.emit('message', { type: 'dns', reading })
+    expect(log.filter((line) => line.startsWith('dns'))).toEqual(['dns system'])
   })
 })
