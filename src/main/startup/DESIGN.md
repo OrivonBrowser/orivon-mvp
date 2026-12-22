@@ -17,6 +17,24 @@ logs a tripwire line for a web view made while the gate is shut, which names a p
 active tab's id when it defers, as it does at the tab limit, so a restored tab's pin, title and history would go to the
 wrong tab. The reopen key and the restore bar wait first for that reason; any new caller of `openSnapshot` must too.
 
+**A step before the window registers, publishes or is drawn; everything else follows it, one step to a turn.** The main thread is
+also Chromium's UI thread: a page's load cannot start, nor its files be served, until the current turn returns, so work moved behind
+the window in the same turn would still delay it. [`after-window.ts`](after-window.ts) is the list the boot fills and the first
+window's `shown` callback starts; a window closed before it showed, or one that could not be made (`endStart`'s `noWindow`), starts it
+too. What stays before the window is what a listener must be in place for (an installer that sees the first window's views, a change
+that can come before the step would run), what the first frame draws, and what a host or a verifier reads once it starts. A step is in
+the list only when nothing reads its result before web pages may load, or when what reads it waits:
+
+- **The internal pages' table of domains.** The channel is registered where the pages start (`registerInternalIpc` takes the table as a
+  promise), so a page that speaks early waits and is then checked again; the subscriptions that redraw open pages, and the watches that
+  forget a choice when a grant ends, are made before the window. A change published before the table is built reaches no page that has
+  read anything.
+- **The rows of the installed extensions.** The extension registry stays the record; the registry of integrations gets its rows here.
+- **The watch of the other profiles' files.** The Profiles page reads the list when it asks.
+
+The steps are a hold on the web gate, bounded (`AFTER_WINDOW_WEB_WAIT_MS`), so a website never loads ahead of them and a step that hangs
+cannot keep pages out for good.
+
 **The window waits for its own first paint and nothing else; the pages wait for the tail.** The route's first read of the
 system's settings and the loading of the extensions can take a good part of a second, and a window needs neither: its pages
 are the shell's own, served by Orivon.
