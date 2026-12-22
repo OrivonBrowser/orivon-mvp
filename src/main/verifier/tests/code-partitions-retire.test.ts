@@ -6,7 +6,7 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { createForgetSender } from '../../integration-host/forget-sender.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
-import { CodePartitions, EVERY_PARTITION, codePartition } from '../code-partitions.js'
+import { CodePartitions, everyPartition, codePartition } from '../code-partitions.js'
 import { knownTunnels } from '../../route/tunnel-keys.js'
 
 const SITE = 'https://tracker.example'
@@ -41,12 +41,12 @@ describe('what Delete and the removal of a profile\'s storage retire', () => {
     parts.onRetired = (stamp) => { told.push(stamp) }
     const forget = createCodeFilesForgetter({ partitions: () => parts })
     await forget(SITE, { keepId: true })
-    for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(1)
-    expect(told.length).toBe(EVERY_PARTITION.length * (1 + knownTunnels().length))
+    for (const profile of everyPartition()) expect(parts.generationOf(SITE, profile)).toBe(1)
+    expect(told.length).toBe(everyPartition().length * (1 + knownTunnels().length))
     expect(ended).toEqual([])
     await forget(SITE)
-    for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(2)
-    expect(ended).toEqual(EVERY_PARTITION.map(() => SITE))
+    for (const profile of everyPartition()) expect(parts.generationOf(SITE, profile)).toBe(2)
+    expect(ended).toEqual(everyPartition().map(() => SITE))
   })
 
   it('reaches an integration that only read Swarm content when the site is deleted', async () => {

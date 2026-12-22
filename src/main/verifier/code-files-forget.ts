@@ -6,7 +6,7 @@
 // start can name that partition.
 
 import type { Profile } from '../route/site-partition.js'
-import { EVERY_PARTITION, originOfKeeper } from './code-partitions.js'
+import { everyPartition, originOfKeeper } from './code-partitions.js'
 import type { CodePartitions } from './code-partitions.js'
 
 export interface CodeFilesDeps {
@@ -32,7 +32,7 @@ export interface ForgetOptions {
  * principal asked something to keep data, when an integration that held data under an old name was not reached: that data stays until the integration next runs, which is what the person is told.
  */
 export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string, options?: ForgetOptions) => Promise<void> {
-  const profiles = deps.profiles ?? EVERY_PARTITION
+  const profiles = deps.profiles ?? everyPartition()
   return async (principal, options = {}) => {
     const partitions = deps.partitions()
     // Read before the shared partition is named anew, which forgets that the principal kept anything.

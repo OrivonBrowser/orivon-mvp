@@ -8,9 +8,10 @@
 
 import { ownRequestsTunnelled } from '../route/own-requests.js'
 import type { TunnelKind } from '../route/route-state.js'
+import { defaultTunnelOfBuild } from '../route/tunnel-keys.js'
 
 let followTunnel: () => boolean = () => false
-let nodesTunnel: () => TunnelKind = () => 'nym'
+let nodesTunnel: () => TunnelKind = defaultTunnelOfBuild
 let systemProxyApplies: () => boolean = () => false
 let tunnelHasTarget: (tunnel: TunnelKind) => boolean = () => false
 
@@ -22,7 +23,7 @@ let tunnelHasTarget: (tunnel: TunnelKind) => boolean = () => false
  */
 export function configureNodeRoute (options: { followTunnel: () => boolean, nodesTunnel?: () => TunnelKind, systemProxyApplies?: () => boolean, tunnelHasTarget?: (tunnel: TunnelKind) => boolean }): void {
   followTunnel = options.followTunnel
-  nodesTunnel = options.nodesTunnel ?? (() => 'nym')
+  nodesTunnel = options.nodesTunnel ?? defaultTunnelOfBuild
   systemProxyApplies = options.systemProxyApplies ?? (() => false)
   tunnelHasTarget = options.tunnelHasTarget ?? (() => false)
 }

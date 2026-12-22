@@ -55,7 +55,7 @@ const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', ...CONTAINERS])
 const STORE = 'code-partitions'
 /** The shared partition and each profile's, for a count over all of a principal's partitions. */
-export const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...allProfiles()]
+export const everyPartition = (): ReadonlyArray<Profile | undefined> => [undefined, ...allProfiles()]
 const CODE_PARTITIONS_FILE = 'code-partitions.json'
 const CODE_FORGETS_OWED_FILE = 'code-forgets-owed.json'
 const WORDS = { area: STORE, what: 'The code partitions' } as const
@@ -218,7 +218,7 @@ export class CodePartitions {
 
   /** How many times any partition of the principal, the shared one and each profile's, has been retired: it rises with every Delete and every removal of a profile's storage, and never falls. */
   retirementsOf (principal: string): number {
-    return EVERY_PARTITION.reduce((sum, profile) => sum + this.generationOf(principal, profile), 0)
+    return everyPartition().reduce((sum, profile) => sum + this.generationOf(principal, profile), 0)
   }
 
   /**

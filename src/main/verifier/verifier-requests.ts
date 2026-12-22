@@ -10,7 +10,7 @@ import type { FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostReq
 import type { LoadsInFlight } from './loads-in-flight.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
-import { codePartition, EVERY_PARTITION } from './code-partitions.js'
+import { codePartition, everyPartition } from './code-partitions.js'
 import { nestedSpacePrincipal } from './nested-space.js'
 import { randomBytes } from 'node:crypto'
 import { pageOriginOf, partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
@@ -309,7 +309,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const profile = space.origin === undefined ? undefined : profileFor(space.origin, space.webContentsId)
     const { through } = space
     // The removal of an integration retires every partition of its own (`CodePartitions.retirementsOf`), which names each pair it holds anew.
-    const principal = through === undefined ? space.principal : nestedSpacePrincipal(space.principal, through, inputs.generationOf(space.principal, profile), EVERY_PARTITION.reduce((sum, each) => sum + inputs.generationOf(through, each), 0))
+    const principal = through === undefined ? space.principal : nestedSpacePrincipal(space.principal, through, inputs.generationOf(space.principal, profile), everyPartition().reduce((sum, each) => sum + inputs.generationOf(through, each), 0))
     // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again (a pair's is found by its site's origin). Throws when it cannot be recorded, so no keep starts that Delete could not find.
     // A pair is recorded at its first naming whether or not the call keeps (a host keeps what it reads under the stamp too, and the site's Delete retires and tells it), whatever modules the call reaches.
     if (space.through !== undefined) {
