@@ -136,7 +136,7 @@ afterAll(async () => {
 
 const originOf = (name: string, hosted: Hosted): string => urlOf(name, hosted).replace(/\/$/, '')
 
-it('[two-tunnels] each website goes through the tunnel it picked, both on at once, and the one with no pick goes its own way', async () => {
+it('[app:tunnels-picked-side-by-side] [two-tunnels] each website goes through the tunnel it picked, both on at once, and the one with no pick goes its own way', async () => {
   await install(ORIGIN_A, A)
   await install(ORIGIN_B, B)
   const [keyA, keyB] = [await tunnel('keyOf', A), await tunnel('keyOf', B)]
