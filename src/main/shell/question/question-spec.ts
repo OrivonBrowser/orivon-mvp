@@ -186,7 +186,8 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     cancelId,
     guarded: [...new Set([...(spec.guarded ?? []), ...doublePress])].filter((index) => inRange(index, buttons.length)),
     ...(doublePress.length === 0 ? {} : { doublePress }),
-    focus: wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
+    // At the highest level the keyboard starts on the way out, whatever the caller asked.
+    focus: spec.warning === 'highest' ? cancelId : wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
     ...(spec.input === undefined ? {} : { input: { initial: cleanText(spec.input.initial, MAX_INPUT) } }),
     ...(spec.checkboxLabel === undefined ? {} : { checkboxLabel: cleanText(spec.checkboxLabel, MAX_LABEL) }),
     ...(spec.choices === undefined ? {} : { choices: cleanChoices(spec.choices) }),

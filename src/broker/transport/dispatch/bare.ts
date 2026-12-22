@@ -64,14 +64,21 @@ export async function dispatchBare (
   payload: unknown,
   event: ControlEvent,
   transport: PortTransport | undefined,
-  caller: RequestGrantCaller
+  caller: RequestGrantCaller,
+  /** Fires when the page's call has run past its budget, so nobody will hear the answer. */
+  abandoned: AbortSignal
 ): Promise<unknown> {
   switch (method) {
     case 'bare.run': {
       const parsed = parseBareRunParams(payload)
       if (!parsed.ok) throw fail('invalid', `bare.run: ${parsed.problem}`)
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const worker = await broker.bare.run(origin, parsed.params.entry, parsed.params.args, caller)
+      const worker = await broker.bare.run(origin, parsed.params.entry, parsed.params.args, caller, abandoned)
+      // A yes given after the page's budget still starts the process: stopped here, since its id would reach nobody.
+      if (abandoned.aborted) {
+        await worker.close()
+        throw fail('timeout', 'bare.run was abandoned before the worker started')
+      }
       return await deliverBareWorker(origin, worker, event, transport)
     }
     case 'bare.paths': {

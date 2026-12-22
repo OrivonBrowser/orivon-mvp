@@ -160,6 +160,22 @@ describe('exit()', () => {
     await expect(bridge.exit()).resolves.toEqual({ code: 0, signal: 'SIGTERM' })
   })
 
+  it.each(['limit', 'denied', 'internal'])('keeps asking after a "%s" answer, which says nothing of the process, pausing longer each time', async (code) => {
+    vi.useFakeTimers()
+    const at: number[] = []
+    const { bridge } = build(async () => {
+      at.push(Date.now())
+      if (at.length <= 9) throw Object.assign(new Error('refused'), { code })
+      return { exited: true, exit: { code: 3, signal: null } }
+    })
+
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    await expect(bridge.exit()).resolves.toEqual({ code: 3, signal: null })
+    expect(at.slice(1).map((time, index) => time - at[index]!)).toEqual([100, 200, 400, 800, 1600, 3200, 5000, 5000, 5000])
+    vi.useRealTimers()
+  })
+
   it('never rejects: a worker the broker no longer holds ended some way the page did not see', async () => {
     const { bridge } = build(async () => { throw Object.assign(new Error('released'), { code: 'closed' }) })
 

@@ -4,6 +4,7 @@
 
 import type { BareCapability, BareWorkerCapability } from '../../contracts/index.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
+import { urlCharacterIn } from '../../broker/policy/pack-path.js'
 import { describeValue, extraKey, isAny, isRecord, optionalStringArray, reject, validateRelativePath } from './manifest.js'
 
 /** The parity guard (scripts/guards/manifest-parity.mjs) reads these lists against the contract's own, in `contracts/bare.ts`. */
@@ -22,6 +23,7 @@ function readPack (raw: Record<string, unknown>, path: string): string {
   if (!pack.endsWith('/') || pack.endsWith('//')) reject(`${field} must be a folder ending in a single "/", got ${describeValue(pack)}`)
   const folder = pack.slice(0, -1)
   if (folder.length === 0) reject(`${field} must name a folder of the bundle, not its root`)
+  rejectUrlCharacter(folder, field)
   validateRelativePath(field, folder)
   rejectAmbiguousPath(folder, field)
   return pack
@@ -36,12 +38,19 @@ function readEntries (raw: Record<string, unknown>, path: string): readonly stri
   const seen = new Set<string>()
   const read = optionalStringArray(raw, path, 'entries', MAX_BARE_ENTRIES, (entry, index) => {
     const at = `${field}[${String(index)}]`
+    rejectUrlCharacter(entry, at)
     validateRelativePath(at, entry)
     rejectAmbiguousPath(entry, at)
     if (seen.has(entry)) reject(`${at} repeats an earlier entry`)
     seen.add(entry)
   })
   return read ?? []
+}
+
+/** The host refuses these when it writes the pack, so an app that named one would install and never start its worker. */
+function rejectUrlCharacter (relative: string, field: string): void {
+  const character = urlCharacterIn(relative)
+  if (character !== undefined) reject(`${field} must not hold a "${character}", which a URL reads as something else: ${describeValue(relative)}`)
 }
 
 /**

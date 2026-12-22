@@ -44,9 +44,7 @@ import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from
 import { createPickPath } from './picker-dialog.js'
 import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { handleSyncFsRequest } from './sync-fs.js'
-import { registerBareVersionsIpc } from './bare-versions.js'
 import { createMainBareHost } from './bare-host.js'
-import { bareRuntimeVersion } from '../../main/bare/runtime-binary.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import { fail } from '../errors.js'
@@ -167,7 +165,7 @@ async function dispatch (
     case 'bare.close':
     case 'bare.kill':
     case 'bare.awaitExit':
-      return await dispatchBare(broker, origin, method, payload, event, transport, callerOf(event, windowForSender))
+      return await dispatchBare(broker, origin, method, payload, event, transport, callerOf(event, windowForSender), abandoned)
     default: {
       // Exhaustiveness check: if ControlMethod (ipc-validation.ts) ever
       // gains a member no case above names, `method` is not assignable to
@@ -491,6 +489,5 @@ export const brokerIpcSubsystem: Subsystem = {
     // permission prompt later, src/main/dev-grant.ts's hook today) is live
     // for this channel the instant it lands on that one instance.
     registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), limiter, ctx.senderAttributed)
-    registerBareVersionsIpc(ipcMain, bareRuntimeVersion)
   }
 }

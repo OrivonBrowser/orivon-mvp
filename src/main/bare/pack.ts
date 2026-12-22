@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { collisionKey, decodePercentEscapes, isValidCanonicalPath } from '../../broker/policy/canonical-path.js'
+import { urlCharacterIn } from '../../broker/policy/pack-path.js'
 
 export const PACK_FORMAT = 'orivon-bare-pack/1'
 export const PACK_JSON = 'pack.json'
@@ -79,7 +80,8 @@ export function packPathProblem (path: unknown): string | undefined {
   if (path.includes('\\')) return `${shown(path)} holds a backslash`
   if (path.includes('\0')) return `${shown(path)} holds a NUL`
   if (path.split('/').some((segment) => segment === '..' || segment === '.')) return `${shown(path)} holds a "." or ".." segment`
-  if (/[%?#]/.test(path)) return `${shown(path)} holds a %, ? or #`
+  const character = urlCharacterIn(path)
+  if (character !== undefined) return `${shown(path)} holds a "${character}"`
   if (canonicalOf(path) === undefined) return `${shown(path)} is not a path the bundle can hold`
   return undefined
 }

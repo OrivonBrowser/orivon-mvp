@@ -34,7 +34,12 @@ export function displayOrder (buttons: readonly string[], cancelId: number): num
   return cancelId >= 0 && cancelId < buttons.length ? [cancelId, ...rest] : rest
 }
 
-/** The button the strongest style goes to: the first one that is not the way out. */
+/** The button drawn filled: the first that is not the way out, and at the highest level the way out itself. */
+export function filledIndex (view: { readonly buttons: readonly string[], readonly cancelId: number, readonly warning: boolean | 'highest' }): number {
+  return view.warning === 'highest' ? view.cancelId : primaryIndex(view.buttons, view.cancelId)
+}
+
+/** The button that accepts: the first one that is not the way out. */
 export function primaryIndex (buttons: readonly string[], cancelId: number): number {
   return displayOrder(buttons, cancelId).find((index) => index !== cancelId) ?? -1
 }

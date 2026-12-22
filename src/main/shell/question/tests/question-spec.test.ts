@@ -88,6 +88,13 @@ describe('normaliseSpec', () => {
       expect(viewOf('a', normaliseSpec(spec({ warning: 'highest' }))).warning).toBe('highest')
     })
 
+    it('puts the focus of the highest level on the way out, whatever the caller asked for, and leaves a warning\'s alone', () => {
+      const buttons = ['Allow', "Don't allow"]
+      expect(normaliseSpec(spec({ warning: 'highest', buttons, cancelId: 1, focus: 'dialog' })).focus).toBe(1)
+      expect(normaliseSpec(spec({ warning: 'highest', buttons, cancelId: 1, focus: 0 })).focus).toBe(1)
+      expect(normaliseSpec(spec({ warning: true, buttons, cancelId: 1, focus: 'dialog' })).focus).toBe('dialog')
+    })
+
     it('holds the highest level to the panel alone, and a plain warning to neither', () => {
       expect(needsPanel(normaliseSpec(spec({ warning: 'highest' })))).toBe(true)
       expect(needsPanel(normaliseSpec(spec({ warning: true })))).toBe(false)

@@ -44,7 +44,7 @@ export interface BareProcessPort {
 
 /** The three functions of the worker host the broker calls. */
 export interface BareHost {
-  /** `abandoned` aborts when the page no longer waits for the answer. */
+  /** `abandoned` aborts when the page no longer waits for the answer: a start that has not happened yet need not. */
   start (origin: string, entry: string, args: readonly string[], caller: BareCaller | undefined, abandoned?: AbortSignal): Promise<BareProcessPort | BareRefusal>
   paths (origin: string, caller: BareCaller | undefined): Promise<BarePaths | BareRefusal>
   stop (origin: string, reason: BareStopReason): Promise<void>

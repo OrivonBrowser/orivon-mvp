@@ -1073,14 +1073,29 @@ network, and `--target <platform>-<arch>` names another system's program.
 `electron-builder.yml` copies `resources/bare-runtime/${platform}-${arch}` into the package's `resources/bare-runtime/<platform>-<arch>/`,
 so a package holds one program, and `resources/bare-runtime/LICENSE` (Apache-2.0, Bare's licence) beside it; the notices file repeats
 that text. A package built without the program warns and ships without it, and the runtime then answers `missing`
-(`src/main/bare/runtime-binary.ts` checks the file against the pin before every start).
+(`src/main/bare/runtime-binary.ts` checks the file before every start).
+
+What the check compares it with:
+
+| System | Verified against |
+|---|---|
+| Linux, Windows, and any run from source | The size and sha256 of the npm pin, compiled into the app |
+| A macOS package | The size and sha256 in `signed.json`, beside the program, because signing rewrites the file. `scripts/build/mac-sign.mjs` checks the file against the npm pin before signing it and fails the build when it differs, writes the record once the program is signed and before the app bundle is, and so the app's signature seals both. A package with no record is refused (`mismatch`) |
+
+The record is as trustworthy as the bundle it sits in: unlike the npm pin it is not inside `app.asar`, so someone who can
+write to the installed app can replace the program and the record together, which breaks the app's signature but is not
+noticed by Orivon's own check.
 
 - **macOS.** Every file in the app that is an executable is signed, the Bare program among them, with the hardened runtime. Its
   entitlements are `build/entitlements.bare.mac.plist`, which `scripts/build/mac-sign.mjs` (named by `mac.sign`) gives that one file:
   the JIT entitlements V8 needs, as the app has, and library validation off, because a worker loads native add-ons its own build
-  made, signed by no Orivon certificate. The app and its helpers keep library validation. *Provisional:* no macOS machine has
+  made, signed by no Orivon certificate. The app and its helpers keep library validation. A build asked to be signed
+  (`package:mac:signed`) that finds no identity fails: electron-builder would skip signing and report success, so
+  `mac-sign.mjs`'s `afterSign` refuses it. *Provisional:* no macOS machine has
   signed or run it yet; `node scripts/ci/cross-os.mjs --packaged` runs the signed path on GitHub's macOS runner.
-- **Windows.** The program is `bare.exe`, unsigned like the installer. A Microsoft Store (MSIX) package refuses to start a program
+- **Windows.** The program is `bare.exe`, and stays unsigned whatever certificate is set: `win.signExts` excludes it,
+  because electron-builder signs the `.exe` files under `resources/` once a certificate is set, and a signature would
+  change the file the pin names. A Microsoft Store (MSIX) package refuses to start a program
   its manifest does not name, so the runtime answers `store-install` there. *Provisional:* untested on Windows.
 - **Linux.** The program is a regular file in the package's resources, executable by the installer's own mode bits (the deb and
   the AppImage).

@@ -39,7 +39,8 @@ const HANDLE_IO: ReadonlyArray<[string, unknown]> = [
   ['fs.close', { id: 'h' }],
   ['net.close', { id: 'h' }],
   ['net.setNoDelay', { id: 'h', on: true }],
-  ['net.setKeepAlive', { id: 'h', on: true }]
+  ['net.setKeepAlive', { id: 'h', on: true }],
+  ['bare.awaitExit', { id: 'h' }]
 ]
 
 /** A control bucket that is always empty, plus a handle budget answering `allowHandleIo`, recording which one each call reached. */

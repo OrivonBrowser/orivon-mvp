@@ -15,7 +15,9 @@ import type { RateLimiter } from './token-bucket.js'
  */
 const HANDLE_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
   'fs.read', 'fs.write', 'fs.fstat', 'fs.truncate', 'fs.sync', 'fs.close',
-  'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'
+  'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel',
+  // The exit poll of a worker the origin holds: refused on the control budget, a busy page would hear of the exit late.
+  'bare.awaitExit'
 ])
 
 export interface ControlLimiter extends RateLimiter {

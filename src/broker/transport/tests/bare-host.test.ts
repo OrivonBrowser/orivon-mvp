@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { socketReadable } from '../../adapters/socket-streams.js'
 import { createMainBareHost } from '../bare-host.js'
 import type { MainBareFunctions } from '../bare-host.js'
 import type { BareProcess, StopReason } from '../../../main/bare/worker-host.js'
@@ -41,10 +42,30 @@ describe('createMainBareHost', () => {
     const fns = functions(refusal)
     const host = createMainBareHost(fns)
     await expect(host.start('https://a.ipns.orivon', 'main.js', ['x'], undefined)).resolves.toBe(refusal)
-    expect(fns.start).toHaveBeenCalledWith('https://a.ipns.orivon', 'main.js', ['x'], undefined)
+    expect(fns.start).toHaveBeenCalledWith('https://a.ipns.orivon', 'main.js', ['x'], undefined, undefined)
     await expect(host.paths('https://a.ipns.orivon', undefined)).resolves.toEqual({ root: '/data/files', separator: '/' })
     await host.stop('https://a.ipns.orivon', 'revoked')
     expect(fns.stop).toHaveBeenCalledWith('https://a.ipns.orivon', 'revoked')
+  })
+
+  it('gives the host\'s start the caller\'s abandonment signal', async () => {
+    const fns = functions({ code: 'denied', gate: 'consent', message: 'off' })
+    const signal = new AbortController().signal
+
+    await createMainBareHost(fns).start('https://a.ipns.orivon', 'main.js', [], undefined, signal)
+
+    expect(fns.start).toHaveBeenCalledWith('https://a.ipns.orivon', 'main.js', [], undefined, signal)
+  })
+
+  it('hands over the worker\'s pipes marked, so a reset ends each stream', async () => {
+    const { process: started, fake } = hostProcess()
+    const port = await createMainBareHost(functions(started)).start('https://a.ipns.orivon', 'main.js', [], undefined)
+    if ('gate' in port) throw new Error('expected a port')
+    const read = socketReadable(port.stderr).getReader().read()
+
+    fake.stderr.destroy(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }))
+
+    await expect(read).resolves.toEqual({ done: true, value: undefined })
   })
 
   it('tells onStopping a revocation once, as the stop begins, and never a stop the page itself asked for', async () => {

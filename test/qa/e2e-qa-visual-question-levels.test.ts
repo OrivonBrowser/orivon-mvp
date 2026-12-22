@@ -76,7 +76,7 @@ for (const scheme of SCHEMES) {
         const highestFit = await panelFits(highest)
         check('the highest-level card sits inside its view, uncut and unscrolled', highestFit.fits, highestFit.detail)
         await state(check, app, `warning-level-highest-${scheme}`, {
-          expected: 'The same question panel with a solid red band across the very top of the card, edge to edge, reading "HIGHEST RISK" in white capitals, above the origin header and the title "Let this page run a program on your computer?". The message below is drawn in red. Under it the same three detail lines and the two buttons, Don\'t allow and Allow (press twice), the second the filled one. The band follows the card\'s rounded top corners and nothing is cut.',
+          expected: 'The same question panel with a solid red band across the very top of the card, edge to edge, reading "HIGHEST RISK" in white capitals, above the origin header and the title "Let this page run a program on your computer?". The message below is drawn in red. Under it the same three detail lines and the two buttons, Don\'t allow and Allow (press twice): at this level the first, Don\'t allow, is the filled one and holds the focus, and Allow is the quiet one. The band follows the card\'s rounded top corners and nothing is cut.',
           action: 'Asked a highest-risk question through the test seam.',
           ignore: [CONSENT_ORIGIN_LINE]
         })

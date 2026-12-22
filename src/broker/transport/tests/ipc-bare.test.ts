@@ -95,6 +95,24 @@ describe('bare.run', () => {
     expect(r.host.processes[0]!.stopCalls).toBe(1)
   })
 
+  it('stops a worker whose start settles after the page stopped waiting, and hands it no port', async () => {
+    vi.useFakeTimers()
+    const r = rig()
+    let yes: () => void = () => {}
+    const asked = new Promise<void>((resolve) => { yes = resolve })
+    const bare = createBareCapability({ handleTable: new HandleTable(), ledger: new GrantLedger(), canonical: (origin) => origin, host: () => r.host })
+    const broker = stubBroker([], { bareRun: async (...args) => { await asked; return await bare.run(...args) } })
+
+    const response = handleControlRequest(broker, frameFor(APP), envelope('bare.run', { entry: 'main.js' }, 1_000), r.transport)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(await response).toMatchObject({ ok: false, code: 'timeout' })
+    yes()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(r.host.processes[0]!.stopCalls).toBe(1)
+    expect(r.transport.pairs).toHaveLength(0)
+  })
+
   it('answers \'internal\' for a broker wired with no port transport, before it starts anything', async () => {
     const r = rig()
 
