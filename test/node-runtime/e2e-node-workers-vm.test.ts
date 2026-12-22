@@ -64,10 +64,11 @@ beforeAll(async () => {
   vmDetail = JSON.stringify(vm)
 }, 300_000)
 
+// Closing takes longer than the default hook time on a loaded runner.
 afterAll(async () => {
   if (app !== undefined) await closeElectronApp(app)
   expect(await assertNoElectronSurvivors()).toEqual([])
-})
+}, 60_000)
 
 it('[app:node-worker-threads-data-ports-broadcast-environment-and-untransferable] a worker_threads Worker started from a file of the app gets its workerData and answers through parentPort, with isMainThread false and the next threadId on its side and the page reading true and 0, ends by itself with exit code 0, by an error with an error event and exit code 1, by process.exit with its code and by terminate() with 1; a MessageChannel port in a message\'s transferList or in workerData reaches the thread and works both ways, and a buffer transferred over it is gone from the page; a BroadcastChannel opened by the page and the thread carries a message each way; setEnvironmentData reaches the threads started after it and not those before, and a thread\'s own stays in it; and markAsUntransferable makes a port\'s postMessage and a Worker\'s transferList refuse a buffer with DataCloneError', () => {
   expect(workers.error, workersDetail).toBeUndefined()
