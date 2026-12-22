@@ -1,25 +1,27 @@
-# `src/packages/nym/`: the Nym mixnet client as a tunnel integration
+# `src/packages/nym/`: the Nym mixnet as a tunnel integration
 
-**What lives here.** The part of a `tunnel` integration that runs Nym's mixnet client, pinned in `resources/nym-tunnel/`, in the integration's hidden page. No packet
-lists it yet: the browser's own Nym tunnel is still [`../../protocols/nym-tunnel/`](../../protocols/nym-tunnel/), and only the live spec runs what is here.
+**What lives here.** A `tunnel` integration that runs Nym's mixnet client, pinned in `resources/nym-tunnel/`, in the integration's hidden page, and the
+package's own page. No build list names it yet: the browser's built-in Nym tunnel is [`../../protocols/nym-tunnel/`](../../protocols/nym-tunnel/).
 
 | File | Job |
 |---|---|
-| `integration/tunnel-worker.ts` | One tunnel, in a Worker of its own: the client's database in memory, its network the relay's, and the streams and datagrams the page asks for, handed over as transferred streams |
-| `integration/relay-worker.ts` | The Worker's end of the relay: the `fetch`, the `WebSocket` and the `Blob` the client finds in the Worker |
-| `integration/relay-page.ts` | The page's end: makes each connection with the page's own network, to `https:` and `wss:` addresses only, and ends them all when the page ends the Worker |
-| `integration/relay-messages.ts` | What the two ends say to each other |
-| `e2e/` | The live spec on the real mixnet, opt-in (`ORIVON_NYM_LIVE=1`), and the smallest page that offers the client as a tunnel |
+| `declaration.ts`, `manifest.ts`, `paths.ts` | The tunnel's declaration (streams and datagrams, every `https` address) and the manifest of the site |
+| `packet.ts`, `pins.ts`, `listing.ts` | The files of the site, the client checked against its pins, and how the build's list would name the package |
+| `settings.ts` | The two privacy levels and what each passes the client |
+| `gui-channel.ts`, `gui/` | The package's page (what the tunnels do, how many are open, the level) and what it says to the hidden page |
+| `integration/page.ts` | The hidden page: registers the openers at once, one Worker for each isolation token, reports its tunnels |
+| `integration/opener.ts`, `instances.ts` | What the browser asks for; one tunnel per identity, at most six, idle and stalled ones closed |
+| `integration/tunnel-start.ts`, `tunnel-worker.ts` | A tunnel brought up in a Worker of its own, with the client's database in memory |
+| `integration/dns.ts`, `streams.ts` | Names looked up inside the tunnel; the streams and datagram channels handed to the page |
+| `integration/relay-worker.ts`, `relay-page.ts`, `relay-messages.ts`, `close-event.ts` | The Worker's `fetch`, `WebSocket` and `Blob`, carried to the page |
+| `integration/page-network.ts` | The page's end of the network: HTTP and WebSocket over `net.connectSecure` |
+| `integration/privacy.ts`, `facts.ts`, `scrub.ts`, `document.ts` | The level the page keeps, what it says of its tunnels, keys taken out of words |
+| `main/` | The door: the level's preference file for private windows, and the carry of an earlier version's switch |
+| `e2e/` | The package in the browser over a stand-in client; the client on the real mixnet, opt-in (`ORIVON_NYM_LIVE=1`) |
 
-**Tied to Electron?** No: plain TypeScript for a Chromium page and its Workers.
+**Tied to Electron?** Only `main/index.ts`, through the host offer. The rest is plain TypeScript for a Chromium page and its Workers.
 
-**What it depends on.** The contracts, and `fake-indexeddb`. **What it must never import.** `electron`, [`../../protocols/nym-tunnel/`](../../protocols/nym-tunnel/), or another package.
+**What it depends on.** The contracts, `fake-indexeddb`, the routed network's HTTP and WebSocket codecs (`preload/routed/`), and the host offer's wire.
+**What it must never import.** `electron`, [`../../protocols/nym-tunnel/`](../../protocols/nym-tunnel/) (tests that compare with it apart), or another package.
 
-## Design notes
-
-**A tunnel is a Worker.** The client keeps its state in the module instance and allows one tunnel per instance. The page compiles the module once and hands it to each Worker; ending the Worker gives the instance and its memory back.
-
-**The Worker asks the page for its connections.** The browser gives an integration's sockets to the page alone, and what a Worker asks for itself is refused. The page's network goes out through the broker under the `https.connect` grant, which
-refuses loopback, the local network and a name that leads there.
-
-**The relay's `Blob`.** The client wraps each packet in a `Blob` before it sends it. The relay's own keeps the bytes in the Worker.
+The reasons and measurements are in [`DESIGN.md`](DESIGN.md).

@@ -4,6 +4,7 @@
 import type { MixPrivacyOptions } from '../settings.js'
 import type { Tunnel, TcpStream, UdpChannel } from './instances.js'
 import { serveRelay } from './relay-page.js'
+import { scrubbed } from './scrub.js'
 import type { PageNetwork } from './relay-page.js'
 import type { RelayPort } from './relay-messages.js'
 import type { FromTunnel, ToTunnel } from './tunnel-worker.js'
@@ -36,7 +37,7 @@ export interface TunnelStartDeps {
 type Opened = Extract<FromTunnel, { type: 'connected' | 'bound' }>
 type Ask = { readonly type: 'connect', readonly host: string, readonly port: number } | { readonly type: 'datagrams' }
 
-const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
+const messageOf = (error: unknown): string => scrubbed(error instanceof Error ? error.message : String(error))
 
 async function attempt (deps: TunnelStartDeps): Promise<Tunnel> {
   const module = await deps.compiled()
@@ -122,5 +123,5 @@ export async function startTunnel (deps: TunnelStartDeps): Promise<Tunnel> {
       last = error
     }
   }
-  throw last instanceof Error ? last : new Error(messageOf(last))
+  throw new Error(messageOf(last))
 }

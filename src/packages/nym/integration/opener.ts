@@ -5,6 +5,7 @@
 import type { TunnelDatagramOpener, TunnelOpener, TunnelStream } from '../../../contracts/index.js'
 import { AcquireError } from './instances.js'
 import type { Instances, Lease, TcpStream } from './instances.js'
+import { scrubbed } from './scrub.js'
 
 /** A stream that does not open in this time is a stall of the tunnel: the client has a limit of its own for a connect, and one measured once did not return in 90 s. */
 export const CONNECT_TIMEOUT_MS = 45_000
@@ -17,7 +18,7 @@ export interface OpenerDeps {
 }
 
 const coded = (error: unknown, code?: string): Error => {
-  const made = new Error(error instanceof Error ? error.message : String(error))
+  const made = new Error(scrubbed(error instanceof Error ? error.message : String(error)))
   return code === undefined ? made : Object.assign(made, { code })
 }
 
