@@ -218,10 +218,7 @@ export interface AddressListIntegration extends IntegrationBase {
   readonly codes: readonly StandardCode[]
 }
 
-/**
- * The payment legs it carries, each `mechanism:FROM>TO`, as `swap:BTC>USDC`. FROM is ETH, a token the browser pins on Ethereum, or BTC. TO is one of
- * those, or LN (an invoice), which only the leg of an invoice mechanism ends in.
- */
+/** The payment legs it carries, each `mechanism:FROM>TO`. FROM is a coin or token the browser pins; TO is one of those, or `LN` (an invoice), which only an off-chain leg ends in. */
 export interface PaymentIntegration extends IntegrationBase {
   readonly type: 'payment'
   readonly legs: readonly string[]

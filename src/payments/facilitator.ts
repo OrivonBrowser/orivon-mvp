@@ -34,7 +34,7 @@ export interface PrepareDetails {
   readonly refund?: { readonly kind: 'address'; readonly address: string } | { readonly kind: 'public-key'; readonly key: string }
 }
 
-/** A leg paid by sending coins to an address the facilitator gives. */
+/** A leg paid by one payment to an address the facilitator gives. */
 export interface PreparedDeposit {
   readonly to: string
   readonly memo?: string
@@ -57,7 +57,7 @@ export interface PreparedLeg {
   readonly output: bigint
   readonly fee: LegFee
   readonly target: string
-  /** Set when the leg is a deposit and not a list of signatures. */
+  /** Set when the leg is one deposit and not a list of signatures. */
   readonly deposit?: PreparedDeposit
   /** The facilitator's own note about the leg, which the browser stores before anything is signed and never reads. */
   readonly keep?: string
