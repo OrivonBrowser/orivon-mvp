@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { cameWithBuildOf, isCarried } from '../carried-checks.js'
+import { cameWithBuildOf, isCarriedByBuild } from '../carried-checks.js'
 
 const ORIGIN = 'https://pack.orivon.eth'
 const declarations: readonly Integration[] = [
@@ -18,8 +18,8 @@ describe('what an install takes in place of its test hosts for the build\'s own 
 
   it('holds a declaration it does not carry, and every one of an install with none, to every check', () => {
     const carried = cameWithBuildOf(ORIGIN, declarations)
-    expect(isCarried(carried, ORIGIN, 'one')).toBe(true)
-    expect(isCarried(carried, ORIGIN, 'three')).toBe(false)
-    expect(isCarried(undefined, ORIGIN, 'one')).toBe(false)
+    expect(isCarriedByBuild(carried, ORIGIN, 'one')).toBe(true)
+    expect(isCarriedByBuild(carried, ORIGIN, 'three')).toBe(false)
+    expect(isCarriedByBuild(undefined, ORIGIN, 'one')).toBe(false)
   })
 })

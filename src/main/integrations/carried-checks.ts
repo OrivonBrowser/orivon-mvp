@@ -19,6 +19,6 @@ export function cameWithBuildOf (origin: string, declarations: readonly Integrat
 }
 
 /** Whether the declaration `id` of `origin` is held to the checks of an integration the build carries, rather than every check a person's install runs. */
-export function isCarried (carried: CarriedByBuild | undefined, origin: string, id: string): boolean {
+export function isCarriedByBuild (carried: CarriedByBuild | undefined, origin: string, id: string): boolean {
   return carried?.has(origin, id) === true
 }

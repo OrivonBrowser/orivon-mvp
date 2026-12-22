@@ -4,7 +4,7 @@ import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { transportOf } from './account-checks.js'
-import { isCarried } from './carried-checks.js'
+import { isCarriedByBuild } from './carried-checks.js'
 import type { CarriedByBuild } from './carried-checks.js'
 import { checkComponent } from './component-checks.js'
 import { withSiteStandards } from './conformance-at-install.js'
@@ -125,7 +125,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims) ?? linkGatewayRefusalOf(item.declaration, linkHosts, linkNamespaces)
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
-    const carried = isCarried(deps.carriedByBuild, plan.origin, item.declaration.id)
+    const carried = isCarriedByBuild(deps.carriedByBuild, plan.origin, item.declaration.id)
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carried ? { carried } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
     claims.push(...claimsOf(item.declaration))
