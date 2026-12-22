@@ -10,7 +10,7 @@ import { createFakeKeyring } from '../../../../main/passwords/dev-password-stora
 import type { CodeProvider } from '../../../../main/standards/standard-router.js'
 import { createCallLedger } from '../../../../main/standards/model-providers/call-ledger.js'
 import { createConnectionStore } from '../../../../main/standards/model-providers/connection-store.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { createModelHealth } from '../../../../main/standards/model-providers/model-health.js'
 import { createModelService } from '../../../../main/standards/model-providers/model-service.js'
 import type { ModelPlaces } from '../../../../main/standards/model-providers/model-service.js'

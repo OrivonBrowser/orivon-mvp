@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { callerHash, createFeedLimits, DAY_MS, MAX_FEED_WRITES_PER_DAY } from '../feed-limits.js'
 import type { LimitVault } from '../feed-limits.js'
 

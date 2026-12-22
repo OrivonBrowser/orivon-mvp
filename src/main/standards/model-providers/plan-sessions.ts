@@ -4,7 +4,7 @@
 // if no other renewal has replaced the token it was refused with. Plain TypeScript: the vault, the sign-in fetch and the clock are handed in.
 import { failureError } from './failure-kinds.js'
 import type { LibraryFetch } from './guarded-fetch.js'
-import type { CredentialVault } from './credential-vault.js'
+import type { CredentialVault } from '../../keyring/credential-vault.js'
 import { discover, refreshTokens, revokeRefreshToken } from './plan-sign-in.js'
 import type { Endpoints, PlanTokens } from './plan-sign-in.js'
 

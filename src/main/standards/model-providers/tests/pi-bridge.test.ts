@@ -5,7 +5,7 @@ import { startModelServer } from '../../../../../test/integrations/model-server.
 import type { ModelServer, Plan } from '../../../../../test/integrations/model-server.ts'
 import { createCallLedger } from '../call-ledger.js'
 import type { ModelConnection } from '../connection.js'
-import { createCredentialVault } from '../credential-vault.js'
+import { createCredentialVault } from '../../../keyring/credential-vault.js'
 import type { FailureKind } from '../failure-kinds.js'
 import { createModelHealth } from '../model-health.js'
 import { createModelProvider } from '../model-provider.js'

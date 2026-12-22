@@ -3,7 +3,7 @@
 // is only a stable, unguessable seed; it is kept like a secret all the same.
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import type { JsonWebKey } from 'node:crypto'
-import type { CredentialVault } from './credential-vault.js'
+import type { CredentialVault } from '../../keyring/credential-vault.js'
 
 /** The vault entry of the key. A connection's id never has this form. */
 export const HOST_KEY_ID = 'chatgpt-plan-host'

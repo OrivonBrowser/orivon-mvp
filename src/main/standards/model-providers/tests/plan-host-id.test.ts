@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFakeKeyring } from '../../../passwords/dev-password-storage.js'
-import { createCredentialVault } from '../credential-vault.js'
+import { createCredentialVault } from '../../../keyring/credential-vault.js'
 import { HOST_KEY_ID, createHostIdentity, jwkThumbprintUri } from '../plan-host-id.js'
 
 let dir: string

@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SESSION_ONLY_STORAGE } from '../../../keyring/seed-store.js'
-import { createFakeKeyring } from '../../../passwords/dev-password-storage.js'
+import { SESSION_ONLY_STORAGE } from '../seed-store.js'
+import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
 import { MAX_SECRET, createCredentialVault } from '../credential-vault.js'
 
 let dir: string

@@ -11,7 +11,7 @@ import type { ResponsesPlan } from '../../../../../test/integrations/plan-respon
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
 import { createCallLedger } from '../../../../main/standards/model-providers/call-ledger.js'
 import type { ModelConnection } from '../../../../main/standards/model-providers/connection.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { USAGE_PROBE_MS, createModelHealth } from '../../../../main/standards/model-providers/model-health.js'
 import { createModelProvider } from '../../../../main/standards/model-providers/model-provider.js'
 import { DEFAULT_OUTPUT_TOKENS } from '../../../../main/standards/model-providers/model-types.js'

@@ -9,7 +9,7 @@ import { MAX_CONNECTIONS, MAX_NAME, addressFor, billingFor, isLocalConnection, r
 import type { ConnectionKind, ModelConnection } from './connection.js'
 import type { ConnectionStore } from './connection-store.js'
 import { CONNECTION_KINDS, KINDS, keyNeeded, keyProblem } from './connection-kinds.js'
-import type { CredentialVault } from './credential-vault.js'
+import type { CredentialVault } from '../../keyring/credential-vault.js'
 import { FAILURE_WORDS } from './failure-kinds.js'
 import type { FailureKind } from './failure-kinds.js'
 import { guardedFetch } from './guarded-fetch.js'

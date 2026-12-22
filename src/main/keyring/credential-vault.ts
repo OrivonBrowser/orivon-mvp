@@ -1,12 +1,11 @@
-// The keys and tokens of the person's model connections. Each is encrypted by the system keyring (`SafeStorageLike`) and kept as ciphertext in
-// one file beside the connections' list; where no real keyring is behind it, or in a private session, a secret lives in memory for this run and
-// nothing is written. A secret is never in the registry, never in the connection's description and never handed to a renderer: it comes out
-// of here to the provider that makes the request, and nowhere else. Removing a connection removes its secret.
+// A credential vault: secrets sealed by the system keyring (`SafeStorageLike`) and kept as ciphertext in one JSON file of the profile, by id. Where no real keyring is behind it, or in a
+// private session, a secret lives in memory for this run and nothing is written. A secret is never in the registry, never in a description and never handed to a renderer. The site key
+// of the model lists lives in one, and the one-time moves of an earlier profile's keys into a package's page read them from here.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
-import { hasRealKeyring } from '../../keyring/seed-store.js'
-import type { SafeStorageLike } from '../../keyring/seed-store.js'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { hasRealKeyring } from './seed-store.js'
+import type { SafeStorageLike } from './seed-store.js'
 
 /** The longest secret kept: a plan's record holds a signed access token and a refresh token, and a signed token alone can be several kilobytes. */
 export const MAX_SECRET = 16_384
@@ -24,7 +23,7 @@ export type CredentialRead =
   | { readonly state: 'unreadable' }
 
 export interface CredentialVault {
-  /** Keeps `secret` for the connection `id`, replacing what was there. False when it could not be kept. */
+  /** Keeps `secret` under `id`, replacing what was there. False when it could not be kept. */
   put (id: string, secret: string): Promise<boolean>
   /** The secret of `id`, or undefined when there is none or it cannot be read (`read` tells the cases apart). */
   get (id: string): Promise<string | undefined>
@@ -70,7 +69,7 @@ function readFile (path: string): FileRead {
 export function createCredentialVault (options: CredentialVaultOptions): CredentialVault {
   const { path, storage } = options
   const loaded = readFile(path)
-  if (loaded.status === 'unreadable') console.error('[models] the credentials file could not be read; keys are kept for this run only and the file is left alone')
+  if (loaded.status === 'unreadable') console.error('[keyring] the credentials file could not be read; keys are kept for this run only and the file is left alone')
   /** What is on disk: id to base64 ciphertext. */
   const sealed = loaded.status === 'ok' ? loaded.secrets : new Map<string, string>()
   /** What is kept for this run only. */
@@ -99,7 +98,7 @@ export function createCredentialVault (options: CredentialVaultOptions): Credent
     try {
       return { state: 'ok', secret: (await storage.decryptStringAsync(Buffer.from(cipher, 'base64'))).result }
     } catch {
-      console.error('[models] the system keyring could not decrypt a stored key')
+      console.error('[keyring] the system keyring could not decrypt a stored key')
       return { state: await keyringAnswers() ? 'unreadable' : 'refused' }
     }
   }
@@ -135,7 +134,7 @@ export function createCredentialVault (options: CredentialVaultOptions): Credent
         session.delete(id)
         return true
       } catch {
-        console.error('[models] a key could not be stored with the system keyring')
+        console.error('[keyring] a key could not be stored with the system keyring')
         return false
       }
     },
@@ -153,7 +152,7 @@ export function createCredentialVault (options: CredentialVaultOptions): Credent
         await save()
       } catch (error) {
         sealed.set(id, before)
-        console.error('[models] the credentials file could not be updated after a key was removed')
+        console.error('[keyring] the credentials file could not be updated after a key was removed')
         throw error
       }
     },
