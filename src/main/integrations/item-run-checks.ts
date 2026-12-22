@@ -131,7 +131,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     if (!checked.ok) return { refusal: checked.refusal }
     // Standards come first, so the site's own codes are held by now: a program is for an AI model's code and no other.
     const programRefused = programRefusals(item.declaration, nodeView, true)[0]
-    if (programRefused !== undefined) return { refusal: programRefused.refusal }
+    if (programRefused !== undefined) return { refusal: { code: 'program-not-model', words: programRefused.refusal.words } }
     claims.push(...claimsOf(item.declaration))
     if (checked.module !== undefined) {
       modules.set(item.id, checked.module)

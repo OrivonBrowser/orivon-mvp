@@ -8,9 +8,14 @@ import { siteFiles } from '../site-files.mjs'
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 export const NATIVE_CODE = 'NATIVE_CHAT_0_1@native.eth'
-export const PROGRAM_FILE = 'orivon-e2e-sh'
+export const PROGRAM_FILE = 'orivon-e2e-node'
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+// The program is a copy of the runtime the spec runs on, a native file on every system.
+const SHOW = 'const fs = require("node:fs"); const [word, file] = process.argv.slice(1); console.log(word); console.log(fs.readFileSync(file, "utf8")); console.log(`${process.env.ORIVON_KEPT ?? ""}|${process.env.ORIVON_DROPPED ?? ""}`)'
+// Starts a child that outlives nothing by itself, says its id, and waits.
+const TREE = 'const child = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); console.log(child.pid); setInterval(() => {}, 1000)'
 
 /** The declaration of the program: `dir` is where the spec put it. */
 export function nativeCapability (dir) {
@@ -21,9 +26,9 @@ export function nativeCapability (dir) {
       file: PROGRAM_FILE,
       places: [dir],
       commands: {
-        echo: ['-c', 'cat'],
-        show: ['-c', 'printf "%s\\n" "$1"; cat "$2"; printf "\\n%s|%s\\n" "$ORIVON_KEPT" "$ORIVON_DROPPED"', 'sh', '{word}', '{file}'],
-        tree: ['-c', 'sleep 300 & echo $!; wait']
+        echo: ['-e', 'process.stdin.pipe(process.stdout)'],
+        show: ['-e', SHOW, '{word}', '{file}'],
+        tree: ['-e', TREE]
       },
       slots: { word: 'word', file: 'file' },
       env: ['ORIVON_KEPT']

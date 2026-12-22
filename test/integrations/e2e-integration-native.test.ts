@@ -1,7 +1,7 @@
 // A network node that runs a program the person installed, in the real shell: the install question names the program and the file as a severe
 // grant; a site's call is answered through the program, which gets only the listed environment; the program's whole process tree ends when the
 // node closes it, when the grant is taken back, when the node's host ends and when the browser quits; and a site, another type and a code that is
-// not a model's are refused. The program is a copy of this computer's shell, a native file (test/apps/integrations/native-node/).
+// not a model's are refused. The program is a copy of the runtime the spec runs on, a native file (test/apps/integrations/native-node/).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-native.test.ts
 import { chmodSync, copyFileSync, mkdtempSync, rmSync, statSync } from 'node:fs'
@@ -37,11 +37,11 @@ const alive = (pid: number): boolean => {
   }
 }
 
-it.skipIf(process.platform === 'win32')('[app:integration-native-program] a node the person added runs its declared program for a site\'s call, ends its whole tree, and a site, another type and a code that is no model\'s are refused', async () => {
+it('[app:integration-native-program] a node the person added runs its declared program for a site\'s call, ends its whole tree, and a site, another type and a code that is no model\'s are refused', async () => {
   await runPhase('integration-native', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-native-e2e-'))
-    const program = join(dir, PROGRAM_FILE)
-    copyFileSync('/bin/sh', program)
+    const program = join(dir, process.platform === 'win32' ? `${PROGRAM_FILE}.exe` : PROGRAM_FILE)
+    copyFileSync(process.execPath, program)
     chmodSync(program, 0o700)
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
