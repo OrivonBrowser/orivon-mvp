@@ -1,0 +1,179 @@
+name: Eth canary
+
+# Opens real .eth sites in a fresh Orivon on Linux, Windows and macOS every night, under a wrong clock, far time zones,
+# other calendars and awkward profile paths (scripts/ci/eth-canary.mjs), and in the newest published release's own
+# package. It is not a required check: public servers and the IPFS network fail for reasons no change here made, so a
+# red run is read, not obeyed. A failed nightly run reaches a person through GitHub's own notification for a scheduled
+# workflow.
+on:
+  schedule:
+    - cron: '37 1 * * *'
+  workflow_dispatch:
+    inputs:
+      settings:
+        description: 'settings to run, comma separated (scripts/ci/eth-canary.mjs); empty runs all'
+        default: ''
+  pull_request:
+    paths:
+      - .github/workflows/eth-canary.yml
+      - test/web3/e2e-eth-live.test.ts
+      - scripts/ci/eth-canary*.mjs
+      - src/main/verifier/tests/live-default-servers.test.ts
+
+concurrency:
+  group: eth-canary-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Every default server still resolves on Quad9 and answers: a server a DNS provider starts to block, or one that
+  # stops answering, is seen here the next night.
+  servers:
+    name: default servers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      # A skipped live test exits 0, so the Tests line is read: only passed tests count.
+      - name: Ask each default server
+        shell: bash
+        env:
+          ORIVON_LIVE_ETH: '1'
+          NO_COLOR: '1'
+        run: |
+          npx vitest run src/main/verifier/tests/live-default-servers.test.ts 2>&1 | tee servers.log
+          grep -E '^ +Tests +[0-9]+ passed \([0-9]+\)' servers.log
+
+  source:
+    name: from source (${{ matrix.system }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, system: linux }
+          - { os: windows-latest, system: windows }
+          - { os: macos-latest, system: macos }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install a virtual display and Chromium's setuid sandbox helper
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb locales
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+
+      # What a package carries: the bundled extension and the local nodes' files.
+      - name: Fetch what a package carries
+        run: |
+          node scripts/build/fetch-bundled-extensions.mjs --required
+          node scripts/build/fetch-local-nodes.mjs --required
+
+      - name: Build with the developer-only hooks the spec needs
+        run: node scripts/build/build-e2e.mjs
+
+      - name: Open .eth sites under each setting
+        env:
+          SETTINGS: ${{ inputs.settings }}
+        run: node scripts/ci/eth-canary.mjs ${SETTINGS:+--settings "$SETTINGS"}
+
+      - name: Put the clock, time zone and language back
+        if: always()
+        run: node scripts/ci/eth-canary.mjs --restore
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: eth-canary-${{ matrix.system }}
+          path: |
+            qa-artifacts/eth-canary/
+            qa-artifacts/latest/
+          if-no-files-found: warn
+          retention-days: 14
+
+  release:
+    name: newest release (${{ matrix.platform }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux }
+          - { os: windows-latest, platform: win }
+          - { os: macos-latest, platform: mac }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Download the newest release's package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIVON_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          echo "Release $tag" >> "$GITHUB_STEP_SUMMARY"
+          package="$(node scripts/ci/fetch-release-package.mjs "$tag" ${{ matrix.platform }} "$RUNNER_TEMP/release")"
+          echo "PACKAGE=$package" >> "$GITHUB_ENV"
+
+      - name: Install the deb and open vitalik.eth
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb
+          sudo apt-get install -y "$PACKAGE"
+          node scripts/run/run-headless.mjs node scripts/ci/eth-canary-packaged.mjs /opt/Orivon/orivon
+
+      - name: Install with the NSIS installer and open vitalik.eth
+        if: matrix.platform == 'win'
+        shell: pwsh
+        run: |
+          (Start-Process -FilePath $env:PACKAGE -ArgumentList '/S' -PassThru).WaitForExit()
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Orivon.exe | Select-Object -First 1
+          if (-not $exe) { throw "the installer put no Orivon.exe under $env:LOCALAPPDATA\Programs" }
+          Get-Process -Name Orivon -ErrorAction SilentlyContinue | Stop-Process -Force
+          node scripts/run/run-headless.mjs node scripts/ci/eth-canary-packaged.mjs $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Copy the app out of the dmg and open vitalik.eth
+        if: matrix.platform == 'mac'
+        run: |
+          hdiutil attach "$PACKAGE" -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/Orivon.app" "$RUNNER_TEMP/Orivon.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          node scripts/run/run-headless.mjs node scripts/ci/eth-canary-packaged.mjs "$RUNNER_TEMP/Orivon.app/Contents/MacOS/Orivon"
