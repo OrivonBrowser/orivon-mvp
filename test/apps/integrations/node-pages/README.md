@@ -71,8 +71,8 @@ page holds.
 
 `swarm/` is the bundle of a site whose page, `node.js`, provides `SWARM_0_4` from a table of files (`table.js`: a
 reference and a path to the text the node answers) and keeps nothing: a read of a file it holds answers its text, a text that is no reference is
-`invalid`, as the standard's tests ask of a node, and one it does not hold is `unavailable`. The group that publishes is the browser's alone, so
-the page does not answer it. `window.nodeState()` tells what it was asked, in order and whether or not it could answer, so a spec can say which provider answered a read and that
+`invalid`, as the standard's tests ask of a node, and one it does not hold is `unavailable`. Every other function of the code answers what its conformance tests expect
+and does nothing. `window.nodeState()` tells what it was asked, in order and whether or not it could answer, so a spec can say which provider answered a read and that
 none was asked while the browser was still asking the person.
 
 `swarm-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node, with the table a spec hands it.
