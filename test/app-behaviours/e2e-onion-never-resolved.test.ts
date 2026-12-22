@@ -81,6 +81,8 @@ describe('with no tunnel on', () => {
     expect(await waitFor(async () => resolved.connections() > 0 || await sheetShown(), 60_000), 'the load ended one way or the other').toBe(true)
     expect(resolved.connections(), 'the name was looked up and the page was asked for').toBe(0)
     expect(await sheetShown(), 'the sheet over the tab says the page could not load').toBe(true)
+    // The sheet is on screen before its page has drawn the words.
+    expect(await waitFor(async () => (await sheetText()) !== ''), 'the sheet says something').toBe(true)
     const text = await sheetText()
     expect(text, 'the sheet says what an onion address needs').toMatch(/onion/i)
     expect(text, 'the sheet says where to set it up').toMatch(/Settings/)
