@@ -8,11 +8,14 @@ import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
 import { MAX_ADDRESS_LENGTH } from '../../protocols/servers/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
+import { isTunnelKind } from '../route/route-state.js'
+import { SHARED_INSTALLED_KEY, SOCKS5_KEY, defaultTunnelOfBuild, isKnownTunnel } from '../route/tunnel-keys.js'
 import { DEFAULT_SEARCH_MODE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
 export type SettingSpec =
   /** `labels` names options that are data, such as a search engine's own name; wording about an option is the page's. */
-  | { readonly kind: 'enum', readonly options: readonly string[], readonly default: string, readonly labels?: Readonly<Record<string, string>> }
+  /** `open` also takes a value that is in no list: a key of something the profile may no longer hold, which its reader refuses. */
+  | { readonly kind: 'enum', readonly options: readonly string[], readonly default: string, readonly labels?: Readonly<Record<string, string>>, readonly open?: (value: string) => boolean }
   | { readonly kind: 'bool', readonly default: boolean }
   | { readonly kind: 'int', readonly default: number, readonly min: number, readonly max: number }
   | { readonly kind: 'text', readonly default: string, readonly maxLength: number, readonly check?: (value: string) => boolean }
@@ -65,9 +68,16 @@ const SPECS = {
   'privacy.secureDns': { kind: 'enum', options: ['quad9Fallback', 'off', 'automatic', 'cloudflare', 'quad9'], default: 'quad9Fallback' },
   // Behind a proxy the system sets, whether Orivon looks each site's address up itself, through that proxy with the Secure DNS provider, instead of the proxy looking it up (src/main/route/name-relay/). Off: the proxy looks names up, as it always has. Applied at once.
   'privacy.resolveBehindProxy': { kind: 'bool', default: false },
-  // Where a routed app's traffic leaves: Nym, built in, or the SOCKS5 address below. Settings files from before this choice existed keep their address as the choice (settings-file.ts).
-  // 'integration' is the active tunnel integration. It is in the table so that a saved choice is kept whatever the registry says when the file is read; it is offered, and accepted when set, only while one is active (`useChoiceCheck`), and is read as Nym when none is (`../route/route-service.ts`).
-  'network.route.kind': { kind: 'enum', options: ['nym', 'socks5', 'integration'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address', integration: 'A tunnel you installed' } },
+  // Where a routed app's traffic leaves when it has no choice of its own: a tunnel's key (`../route/tunnel-keys.ts`), the SOCKS5 address below among them. Settings files from before this choice existed keep their address as the choice (settings-file.ts).
+  // A new profile starts on the tunnel the build's packet list adds as active. Any well-formed key is kept whatever the registry says when the file is read, so that a tunnel that is gone is refused and never replaced by another; 'integration', the key an
+  // earlier build kept the active installed tunnel under, is offered and accepted when set only while one is on (`useChoiceCheck`).
+  'network.route.kind': {
+    kind: 'enum',
+    get options () { return [defaultTunnelOfBuild(), SOCKS5_KEY, SHARED_INSTALLED_KEY] },
+    get default () { return defaultTunnelOfBuild() },
+    get labels () { return { [defaultTunnelOfBuild()]: 'Nym (built in)', [SOCKS5_KEY]: 'Your own SOCKS5 address', [SHARED_INSTALLED_KEY]: 'A tunnel you installed' } },
+    open: isTunnelKind
+  },
   // How much decoy traffic Nym's tunnels send. Balanced is the default: it costs a fraction of the processor time per open tunnel that strongest does (the host's README.md has the figures), and shows an observer of the connection roughly when the person is active (docs/architecture/security-model.md T85). Applied to tunnels started after a change.
   'network.nym.privacy': { kind: 'enum', options: ['balanced', 'strongest'], default: 'balanced', labels: { balanced: 'Balanced', strongest: 'Strongest' } },
   // Whether the Nym tunnel built into Orivon may run. Off stops it and refuses every app, website and browser-wide route that uses it (they are stopped, never sent direct); it matters only while the tunnel kind above is Nym. Applied at once.
@@ -199,7 +209,7 @@ export function isSettingKey (key: unknown): key is SettingKey {
 export function validateSetting (spec: SettingSpec, value: unknown): SettingValue | undefined {
   switch (spec.kind) {
     case 'enum':
-      return typeof value === 'string' && spec.options.includes(value) ? value : undefined
+      return typeof value === 'string' && (spec.options.includes(value) || spec.open?.(value) === true) ? value : undefined
     case 'bool':
       return typeof value === 'boolean' ? value : undefined
     case 'int':
@@ -224,7 +234,8 @@ export function useChoiceCheck (key: SettingKey, check: (value: string) => boole
 
 /** Whether `value` may be chosen for `key` now. Options with no registered check may always be; `network.route.kind`'s third-party tunnel may not until one is registered and answers yes. */
 export function isChoosable (key: SettingKey, value: unknown): boolean {
-  if (key === 'network.route.kind' && value === 'integration') return choiceChecks.get(key)?.(value) === true
+  if (key === 'network.route.kind' && value !== 'integration') return isKnownTunnel(value)
+  if (key === 'network.route.kind') return choiceChecks.get(key)?.('integration') === true
   return typeof value !== 'string' || choiceChecks.get(key)?.(value) !== false
 }
 

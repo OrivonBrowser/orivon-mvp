@@ -1,15 +1,15 @@
-// The registry's side of the third-party tunnel: which installed tunnel integration is active, handed to the routes as the
+// The registry's side of the third-party tunnel: which installed tunnel integrations are on, handed to the routes as the
 // `ThirdPartyTunnels` they ask, and the check that lets `network.route.kind` be set to `integration` only while one is. A private
 // session sees the registry's copy, which holds the tunnel integrations the person allowed there and no others; one held to Nym
 // has none. Must be listed after integrationsSubsystem and integrationHostSubsystem, and after routeSubsystem.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationTunnelEndpoint } from '../route/integration-tunnel-server.js'
-import type { ActiveTunnel, ThirdPartyTunnels } from '../route/third-party-tunnels.js'
+import type { InstalledTunnel, ThirdPartyTunnels } from '../route/third-party-tunnels.js'
 import type { Subsystem } from '../registry.js'
-import { followInstalledTunnels, tunnelKeyOf } from '../route/tunnel-keys.js'
+import { SHARED_INSTALLED_KEY, followInstalledTunnels, tunnelKeyOf } from '../route/tunnel-keys.js'
 import { installThirdPartyTunnelSeam } from '../dev/dev-third-party-tunnel.js'
 import { useChoiceCheck } from '../settings/schema.js'
-import { activeInstalledTunnel } from './builtins/tunnels.js'
+import { installedTunnelsOn } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
 
 /** The servers of the tunnel integrations, as the host pool keeps them. */
@@ -26,18 +26,15 @@ export const NO_THIRD_PARTY_TUNNELS: ThirdPartyTunnels = {
   onChange: () => () => {}
 }
 
-/** The active tunnel integration of `integrations`, with the name the person reads for it. */
-export function activeTunnelOf (integrations: Pick<IntegrationsService, 'entries'>): ActiveTunnel | undefined {
-  const row = activeInstalledTunnel(integrations.entries())
-  return row?.principal === undefined ? undefined : { principal: row.principal, name: row.name }
+/** The installed tunnel integrations that are on, the one under the shared key first. */
+export function tunnelsOnOf (integrations: Pick<IntegrationsService, 'entries'>): readonly InstalledTunnel[] {
+  const on = installedTunnelsOn(integrations.entries()).flatMap((row) => row.principal === undefined ? [] : [{ principal: row.principal, name: row.name, key: tunnelKeyOf(row.principal) }])
+  return on.sort((a, b) => Number(b.key === SHARED_INSTALLED_KEY) - Number(a.key === SHARED_INSTALLED_KEY))
 }
 
 export function thirdPartyTunnelsOf (integrations: Pick<IntegrationsService, 'entries' | 'onChange' | 'grants'>, servers: TunnelServers | undefined, log: (message: string) => void = () => {}): ThirdPartyTunnels {
   return {
-    on: () => {
-      const active = activeTunnelOf(integrations)
-      return active === undefined ? [] : [{ ...active, key: tunnelKeyOf(active.principal) }]
-    },
+    on: () => tunnelsOnOf(integrations),
     endpoint: async (principal) => {
       if (servers === undefined) throw new Error('the tunnel integration cannot be started')
       return await servers.endpoint(principal)
@@ -45,9 +42,9 @@ export function thirdPartyTunnelsOf (integrations: Pick<IntegrationsService, 'en
     installed: (principal) => integrations.entries().some((row) => row.principal === principal),
     onChange: (listener) => {
       const changed = (): void => {
-        // A tunnel that is not the active one carries nothing: its server, and the connections through it, end with the choice.
-        const active = activeTunnelOf(integrations)?.principal
-        servers?.stopWhere((principal) => principal !== active).catch((error: unknown) => { log(`stopping the server of a tunnel integration that is no longer active failed: ${String(error)}`) })
+        // A tunnel that is not on carries nothing: its server, and the connections through it, end with that.
+        const on = new Set(tunnelsOnOf(integrations).map((tunnel) => tunnel.principal))
+        servers?.stopWhere((principal) => !on.has(principal)).catch((error: unknown) => { log(`stopping the server of a tunnel integration that is not on failed: ${String(error)}`) })
         listener()
       }
       const stopRows = integrations.onChange(changed)

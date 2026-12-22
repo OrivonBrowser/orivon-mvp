@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { setPrivateWindows, setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { activeInstalledTunnel, NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
+import { installedTunnelsOn, NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { privateView } from '../registry-assembly.js'
-import { activeTunnelOf, NO_THIRD_PARTY_TUNNELS, thirdPartyTunnelsOf } from '../third-party-tunnel-subsystem.js'
+import { tunnelsOnOf, NO_THIRD_PARTY_TUNNELS, thirdPartyTunnelsOf } from '../third-party-tunnel-subsystem.js'
 import { builtIn, installed, profile, seeded } from './support.js'
 
 const TUNNEL: Integration = { type: 'tunnel', id: 'tor', name: 'Tor', kinds: ['tcp'] }
@@ -19,47 +19,47 @@ function open (): IntegrationsService {
   return service
 }
 
-describe('the active tunnel integration', () => {
-  it('is none while only the built-in tunnels are in the registry, and none while the installed one is idle', () => {
+const NYM_ROW = { id: NYM_ID, key: 'browser' }
+const SECOND: Integration = { type: 'tunnel', id: 'other', name: 'Other', kinds: ['tcp'] }
+
+describe('the installed tunnels that are on', () => {
+  it('are none while only the built-in tunnels are in the registry', () => {
     const service = open()
-    expect(activeTunnelOf(service)).toBeUndefined()
-    service.install(installed(TUNNEL, 'browser'))
-    expect(activeInstalledTunnel(service.entries())).toBeUndefined()
-    expect(activeTunnelOf(service)).toBeUndefined()
+    expect(tunnelsOnOf(service)).toEqual([])
+    expect(installedTunnelsOn(service.entries())).toEqual([])
   })
 
-  it('is the installed tunnel the person switched on, with the name they read, and none again once it is switched off or removed', () => {
+  it('are every installed tunnel that was not switched off, each with its name and its own key, beside the built-in ones', () => {
     const service = open()
     service.install(installed(TUNNEL, 'browser'))
-    service.change((rows) => setState(rows, REF, 'on'))
+    service.install(installed(SECOND, 'browser'))
+    expect(tunnelsOnOf(service).map((tunnel) => tunnel.name)).toEqual(['Tor', 'Other'])
+    expect(new Set(tunnelsOnOf(service).map((tunnel) => tunnel.key)).size).toBe(2)
+    expect(service.entries().filter((row) => row.type === 'tunnel' && row.state === 'on')).toHaveLength(4)
 
-    expect(activeTunnelOf(service)).toEqual({ principal: PRINCIPAL, name: 'Tor' })
-
-    service.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'on'))
-    expect(activeTunnelOf(service)).toBeUndefined()
+    service.change((rows) => setState(rows, REF, 'off'))
+    expect(tunnelsOnOf(service).map((tunnel) => tunnel.name)).toEqual(['Other'])
 
     service.change((rows) => setState(rows, REF, 'on'))
     service.uninstall(REF.id)
-    expect(activeTunnelOf(service)).toBeUndefined()
+    expect(tunnelsOnOf(service).map((tunnel) => tunnel.name)).toEqual(['Other'])
   })
 
-  it('is none in a private window that holds no allowed copy of the tunnel, and the copy once the person allowed it there', () => {
+  it('are in a private window unless the person said no for one', () => {
     const rows: readonly IntegrationEntry[] = seeded(builtIn('nym', 'tunnel', 'browser', { id: NYM_ID }), installed(TUNNEL, 'browser'))
-    const on = rows.map((row) => row.builtIn ? { ...row, state: 'idle' as const } : { ...row, state: 'on' as const })
-    expect(activeTunnelOf({ entries: () => on })).toMatchObject({ principal: PRINCIPAL })
+    expect(tunnelsOnOf({ entries: () => privateView(rows, []) })).toMatchObject([{ principal: PRINCIPAL }])
 
-    expect(activeTunnelOf({ entries: () => privateView(on, []) })).toBeUndefined()
-
-    const allowed = setPrivateWindows(on, REF.id, true)
-    if (!allowed.ok) throw new Error('refused')
-    expect(activeTunnelOf({ entries: () => privateView(allowed.entries, []) })).toMatchObject({ principal: PRINCIPAL })
+    const refused = setPrivateWindows(rows, REF.id, false)
+    if (!refused.ok) throw new Error('refused')
+    expect(tunnelsOnOf({ entries: () => privateView(refused.entries, []) })).toEqual([])
   })
 })
 
 describe('the tunnels handed to the routes', () => {
-  it('tell the routes after each change of the registry or the grants, and close the servers of every tunnel that is not the active one', () => {
+  it('tell the routes after each change of the registry or the grants, and close the servers of every tunnel that is not on', () => {
     const service = open()
     service.install(installed(TUNNEL, 'browser'))
+    service.change((rows) => setState(rows, REF, 'off'))
     const stopped: boolean[][] = []
     const servers = { endpoint: vi.fn(async () => ({ port: 1, secret: 's' })), stopWhere: vi.fn(async (stop: (principal: string) => boolean) => { stopped.push([stop(PRINCIPAL), stop('integration:https://other.example#tor')]) }) }
     const tunnels = thirdPartyTunnelsOf(service, servers)
@@ -71,7 +71,8 @@ describe('the tunnels handed to the routes', () => {
     expect(stopped.at(-1)).toEqual([false, true])
 
     heard.mockClear()
-    service.change((rows) => setState(rows, { id: NYM_ID, key: 'browser' }, 'on'))
+    service.change((rows) => setState(rows, NYM_ROW, 'on'))
+    service.change((rows) => setState(rows, REF, 'off'))
     expect(heard).toHaveBeenCalled()
     expect(stopped.at(-1)).toEqual([true, true])
 

@@ -51,7 +51,7 @@ describe('seeding the built-ins', () => {
     expect(ids).toEqual(expect.arrayContaining([NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
     expect(ids.filter((id) => id.startsWith('builtin:std-'))).toHaveLength(OFFICIAL_MODULES.length)
     expect(stateOf(service, NYM_ID)).toBe('on')
-    expect(stateOf(service, SOCKS5_ID)).toBe('idle')
+    expect(stateOf(service, SOCKS5_ID)).toBe('on')
     // Core describes no `.eth` resolver: the row of `.eth` is the ENS package's, added from its site as any row is.
     expect(service.entries().filter((row) => row.type === 'name-resolution' && row.key === ENS_PACKET_KEY && row.engine !== true)).toEqual([])
     // The Ethereum light client is a package's row, added at a profile's first start: no built-in row answers the node codes, the test networks' included.
@@ -150,18 +150,14 @@ describe('seeding the built-ins', () => {
 })
 
 describe('the rows that mirror a setting', () => {
-  it('make the tunnel the setting chose the active one, and again when the setting changes', () => {
+  it('leave every tunnel row on whatever the setting chooses, since choosing one switches no other off', () => {
     const service = open(profile())
-    const env = envOf()
-    seedBuiltins(service, env)
+    seedBuiltins(service, envOf())
     const sources = sourcesOf({ 'network.route.kind': 'socks5' })
-    const stop = mirrorBuiltins(service, sources)
-    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['idle', 'on'])
+    mirrorBuiltins(service, sources)
+    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'on'])
     sources.set('network.route.kind', 'nym')
-    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'idle'])
-    stop()
-    sources.set('network.route.kind', 'socks5')
-    expect(stateOf(service, SOCKS5_ID)).toBe('idle')
+    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'on'])
   })
 
   it('leave an installed tunnel the person made active alone', () => {
@@ -172,7 +168,7 @@ describe('the rows that mirror a setting', () => {
     service.change((rows) => setState(rows, { id: 'https://site.example#mytunnel', key: 'browser' }, 'on'))
     mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'nym' }))
     expect(stateOf(service, 'https://site.example#mytunnel')).toBe('on')
-    expect(stateOf(service, NYM_ID)).toBe('idle')
+    expect(stateOf(service, NYM_ID)).toBe('on')
   })
 
   it('settle while the active installed tunnel waits for its publisher to be accepted, and edit nothing again and again', () => {
@@ -186,15 +182,14 @@ describe('the rows that mirror a setting', () => {
     mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'nym' }), note)
     let heard = 0
     service.onChange(() => { heard += 1 })
-    // The row reads off now, so the mirror finds the setting's built-in tunnel not on; the rows hold the installed one on, and that is the person's choice.
     service.grants.put(grantFor(TUNNEL, undefined, { stopped: { reason: 'new-publisher', at: 1 } }))
     expect(lines).toEqual([])
     expect(heard).toBe(1)
-    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['off', 'idle'])
+    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['off', 'on'])
     service.grants.put(grantFor(TUNNEL))
     expect(lines).toEqual([])
     expect(heard).toBe(2)
-    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['on', 'idle'])
+    expect([stateOf(service, mine.id), stateOf(service, NYM_ID)]).toEqual(['on', 'on'])
   })
 
   it('start the loading rows in the recommended order and modes, and no setting moves them', () => {
@@ -239,15 +234,13 @@ describe('the rows that mirror a setting', () => {
 })
 
 describe('the mirrors and the registry', () => {
-  it('put the setting\'s tunnel back when the active installed tunnel is uninstalled', () => {
+  it('leave the built-in tunnels on when an installed tunnel is uninstalled', () => {
     const service = open(profile())
     seedBuiltins(service, envOf())
     mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'socks5' }))
     service.install(installed(TUNNEL, 'browser'))
-    service.change((rows) => setState(rows, { id: 'https://site.example#mytunnel', key: 'browser' }, 'on'))
-    expect(stateOf(service, SOCKS5_ID)).toBe('idle')
     expect(service.uninstall('https://site.example#mytunnel').ok).toBe(true)
-    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['idle', 'on'])
+    expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['on', 'on'])
   })
 
   it('leave an installed loading row where the person placed it', () => {

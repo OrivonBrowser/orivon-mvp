@@ -184,7 +184,9 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
   if (expected === null || principal !== expected || (id !== base && declared === undefined)) return null
   const entryType = declared === undefined ? pinned.type : 'data-gathering'
   if (type !== entryType || (declared === undefined && !keyFits(pinned, key))) return null
-  if (!isState(state) || !STATES_BY_GROUP[groupOf(entryType, key)].includes(state) || !isOrder(order)) return null
+  // A tunnel an earlier build kept idle beside the active one is on: it can be picked, and carries nothing until it is.
+  const held = entryType === 'tunnel' && state === 'idle' ? 'on' : state
+  if (!isState(held) || !STATES_BY_GROUP[groupOf(entryType, key)].includes(held) || !isOrder(order)) return null
   if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean') || (enginePlaced !== undefined && typeof enginePlaced !== 'boolean')) return null
   if (typeof installedAt !== 'number' || !Number.isFinite(installedAt)) return null
   return {
@@ -196,7 +198,7 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
     builtIn: false,
     name: declared?.source ?? pinned.name,
     scope: pinned.type === 'tunnel' ? scopeOfKey(key) : BROWSER_SCOPE,
-    state,
+    state: held,
     order,
     ...(isDefault === true ? { isDefault: true } : {}),
     ...(privateWindows === undefined ? {} : { privateWindows }),

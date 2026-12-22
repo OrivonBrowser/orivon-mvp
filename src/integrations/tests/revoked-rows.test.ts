@@ -9,7 +9,7 @@ import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked, turnedOffW
 import { ORIGIN, accepted, builtIn, installed, seeded } from './fixtures.js'
 
 const search = (id: string): Integration => ({ type: 'search', id, name: id.toUpperCase(), url: 'https://s.example/?q=%s' })
-const tunnel = (id: string): Integration => ({ type: 'tunnel', id, name: id.toUpperCase() } as unknown as Integration)
+const agent = (id: string): Integration => ({ type: 'ai-agent', id, name: id.toUpperCase() } as unknown as Integration)
 const listing = (...entries: RevocationEntry[]) => indexRevocations({ issued: 1, entries })
 const byHash = (declaration: Integration, reason = 'It leaks.'): RevocationEntry => ({ kind: 'hash', value: declarationHashOf(declaration), reason })
 const withHash = (declaration: Integration, key: string): ReturnType<typeof installed> => installed(declaration, key, { declarationHash: declarationHashOf(declaration) })
@@ -61,17 +61,17 @@ describe('turning off what a list names', () => {
   })
 
   it('hands the place of a revoked active row in an exclusive group to the built-in beside it', () => {
-    const base = seeded(builtIn('nym', 'tunnel', 'browser'), withHash(tunnel('mine'), 'browser'))
+    const base = seeded(builtIn('own', 'ai-agent', 'ai-agent'), withHash(agent('mine'), 'ai-agent'))
     const switched = accepted(replaceActive(base, base[1] ?? ({} as never)))
     expect(switched.map((entry) => entry.state)).toEqual(['idle', 'on'])
-    const after = turnOffRevoked(switched, listing(byHash(tunnel('mine'))))
+    const after = turnOffRevoked(switched, listing(byHash(agent('mine'))))
     expect(after.map((entry) => entry.state)).toEqual(['on', 'off'])
   })
 
   it('turns an idle revoked row off without moving the active one', () => {
-    const base = seeded(builtIn('nym', 'tunnel', 'browser'), withHash(tunnel('mine'), 'browser'))
+    const base = seeded(builtIn('own', 'ai-agent', 'ai-agent'), withHash(agent('mine'), 'ai-agent'))
     expect(base.map((entry) => entry.state)).toEqual(['on', 'idle'])
-    expect(turnOffRevoked(base, listing(byHash(tunnel('mine')))).map((entry) => entry.state)).toEqual(['on', 'off'])
+    expect(turnOffRevoked(base, listing(byHash(agent('mine')))).map((entry) => entry.state)).toEqual(['on', 'off'])
   })
 })
 

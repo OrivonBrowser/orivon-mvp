@@ -23,7 +23,8 @@ import type { RouteSwitch, RouteSwitchWorld } from './route-switch.js'
 import { DEFAULT_ENDPOINTS } from '../verifier/endpoints.js'
 import type { RouteStore } from './route-store.js'
 import type { TunnelKind } from './route-state.js'
-import type { ActiveTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
+import type { ActiveTunnel, InstalledTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
+import { SHARED_INSTALLED_KEY, principalOfKey } from './tunnel-keys.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 
 /** Which hosts a move of the route ends: those that hold a call handed for a tunnel, or every one that runs. */
@@ -129,6 +130,12 @@ export interface RouteServiceOptions {
    */
   readonly onSystemProxyChange?: (listener: () => void) => () => void
   readonly electron: Omit<RouteControllerDeps, 'hub'>
+}
+
+/** The tunnel the shared key stands for: the one an earlier build kept under it while that one is known, so that no other is ever used in its place. */
+function sharedOf (tunnels: ThirdPartyTunnels): InstalledTunnel | undefined {
+  const on = tunnels.on()
+  return on.find((tunnel) => tunnel.key === SHARED_INSTALLED_KEY) ?? (principalOfKey(SHARED_INSTALLED_KEY) === undefined ? on[0] : undefined)
 }
 
 export function createRouteService (options: RouteServiceOptions): RouteService {
@@ -318,9 +325,9 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     followThirdPartyTunnels: (tunnels) => {
       const waitingDefault = defaultKind()
       thirdParty = tunnels
-      active = tunnels.on()[0]
+      active = sharedOf(tunnels)
       const read = (): void => {
-        const next = tunnels.on()[0]
+        const next = sharedOf(tunnels)
         const before = active
         if (next?.principal === before?.principal) {
           // The same integration under another name: nothing leaves another way.
