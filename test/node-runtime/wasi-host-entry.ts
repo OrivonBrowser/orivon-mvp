@@ -12,12 +12,13 @@ export interface WasiRunResult {
   readonly error?: string
 }
 
-async function run (): Promise<WasiRunResult> {
+/** Runs the program with the app's files preopened under the guest name `guest`. */
+async function run (guest: string): Promise<WasiRunResult> {
   const stdout: string[] = []
   const log = console.log
   console.log = (...args: unknown[]) => { stdout.push(args.map(String).join(' ')) }
   try {
-    const wasi = new WASI({ version: 'preview1', args: ['program.wasm'], preopens: { '/': '/orivon/app' } })
+    const wasi = new WASI({ version: 'preview1', args: ['program.wasm'], preopens: { [guest]: '/orivon/app' } })
     const { instance } = await WebAssembly.instantiateStreaming(fetch('/program.wasm'), wasi.getImportObject() as WebAssembly.Imports)
     return { exitCode: await wasi.start(instance), stdout }
   } catch (error) {

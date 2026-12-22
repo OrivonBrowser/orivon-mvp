@@ -22,9 +22,9 @@ is Nym's `smolmix` client with raw TCP and UDP added (`vendor/nym-smolmix/`), pu
 other file takes what it needs as arguments and runs under plain vitest. The main process's side is
 [`../../main/route/`](../../main/route/) (`nym-launch.ts` is the one file that imports `electron`).
 
-**What it depends on.** [`../local-node/pinned-file.ts`](../local-node/pinned-file.ts) (reads a pinned file and hashes it),
+**What it depends on.** [`../slow-connects.ts`](../slow-connects.ts), [`../local-node/pinned-file.ts`](../local-node/pinned-file.ts) (a hashed read),
 [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the address classifier), the `socks` package (its UDP frame
-format), `undici` (the dispatcher) and `fake-indexeddb` (the module's IndexedDB, in memory).
+format), `undici` and `fake-indexeddb` (in memory).
 
 **What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types. Nothing here reaches a window, a session or a
 profile.

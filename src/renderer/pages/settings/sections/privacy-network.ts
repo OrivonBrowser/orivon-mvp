@@ -3,6 +3,9 @@ import { RESTART_HELP, restartHelp } from '../restart-help.js'
 
 const GROUP = 'Connections and tracking'
 
+const SECURE_DNS_HELP = 'Looks up site addresses over an encrypted connection, so the network you are on cannot see or change them. By default Orivon asks Quad9, a non-profit resolver, and if Quad9 cannot be reached it uses this computer\'s own DNS, so a network that blocks Quad9 still works. Quad9 learns the names of the sites you open, as your network\'s DNS did. Sites you send through a tunnel are looked up at the tunnel\'s far end, never here, and .eth names are resolved separately.'
+const QUAD9_SILENT = 'Quad9 does not answer right now, so this computer\'s DNS is looking sites up. Orivon keeps trying Quad9.'
+
 /** Rows spread into the section they belong to, so a feature adds its rows here and edits no other file. */
 export const privacyNetworkRows: readonly Row[] = [
   {
@@ -61,7 +64,8 @@ export const privacyNetworkRows: readonly Row[] = [
   {
     id: 'secure-dns',
     label: 'Secure DNS',
-    help: 'Looks up site addresses over an encrypted connection, so the network you are on cannot see or change them. By default Orivon asks Quad9, a non-profit resolver, and if Quad9 cannot be reached it uses this computer\'s own DNS, so a network that blocks Quad9 still works. Quad9 learns the names of the sites you open, as your network\'s DNS did. Sites you send through a tunnel are looked up at the tunnel\'s far end, never here, and .eth names are resolved separately.',
+    help: SECURE_DNS_HELP,
+    helpFor: (state) => state.privacy.status?.quad9Silent === true ? `${QUAD9_SILENT} ${SECURE_DNS_HELP}` : SECURE_DNS_HELP,
     keywords: ['dns', 'doh', 'dns over https', 'cloudflare', 'quad9', 'resolver', 'lookup', 'encrypted dns', 'provider'],
     group: GROUP,
     control: {

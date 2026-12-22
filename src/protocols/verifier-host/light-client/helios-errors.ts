@@ -43,6 +43,18 @@ export function outOfSync (error: unknown): number | undefined {
   return match === null ? undefined : Number(match[1])
 }
 
+/** When the Beacon Chain began, in seconds since 1970: no block of it is older. */
+const BEACON_GENESIS_S = 1_606_824_023
+
+/** Whether Helios refused the sync because it was given no block at all: it then counts the age from 1970. */
+export function noBlockGiven (error: unknown): boolean {
+  const seconds = outOfSync(error)
+  return seconds !== undefined && Date.now() / 1000 - seconds < BEACON_GENESIS_S
+}
+
+/** What Settings and a .eth error page say when the light client was given no block. */
+export const NO_BLOCK_REASON = 'no beacon server gave a block of the chain, so the light client has none to start from'
+
 /** Helios's failure when the consensus server answers 404 to the bootstrap request: the checkpoint it was given is not one that server starts a light client from. A 404 of any other request, and a failed request, are not it. */
 const BOOTSTRAP_MISSING = /could not fetch bootstrap:.*status: 404/s
 
@@ -76,7 +88,7 @@ export function olderHeadReason (minutes: number): string {
 }
 
 /** Why the light client failed to start, as one of these words: what a bug report says in place of Helios's text. */
-export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'wrong-date', 'server-behind', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'sync-timeout', 'proof-failed', 'other'] as const
+export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'wrong-date', 'server-behind', 'no-block', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'sync-timeout', 'proof-failed', 'other'] as const
 export type LightClientFailure = typeof LIGHT_CLIENT_FAILURES[number]
 
 /** `measuredLeadMs`: how far the servers said this computer's clock is behind theirs, when they were asked and could say. */
@@ -84,6 +96,7 @@ export function failureCode (error: unknown, measuredLeadMs: number | undefined,
   const message = error instanceof Error ? error.message : String(error)
   if (noMainnet) return 'wrong-chain'
   if (clockBehind(error)) return 'clock-behind'
+  if (noBlockGiven(error)) return 'no-block'
   if (outOfSync(error) !== undefined) return measuredLeadMs === 0 ? 'server-behind' : 'clock-ahead'
   if (bootstrapMissing(error)) return 'bootstrap-missing'
   if (bootstrapFetchFailed(error)) return 'bootstrap-unfetched'

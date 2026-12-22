@@ -1,13 +1,18 @@
 // How a local node turns a host name into addresses: over DNS-over-HTTPS
 // first, so a resolver that hijacks a name cannot steer the node's TLS at a
 // server that is not the one named, and through the system resolver only when
-// no DoH endpoint answered, so a network that blocks DoH still works. A node
+// no DoH endpoint answered, so a network that blocks DoH still works. What the
+// system resolver says then is not taken on trust: an address that is not public,
+// or a server whose certificate is for another name, is a filter's answer, and
+// the name is asked over DoH again with more patience. A node
 // that runs through a tunnel has no system resolver (`system` absent): a name
 // DoH could not answer is unresolved, never asked of this computer. This
 // file only fetches addresses; node-net.ts decides which of them may be
 // dialled, exactly as for the system resolver's answers.
 
 import type { LookupAddress } from '../../contracts/index.js'
+import { canonicalAddress, isPublicUnicast } from '../../broker/policy/address.js'
+import { fail } from '../../broker/errors.js'
 import { allowlisted } from '../gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
 import { DnsStatusFailure, dohHostAddresses } from '../gateways/doh-query.js'
@@ -17,11 +22,14 @@ export const MIN_TTL_SECONDS = 10
 export const MAX_TTL_SECONDS = 300
 /** Names remembered at once; the oldest is dropped first. */
 export const MAX_CACHED_NAMES = 256
-/** After every endpoint failed, the system resolver answers alone for this long. */
+/** After every endpoint failed, the system resolver answers alone for a while: longer after each failure in a row, up to `DOH_PAUSE_MS`. */
 export const DOH_PAUSE_MS = 60_000
+export const DOH_PAUSE_STEPS_MS: readonly number[] = [3_000, 10_000, 30_000, DOH_PAUSE_MS]
 /** A name both record types say has no address is remembered this long, so a retry storm does not become a query storm. */
 export const NEGATIVE_TTL_SECONDS = 30
 const QUERY_TIMEOUT_MS = 4_000
+/** How long each endpoint gets when the system resolver's answer was found to be wrong. */
+export const PATIENT_QUERY_TIMEOUT_MS = 10_000
 
 export interface NodeLookupOptions {
   /** The DNS-over-HTTPS endpoints, as main hands them over; none means the system resolver only. */
@@ -30,6 +38,9 @@ export interface NodeLookupOptions {
   readonly fetch: WebFetch
   /** The system resolver, asked when no endpoint answered; absent for a node routed through a tunnel, which then has no other way to look a name up. */
   readonly system?: (hostname: string) => Promise<readonly LookupAddress[]>
+  /** Whether the server at a system resolver's address has a certificate for `hostname`; undefined when it cannot be told. */
+  readonly certifies?: (address: string, hostname: string) => Promise<boolean | undefined>
+  readonly log?: (line: string) => void
   readonly now?: () => number
   readonly queryTimeoutMs?: number
 }
@@ -44,15 +55,20 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     if (options.system === undefined) throw new Error('a node with no system resolver needs DNS-over-HTTPS endpoints')
     return options.system
   }
-  const system = options.system
   const now = options.now ?? Date.now
   const doh = allowlisted(options.endpoints, options.fetch, 'a local node')
   const cache = new Map<string, Cached>()
   const inFlight = new Map<string, Promise<readonly LookupAddress[]>>()
   let pausedUntil = 0
+  let failures = 0
+  let trying = false
+  const verdicts = new Map<string, { readonly right: boolean, readonly until: number }>()
+  const log = options.log ?? (() => {})
 
-  async function ask (hostname: string): Promise<readonly LookupAddress[]> {
-    const { addresses: found, complete } = await dohHostAddresses(options.endpoints, doh, hostname, new AbortController().signal, options.queryTimeoutMs ?? QUERY_TIMEOUT_MS)
+  async function ask (hostname: string, timeoutMs = options.queryTimeoutMs ?? QUERY_TIMEOUT_MS): Promise<readonly LookupAddress[]> {
+    const { addresses: found, complete } = await dohHostAddresses(options.endpoints, doh, hostname, new AbortController().signal, timeoutMs)
+    failures = 0
+    pausedUntil = 0
     const seen = new Set<string>()
     const answers: LookupAddress[] = []
     let ttl = found.length === 0 ? NEGATIVE_TTL_SECONDS : MAX_TTL_SECONDS
@@ -70,22 +86,62 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     return answers
   }
 
+  /** Whether the certificate at `address` is for another name, remembered for a while so that a paused lookup asks no server twice. */
+  async function misnamed (address: string, hostname: string): Promise<boolean> {
+    const key = `${hostname} ${address}`
+    const known = verdicts.get(key)
+    if (known !== undefined && known.until > now()) return !known.right
+    const right = await options.certifies?.(address, hostname)
+    if (right === undefined) return false
+    if (verdicts.size >= MAX_CACHED_NAMES) verdicts.delete(verdicts.keys().next().value as string)
+    verdicts.set(key, { right, until: now() + 1000 * MAX_TTL_SECONDS })
+    return !right
+  }
+
+  /** The system resolver's answer, or, when it is a filter's, what DoH says on a second, more patient try. */
+  async function fromSystem (hostname: string, system: NonNullable<NodeLookupOptions['system']>): Promise<readonly LookupAddress[]> {
+    const answers = await system(hostname)
+    const [first] = answers
+    // A name with no dot is this computer's or this network's own.
+    if (first === undefined || !hostname.includes('.')) return answers
+    const open = answers.every(({ address }) => { const canonical = canonicalAddress(address); return canonical !== null && isPublicUnicast(canonical) })
+    if (open && !await misnamed(first.address, hostname)) return answers
+    log(`this computer's DNS answers ${hostname} with ${open ? "another name's server" : 'an address that is not public'}, so it is asked over DNS-over-HTTPS again`)
+    try {
+      return await ask(hostname, PATIENT_QUERY_TIMEOUT_MS)
+    } catch (error) {
+      log(`and DNS-over-HTTPS gave no answer for ${hostname}: ${error instanceof Error ? error.message : String(error)}`)
+      throw open ? fail('unreachable', `could not resolve ${hostname}`) : fail('denied', 'the node reaches public addresses only')
+    }
+  }
+
   async function resolve (hostname: string): Promise<readonly LookupAddress[]> {
+    const { system } = options
+    if (system === undefined) return await ask(hostname)
+    // After a failure one name at a time tries DoH again, so the others do not wait with it.
+    const retrying = failures > 0
+    if (now() < pausedUntil || (retrying && trying)) return await fromSystem(hostname, system)
+    if (retrying) trying = true
     try {
       return await ask(hostname)
     } catch (error) {
       // A name the providers cannot answer says nothing about the providers: only they failing pauses DoH for every name.
-      if (system === undefined) throw error
-      if (!(error instanceof DnsStatusFailure)) pausedUntil = now() + DOH_PAUSE_MS
-      return await system(hostname)
+      if (!(error instanceof DnsStatusFailure)) {
+        const pause = DOH_PAUSE_STEPS_MS[Math.min(failures, DOH_PAUSE_STEPS_MS.length - 1)] ?? DOH_PAUSE_MS
+        failures += 1
+        pausedUntil = now() + pause
+        log(`DNS-over-HTTPS does not answer, so this computer's DNS answers for ${String(pause / 1000)} s (${error instanceof Error ? error.message : String(error)})`)
+      }
+    } finally {
+      if (retrying) trying = false
     }
+    return await fromSystem(hostname, system)
   }
 
   return async (hostname) => {
     const key = hostname.toLowerCase()
     const cached = cache.get(key)
     if (cached !== undefined && cached.until > now()) return cached.answers
-    if (system !== undefined && now() < pausedUntil) return await system(hostname)
     let pending = inFlight.get(key)
     if (pending === undefined) {
       pending = resolve(key).finally(() => { inFlight.delete(key) })

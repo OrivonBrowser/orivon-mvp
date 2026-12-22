@@ -9,6 +9,7 @@ import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
+import { secureDnsAnswering } from '../privacy/install-privacy-net.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
@@ -224,7 +225,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       forgetMirroredSites,
       now: Date.now
-    })),
+    }, secureDnsAnswering)),
     sites: afterStartTail(sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } })),
     siteData: siteDataDomain(() => session.defaultSession),
     localFileData: localFilesDomain({

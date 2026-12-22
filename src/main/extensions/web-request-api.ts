@@ -9,6 +9,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import type { ExtensionApiModule } from './api/api-types.js'
 import { hostAccessForPatterns } from './extension-host-access.js'
+import { firstPageHold } from './first-page-hold-runner.js'
 import { isExtensionTab } from './extension-host.js'
 import { createWebRequestDispatcher } from './web-request-dispatch.js'
 
@@ -53,7 +54,10 @@ export const webRequestApi: ExtensionApiModule = {
       hostPermissions.delete(extension.id)
       dispatcher.dropExtension(extension.id)
     })
-    ctx.handle('webRequest.addListener', (event, ...args) => { dispatcher.addListener(event, args[0], args[1], args[2], args[3]) })
+    ctx.handle('webRequest.addListener', (event, ...args) => {
+      dispatcher.addListener(event, args[0], args[1], args[2], args[3])
+      firstPageHold.listening(event.extension.id, args[0])
+    })
     ctx.handle('webRequest.removeListener', (event, ...args) => { dispatcher.removeListener(event, args[0], args[1]) })
     ctx.handle('webRequest.reply', (event, ...args) => { dispatcher.reply(event, args[0], args[1]) })
   }

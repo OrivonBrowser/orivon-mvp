@@ -5,6 +5,7 @@
 // restarted by src/main/verifier/ (local-node-controller.ts).
 
 import { kindNamed } from './kinds.js'
+import { waitForSlowConnects } from '../slow-connects.js'
 import { startNode } from './service.js'
 import { envName, failure } from './protocol.js'
 import type { FromNode, ToNode } from './protocol.js'
@@ -15,6 +16,7 @@ function post (message: FromNode): void {
 }
 
 function main (): void {
+  waitForSlowConnects()
   process.on('unhandledRejection', (reason) => {
     post(failure('run', reason instanceof Error ? reason.message : String(reason)))
   })

@@ -11,6 +11,10 @@ folder and the record, not the `.crx`, and the browser loads the extension from 
 id that key gives, `fkgkibajhfbepljeaefdnfnegdcjomkh`, on every profile (the Chrome Web Store's copy has another id). A newer
 release is a change to the entry's version, url and sha256; a profile whose entry still says the extension came with
 Orivon takes the newer version at its next start, and one that has its own copy keeps it.
+`readyWhenListening` marks a content blocker: it names the `webRequest` event whose listener the extension registers
+once it has read its lists, and until then the parts of a web page wait (`src/main/extensions/first-page-hold.ts`). Its
+own fetches of newer lists wait for the first page to be whole (`src/main/extensions/list-fetch-hold.ts`).
+For uBlock Origin that is `onResponseStarted`, which only its own start registers: check it again when the version moves.
 
 **`bookmark-icons/`.** Each bookmark's icon, 96 by 96 pixels, shown only to name the site it belongs to; the
 marks belong to their owners.
