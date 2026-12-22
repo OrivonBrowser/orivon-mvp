@@ -5,10 +5,12 @@ import { createRequire, isBuiltin } from 'node:module'
 import { defineConfig } from 'electron-vite'
 import { build, normalizePath, type Plugin } from 'vite'
 import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/build/shim-package.js'
+import { asciiOutput } from './scripts/build/bundles/ascii-output-plugin.js'
 import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
 import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/build/bundles/chunk-check-worker-bundle.js'
+import { heliosChunk, heliosManualChunks } from './scripts/build/bundles/helios-chunk.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -220,7 +222,7 @@ function bundledReleaseNotes (): ReturnType<typeof releaseNotes> {
 
 export default defineConfig({
   main: {
-    plugins: [shimTypeScript(), chunkCheckWorker(), licenceNotices(root)],
+    plugins: [shimTypeScript(), chunkCheckWorker(), heliosChunk(), licenceNotices(root), asciiOutput()],
     esbuild: shimEsbuild,
     // Maps the virtual specifiers electron-chrome-extensions-lib.d.ts
     // declares to the real vendored files, for BUNDLING only -- tsc never
@@ -263,7 +265,8 @@ export default defineConfig({
           'verifier-host': resolve(root, 'src/protocols/verifier-host/entry.ts'),
           'local-node-host': resolve(root, 'src/protocols/local-node/entry.ts'),
           'nym-tunnel-host': resolve(root, 'src/protocols/nym-tunnel/entry.ts')
-        }
+        },
+        output: { manualChunks: heliosManualChunks }
       },
       // Every dependency is bundled into the entry that imports it; only `electron` and the Node builtins stay
       // external (docs/development/packaging.md section Bundled dependencies).
@@ -286,7 +289,7 @@ export default defineConfig({
     // decides a bare Node specifier is a builtin with nothing to bundle --
     // its own header has the full reasoning. Order after pageBufferPackage
     // is not load-bearing (different id, `enforce: 'post'` besides).
-    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), wrapSandboxedPreloadBody(), licenceNotices(root)],
+    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), wrapSandboxedPreloadBody(), licenceNotices(root), asciiOutput()],
     esbuild: shimEsbuild,
     // Mirrors main's own `define` above: src/preload/sign-in-identity.ts
     // reads this same compiled-in flag for its test-only host seam, so the
@@ -340,7 +343,7 @@ export default defineConfig({
   renderer: {
     root: rendererRoot,
     // The renderer is the last of the three builds: its plugin writes the file the first two added their packages to.
-    plugins: [shimTypeScript(), privacyNotice(), licenceNotices(root, 'out/THIRD-PARTY-NOTICES.txt')],
+    plugins: [shimTypeScript(), privacyNotice(), licenceNotices(root, 'out/THIRD-PARTY-NOTICES.txt'), asciiOutput()],
     esbuild: shimEsbuild,
     server: { host: rendererHost, hmr: rendererHmr },
     build: {
