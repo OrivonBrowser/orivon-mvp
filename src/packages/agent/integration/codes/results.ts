@@ -1,5 +1,6 @@
 // What comes back from a call of a code, as the words the model is handed and the words the person's task card shows. Both are built here from the
-// call's value or from the code it ended with, and neither holds a word the browser wrote in a message: a message may carry what a page said.
+// call's value or from the code it ended with. A failure's message, which an integration may have written, reaches the model alone, cut short, and
+// as untrusted data like every result (../request.ts); the card never holds it.
 import { AGENT_PLAN_LIMITS } from '../../../../contracts/index.js'
 import type { AgentMode } from '../../../../contracts/index.js'
 import { callVerdict } from '../../../../standards/agent-modes.js'
@@ -111,8 +112,24 @@ export const PLAN_MODE_REFUSAL: Refusal = {
   card: 'refused: Plan mode'
 }
 
-/** What a call that rejected with `error` tells the model: the code it ended with in words, and never more than the person said. */
+/** The most of a failure's message the model is handed. */
+export const MAX_SAID_CHARS = 500
+
+/** What was said of a call that rejected with `error`, as one short line that follows the code's own words, or nothing. */
+export function saidOf (error: unknown): string {
+  const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
+  if (typeof message !== 'string') return ''
+  const line = message.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').trim()
+  return line === '' ? '' : ` The message that came with it: ${JSON.stringify(line.slice(0, MAX_SAID_CHARS))}`
+}
+
+/** What a call that rejected with `error` tells the model: the code it ended with in words, then what was said of a failure. A no of the person carries no words of anyone's. */
 export function refusalOf (error: unknown): Refusal {
+  const refusal = codeRefusal(error)
+  return refusal.outcome === 'failed' ? { ...refusal, words: `${refusal.words}${saidOf(error)}` } : refusal
+}
+
+function codeRefusal (error: unknown): Refusal {
   const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : ''
   switch (code) {
     case 'denied': return { outcome: 'denied', words: DENIED, card: REFUSED_CARD, declined: true }

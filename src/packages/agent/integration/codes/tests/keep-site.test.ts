@@ -361,12 +361,12 @@ describe('the tool that keeps a folder of the workspace', () => {
       expect(kept.declined).toBe(true)
     })
 
-    it('tells a stop apart from a no, and does not repeat what the browser said when the node would not take it', async () => {
+    it('tells a stop apart from a no, and hands on the message of a node that would not take it', async () => {
       const store = await workspace(inFolder('site/dist', SITE))
       const stopped = await keeping(store, node({ refuse: { fn: 'importBegin', code: 'closed' } }).handle, { folder: 'site/dist' })
       expect(stopped.card).toBe('not kept: ended: the agent was stopped')
       const taken = await keeping(store, node({ refuse: { fn: 'importEnd', code: 'invalid' } }).handle, { folder: 'site/dist' })
-      expect(taken.text).toBe('Nothing was kept. The browser did not take the folder as an import.')
+      expect(taken.text).toBe('Nothing was kept. The browser did not take the folder as an import. The message that came with it: "refused"')
       const unavailable = await keeping(store, node({ refuse: { fn: 'importBegin', code: 'unavailable' } }).handle, { folder: 'site/dist' })
       expect(unavailable.card).toBe('not kept: failed: nothing could answer')
       expect([stopped.declined, taken.declined, unavailable.declined]).toEqual([false, false, false])

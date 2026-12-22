@@ -1,6 +1,6 @@
-// The folder of the workspace a tool sends to the browser as one IPFS directory: which folder it is, whether it fits what the browser takes, and the CAR the page
-// makes of it itself, so the model never writes or reads a byte of it. The tool that keeps a folder reads it this way, and answers with the words
-// it is given.
+// The folder of the workspace a tool sends to the browser: which folder it is, whether it fits what the browser takes, and its files, or the CAR the page
+// makes of them itself, so the model never writes or reads a byte of it. The tools that keep and publish a folder read it this way, and answer with the
+// words they are given.
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 import { carOfFolder } from './folder-car.js'
 import { OUTPUT_FOLDER } from '../build/bounds.js'
@@ -49,6 +49,7 @@ export interface FolderWords {
 }
 
 export const KEEP_WORDS: FolderWords = { to: 'keep', done: 'kept', unit: 'import', article: 'an import', hint: '' }
+export const PUBLISH_WORDS: FolderWords = { to: 'publish', done: 'published', unit: 'upload', article: 'an upload', hint: '' }
 
 /** The most file names a refusal lists. */
 const LISTED = 6
@@ -86,6 +87,31 @@ function folderOf (given: unknown, paths: readonly string[], words: FolderWords)
     : failed(`More than one folder holds a build output (${listed(outputs)}), so name the one to ${words.to}.`, `not ${words.done}: no folder named`)
 }
 
+export interface FolderFiles {
+  /** The folder, as a path of the workspace. */
+  readonly folder: string
+  /** The files, by the path inside the folder. */
+  readonly files: ReadonlyArray<{ readonly path: string, readonly bytes: Uint8Array }>
+  /** Bytes of the files. */
+  readonly bytes: number
+}
+
+/** The files of the folder `given` names (or of the one build output there is), within `limits`, or the words for why it cannot be sent. */
+export async function filesOfWorkspaceFolder (source: FolderSource, given: unknown, limits: FolderLimits, words: FolderWords): Promise<FolderFiles | Ended> {
+  const held = await source.files()
+  const where = folderOf(given, held.map((file) => file.path), words)
+  if ('ok' in where) return where
+  const { folder } = where
+  const inside = held.filter((file) => file.path.startsWith(`${folder}/`))
+  if (inside.length === 0) return failed(`There are no files in "${folder}". Build the site there first, or name the folder that holds it.`, `not ${words.done}: no files there`)
+  const bytes = inside.reduce((sum, file) => sum + file.bytes, 0)
+  if (inside.length > limits.files) return failed(`"${folder}" holds ${plural(inside.length, 'file')}, and a folder is ${words.done} with at most ${plural(limits.files, 'file')}. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too many files`)
+  if (bytes > limits.carBytes) return failed(`"${folder}" holds ${plural(bytes, 'byte')}, more than the ${sizeWords(limits.carBytes)} one ${words.unit} takes. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too large`)
+  const texts = await Promise.all(inside.map(async (file) => ({ file, text: await source.read(file.path) })))
+  if (texts.some((each) => each.text === undefined)) return failed(`A file of the folder changed while it was read. Nothing was ${words.done}; try again.`, `not ${words.done}: the folder changed`)
+  return { folder, bytes, files: texts.map(({ file, text }) => ({ path: file.path.slice(folder.length + 1), bytes: new TextEncoder().encode(text) })) }
+}
+
 export interface FolderMade {
   /** The folder, as a path of the workspace. */
   readonly folder: string
@@ -99,19 +125,11 @@ export interface FolderMade {
 
 /** The folder `given` names (or the one build output there is) as the CAR the browser takes, or the words for why it cannot be one. */
 export async function carOfWorkspaceFolder (source: FolderSource, given: unknown, limits: FolderLimits, words: FolderWords): Promise<FolderMade | Ended> {
-  const held = await source.files()
-  const where = folderOf(given, held.map((file) => file.path), words)
-  if ('ok' in where) return where
-  const { folder } = where
-  const inside = held.filter((file) => file.path.startsWith(`${folder}/`))
-  if (inside.length === 0) return failed(`There are no files in "${folder}". Build the site there first, or name the folder that holds it.`, `not ${words.done}: no files there`)
-  const bytes = inside.reduce((sum, file) => sum + file.bytes, 0)
-  if (inside.length > limits.files) return failed(`"${folder}" holds ${plural(inside.length, 'file')}, and a folder is ${words.done} with at most ${plural(limits.files, 'file')}. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too many files`)
-  if (bytes > limits.carBytes) return failed(`"${folder}" holds ${plural(bytes, 'byte')}, more than the ${sizeWords(limits.carBytes)} one ${words.unit} takes. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too large`)
-  const texts = await Promise.all(inside.map(async (file) => ({ file, text: await source.read(file.path) })))
-  if (texts.some((each) => each.text === undefined)) return failed(`A file of the folder changed while it was read. Nothing was ${words.done}; try again.`, `not ${words.done}: the folder changed`)
-  const made = await carOfFolder(texts.map(({ file, text }) => ({ path: file.path.slice(folder.length + 1), bytes: new TextEncoder().encode(text) })))
+  const found = await filesOfWorkspaceFolder(source, given, limits, words)
+  if ('ok' in found) return found
+  const { folder, bytes } = found
+  const made = await carOfFolder([...found.files])
   if (made.car.length > limits.carBytes) return failed(`"${folder}" comes to ${plural(made.car.length, 'byte')} as one ${words.unit}, more than the ${sizeWords(limits.carBytes)} ${words.article} takes. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too large`)
   if (limits.blocks !== undefined && made.blocks > limits.blocks) return failed(`"${folder}" comes to ${plural(made.blocks, 'block')} as one ${words.unit}, more than the ${String(limits.blocks)} ${words.article} takes. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too many blocks`)
-  return { folder, files: inside.length, bytes, cid: made.cid, car: made.car }
+  return { folder, files: found.files.length, bytes, cid: made.cid, car: made.car }
 }

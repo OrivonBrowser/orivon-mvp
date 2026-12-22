@@ -91,7 +91,7 @@ const codes: CodeCounts = {
     WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4, declined: 21 },
     NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0, declined: 22 },
     IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9, declined: 23 },
-    SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0, declined: 24 }
+    SWARM_0_4: { ok: 0, invalid: 0, denied: 1, failed: 0, declined: 24 }
   },
   plans: { allowed: 10, declined: 11, failed: 12 }
 }

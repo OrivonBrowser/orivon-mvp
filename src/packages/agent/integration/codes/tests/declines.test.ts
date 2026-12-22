@@ -47,7 +47,8 @@ describe('the answers that are the person\'s no', () => {
     expect(DECLINES.map((entry) => `${entry.code} ${entry.fn} ${entry.field}=${entry.value}`)).toEqual([
       'IPFS_0_2 provide verdict=declined', 'IPFS_0_2 provide verdict=dismissed', 'IPFS_0_2 provide verdict=exclude', 'IPFS_0_2 provide verdict=ask-agent',
       'IPFS_0_2 namePublish verdict=declined', 'IPFS_0_2 namePublish verdict=dismissed', 'IPFS_0_2 namePublish verdict=exclude', 'IPFS_0_2 namePublish verdict=ask-agent',
-      'SWARM_0_2 upload verdict=declined', 'SWARM_0_2 upload verdict=dismissed', 'SWARM_0_2 upload verdict=exclude', 'SWARM_0_2 upload verdict=ask-agent',
+      'SWARM_0_4 upload verdict=declined', 'SWARM_0_4 upload verdict=dismissed', 'SWARM_0_4 upload verdict=exclude', 'SWARM_0_4 upload verdict=ask-agent',
+      'SWARM_0_4 uploadStatus verdict=declined', 'SWARM_0_4 uploadStatus verdict=dismissed', 'SWARM_0_4 uploadStatus verdict=exclude', 'SWARM_0_4 uploadStatus verdict=ask-agent',
       'NAMES_0_2 setRecord status=declined'
     ])
   })
@@ -76,7 +77,7 @@ describe('whether an answer is the person\'s no', () => {
   it('is no for an answer that went ahead or could not be given, in the field of a no', () => {
     for (const value of ['ok', 'unscanned', 'uploading', 'Declined', 'declined ', '']) {
       expect(isDeclined('IPFS_0_2', 'provide', { verdict: value }), value).toBe(false)
-      expect(isDeclined('SWARM_0_2', 'upload', { verdict: value }), value).toBe(false)
+      expect(isDeclined('SWARM_0_4', 'upload', { verdict: value }), value).toBe(false)
     }
     for (const value of ['sent', 'seen', 'not-manager', 'no-resolver', 'failed']) expect(isDeclined('NAMES_0_2', 'setRecord', { status: value }), value).toBe(false)
   })

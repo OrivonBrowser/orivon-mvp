@@ -10,7 +10,7 @@ export const CODE_USES: readonly IntegrationUse[] = [
   { code: 'WEB_FETCH_0_1', optional: true, why: 'Reads a public web page as text when you ask it to.' },
   { code: 'NAMES_0_2', optional: true, why: 'Looks up where a name points, and points your own names where you ask.' },
   { code: 'IPFS_0_2', optional: true, why: 'Reads files from IPFS, and keeps and publishes files and folders when you ask.' },
-  { code: 'SWARM_0_2', optional: true, why: 'Reads files from Swarm, and publishes a folder you keep when you ask.' }
+  { code: 'SWARM_0_4', optional: true, why: 'Reads files from Swarm, publishes a folder and keeps files on your node when you ask.' }
 ]
 
 /** The codes whose functions become tools, in the order they are offered. */

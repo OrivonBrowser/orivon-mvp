@@ -169,7 +169,8 @@ describe('a call of a tool of a code', () => {
 const SAMPLE_ARGS: Readonly<Record<string, Record<string, unknown>>> = {
   'IPFS_0_2 provide': { cid: 'bafy' },
   'IPFS_0_2 namePublish': { label: 'site', cid: 'bafy' },
-  'SWARM_0_2 upload': { cid: 'bafy' },
+  'SWARM_0_4 upload': { uploadId: 'u1' },
+  'SWARM_0_4 uploadStatus': { uploadId: 'u1' },
   'NAMES_0_2 setRecord': { name: 'site.eth', recordType: 'contenthash', value: 'ipfs://bafy' }
 }
 
@@ -239,7 +240,7 @@ describe('a call whose answer is the person\'s no', () => {
       ['IPFS_0_2', 'provide', { verdict: 'ok', blocks: 1, bytes: 2 }],
       ['IPFS_0_2', 'provide', { verdict: 'unscanned', reason: 'not-kept' }],
       ['IPFS_0_2', 'provide', { verdict: 'ok', reason: 'declined' }],
-      ['SWARM_0_2', 'upload', { verdict: 'uploading', state: 'sending' }],
+      ['SWARM_0_4', 'upload', { verdict: 'uploading', state: 'sending' }],
       ['NAMES_0_2', 'setRecord', { status: 'sent' }],
       ['NAMES_0_2', 'setRecord', { status: 'failed', verdict: 'declined' }]
     ]

@@ -23,9 +23,9 @@ describe('what the agent may use at the start of a task', () => {
   it('asks the browser once for every code it asks to use, and makes tools only from the handles it is given', async () => {
     const { access, asked } = await begin({ IPFS_0_2: handleFor('IPFS_0_2', ['get', 'add']), WEB_FETCH_0_1: handleFor('WEB_FETCH_0_1', ['fetchText']) })
     const { tools, notAllowed } = await access.tools()
-    expect(asked).toEqual([['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_2']])
+    expect(asked).toEqual([['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_4']])
     expect(tools.map((tool) => tool.name)).toEqual(['WEB_FETCH_0_1__fetchText', 'IPFS_0_2__get', 'IPFS_0_2__add', 'plan'])
-    expect(notAllowed).toEqual(['NAMES_0_2', 'SWARM_0_2'])
+    expect(notAllowed).toEqual(['NAMES_0_2', 'SWARM_0_4'])
   })
 
   it('gives a code the person refused no tool, and names it', async () => {
@@ -48,7 +48,7 @@ describe('what the agent may use at the start of a task', () => {
   })
 
   it('lets the plan name the codes that have tools and no others', async () => {
-    const { access } = await begin({ WEB_FETCH_0_1: handleFor('WEB_FETCH_0_1', ['fetchText']), SWARM_0_2: null })
+    const { access } = await begin({ WEB_FETCH_0_1: handleFor('WEB_FETCH_0_1', ['fetchText']), SWARM_0_4: null })
     const plan = (await access.tools()).tools.find((tool) => tool.name === 'plan')
     expect(JSON.stringify(plan?.parameters)).toContain('"enum":["WEB_FETCH_0_1"]')
   })
@@ -88,7 +88,7 @@ describe('the tools of a site the agent keeps', () => {
 
 describe('the groups of a code that are off', () => {
   /** The handles of every code with a function of each group of the module, which is every group switched on. */
-  const everything = (): Record<string, CodeHandle> => Object.fromEntries(['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_2'].map((code) => {
+  const everything = (): Record<string, CodeHandle> => Object.fromEntries(['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_4'].map((code) => {
     const module = moduleOf(code)
     const first = Object.keys(module?.groups ?? {}).map((group) => Object.keys(module?.functions ?? {}).find((fn) => module?.functions[fn]?.group === group) ?? '')
     return [code, handleFor(code, first)]
@@ -112,20 +112,22 @@ describe('the groups of a code that are off', () => {
   })
 
   it('names every group of a code the person did not allow, beside the code in the list of those not allowed', async () => {
-    const { access } = await begin({ ...everything(), SWARM_0_2: null })
+    const { access } = await begin({ ...everything(), SWARM_0_4: null })
     const { off, notAllowed } = await access.tools()
-    expect(notAllowed).toEqual(['SWARM_0_2'])
+    expect(notAllowed).toEqual(['SWARM_0_4'])
     expect(off).toEqual([
-      { code: 'SWARM_0_2', group: 'read', words: 'Read files from Swarm' },
-      { code: 'SWARM_0_2', group: 'publish', words: 'Publish files to Swarm' }
+      { code: 'SWARM_0_4', group: 'read', words: 'Read files from Swarm' },
+      { code: 'SWARM_0_4', group: 'publish', words: 'Publish files to Swarm' },
+      { code: 'SWARM_0_4', group: 'keep', words: 'Keep files on your Swarm node' }
     ])
   })
 
   it('does not take a function the code does not define for a group turned on', async () => {
-    const { access } = await begin({ ...everything(), SWARM_0_2: handleFor('SWARM_0_2', ['get', 'upload']) })
-    const stray = await begin({ ...everything(), SWARM_0_2: handleFor('SWARM_0_2', ['get', 'publish']) })
-    expect((await access.tools()).off).toEqual([])
-    expect((await stray.access.tools()).off).toEqual([{ code: 'SWARM_0_2', group: 'publish', words: 'Publish files to Swarm' }])
+    const { access } = await begin({ ...everything(), SWARM_0_4: handleFor('SWARM_0_4', ['get', 'upload']) })
+    const stray = await begin({ ...everything(), SWARM_0_4: handleFor('SWARM_0_4', ['get', 'publish']) })
+    const keep = { code: 'SWARM_0_4', group: 'keep', words: 'Keep files on your Swarm node' }
+    expect((await access.tools()).off).toEqual([keep])
+    expect((await stray.access.tools()).off).toEqual([{ code: 'SWARM_0_4', group: 'publish', words: 'Publish files to Swarm' }, keep])
   })
 
   it('reads the handles again at each task, so a group the person turned off between two shows as off at the second', async () => {
