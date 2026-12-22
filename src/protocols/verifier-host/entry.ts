@@ -24,6 +24,7 @@ import { createReaderWordAsker } from './reader-word-asker.js'
 import type { ReaderWordAsker } from './reader-word-asker.js'
 import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
+import { waitForSlowConnects } from '../slow-connects.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const FIXTURES_ALLOWED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -33,6 +34,7 @@ function post (message: FromHost): void {
 }
 
 function main (): void {
+  waitForSlowConnects()
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
   process.on('unhandledRejection', (reason) => { console.error('[verifier] unhandled rejection:', reason) })
   let host: Promise<RunningHost> | undefined

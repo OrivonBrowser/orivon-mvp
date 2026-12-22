@@ -37,12 +37,15 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **The blocker's list updates wait for the first page**, 25 seconds at most, so a slow line brings the page before the lists.
+- **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
 - **A new version's first start is faster**: a package ships the compiled form of the browser's main code, which every start of an AppImage now uses too.
 - **The Linux AppImage starts without `libfuse2`, and faster.** Where it cannot mount (no `fuse3` or `fuse`), it says so and names `--appimage-extract-and-run`.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
 
 ### Fixed
 
+- A `.eth` site opens on a line that is slow as Orivon starts, also where the internet provider filters DNS: Orivon asks Quad9 again within seconds after falling back to the computer's DNS, the IPFS and Swarm nodes no longer give up on every address of a slow line, and they drop a filtering provider's answer and ask over DNS-over-HTTPS again. Settings and the bug report say when Quad9 does not answer.
 - A start no longer downloads the spelling dictionary several times beside the first page: it is fetched once, when you type in a page or after the first page has loaded, and not at all with spell checking off.
 - When no beacon server gives a block, the failed light client says so, instead of naming a block billions of seconds old.
 - **A Swarm site opens on a first visit on a modest or busy computer**, where it took minutes or failed: Orivon's Swarm node keeps 100 peers in place of 250, which kept its one thread busy with connections that did not last.

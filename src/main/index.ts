@@ -35,6 +35,7 @@ import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
 import { applyGlobalPrivacyControl } from './privacy/gpc-switch.js'
 import { disableDnsPrefetching } from './privacy/dns-prefetch-switch.js'
+import { waitForSlowConnects } from '../protocols/slow-connects.js'
 import { readSettingBeforeReady } from './settings/settings-file.js'
 import { chromeUserAgent } from './shell/user-agent.js'
 import { planIntro } from './shell/intro-state.js'
@@ -110,6 +111,7 @@ installFocusedContentsGuard()
 // Before any subsystem runs: Electron applies this fallback reliably only when it is set ahead of the first session.
 // Its own default carries `Electron/` and `orivon/` tokens, which is-electron checks and sign-in pages refuse.
 app.userAgentFallback = chromeUserAgent(process.versions.chrome, process.platform)
+waitForSlowConnects()
 
 // Command-line switches apply only if set before app.whenReady(), same as verifierSubsystem's own beforeReady --
 // this one is not `.eth`-specific (dev-switches.ts), so it lives here rather than there.

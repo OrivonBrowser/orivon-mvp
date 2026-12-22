@@ -351,7 +351,7 @@ export interface Diagnostics {
 }
 
 /** The words `browser.secureDnsAnswering` may hold; any other is stated as `other`. */
-const DNS_ANSWERING: readonly string[] = ['quad9', 'cloudflare', 'automatic', 'system', 'unknown']
+const DNS_ANSWERING: readonly string[] = ['quad9', 'cloudflare', 'automatic', 'system', 'system-quad9-silent', 'unknown']
 
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
