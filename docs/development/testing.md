@@ -468,7 +468,7 @@ A series over budget is measured once more, and only two failures fail. The mess
 
 ```
 the first window took 3120 ms, over the 1240 ms budget by 1880 ms (bare Electron 310 ms x 4.0): 2010 ms of it between
-appReady and firstWindowStart, which normally takes 186 ms; slowest hooks: extensions (afterReady) 1900 ms
+appReady and firstWindowStart, which normally takes 205 ms; slowest hooks: extensions (afterReady) 1900 ms
 ```
 
 The two marks are the start-up record's ([`src/main/startup/startup-marks.ts`](../../src/main/startup/startup-marks.ts)),

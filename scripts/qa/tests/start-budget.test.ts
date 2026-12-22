@@ -39,8 +39,8 @@ describe('judge', () => {
     const late = record({ firstWindowStart: 3340, windowShown: 3590 }, { afterReady: { extensions: 3000, route: 20 }, afterWindow: { loader: 9000 } })
     const judged = judge({ bare: bare(310), records: [late, late, late], factor: 4 })
     expect(judged.ok).toBe(false)
-    expect(judged.stretch).toEqual({ from: 'appReady', to: 'firstWindowStart', ms: 3000, normalMs: 186 })
-    expect(judged.message).toBe('the first window took 3590 ms, over the 1240 ms budget by 2350 ms (bare Electron 310 ms x 4.0): 3000 ms of it between appReady and firstWindowStart, which normally takes 186 ms; slowest hooks: extensions (afterReady) 3000 ms, route (afterReady) 20 ms')
+    expect(judged.stretch).toEqual({ from: 'appReady', to: 'firstWindowStart', ms: 3000, normalMs: 205 })
+    expect(judged.message).toBe('the first window took 3590 ms, over the 1240 ms budget by 2350 ms (bare Electron 310 ms x 4.0): 3000 ms of it between appReady and firstWindowStart, which normally takes 205 ms; slowest hooks: extensions (afterReady) 3000 ms, route (afterReady) 20 ms')
   })
 
   it('takes a creation time the system reports early off every mark, the first stretch included', () => {

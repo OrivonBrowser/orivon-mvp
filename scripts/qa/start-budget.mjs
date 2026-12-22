@@ -15,11 +15,11 @@ export const NORMAL_OF_BUDGET = 0.75
 
 /** The stretches between marks up to the window shown: the mark that ends each, what it starts at, and its normal share, from the Release runs' records on GitHub's Linux runners. */
 export const STRETCHES = [
-  { from: 'process creation', to: 'entry', share: 0.2 },
-  { from: 'entry', to: 'launched', share: 0.01 },
-  { from: 'launched', to: 'bootStart', share: 0.15 },
-  { from: 'bootStart', to: 'appReady', share: 0.09 },
-  { from: 'appReady', to: 'firstWindowStart', share: 0.2 },
+  { from: 'process creation', to: 'entry', share: 0.17 },
+  { from: 'entry', to: 'launched', share: 0.005 },
+  { from: 'launched', to: 'bootStart', share: 0.155 },
+  { from: 'bootStart', to: 'appReady', share: 0.1 },
+  { from: 'appReady', to: 'firstWindowStart', share: 0.22 },
   { from: 'firstWindowStart', to: 'windowShown', share: 0.35 }
 ]
 

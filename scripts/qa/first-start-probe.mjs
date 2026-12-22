@@ -21,11 +21,9 @@
  * also writes every raw value. `--profile <folder>` asks each counted launch for a CPU profile of its start
  * (ORIVON_STARTUP_PROFILE), `<folder>/first-<n>.cpuprofile` and `<folder>/next-<n>.cpuprofile`, to read with
  * `scripts/qa/startup-profile-summary.mjs`; a profiled start is slower, so profile in a run of its own, not in the one whose times are read.
- * `--bare <electron>` starts the bare app (bare-app/) on that Electron before each counted launch and keeps its times as
- * `bare`. `--budget` judges each series against it (start-budget.mjs): a series over budget is run once more, and the
- * probe exits 1 when both runs are over, or when a launch gave no record.
- * `--seed <folder>` puts that folder's contents into every profile before its first launch (`linkTree`): a copy of a
- * person's `apps` folder (`--seed <copy>` holding `apps/`) times the start of a profile with those apps installed.
+ * `--bare <electron>` times the bare app before each counted launch; `--budget` judges each series against it
+ * (start-budget.mjs), runs a series over budget once more, and exits 1 when both runs are over.
+ * `--seed <folder>` puts that folder's contents (an `apps/` folder, say) into every profile before its first launch.
  */
 import { spawnSync } from 'node:child_process'
 import { closeSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
