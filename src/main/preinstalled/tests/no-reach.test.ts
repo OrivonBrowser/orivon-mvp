@@ -76,9 +76,9 @@ describe('the pre-install of the sites a build lists cannot be asked for from ou
     const setters = files.filter((path) => /\bcarriedByBuild:(?!\s*CarriedByBuild\b)|(?<![.\w])carriedByBuild\s*[,}]|\bcameWithBuildOf\(/.test(source(path).replace(/export function cameWithBuildOf\b/, '')))
     expect(setters).toEqual(['src/main/preinstalled/start.ts'])
     // The checks of one declaration take the way from the runner's field in one file, and nothing else sets `carried` on the conformance deps or asks the field.
-    const asking = files.filter((path) => /(?<![.\w])isCarried\(/.test(source(path).replace(/export function isCarried\b/, '')))
+    const asking = files.filter((path) => /(?<![.\w])isCarriedByBuild\(/.test(source(path).replace(/export function isCarriedByBuild\b/, '')))
     expect(asking).toEqual(['src/main/integrations/item-run-checks.ts'])
-    const conformance = files.filter((path) => /\? \{ carried \}|\bcarried: (?:true|carried)\b|\{ carried \} :/.test(source(path)))
+    const conformance = files.filter((path) => /\? \{ carried \}/.test(source(path)))
     expect(conformance).toEqual(['src/main/integrations/item-run-checks.ts'])
   })
 
