@@ -173,6 +173,23 @@ describe('the source of one network in the page', () => {
     expect(started).toEqual([])
   })
 
+  it('asks again at once when the person names only an Ethereum server of their own, whose clock may settle what the beacon servers could not', async () => {
+    const { start } = standIn()
+    const asked: string[] = []
+    const fetch = async (url: string): Promise<Response> => { asked.push(url); throw new TypeError('no beacon server answers') }
+    const clock = (SHIPPED.timestamp + 365 * 24 * 3600) * 1000
+    let settings: ServerSettings = { choice: 'orivon', rpcs: '', beacon: '', pending: [] }
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start, servers: async () => effectiveServers(settings, ETHEREUM_ENDPOINTS) })
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    const before = asked.length
+    settings = { choice: 'custom', rpcs: 'https://rpc.example.com/key', beacon: '', pending: [] }
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked.length).toBeGreaterThan(before)
+    const after = asked.length
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked.length).toBe(after)
+  })
+
   it('starts a test network\'s client for its own network, from a fresh checkpoint asked of the beacon servers and the release\'s when they cannot be reached', async () => {
     const { start, started } = standIn()
     const source = createChainSource({ network: 'sepolia', fetch: never, store: storedCheckpoints(memory()), now: () => ((sepoliaShipped as { timestamp: number }).timestamp + 3600) * 1000, start })

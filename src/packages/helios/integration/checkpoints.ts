@@ -277,7 +277,8 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
   let askedOf: string | undefined
   const renewed = async (): Promise<FetchOutcome> => {
     const servers = serversOf?.() ?? SERVERS[network]
-    const asking = JSON.stringify([servers.consensusRpc, servers.checkpointBeaconApis])
+    // The execution servers count too: they are asked the time when the beacon servers alone cannot settle a clock days off (`otherClocks`).
+    const asking = JSON.stringify([servers.consensusRpc, servers.checkpointBeaconApis, servers.executionRpcs])
     if (askedOf !== undefined && askedOf !== asking) fetcher.reset()
     askedOf = asking
     return await fetcher.renew()
