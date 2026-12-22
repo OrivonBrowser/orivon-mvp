@@ -320,6 +320,8 @@ export type {
   Grant,
   GrantId,
   CapabilityKind,
+  NativeCapability,
+  NativeProgram,
   ConsentGranularity,
   PackageInfo,
   Pattern
@@ -436,8 +438,10 @@ export type {
   TunnelOpener,
   TunnelDatagram,
   TunnelDatagrams,
-  TunnelDatagramOpener
+  TunnelDatagramOpener,
+  ReportFact
 } from './integration-host.js'
+export type { OrivonNative, NativeConnection, OrivonAgentPanel } from './integration-host-native.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
@@ -489,9 +493,24 @@ export interface OrivonIntegrations {
   installed(): Promise<readonly InstalledPackage[]>
   install(request: InstallRequest): Promise<InstallOutcome>
 }
+== integration-host-native.ts
+export interface OrivonNative {
+  connect(options: { readonly program: string, readonly command: string, readonly slots?: Readonly<Record<string, string>>, readonly signal?: AbortSignal }): Promise<NativeConnection>
+}
+export interface NativeConnection {
+  readonly lines: ReadableStream<string>
+  send(line: string): Promise<void>
+  readonly closed: Promise<{ readonly code: number | null, readonly errors: string }>
+  close(): Promise<void>
+}
+export interface OrivonAgentPanel {
+  saveFolder(files: readonly { readonly path: string, readonly text: string }[]): Promise<
+    { readonly outcome: 'saved', readonly files: number } | { readonly outcome: 'cancelled' } | { readonly outcome: 'refused' | 'failed', readonly words: string }>
+}
 == integration-host.ts
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
 import type { Datagram } from './handles.js'
+import type { OrivonNative } from './integration-host-native.js'
 import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
 export interface IntegrationCallContext {
@@ -549,11 +568,14 @@ export interface OrivonRouterPort {
   open(port: number): Promise<RouterMapping>
   close(port: number): Promise<void>
 }
+export type ReportFact = number | boolean | string
 export interface OrivonIntegrationHost {
   readonly version: 0
   provide(code: StandardCode, implementation: IntegrationImplementation): void
   readonly use: OrivonUse
   condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
+  report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void
+  readonly native?: OrivonNative
   refusal(reason: string, words?: string): Error
   limit(reason: string, words?: string): Error
   unavailable(words: string): Error
@@ -642,7 +664,7 @@ export const INTEGRATION_TYPES = [
   'protocol'
 ] as const
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
-export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web'] as const satisfies readonly (keyof Capabilities)[]
+export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web', 'native'] as const satisfies readonly (keyof Capabilities)[]
 export const NETWORK_FREE_TYPES = ['account', 'crypto'] as const satisfies readonly IntegrationType[]
 export const INTEGRATION_LIMITS = {
   declarations: 16,
@@ -1046,6 +1068,7 @@ export interface Capabilities {
   readonly integrations?: IntegrationsCapability
   readonly install?: InstallCapability
   readonly devices?: DevicesCapability
+  readonly native?: NativeCapability
   readonly protocols?: readonly string[]
 }
 export interface FsCapability {
@@ -1068,6 +1091,17 @@ export interface ClipboardCapability {
 }
 export interface SecretsCapability {}
 export interface TrustCapability { readonly score?: true }
+export interface NativeCapability { readonly programs: readonly NativeProgram[] }
+export interface NativeProgram {
+  readonly name: string
+  readonly title: string
+  readonly file: string
+  readonly places?: readonly string[]
+  readonly commands: Readonly<Record<string, readonly string[]>>
+  readonly slots?: Readonly<Record<string, 'word' | 'file'>>
+  readonly env?: readonly string[]
+  readonly refuseWhile?: readonly string[]
+}
 export interface IntegrationsCapability { readonly list?: true }
 export interface InstallCapability { readonly id?: true }
 export interface FetchCapability {}
@@ -1101,6 +1135,7 @@ export type CapabilityKind =
   | 'integrations.list'
   | 'install.id'
   | 'devices.hid'
+  | 'native.run'
 == mark.ts
 export interface OrivonMarkAttributes {
   readonly of: string

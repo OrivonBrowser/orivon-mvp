@@ -165,9 +165,9 @@ export interface SendsSpec {
   readonly address: string
   /** The argument that holds a path inside what the address names. */
   readonly path?: string
-  /** The scheme the address is shown under (`ipfs`, `bzz`). Left out, the address is a web address, read as it is written. */
+  /** The scheme the address is shown under, as content addresses have one. Left out, the address is a web address, read as it is written. */
   readonly scheme?: string
-  /** Who receives the address, in words ("the IPFS network"). */
+  /** Who receives the address, in words, as the person reads it. */
   readonly to: string
 }
 

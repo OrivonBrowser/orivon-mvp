@@ -186,6 +186,7 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | `unsent(words)` | always | Makes the error a function that writes throws when its write sent nothing and kept nothing: the asker reads `'unavailable'`, not `'timeout'`, with `<the integration's name>: <words>` (the words cleaned as `unavailable`'s are), and the router's walk ends there: no other provider is handed the write |
 | `secrets` | page hosts, and an Account's panel as `orivonPanel.secrets` | `available`, `encrypt`, `decrypt` of `orivon.secrets`, under the integration's own principal and `secrets` grant; a private window opens what the principal sealed in the profile and seals nothing |
 | `net` | types that reach the network | `connect`, `connectSecure`, `lookup`, with the checks and errors of `orivon.net` |
+| `native` | a declaration that names `capabilities.native` | `connect` to a program the person installed, and its lines (`OrivonNative` in `integration-host-native.ts`). This build hands no host this member |
 | `provideTunnel(open, datagrams?)` | `tunnel` entries | Registers the openers the browser calls to carry its traffic; `datagrams` only where the entry's `kinds` hold `udp` |
 | `agent.plan(steps)` | `ai-agent` entries | Declares the calls the agent intends before one that asks the person; resolves once the person has said Go ahead |
 | `agent.mode()` | `ai-agent` entries | The mode the person has put the agent in now (`manual`, `edits`, `plan` or `auto`), read-only: it can change between calls, and nothing in the page sets it |
@@ -323,6 +324,8 @@ port ranges and whose wording is "Open port N on your router to the internet": a
 returned as it is (`mapped`, `none`, `not-public`, or `off` when the integration follows a tunnel), and a port stays open, its lease renewed, until the integration closes it,
 the grant is withdrawn or the host ends. It opens no socket: the holder listens on the port under `listen.network`. The same grant lets the holder dial from those ports
 (`ConnectOptions.localPort`), so a peer that dials the same port back is let through a router that opened none. An integration that asks for neither opens no port and dials from none. The grant is an integration's alone: a site's manifest that declares `net.tcp.router` is refused when it is read, and a grant of it is made to no other principal.
+
+**Running a program.** A declaration names each program whole in `capabilities.native`: its file name, the folders looked in, every command line, what may fill a slot, and what refuses the start. It is bounded by one grant, `native.run`, whose patterns are the programs' names; it is severe, and it is an integration's alone (see `integrations.md`). This build starts no program.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open, datagrams?)` once. The browser calls
 `open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
