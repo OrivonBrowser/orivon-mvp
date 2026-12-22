@@ -4,7 +4,7 @@
 import { isOrivonErrorLike } from '../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import type { RoutedStream, UseBudgets } from '../../broker/use-contracts.js'
-import { BUDGET_REASON } from '../../contracts/index.js'
+import { BUDGET_REASON, type OrivonErrorCode } from '../../contracts/index.js'
 import { armDeadline } from '../../standards/call-context.js'
 import { callBound, usageReported } from '../../standards/meter.js'
 import type { FunctionSpec, MeterSpec } from '../../standards/module-format.js'
@@ -46,14 +46,23 @@ export const isMeteredRefusal = (error: unknown): boolean => typeof error === 'o
 export interface MeteredCall {
   /** A provider is about to be asked: from here a failure of the call counts at its bound. `overhead` is what that provider adds to every call (`CodeProvider.meterOverhead`). */
   begin (overhead?: number): void
-  /** The provider answered `unavailable`, so it spent nothing and the router goes on to the next. */
+  /** The provider spent nothing: it answered `unavailable`, or refused the call or reached a limit before its first item. */
   unspent (): void
   /** The call ended with this value (a stream's final value): it counts as the provider reported, else at its bound. */
   value (final: unknown): void
-  /** The call failed: it counts at its bound if a provider was asked and did not answer `unavailable`. */
+  /** The call failed: it counts at its bound if a provider was asked and may have spent. */
   failed (): void
   /** Counts a stream as it is read: by its final value, and at the bound when it fails, is cancelled or is left unread to its end. `head` is the first step, already read. */
   stream (inner: RoutedStream, head: IteratorResult<unknown, unknown>): RoutedStream
+}
+
+/**
+ * A provider that refused a call, or reached a limit of its own, spent nothing of the caller's budget when it did so before its first item;
+ * after one, a stream counts itself and this changes nothing. Gives back `code`, what the provider's failure is to the router.
+ */
+export function unspentIfRefused (metered: MeteredCall | null, code: OrivonErrorCode): OrivonErrorCode {
+  if (code === 'invalid' || code === 'limit') metered?.unspent()
+  return code
 }
 
 /** Whether a holder of a grant can have a budget: a site, an integration or an extension. The browser's own principals hold none. */
