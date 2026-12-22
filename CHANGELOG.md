@@ -17,6 +17,7 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`contracts/handles.ts`**: a file handle opened to append writes at the end of the file whatever `position` or `start` it is given, on every system, and each byte counts against `fs.quotaBytes`. On macOS a write could land over what was in the file. Apps change nothing. Recheck: none.
 - **`eth-page-opens-by-itself`**: reworded to add that a `.eth` page also opens by itself with no checkpoint yet, or after Orivon restarts its verifier under its load (never for a POST). Apps change nothing. Recheck: none.
 - **`contracts/capability-api.ts`**, **`contracts/index.ts`**, **`contracts/ipc.ts`**, **`contracts/limits.ts`**, **`contracts/net-options.ts`** and **`contracts/secure-listen.ts`**: new `orivon.net.listenSecure`, which serves TLS on a listener under the app's own certificate and key, with `SecureListenOptions`, `SecureTcpServer`, `AcceptedSecureSocket`, `AcceptedHandshake` and `LIMITS.secureHandshakeMs`. No app needs to change.
 

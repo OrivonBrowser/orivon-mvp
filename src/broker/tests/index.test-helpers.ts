@@ -214,13 +214,17 @@ export function stubFs (options: { root?: string, files?: Map<string, Uint8Array
         return files.get(path) ?? new Uint8Array(0)
       }
 
+      const appends = flags.startsWith('a')
+
       return {
+        appends,
         read: async ({ position, length }) => {
           const data = live()
           return data.slice(position, Math.min(position + length, data.length))
         },
-        write: async ({ position, data }) => {
+        write: async ({ position: named, data }) => {
           const current = live()
+          const position = appends ? current.length : named
           const next = new Uint8Array(Math.max(current.length, position + data.length))
           next.set(current)
           next.set(data, position)
@@ -238,7 +242,7 @@ export function stubFs (options: { root?: string, files?: Map<string, Uint8Array
         // so this stub has no A84-style conditional teardown to fake.
         // node-fs-adapter-open.test.ts proves that against a real stream.
         writable: (opts) => {
-          let offset = opts?.start ?? 0
+          let offset = appends ? live().length : opts?.start ?? 0
           return new WritableStream<Uint8Array>({
             write (chunk) {
               const current = live()
