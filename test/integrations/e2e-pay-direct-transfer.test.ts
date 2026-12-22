@@ -96,7 +96,8 @@ const ethPorts: EthPort = {
   input: async (txid) => {
     const found = await rpc('eth_getTransactionByHash', [txid]) as { hash: string, input: string } | null
     return found === null ? null : { transactionHash: found.hash, input: hexToBytes(found.input.slice(2)), verified: true }
-  }
+  },
+  code: async () => new Uint8Array()
 }
 
 const key = Uint8Array.from({ length: 32 }, (_, index) => index + 7)
@@ -117,8 +118,8 @@ const btcPorts: BtcPort = {
       tx.addInput({ txid: coin.txid, index: coin.index, nonWitnessUtxo: funding as Uint8Array, witnessUtxo: { script: own.script, amount: BigInt(coin.sats) } })
       held += BigInt(coin.sats)
     }
-    const paid = outputs.reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
-    for (const output of outputs) tx.addOutputAddress(output.address, BigInt(output.amountSats), { bech32: 'bcrt', pubKeyHash: 0x6f, scriptHash: 0xc4, wif: 0xef })
+    const paid = (outputs as readonly { readonly address: string, readonly amountSats: number }[]).reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
+    for (const output of outputs as readonly { readonly address: string, readonly amountSats: number }[]) tx.addOutputAddress(output.address, BigInt(output.amountSats), { bech32: 'bcrt', pubKeyHash: 0x6f, scriptHash: 0xc4, wif: 0xef })
     const fee = 1_000n
     tx.addOutput({ script: own.script, amount: held - paid - fee })
     return { psbt: tx.toPSBT(0), changeAddress: ownAddress }
@@ -133,7 +134,9 @@ const btcPorts: BtcPort = {
     return status.confirmed && status.height !== null ? (await client.tip()) - status.height + 1 : 0
   },
   raw: async (txid) => await (esplora as EsploraClient).txHex(txid),
-  outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal)
+  outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal),
+  legKey: async () => { throw new Error('no leg key in this rig') },
+  freshAddress: async () => ({ ok: false as const, reason: 'no fresh address in this rig' })
 }
 
 const ports: PaymentPorts = {
@@ -156,7 +159,8 @@ const ports: PaymentPorts = {
       tx.sign(key)
       tx.finalize()
       return tx.extract()
-    }
+    },
+    leafSpend: async () => { throw new Error('no leaf spend in this rig') }
   }
 }
 

@@ -154,6 +154,8 @@ export interface QuotedLeg {
   readonly protocol?: string
   /** The contract or vault a signature will go to, when the facilitator knows it at quote time. */
   readonly target?: string
+  /** The contracts the quote named for the leg's signatures. Held while the route is planned and never written to the payments file. */
+  readonly contracts?: readonly string[]
 }
 
 /** A quoted leg after the browser checked it; its provider and its inputs are the browser's, not the answer's. */

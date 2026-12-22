@@ -155,7 +155,7 @@ describe('signTransaction', () => {
     expect(await provider.prepare(op('signTransaction', built.bytes), { ...source(BIP84(0)), address: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2' })).toEqual({ ok: false, reason: 'bad-arguments' })
     expect(await provider.prepare(op('sendEverything', built.bytes), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await provider.prepare(op('buildTransaction'), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
-    expect(await provider.prepare(op('signSwapRefund', built.bytes, 0), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
+    expect(await provider.prepare(op('signLeafSpend', built.bytes, 0), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
   })
 
   it('leaves the hash type of an input to the wallet, which refuses one it never signs before the sheet: the request is made as the PSBT is', async () => {

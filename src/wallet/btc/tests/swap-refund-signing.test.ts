@@ -19,7 +19,7 @@ const source: SigningSource = { accountId: 'main', path: BIP84(0), scheme: ECDSA
 const home = ownScript(BIP84(0), 'p2wpkh')
 const crypto = createSwapRefundCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path) })
 const signer: BtcSigner = { fingerprint: MASTER_FINGERPRINT, privateKeyAt: (path) => privateKeyAt(path), auxRand: new Uint8Array(32) }
-const op = (...args: PlainValue[]): CryptoOperation => ({ name: 'signSwapRefund', args })
+const op = (...args: PlainValue[]): CryptoOperation => ({ name: 'signLeafSpend', args })
 
 async function prepared (psbt: Uint8Array, index = swap.index, from: SigningSource = source) {
   const result = await crypto.prepare(op(psbt, index), from)

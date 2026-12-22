@@ -33,7 +33,7 @@ The functions that drop the deadline are those that put a person at a device or 
 |---|---|
 | `ACCOUNT_0_1` | `accountGetKey`, `accountOperate`, `accountCipher` |
 | `ETH_0_1` | `signMessage`, `signTypedData`, `signTransaction`, `signTransactions`, `sendSeries` |
-| `BTC_0_1` | `signTransaction`, `signMessage`, `signSwapRefund` |
+| `BTC_0_1` | `signTransaction`, `signMessage`, `signLeafSpend` |
 | `NOSTR_0_1` | `signEvent`, `nip44Encrypt`, `nip44Decrypt` |
 | `NAMES_0_2` | `setRecord` |
 

@@ -24,7 +24,7 @@ async function prepared (operation: CryptoOperation, from: SigningSource) {
 describe('what the refund call keeps for finish', () => {
   it('is the request it made and the key its leaf names', async () => {
     const swap = swapFixture(4)
-    const refund = await prepared(op('signSwapRefund', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index), source(BIP84(0)))
+    const refund = await prepared(op('signLeafSpend', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index), source(BIP84(0)))
     expect(refund.carry).toEqual({ payload: refund.request.payload, refundKey: swap.refundPublic })
     expect(structuredClone(refund.carry)).toEqual(refund.carry)
   })
@@ -33,12 +33,12 @@ describe('what the refund call keeps for finish', () => {
     expect(await crypto.prepare(op('signMessage', 'hello'), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await crypto.prepare(op('signTransaction', new Uint8Array(40)), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await crypto.finish(op('signMessage'), undefined, new Uint8Array(3).fill(7))).toEqual({ ok: false, reason: 'unsupported-operation' })
-    expect(await crypto.finish(op('signSwapRefund'), undefined, new Uint8Array())).toEqual({ ok: false, reason: 'failed' })
+    expect(await crypto.finish(op('signLeafSpend'), undefined, new Uint8Array())).toEqual({ ok: false, reason: 'failed' })
   })
 
   it('carries no index of the caller into the request it makes', async () => {
     const swap = swapFixture(4)
-    const refund = await prepared(op('signSwapRefund', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index), source(BIP84(0)))
+    const refund = await prepared(op('signLeafSpend', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index), source(BIP84(0)))
     expect(refund.request).not.toHaveProperty('ownIndexes')
   })
 })
@@ -50,7 +50,7 @@ describe('finish of the refund', () => {
   const refused = { ok: false, reason: 'failed' }
 
   async function asked () {
-    const ready = await prepared(op('signSwapRefund', swap.refund(home), swap.index), from)
+    const ready = await prepared(op('signLeafSpend', swap.refund(home), swap.index), from)
     const signed = signBtcPayload(ready.request, signer)
     if (!signed.ok) throw new Error('signing failed')
     return { ready, answer: signed.signature }
@@ -63,7 +63,7 @@ describe('finish of the refund', () => {
 
   it('answers what finishRefund makes of the signature the answer holds, and the transaction that carries', async () => {
     const { ready, answer } = await asked()
-    const done = await crypto.finish(op('signSwapRefund'), ready.carry, answer)
+    const done = await crypto.finish(op('signLeafSpend'), ready.carry, answer)
     if (!done.ok) throw new Error(`refused: ${done.reason}`)
     const signature = readPsbt(answer)?.getInput(0).finalScriptWitness?.[0] as Uint8Array
     const read = inspectSwapRefund(ready.request.payload, swap.refundPublic)
@@ -76,8 +76,8 @@ describe('finish of the refund', () => {
   it('answers the refund of the carry whatever else the answer holds', async () => {
     const { ready, answer } = await asked()
     const padded = edited(answer, (tx) => tx.updateInput(0, { unknown: [[{ type: 0xf1, key: Uint8Array.of(1) }, Uint8Array.of(9)]] }, true))
-    const plain = await crypto.finish(op('signSwapRefund'), ready.carry, answer)
-    expect(await crypto.finish(op('signSwapRefund'), ready.carry, padded)).toEqual(plain)
+    const plain = await crypto.finish(op('signLeafSpend'), ready.carry, answer)
+    expect(await crypto.finish(op('signLeafSpend'), ready.carry, padded)).toEqual(plain)
   })
 
   it('refuses a signature that is not the leaf key\'s over the refund: wrong bytes, another key, another digest, another length', async () => {
@@ -93,17 +93,17 @@ describe('finish of the refund', () => {
       Uint8Array.of(...schnorr.sign(digest, swap.refundKey, new Uint8Array(32)), 0x01),
       new Uint8Array()
     ]
-    for (const [at, signature] of wrong.entries()) expect(await crypto.finish(op('signSwapRefund'), ready.carry, withSignature(answer, signature)), String(at)).toEqual(refused)
+    for (const [at, signature] of wrong.entries()) expect(await crypto.finish(op('signLeafSpend'), ready.carry, withSignature(answer, signature)), String(at)).toEqual(refused)
     const good = schnorr.sign(digest, swap.refundKey, new Uint8Array(32))
-    expect((await crypto.finish(op('signSwapRefund'), ready.carry, withSignature(answer, good))).ok).toBe(true)
+    expect((await crypto.finish(op('signLeafSpend'), ready.carry, withSignature(answer, good))).ok).toBe(true)
   })
 
   it('refuses an answer with no witness, no input, or that is not a PSBT, and a carry that is not the refund\'s', async () => {
     const { ready, answer } = await asked()
-    expect(await crypto.finish(op('signSwapRefund'), ready.carry, ready.request.payload)).toEqual(refused)
-    expect(await crypto.finish(op('signSwapRefund'), ready.carry, new Uint8Array(30))).toEqual(refused)
+    expect(await crypto.finish(op('signLeafSpend'), ready.carry, ready.request.payload)).toEqual(refused)
+    expect(await crypto.finish(op('signLeafSpend'), ready.carry, new Uint8Array(30))).toEqual(refused)
     for (const carry of [undefined, null, ready.request.payload, { payload: ready.request.payload }, { payload: ready.request.payload, refundKey: pubAt(BIP84(0)) }, { payload: new Uint8Array(9), refundKey: swap.refundPublic }] as Array<PlainValue | undefined>) {
-      expect(await crypto.finish(op('signSwapRefund'), carry, answer)).toEqual(refused)
+      expect(await crypto.finish(op('signLeafSpend'), carry, answer)).toEqual(refused)
     }
   })
 })

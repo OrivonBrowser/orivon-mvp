@@ -248,7 +248,7 @@ describe('the check of a swap refund answer', () => {
 
   async function ready () {
     const from = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }
-    const result = await crypto.prepare({ name: 'signSwapRefund', args: [swap.refund(home), swap.index] }, from)
+    const result = await crypto.prepare({ name: 'signLeafSpend', args: [swap.refund(home), swap.index] }, from)
     if (!result.ok) throw new Error(`prepare refused: ${result.reason}`)
     const signed = signBtcPayload(result.request, signer)
     if (!signed.ok) throw new Error('signing failed')

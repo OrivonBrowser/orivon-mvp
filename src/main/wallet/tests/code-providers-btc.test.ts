@@ -157,8 +157,8 @@ describe('the refund of a swap, which only the browser asks for', () => {
 
   it('is refused to a page, in both its groups, as for a code nothing defines', async () => {
     const { fixture, tab } = await ready()
-    expect(await codeOf(fixture.call('BTC_0_1', 'swapRefundKey', [4], { tab }))).toBe('denied')
-    expect(await codeOf(fixture.call('BTC_0_1', 'signSwapRefund', [swapFixture(4).refund(own(0)), 4], { tab }))).toBe('denied')
+    expect(await codeOf(fixture.call('BTC_0_1', 'legKey', [4], { tab }))).toBe('denied')
+    expect(await codeOf(fixture.call('BTC_0_1', 'signLeafSpend', [swapFixture(4).refund(own(0)), 4], { tab }))).toBe('denied')
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
   })
@@ -166,14 +166,14 @@ describe('the refund of a swap, which only the browser asks for', () => {
   it('answers the key of the swap-refund chain at an index, from the Account', async () => {
     const { fixture } = await ready()
     fixture.newTab(4)
-    expect(await internal(fixture, 'swapRefundKey', [4], { sender: 4 })).toEqual(publicKeyAt(swapRefundPath('mainnet', 4)))
-    expect(await codeOf(internal(fixture, 'swapRefundKey', [-1], { sender: 4 }))).toBe('invalid')
+    expect(await internal(fixture, 'legKey', [4], { sender: 4 })).toEqual(publicKeyAt(swapRefundPath('mainnet', 4)))
+    expect(await codeOf(internal(fixture, 'legKey', [-1], { sender: 4 }))).toBe('invalid')
   })
 
   it('is signed after Confirm for the address the call was made for, in words that say what it is, and the finished transaction is final', async () => {
     const { fixture } = await ready()
     const swap = swapFixture(4)
-    const signed = await internal(fixture, 'signSwapRefund', [swap.refund(own(0)), 4], { background: true }) as { txHex: string | null }
+    const signed = await internal(fixture, 'signLeafSpend', [swap.refund(own(0)), 4], { background: true }) as { txHex: string | null }
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
     const [sheet] = fixture.sheets
     expect(sheet?.anchored).toEqual({ kind: 'internal' })
@@ -187,11 +187,11 @@ describe('the refund of a swap, which only the browser asks for', () => {
     const { fixture } = await ready()
     fixture.newTab(4)
     const swap = swapFixture(4)
-    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(1)), 4], { sender: 4 }))).toBe('invalid')
-    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(outside), 4], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signLeafSpend', [swap.refund(own(1)), 4], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signLeafSpend', [swap.refund(outside), 4], { sender: 4 }))).toBe('invalid')
     expect(fixture.sheets).toEqual([])
     fixture.auto.answer = 'reject'
-    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(0)), 4], { sender: 4 }))).toBe('denied')
+    expect(await codeOf(internal(fixture, 'signLeafSpend', [swap.refund(own(0)), 4], { sender: 4 }))).toBe('denied')
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 
@@ -199,16 +199,16 @@ describe('the refund of a swap, which only the browser asks for', () => {
     const { fixture } = await ready()
     fixture.newTab(4)
     const swap = swapFixture(4)
-    const signed = await internal(fixture, 'signSwapRefund', [swap.refund(own(7)), 4, BIP84(7)], { sender: 4 }) as { txHex: string | null }
+    const signed = await internal(fixture, 'signLeafSpend', [swap.refund(own(7)), 4, BIP84(7)], { sender: 4 }) as { txHex: string | null }
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
     const [sheet] = fixture.sheets
     expect(sheet?.spec.risk).toBe('medium')
     expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('Take back 0.0014')
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-swap-refund', outcome: 'signed', path: swapRefundPath('mainnet', 4) })
     fixture.sheets.length = 0
-    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(outside), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
-    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(8)), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
-    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(7)), 4, 'm/84\'/0\'/0\'/2/7'], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signLeafSpend', [swap.refund(outside), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signLeafSpend', [swap.refund(own(8)), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signLeafSpend', [swap.refund(own(7)), 4, 'm/84\'/0\'/0\'/2/7'], { sender: 4 }))).toBe('invalid')
     expect(fixture.sheets).toEqual([])
   })
 
@@ -219,7 +219,7 @@ describe('the refund of a swap, which only the browser asks for', () => {
     if (!fresh.ok) throw new Error(fresh.reason)
     expect(fresh.path).toBe(BIP84(1))
     const script = decodeAddress(fresh.address)?.script as Uint8Array
-    const signed = await internal(fixture, 'signSwapRefund', [swapFixture(4).refund(script), 4, fresh.path], { sender: 4 }) as { txHex: string }
+    const signed = await internal(fixture, 'signLeafSpend', [swapFixture(4).refund(script), 4, fresh.path], { sender: 4 }) as { txHex: string }
     expect(readSignedBitcoinTransaction(hex.decode(signed.txHex))?.outputs.map((output) => hex.encode(output.script))).toEqual([hex.encode(script)])
     expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''}`).toContain('Take back')
   })

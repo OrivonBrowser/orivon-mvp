@@ -149,7 +149,8 @@ function memoryEth (): { port: EthPort, sent: Uint8Array[], receipts: Map<string
     send: async (raw) => { world.sent.push(raw); return 'accepted' },
     isKnown: async () => false,
     receipt: async (txid) => world.receipts.get(txid) ?? null,
-    input: async () => null
+    input: async () => null,
+    code: async () => new Uint8Array()
   }
   return { port, ...world }
 }
@@ -181,7 +182,7 @@ it('[app:pay-thorchain-leg-shows-network-custody] a THORChain leg is shown as a 
   const ports: ThorchainPorts = {
     eth: eth.port,
     btc: {} as BtcPort,
-    sign: { ethereum: async (transaction) => { signs.count += 1; return await signEth(transaction) }, bitcoin: async () => { throw new Error('no Bitcoin here') } },
+    sign: { ethereum: async (transaction) => { signs.count += 1; return await signEth(transaction) }, bitcoin: async () => { throw new Error('no Bitcoin here') }, leafSpend: async () => { throw new Error('no leaf spend in this rig') } },
     thornode: node,
     buildDeposit: async () => { throw new Error('no Bitcoin here') },
     bitcoinTransaction: async () => null,
@@ -217,7 +218,7 @@ it('refuses to sign a deposit when the node swaps the vault or the router since 
   const quoting = facilitatorOver(thornodeOver(REAL_NODE(MAINNET_VAULT)))
   const leg = await confirm(quoting, { from: ETH, to: BITCOIN_ASSET, amount: 2_000_000n }, MAINNET_PAYEE, account.address)
   const eth = memoryEth()
-  const ports = (thornode: ThornodePort): ThorchainPorts => ({ eth: eth.port, btc: {} as BtcPort, sign: { ethereum: async () => { throw new Error('signed') }, bitcoin: async () => { throw new Error('signed') } }, thornode, buildDeposit: async () => { throw new Error('built') }, bitcoinTransaction: async () => null, code: async () => new Uint8Array() })
+  const ports = (thornode: ThornodePort): ThorchainPorts => ({ eth: eth.port, btc: {} as BtcPort, sign: { ethereum: async () => { throw new Error('signed') }, bitcoin: async () => { throw new Error('signed') }, leafSpend: async () => { throw new Error('no leaf spend in this rig') } }, thornode, buildDeposit: async () => { throw new Error('built') }, bitcoinTransaction: async () => null, code: async () => new Uint8Array() })
   // The mock's own router: a contract the browser does not trust.
   const run = createThorchainExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => ports(thornodeOver({ [MOCK_BTC_VAULT]: MAINNET_VAULT })) })
   const error: unknown = await run.start(leg, signal).then(() => undefined, (caught: unknown) => caught)
@@ -234,7 +235,7 @@ it('[app:pay-thorchain-needs-two-operators-on-the-vault] offers no route and sig
   const ports: ThorchainPorts = {
     eth: eth.port,
     btc: {} as BtcPort,
-    sign: { ethereum: async (transaction) => { signs.count += 1; return await signEth(transaction) }, bitcoin: async () => { throw new Error('signed') } },
+    sign: { ethereum: async (transaction) => { signs.count += 1; return await signEth(transaction) }, bitcoin: async () => { throw new Error('signed') }, leafSpend: async () => { throw new Error('no leaf spend in this rig') } },
     thornode: thornodeOver(REAL_NODE(MAINNET_VAULT)),
     buildDeposit: async () => { throw new Error('built') },
     bitcoinTransaction: async () => null,
@@ -291,7 +292,9 @@ const btcPorts: BtcPort = {
   send: async (raw) => await (esplora as EsploraClient).broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
   confirmations: async (txid) => await confirmationsOf(txid),
   raw: async (txid) => await (esplora as EsploraClient).txHex(txid),
-  outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal)
+  outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal),
+  legKey: async () => { throw new Error('no leg key in this rig') },
+  freshAddress: async () => ({ ok: false as const, reason: 'no fresh address in this rig' })
 }
 
 async function confirmationsOf (txid: string): Promise<number | null> {
@@ -334,7 +337,8 @@ const regtestPorts = (thornode: ThornodePort): ThorchainPorts => ({
       tx.sign(btcKey)
       tx.finalize()
       return tx.extract()
-    }
+    },
+    leafSpend: async () => { throw new Error('no leaf spend in this rig') }
   },
   thornode,
   buildDeposit: async (outputs) => await spend(ownAddress, own.script, outputs),
@@ -468,7 +472,8 @@ const anvilEth: EthPort = {
   input: async (txid) => {
     const found = await rpc('eth_getTransactionByHash', [txid]) as { hash: string, input: string } | null
     return found === null ? null : { transactionHash: found.hash, input: hexToBytes(found.input.slice(2)), verified: true }
-  }
+  },
+  code: async () => new Uint8Array()
 }
 
 const anvilPorts = (thornode: ThornodePort): ThorchainPorts => ({
@@ -476,7 +481,8 @@ const anvilPorts = (thornode: ThornodePort): ThorchainPorts => ({
   btc: {} as BtcPort,
   sign: {
     ethereum: signEth,
-    bitcoin: async () => { throw new Error('no Bitcoin here') }
+    bitcoin: async () => { throw new Error('no Bitcoin here') },
+    leafSpend: async () => { throw new Error('no leaf spend in this rig') }
   },
   thornode,
   buildDeposit: async () => { throw new Error('no Bitcoin here') },

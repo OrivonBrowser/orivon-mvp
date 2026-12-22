@@ -14,8 +14,8 @@ export type GasLeg =
   | { readonly kind: 'token-transfer' }
   /** A swap: the router call and the `approvals` allowances before it (two at most, for a token paid in), none of which can be simulated before the ones ahead of it are mined. */
   | { readonly kind: 'swap', readonly approvals: number }
-  /** An installed facilitator's leg: its transactions, each given up to the cap. */
-  | { readonly kind: 'steps', readonly count: number }
+  /** An installed facilitator's leg: its transactions, each given up to the cap its quote states for it (`caps`, in signing order), else to the ceiling of a step. */
+  | { readonly kind: 'steps', readonly count: number, readonly caps?: readonly bigint[] }
   | { readonly kind: 'router-deposit', readonly input: 'coin' | 'token' }
 
 /** The most gas the executor of the leg signs, summed over its transactions. */
@@ -24,7 +24,7 @@ export function signingCap (leg: GasLeg): bigint {
     case 'ether-transfer': return leg.payee === 'account' ? gasLimitOf(ETHER_TRANSFER_GAS, TOKEN_TRANSFER_GAS_LIMIT) : TOKEN_TRANSFER_GAS_LIMIT
     case 'token-transfer': return TOKEN_TRANSFER_GAS_LIMIT
     case 'swap': return SWAP_GAS_LIMIT + BigInt(leg.approvals) * APPROVAL_GAS_LIMIT
-    case 'steps': return STEP_GAS_LIMIT * BigInt(leg.count)
+    case 'steps': return Array.from({ length: leg.count }, (_, at) => leg.caps?.[at] ?? STEP_GAS_LIMIT).reduce((sum, cap) => sum + cap, 0n)
     case 'router-deposit': return leg.input === 'coin' ? DEPOSIT_GAS_LIMIT : TOKEN_DEPOSIT_GAS + APPROVAL_GAS
   }
 }

@@ -308,7 +308,7 @@ describe('a leg that must not start', () => {
       { kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: DAI, value: '0', data: `0x${Buffer.from(encodeApprove(ATTACKER, 2n ** 256n - 1n)).toString('hex')}` } },
       { kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: CONTRACT, value: '0', data: '0x' } }
     ]
-    const error = await refusal(r.executor({ stepsOf: () => ({ contracts: [DAI, CONTRACT], signs: 2, steps: hostile }) }).start(leg, r.signal))
+    const error = await refusal(r.executor({ stepsOf: () => ({ shape: 'calls', contracts: [DAI, CONTRACT], signs: 2, key: false, steps: hostile }) }).start(leg, r.signal))
     expect(error.kind).toBe('refused')
     expect(signing).toHaveLength(0)
   })

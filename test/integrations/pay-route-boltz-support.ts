@@ -192,7 +192,8 @@ export function boltzPorts (wallet: RegtestWallet, api: string, refunds: { signe
         refunds.paths?.push(payeePath)
         const finished = finishRefund(read, schnorr.sign(refundDigest(read), REFUND_PRIVATE, new Uint8Array(32)))
         return Transaction.fromPSBT(finished, { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true, allowUnknown: true }).extract()
-      }
+      },
+      leafSpend: async () => { throw new Error('no leaf spend in this rig') }
     },
     chain: wallet.chain,
     service: { status: async (id, signal) => (await service.swapStatus(id, { signal }))?.status ?? null }

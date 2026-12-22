@@ -82,11 +82,11 @@ export function createSwapRefundCrypto (deps: SwapRefundDeps): SwapRefundCrypto 
     async prepare (operation, from) {
       const network = networkOfSource(from)
       if (network === null) return refuse('bad-arguments')
-      return operation.name === 'signSwapRefund' ? await prepareRefund(operation.args, from, network) : refuse('unsupported-operation')
+      return operation.name === 'signLeafSpend' ? await prepareRefund(operation.args, from, network) : refuse('unsupported-operation')
     },
     async finish (operation, carry, signature) {
       if (!(signature instanceof Uint8Array) || signature.length === 0) return refuse('failed')
-      return operation.name === 'signSwapRefund' ? finishSwapRefund(carry, signature) : refuse('unsupported-operation')
+      return operation.name === 'signLeafSpend' ? finishSwapRefund(carry, signature) : refuse('unsupported-operation')
     }
   }
 }

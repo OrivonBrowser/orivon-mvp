@@ -104,7 +104,7 @@ describe('Ether into USDC into the payee, on a fork of Ethereum mainnet', () => 
   function launch (account: PrivateKeyAccount) {
     const reads = ethereumReads(rpc, account)
     const asked: EthTransaction[] = []
-    const ports: PaymentPorts & { call: typeof reads.call } = { eth: reads.eth, btc: {} as PaymentPorts['btc'], sign: { ethereum: ethereumSigner(account, asked), bitcoin: noBitcoin }, call: reads.call }
+    const ports: PaymentPorts & { call: typeof reads.call } = { eth: reads.eth, btc: {} as PaymentPorts['btc'], sign: { ethereum: ethereumSigner(account, asked), bitcoin: noBitcoin, leafSpend: async () => { throw new Error('no leaf spend in this rig') } }, call: reads.call }
     const uniswap = createUniswapFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), call: async (to, data) => await reads.call(to, data, signal).catch(() => null) })
     const direct = createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     const nonces = createNonceLedger()
@@ -221,7 +221,7 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
     const ports: ThorchainPorts = {
       eth: reads.eth,
       btc: wallet.btc,
-      sign: { ethereum: ethereumSigner(account, asked), bitcoin: wallet.signBitcoin },
+      sign: { ethereum: ethereumSigner(account, asked), bitcoin: wallet.signBitcoin, leafSpend: async () => { throw new Error('no leaf spend in this rig') } },
       thornode,
       buildDeposit: wallet.buildDeposit,
       bitcoinTransaction: wallet.bitcoinTransaction,

@@ -8,7 +8,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import { FeeUnreadable } from '../../payments/facilitator.js'
-import type { Facilitator, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
+import type { Facilitator, LegKey, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
 import { checksumOf, readSteps } from '../../payments/facilitator-steps.js'
 import type { StepRefusal } from '../../payments/facilitator-steps.js'
 import { readQuotedLeg, readWireAsset, readWireUnits, wireAsset, wireLeg, wireRequest } from '../../payments/facilitator-wire.js'
@@ -24,9 +24,21 @@ export type ChannelCall = (fn: 'quote' | 'prepare' | 'status', args: readonly un
 
 /** What the quote fixed for a leg. */
 export interface QuoteMemo {
+  /** Whether the leg is signed as Ethereum calls or paid as a Bitcoin deposit. */
+  readonly shape: 'calls' | 'deposit'
   readonly contracts: readonly string[]
   readonly signs: number
+  /** The most gas each signature may be given, in signing order. */
+  readonly gas?: readonly number[]
+  readonly memoBytes?: number
+  /** The least satoshis per virtual byte a deposit pays. */
+  readonly feeRate?: number
+  /** The leg needs a key of the Account made for it. */
+  readonly key: boolean
 }
+
+/** Makes the key of one leg for the paying site. */
+export type TakeLegKey = (origin: string, signal: AbortSignal) => Promise<LegKey>
 
 /** The steps a facilitator answered at `prepare`, held until the executor signs them and read again there. */
 export interface StepsMemo extends QuoteMemo {
@@ -181,7 +193,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
         if (read.drop === 'wrong-pair' || read.drop === 'not-declared') deps.strike(read.drop === 'wrong-pair' ? 'answered a leg for another pair than the one asked' : 'answered a leg it did not declare at install')
         continue
       }
-      deps.memory.remember(legKey(self.id, read.quoted.leg), { contracts: read.quoted.contracts, signs: read.quoted.signs }, read.quoted.leg.expiresAt)
+      deps.memory.remember(legKey(self.id, read.quoted.leg), { shape: 'calls', contracts: read.quoted.contracts, signs: read.quoted.signs, key: false }, read.quoted.leg.expiresAt)
       legs.push({ ...read.quoted.leg, ...(fees === undefined ? {} : networkOf(read.quoted.signs, fees)) })
     }
     return legs
@@ -211,7 +223,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const { input, output, fee, target } = answer.prepared
     const changed = legKey(self.id, { ...leg, input, output, fee, ...(leg.target === undefined ? {} : { target }) })
     if (changed !== key) {
-      deps.memory.remember(changed, { contracts: memo.contracts, signs: memo.signs }, leg.expiresAt)
+      deps.memory.remember(changed, { shape: memo.shape, contracts: memo.contracts, signs: memo.signs, key: memo.key }, leg.expiresAt)
       deps.memory.keep(stepsKey(changed, details.destination), { ...memo, steps: answer.steps }, leg.expiresAt)
     }
     return answer.prepared

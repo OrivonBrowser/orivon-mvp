@@ -323,7 +323,7 @@ describe('an own send on a code that is no send', () => {
     const fixture = await ready()
     const call = async (fn: string, args: readonly unknown[]): Promise<string> => await codeOf(fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'BTC_0_1', fn, args, own))
     expect(await call('signMessage', ['prove it'])).toBe('denied')
-    expect(await call('signSwapRefund', [swapFixture(4).refund(ownScript(BIP84(0), 'p2wpkh')), 4])).toBe('denied')
+    expect(await call('signLeafSpend', [swapFixture(4).refund(ownScript(BIP84(0), 'p2wpkh')), 4])).toBe('denied')
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
   })

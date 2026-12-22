@@ -83,7 +83,8 @@ export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPo
     input: async (txid) => {
       const found = world.inputs.get(txid)
       return found === undefined ? null : { transactionHash: txid, ...found }
-    }
+    },
+    code: async () => new Uint8Array()
   }
   const sign: Pick<SignPort, 'ethereum'> = {
     ethereum: async (asked) => {
@@ -166,7 +167,7 @@ function firstCovering (coins: readonly Coin[], needed: bigint, rate: number): r
   return chosen
 }
 
-export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin'> } {
+export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin' | 'leafSpend'> } {
   const world: BtcWorld = {
     rate: 12, coins: [fundedCoin(1)], pick: (coins, needed) => firstCovering(coins, needed, world.rate ?? 1), raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
     confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs, signInputs: (outpoints) => outpoints
@@ -176,7 +177,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     coins: async () => world.coins,
     feeRate: async () => world.rate,
     build: async (outputs, rate, coins) => {
-      const paid = outputs.reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
+      const paid = (outputs as readonly { readonly address: string, readonly amountSats: number }[]).reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
       const first = outputs[0]
       const destination = first === undefined ? other.script : world.payTo(other.script)
       const spent = world.pick(coins, paid)
@@ -215,9 +216,12 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       if (world.outspendDown) throw new PortError('unavailable')
       const key = `${txid}:${String(index)}`
       return world.outspends.has(key) ? world.outspends.get(key) ?? null : { spent: false }
-    }
+    },
+    legKey: async () => { throw new Error('no leg key in this rig') },
+    freshAddress: async () => ({ ok: false as const, reason: 'no fresh address in this rig' })
   }
-  const sign: Pick<SignPort, 'bitcoin'> = {
+  const sign: Pick<SignPort, 'bitcoin' | 'leafSpend'> = {
+    leafSpend: async () => { throw new Error('no leaf spend in this rig') },
     bitcoin: async (psbt) => {
       world.signs += 1
       if (world.declines) throw new LegError('declined', 'the person closed the sheet')

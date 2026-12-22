@@ -86,7 +86,9 @@ export function regtestWallet (api: string, first = 7): RegtestWallet {
     send: async (raw) => await esplora.broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
     confirmations: async (txid) => await confirmations(txid),
     raw: async (txid) => await esplora.txHex(txid),
-    outspend: outspendOf(esplora)
+    outspend: outspendOf(esplora),
+    legKey: async () => { throw new Error('no leg key in this rig') },
+    freshAddress: async () => ({ ok: false as const, reason: 'no fresh address in this rig' })
   }
 
   return {

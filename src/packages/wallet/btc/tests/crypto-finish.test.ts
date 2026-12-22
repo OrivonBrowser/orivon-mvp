@@ -157,7 +157,7 @@ describe('finish of signMessage', () => {
 
 describe('an operation it has not got', () => {
   it('is refused at finish as it is at prepare, and a refund is the wallet\'s own', async () => {
-    expect(await crypto.finish(op('signSwapRefund'), undefined, new Uint8Array(3).fill(7), [])).toEqual({ ok: false, reason: 'unsupported-operation' })
+    expect(await crypto.finish(op('signLeafSpend'), undefined, new Uint8Array(3).fill(7), [])).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await crypto.finish(op('buildTransaction'), undefined, new Uint8Array(3).fill(7), [])).toEqual({ ok: false, reason: 'unsupported-operation' })
   })
 })
