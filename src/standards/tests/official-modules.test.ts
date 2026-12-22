@@ -265,9 +265,9 @@ describe('THORNODE_NET_0_1', () => {
   const pair = { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '1000000' }
   const check = (fn: string, args: unknown[]) => registry.checkCall('THORNODE_NET_0_1', fn, args).ok
 
-  it('is the browser\'s own: a page\'s ask for it is an ask for a code nothing defines, and neither group is a page\'s', () => {
-    expect(registry.isBrowserOnly('THORNODE_NET_0_1')).toBe(true)
-    for (const group of registry.groupsFor('THORNODE_NET_0_1')) expect(registry.isBrowserOnly('THORNODE_NET_0_1', group), group).toBe(true)
+  it('is a site\'s to ask for, as any network node\'s code, with no group kept to the browser', () => {
+    expect(registry.isBrowserOnly('THORNODE_NET_0_1')).toBe(false)
+    for (const group of registry.groupsFor('THORNODE_NET_0_1')) expect(registry.isBrowserOnly('THORNODE_NET_0_1', group), group).toBe(false)
     expect(registry.isBrowserOnly('BTC_NET_0_1')).toBe(false)
   })
 
@@ -312,9 +312,9 @@ describe('BOLTZ_NET_0_1', () => {
   const check = (fn: string, args: unknown[]) => registry.checkCall('BOLTZ_NET_0_1', fn, args).ok
   const leaf = { version: 192, output: 'a914' + '00'.repeat(20) + '88ac' }
 
-  it('is the browser\'s own: a page\'s ask for it is an ask for a code nothing defines, and no group is a page\'s', () => {
-    expect(registry.isBrowserOnly('BOLTZ_NET_0_1')).toBe(true)
-    for (const group of registry.groupsFor('BOLTZ_NET_0_1')) expect(registry.isBrowserOnly('BOLTZ_NET_0_1', group), group).toBe(true)
+  it('is a site\'s to ask for, as any network node\'s code, with no group kept to the browser', () => {
+    expect(registry.isBrowserOnly('BOLTZ_NET_0_1')).toBe(false)
+    for (const group of registry.groupsFor('BOLTZ_NET_0_1')) expect(registry.isBrowserOnly('BOLTZ_NET_0_1', group), group).toBe(false)
   })
 
   it('keeps the fees, the making of a swap and its status apart, the one that puts data on a network a write', () => {
