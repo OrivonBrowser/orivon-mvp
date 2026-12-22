@@ -127,8 +127,9 @@ export async function follow (deps: FollowDeps, lock: Lock, txid: string): Promi
     if (spend?.kind === 'claim') return { state: 'sent', proof: bytesToHex(spend.preimage), delivered: String(lock.sats) }
     // Any other spend ends the leg only once a block has it: until then the coins may yet be taken back.
     if (spend !== undefined && spend.kind !== 'none') {
-      if (!await inBlock(chain, lock, spend.txid)) return waiting(lock)
-      return spend.kind === 'refund' ? { state: 'returned' } : { state: 'failed', words: SPENT_ELSEWHERE_WORDS }
+      if (await inBlock(chain, lock, spend.txid)) return spend.kind === 'refund' ? { state: 'returned' } : { state: 'failed', words: SPENT_ELSEWHERE_WORDS }
+      // A claim with another preimage satisfies no leaf, so bytes no block has are not believed and the way back stays open.
+      if (spend.kind !== 'wrong') return waiting(lock)
     }
   }
   if (!due || !await inBlock(chain, lock, txid)) return waiting(lock)
