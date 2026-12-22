@@ -63,6 +63,7 @@ import type { ShellWindowOptions } from './shell/window-options.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from './default-profile/profile-start.js'
 import { recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
+import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 
 // Do not add `ozone-platform: x11` here: the GPU process crashes under
@@ -170,7 +171,8 @@ export function boot (runtime: Runtime): void {
   startDiagnostics({ dir: runtime.dir, isPrivate: runtime.isPrivate })
   // Read before any store or subsystem opens a file of the profile.
   decideDefaultProfile(runtime.dir, process.env)
-  describeStartup({ firstRun: startsFromDefaultProfile(), electron: process.versions.electron, app: app.getVersion(), packaged: app.isPackaged })
+  const launch = startupLaunchOf(app.isPackaged, process.env['APPIMAGE'], process.execPath)
+  describeStartup({ firstRun: startsFromDefaultProfile(), electron: process.versions.electron, node: process.versions.node, app: app.getVersion(), packaged: app.isPackaged, launch })
   printStartupLineAtCap()
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)
