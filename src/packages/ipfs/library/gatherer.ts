@@ -27,6 +27,7 @@ import { holdingBlock, probeRoot } from './root-probe.js'
 import { folderEntries } from './folder-entries.js'
 import { statPath } from './stat-path.js'
 import { openPath } from './unixfs.js'
+import type { RootType } from './unixfs.js'
 import { checkCidAccepted } from './verify-block.js'
 
 export interface IpfsGathererOptions {
@@ -209,6 +210,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
       const pointers: PointerStep[] = [firstStep(name, record), ...steps.filter((step): step is Extract<FollowedStep, { step: 'dnslink' }> => step.step === 'dnslink')]
       const keyRecords = steps.filter((step): step is IpnsRecordStep => step.step === 'ipns-record')
       let failedResource: string | undefined
+      const rootType: RootType = {}
       // The mount's step ends with the mount: a read handed no report counts nowhere, and nothing the site keeps holds the load's step alive.
       const counted = source.counting(undefined)
 
@@ -230,7 +232,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
           const reader = behind ? reading.behind() : reading
           let file
           try {
-            file = await openPath(own === undefined ? reader : reader.counting(own), root, path, range, openSignal, onRefusal)
+            file = await openPath(own === undefined ? reader : reader.counting(own), root, path, range, openSignal, onRefusal, rootType)
           } catch (error) {
             return noteFailure(error, path)
           } finally {

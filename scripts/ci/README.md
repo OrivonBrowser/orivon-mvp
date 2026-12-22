@@ -95,8 +95,8 @@ installed: the deb on Linux, the installed program on Windows and the copy the o
 (Apple silicon). The Linux leg also times what the one-line installer makes, through its launcher
 (`linux-oneline.json`: the AppImage unpacked once at install time and started from disk with no FUSE, which is what a person
 who pastes the install command runs), and for comparison the plain AppImage as it is without the install: unpacked at every
-start (`APPIMAGE_EXTRACT_AND_RUN`, which is what the runner does without libfuse2 and what Ubuntu since 22.10 does:
-`linux-appimage-extract-and-run.json`), then with libfuse2 installed, mounted (`linux-appimage-mounted.json`). Read the three
+start (`APPIMAGE_EXTRACT_AND_RUN`, which is what a person does where it cannot mount:
+`linux-appimage-extract-and-run.json`), then mounted (`linux-appimage-mounted.json`). Read the three
 beside the deb's `linux-current.json` from the same run: the install should cost what the deb does. A first start
 is a new profile, as a first click gets; a next start is three launches on one profile after one that is not counted.
 The leg uploads `start-probe/<system>-current.json` as the artifact
@@ -159,7 +159,7 @@ changes the live session's files starts one on each system and drives it once th
 
 ## The eth canary
 
-[`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night, on demand, and on a pull request that changes
+[`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night (in the official repository only), on demand, and on a pull request that changes
 the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Three kinds of job:
 
 - **default servers**: `src/packages/helios/integration/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server

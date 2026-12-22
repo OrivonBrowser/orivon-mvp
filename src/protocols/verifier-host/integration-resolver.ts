@@ -122,9 +122,13 @@ export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, 
   return found
 }
 
+/** How soon a page may ask again after a resolver ran out of time: what it was doing, such as a light client's first sync, goes on behind the call, and the new call waits for it. */
+const TIMED_OUT_RETRY_MS = 3_000
+
 function failureWords (entry: NameResolverEntry, error: unknown): ResolutionError {
   if (error instanceof ResolutionError) return error
-  if (error instanceof NodeCallFailed) return new ResolutionError('unavailable', error.code === 'timeout' ? `your name resolver, ${entry.name}, did not answer in time` : `your name resolver, ${entry.name}, could not answer`)
+  if (error instanceof NodeCallFailed && error.code === 'timeout') return new ResolutionError('unavailable', `your name resolver, ${entry.name}, did not answer in time`, false, undefined, TIMED_OUT_RETRY_MS)
+  if (error instanceof NodeCallFailed) return new ResolutionError('unavailable', `your name resolver, ${entry.name}, could not answer`)
   return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
 }
 

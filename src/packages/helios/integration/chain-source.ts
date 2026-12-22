@@ -82,7 +82,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const pace = network === 'mainnet'
     ? DIRECT_LIGHT_CLIENT_PACE
     : gnosis
-      ? { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS, releaseOnFailure: true }
+      ? { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
       : { ...DIRECT_LIGHT_CLIENT_PACE, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
 
   let running: Promise<LightClient> | undefined
@@ -176,7 +176,10 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     ccipRequest: gnosis ? async () => { throw new ResolutionError('unavailable', 'Gnosis Chain follows no offchain lookup') } : createCcipRequest(fetch),
     by: 'helios',
     release,
-    hurry: () => { checkpoints.hurry?.() },
+    hurry: () => {
+      checkpoints.hurry?.()
+      void running?.then((client) => { client.retryNow?.(true) }, () => {})
+    },
     checkpointReading: checkpoints.reading
   }
 }

@@ -106,7 +106,7 @@ describe('the startup record of a build that prints nothing', () => {
   it('is read from the log file the app writes in its profile, written as the app writes it', () => {
     const root = profile()
     const written: StartupRecord = {
-      schema: 2, base: 'process-creation', complete: true, firstRun: true, electron: '44.0.0', node: '24.0.0', app: '0.1.0', packaged: true, launch: 'installed',
+      schema: 2, base: 'process-creation', complete: true, firstRun: true, electron: '44.0.0', node: '24.0.0', app: '0.1.0', packaged: true, launch: 'installed', compiled: 'shipped',
       marks: { entry: 100 } as StartupRecord['marks'], hooks: []
     }
     const service = new DiagnosticsService({

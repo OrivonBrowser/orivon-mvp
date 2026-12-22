@@ -67,4 +67,6 @@ export interface LightClient {
   status: () => LightClientState
   /** Gives the client back: its timers, its WebAssembly and its place among the process's clients. Absent for a client that lives as long as the host. */
   readonly stop?: () => Promise<void>
+  /** Makes the next attempt to start now, if one is waiting; `atOnce` when the computer has come back online. */
+  readonly retryNow?: (atOnce?: boolean) => void
 }

@@ -142,18 +142,21 @@ export interface FixtureSeam {
  * The seam over `names`. Throws on a malformed map, whatever the namespace of the entry: a test that names content it cannot load should fail loudly, not fall
  * through to real resolution. An entry with `delayMs` answers after that long, and `post` hears of the wait on the names code around it.
  */
-export function createFixtureSeam (names: Readonly<Record<string, FixtureRecords>>, post: (message: FromHost) => void = () => {}): FixtureSeam {
+export function createFixtureSeam (names: Readonly<Record<string, FixtureRecords>>, post: (message: FromHost) => void = () => {}, notSyncedForMs = 0): FixtureSeam {
   const records = new Map<string, { readonly records: NameRecord[], readonly delayMs: number }>()
   for (const [name, entry] of Object.entries(names)) {
     const spelled = spellHost(name)
     if (spelled.kind !== 'name' || spelled.name !== name) throw new Error(`fixture name ${name} is not a name with a top-level domain`)
     records.set(spelled.name, { records: recordsOf(name, entry), delayMs: delayOf(name, entry) })
   }
+  let syncedAt: number | undefined
   return {
     holds: (name) => records.has(name),
     async resolve (name, signal = new AbortController().signal) {
       const held = records.get(name)
       if (held === undefined) throw new ResolutionError('unavailable', `${name} is not a fixture name`)
+      syncedAt ??= Date.now() + notSyncedForMs
+      if (Date.now() < syncedAt) throw new ResolutionError('not-synced', 'the fixture is not synced yet', false, undefined, 1_000)
       if (held.delayMs > 0) await whileAskingResolver(post, name, async () => { await pause(held.delayMs, signal) })
       return held.records
     }

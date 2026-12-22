@@ -26,7 +26,7 @@ import { parseRange } from '../../../loader/serve/range.js'
 import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
-import { ERROR_PAGE_CSP, errorPageHeaders, renderErrorPage } from './error-pages.js'
+import { ERROR_PAGE_CSP, errorPageHeaders, reloadSeconds, renderErrorPage } from './error-pages.js'
 import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
@@ -147,8 +147,10 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   // The page speaks to the person; what the registry itself said goes to the log, which orivon://report carries.
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
   const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
-  const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed)
-  res.writeHead(status, errorPageHeaders(page, { sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
+  const retryInMs = error instanceof ResolutionError ? error.retryInMs : undefined
+  const reloadAfter = retryInMs === undefined ? undefined : reloadSeconds(retryInMs)
+  const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed, reloadAfter)
+  res.writeHead(status, errorPageHeaders(page, { reloadAfter, sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
 }
 
 /**

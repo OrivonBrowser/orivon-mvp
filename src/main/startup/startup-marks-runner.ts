@@ -2,7 +2,7 @@
 // Imports nothing from electron and does almost nothing when loaded, so start.ts may import it ahead of the lock.
 import { LOG_MESSAGE_LIMIT } from '../diagnostics/log-ring.js'
 import { createStartupMarks, STARTUP_LINE_CAP_MS, startupLine } from './startup-marks.js'
-import type { HookPhase, StartupFacts, StartupMark, StartupRecord } from './startup-marks.js'
+import type { CompiledFrom, HookPhase, StartupFacts, StartupMark, StartupRecord } from './startup-marks.js'
 
 const marks = createStartupMarks({
   perfNow: () => performance.now(),
@@ -45,6 +45,10 @@ export function noteStartupHook (name: string, phase: HookPhase, ms: number): vo
 
 export function describeStartup (facts: StartupFacts): void {
   marks.setFacts(facts)
+}
+
+export function noteStartupCompiled (from: CompiledFrom): void {
+  marks.setCompiled(from)
 }
 
 /** Prints the line after the cap if the start is not complete by then: a start that never completes is the one to measure. Never keeps the process alive. */

@@ -124,6 +124,13 @@ describe('createStartupMarks', () => {
     expect(marks.record().hooks.map(({ name, phase }) => `${phase}:${name}`)).toEqual(['beforeReady:diagnostics', 'afterReady:broker'])
   })
 
+  it('says where the bundle\'s compiled form came from, and none until it is told', () => {
+    const marks = createStartupMarks(fakeClock(null))
+    expect(marks.record().compiled).toBe('none')
+    marks.setCompiled('shipped')
+    expect(marks.record().compiled).toBe('shipped')
+  })
+
   it('carries the facts of the start, and is a snapshot: a mark after it is not in it', () => {
     const marks = createStartupMarks(fakeClock(1_000_000))
     marks.setFacts({ firstRun: true, electron: '44.0.0', node: '24.0.0', app: '0.1.0', packaged: true, launch: 'appimage' })
@@ -149,7 +156,7 @@ describe('startupLine', () => {
     expect(STARTUP_LINE_PREFIX).toBe('[orivon][startup] ')
     expect(line).not.toContain('\n')
     const parsed = read(line)
-    expect(Object.keys(parsed)).toEqual(['schema', 'base', 'complete', 'firstRun', 'electron', 'node', 'app', 'packaged', 'launch', 'marks', 'hooks', 'leftOut'])
+    expect(Object.keys(parsed)).toEqual(['schema', 'base', 'complete', 'firstRun', 'electron', 'node', 'app', 'packaged', 'launch', 'compiled', 'marks', 'hooks', 'leftOut'])
     expect(parsed['schema']).toBe(2)
     expect(parsed['marks']).toEqual({ entry: 0 })
     expect(parsed['hooks']).toEqual({ afterReady: { broker: 40 } })

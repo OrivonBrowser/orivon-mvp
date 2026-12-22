@@ -37,6 +37,16 @@ export interface PageFacts {
   readonly checkedBy?: string
   /** How `servedRoot` was loaded, in the words of the answers that serve its files (`LoadedUnder`), for a read made for a page: a 404 is told as checked only when this says the root was. */
   readonly loadedUnder?: string
+  /** When the page loads again by itself, in seconds (`reloadSeconds`). */
+  readonly reloadAfter?: number
+}
+
+/** The soonest a page loads again, so that it never spins. */
+const RELOAD_FLOOR_SECONDS = 3
+
+/** When the page loads again for a failure that passes by itself in `retryInMs`: just after it, so that the attempt has begun. */
+export function reloadSeconds (retryInMs: number): number {
+  return Math.max(RELOAD_FLOOR_SECONDS, Math.ceil(retryInMs / 1000) + 1)
 }
 
 /**
@@ -44,7 +54,7 @@ export interface PageFacts {
  * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that carries it says that root has no such path, where one without it may say the name has no content.
  * DESIGN.md says which other responses carry the header.
  */
-export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sourceFault = false, servedRoot, checkedBy, loadedUnder }: PageFacts = {}): Record<string, string> {
+export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sourceFault = false, servedRoot, checkedBy, loadedUnder, reloadAfter }: PageFacts = {}): Record<string, string> {
   const headers: Record<string, string> = {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
@@ -52,7 +62,7 @@ export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sour
     'x-content-type-options': 'nosniff',
     [VERIFIER_PAGE_HEADER]: kind
   }
-  if (kind === 'not-synced') headers['retry-after'] = '10'
+  if (kind === 'not-synced') headers['retry-after'] = String(reloadAfter ?? 10)
   // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
   if (kind === 'unverifiable' && !sourceFault) headers[FAILURE_HEADER] = kind
   // Tells an app's loader to show this page, which says the person is being asked, instead of failing the load.
@@ -214,9 +224,13 @@ export interface IntegrationSays {
   readonly said: string
 }
 
-export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays, installed?: InstalledRows): { status: number, html: string } {
+export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays, installed?: InstalledRows, reloadAfter?: number): { status: number, html: string } {
   const { status, title } = PAGES[page]
   const lead = page === 'unsupported' ? unsupportedLead(records, installed) ?? PAGES[page].lead : PAGES[page].lead
+  // A meta refresh is a navigation to this very address, which the policy above allows and which adds no history entry.
+  const reloads = reloadAfter !== undefined && MAY_PASS.has(page) && offer === undefined
+  const refresh = reloads ? `<meta http-equiv="refresh" content="${String(reloadAfter)}">` : ''
+  const waits = reloads ? '<p>This page opens by itself as soon as it can.</p>' : ''
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
   const retry = MAY_PASS.has(page) ? '<p><a class="retry" href="">Try again</a></p>' : ''
   const sources = offer === undefined ? '' : offerHtml(offer, installed)
@@ -227,9 +241,9 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   const from = says?.site === undefined ? '' : ` from <strong>${escapeHtml(says.site)}</strong>`
   const said = says === undefined ? '' : `<p class="says">The integration <strong>${escapeHtml(says.name)}</strong>${from} says: <q>${escapeHtml(says.said)}</q></p>`
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">${refresh}<title>${escapeHtml(title)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;overflow-wrap:anywhere}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
-<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${retry}</body></html>
+<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${waits}${retry}</body></html>
 `
   return { status, html }
 }

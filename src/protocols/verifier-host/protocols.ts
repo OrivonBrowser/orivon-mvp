@@ -46,8 +46,8 @@ export interface SharedStores {
 }
 
 /** A test build's fixture names, answered in place of a row of a group at that row's turn (`name-chains.ts`); none in any other build, so a release has no seam at all. */
-export function fixtureSeamOf (config: Pick<HostConfig, 'fixtures'>, deps: Pick<HostDeps, 'fixturesAllowed' | 'post'>): FixtureSeam | undefined {
-  return config.fixtures === undefined || !deps.fixturesAllowed ? undefined : createFixtureSeam(config.fixtures, deps.post)
+export function fixtureSeamOf (config: Pick<HostConfig, 'fixtures' | 'fixturesNotSyncedMs'>, deps: Pick<HostDeps, 'fixturesAllowed' | 'post'>): FixtureSeam | undefined {
+  return config.fixtures === undefined || !deps.fixturesAllowed ? undefined : createFixtureSeam(config.fixtures, deps.post, config.fixturesNotSyncedMs)
 }
 
 /** What a DNS name publishes that names content, read as every DNS name of a load is: through DNS over HTTPS, by `fetch` and the pace of the route the load is on. */

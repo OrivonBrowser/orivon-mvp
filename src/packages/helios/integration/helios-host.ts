@@ -81,8 +81,8 @@ const gnosis = createChainSource({ network: 'gnosis', fetch, store, onState: cli
 // The package's own page saves the person's choice in the storage this page shares: the next read starts a client on the new servers.
 offerReading(window, test, ethereum.checkpointReading)
 offerRead(window, test, async ({ method, params }) => await answerEthRpc({ kind: 'eth-rpc', method, params, network: 'gnosis' }, gnosis))
-// Back online: a read is not held to the wait a fetch of a checkpoint left while there was no network.
-window.addEventListener('online', () => { ethereum.hurry() })
+// Back online: neither a fetch of a checkpoint nor a client that failed to start waits out what was left while there was no network.
+window.addEventListener('online', () => { ethereum.hurry(); gnosis.hurry() })
 window.addEventListener('storage', (event) => {
   if (event.key === SETTINGS_KEY || event.key === null) ethereum.release()
   if (event.key === GNOSIS_SETTINGS_KEY || event.key === null) gnosis.release()

@@ -19,12 +19,13 @@ export interface LightClientPace {
   readonly beaconSilenceMs: number
   /** The longest wait between two tries after a failed start; `MAX_RETRY_MS` when absent. */
   readonly maxRetryMs?: number
-  /** Whether a request waiting for the first sync is answered with a failed start's reason at once, instead of after its whole wait; the tries go on behind it. */
-  readonly releaseOnFailure?: boolean
 }
 
-/** The waits below, written for a direct connection. */
-const SYNC_WAIT_MS = 8_000
+/**
+ * The waits below, written for a direct connection. The first sync asks the beacon server five times and reads about 1 MB, some 250 KB of it on the wire compressed (more the older the checkpoint), up to
+ * about 2 MB unpacked: 35 s carries even that at 512 kbit/s with 600 ms round trips.
+ */
+const SYNC_WAIT_MS = 35_000
 /** How long the first execution server is waited on before the next is asked too. */
 export const RPC_HEDGE_MS = 1_000
 /** How long one execution server is waited on, headers and body, before it may be given up on (`rpc-failover.ts` says when). */
