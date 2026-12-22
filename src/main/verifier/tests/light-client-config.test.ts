@@ -69,4 +69,11 @@ describe('lightClientConfig', () => {
     await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: renewal(ok), servers: effectiveEthServers({ choice: 'custom', rpcs: 'https://rpc.example.com/x', beacon: '' }) })
     expect(log).not.toHaveBeenCalled()
   })
+
+  it('says when a checkpoint may be had later, and nothing of the kind for a clock too far off or a client switched off', async () => {
+    const later = (problem?: 'clock-off') => ({ chooseForStart: () => ({ ok: false as const, problem: 'clock-behind' as const }), problem: () => problem, clockLeadMs: () => undefined, retryAt: () => 1234 })
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later(), servers: orivon })).lightClientOffRetryAt).toBe(1234)
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later('clock-off'), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
+    expect((await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: later(), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
+  })
 })

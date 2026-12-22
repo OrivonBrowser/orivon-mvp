@@ -3,6 +3,9 @@ import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } f
 import { BACKOFF_STEPS_MS, CheckpointFetcher, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
 import { GRACE_MS, readHeader } from '../checkpoint-answers.js'
 import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
+import { ENS } from '../../../protocols/ens/descriptor.js'
+import { offResolver } from '../../../protocols/verifier-host/protocols.js'
+import { reloadSeconds } from '../../../protocols/verifier-host/serve/error-pages.js'
 
 const A = 'https://a.example'
 const B = 'https://b.example'
@@ -427,6 +430,26 @@ describe('CheckpointFetcher', () => {
     // The hurry kept the count of failures: the wait after this one is the third step.
     clock.now += 60_000 - 1
     expect(f.mayAttempt()).toBe(false)
+  })
+
+  it('is followed, not restarted, by a page that reloads itself when its failure said it would', async () => {
+    const { fetcher: f, clock, runs } = fetcher(BACKOFF_STEPS_MS.map(() => failure))
+    await f.renew()
+    expect(f.nextAttemptAt() - clock.now).toBe(10_000)
+    expect(BACKOFF_STEPS_MS).toEqual([10_000, 30_000, 60_000, 5 * 60_000, 15 * 60_000])
+    for (const [index, step] of BACKOFF_STEPS_MS.slice(1).entries()) {
+      const retryAt = f.nextAttemptAt()
+      vi.useFakeTimers({ now: clock.now })
+      const { retryInMs } = await offResolver('no checkpoint', ENS, retryAt).resolve('a.eth').catch((error: unknown) => error as { retryInMs: number }) as { retryInMs: number }
+      vi.useRealTimers()
+      clock.now += reloadSeconds(retryInMs) * 1000
+      expect(clock.now).toBeGreaterThanOrEqual(retryAt)
+      // The reload is a page load: it hurries the wait, which has ended by then, and starts the next attempt.
+      f.hurry()
+      await f.renew()
+      expect(runs()).toBe(index + 2)
+      expect(f.nextAttemptAt() - clock.now).toBe(step)
+    }
   })
 
   it('counts a run that throws as unreachable', async () => {

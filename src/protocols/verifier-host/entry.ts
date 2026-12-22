@@ -98,6 +98,10 @@ function main (): void {
       host?.then((running) => { running.ipfsLookup(message.allowed) }, () => {})
       return
     }
+    if (message.type === 'network-back') {
+      host?.then((running) => { running.networkBack() }, () => {})
+      return
+    }
     if (message.type === 'shell-serves') {
       const { seq } = message
       host?.then((running) => {

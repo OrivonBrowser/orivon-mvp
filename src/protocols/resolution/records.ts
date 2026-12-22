@@ -65,8 +65,11 @@ export class ResolutionError extends Error {
   /**
    * `sourceFault`: the source Orivon asked (a gateway, an IPNS source, an RPC provider) sent what failed its proof or its hash, and nothing
    * better came back. That says the source is bad, not that the content is: an app's own bytes cannot fail a hash they were named by.
+   *
+   * `retryInMs`: present only when the failure passes by itself, and then how long until another try can help. A page showing it
+   * loads again by itself.
    */
-  constructor (readonly failure: ResolutionFailure, message: string, readonly sourceFault = false) {
+  constructor (readonly failure: ResolutionFailure, message: string, readonly sourceFault = false, readonly retryInMs?: number) {
     super(message)
   }
 }

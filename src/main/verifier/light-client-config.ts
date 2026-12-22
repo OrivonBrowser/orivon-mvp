@@ -12,11 +12,11 @@ export interface LightClientConfigDeps {
   readonly switchedOff: boolean
   /** The renewal of the checkpoint under way, if one: the choice is made after it ends. */
   readonly renewing: Promise<void> | undefined
-  readonly renewal: { readonly chooseForStart: () => CheckpointChoice, readonly problem: () => FetchProblem | undefined, readonly clockLeadMs: () => number | undefined, readonly silent?: () => readonly ToldSilence[] }
+  readonly renewal: { readonly chooseForStart: () => CheckpointChoice, readonly problem: () => FetchProblem | undefined, readonly clockLeadMs: () => number | undefined, readonly retryAt?: () => number, readonly silent?: () => readonly ToldSilence[] }
   readonly servers: EthServers
 }
 
-export async function lightClientConfig (deps: LightClientConfigDeps): Promise<Pick<HostConfig, 'lightClient' | 'lightClientOff'>> {
+export async function lightClientConfig (deps: LightClientConfigDeps): Promise<Pick<HostConfig, 'lightClient' | 'lightClientOff' | 'lightClientOffRetryAt'>> {
   if (deps.switchedOff) return { lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth or .og name can be verified' }
   const { servers } = deps
   // The one line the log gets about the person's servers each time the host starts; the address is masked.
@@ -24,7 +24,11 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
   if (line !== undefined) console.log(`[verifier] ${line}`)
   await deps.renewing
   const choice = deps.renewal.chooseForStart()
-  if (!choice.ok) return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus, deps.renewal.clockLeadMs(), deps.renewal.silent?.())}` }
+  if (!choice.ok) {
+    // A checkpoint is fetched again later, but a clock further off than is made up for does not set itself right.
+    const retryAt = deps.renewal.problem() === 'clock-off' ? undefined : deps.renewal.retryAt?.()
+    return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus, deps.renewal.clockLeadMs(), deps.renewal.silent?.())}`, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
+  }
   return {
     lightClient: {
       executionRpcs: servers.executionRpcs,

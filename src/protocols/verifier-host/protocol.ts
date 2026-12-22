@@ -108,6 +108,8 @@ export interface HostConfig {
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */
   readonly lightClientOff?: string
+  /** When the reason in `lightClientOff` may have passed, in epoch ms; absent when it does not pass by itself. */
+  readonly lightClientOffRetryAt?: number
   readonly gateways: readonly string[]
   /** Which of `gateways` main found to have no proxy configured, as of this
    * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper
@@ -182,6 +184,8 @@ export interface HostConfig {
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` and `.og` names mapped to content with no light client. */
   readonly fixtures?: Readonly<Record<string, string>>
+  /** Test builds only: how long after the first ask a fixture name answers `not-synced`, as a light client still syncing does. */
+  readonly fixturesNotSyncedMs?: number
   /**
    * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
    * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
@@ -235,6 +239,8 @@ export type ToHost =
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
+  /** The computer is back online: a light client that failed tries again now. */
+  | { readonly type: 'network-back' }
   | ShellServes
   | RelayToHost
   | AddressAnswer

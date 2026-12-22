@@ -30,6 +30,10 @@ export const SYNC_WAIT_MS = DIRECT_LIGHT_CLIENT_PACE.syncWaitMs
 const SYNC_TIMEOUT_MS = 5 * 60_000
 const FIRST_RETRY_MS = 5_000
 const MAX_RETRY_MS = 5 * 60_000
+/** A load that finds the client failed starts a new attempt at once when the last one ended longer ago than this. */
+export const RETRY_GAP_MS = 5_000
+/** When a page may ask again while the client is still syncing: its load waits for the sync itself. */
+const SYNCING_RETRY_MS = 3_000
 const REFRESH_MS = 60_000
 /** How soon a failed refresh tries again -- much sooner than a full
  * `REFRESH_MS` interval, so a transient RPC blip clears well within its own
@@ -52,7 +56,7 @@ function message (error: unknown): string {
 }
 
 function notSyncedReason (state: LightClientState): string {
-  if (state.state !== 'failed') return 'the light client is still syncing; reload in a moment'
+  if (state.state !== 'failed') return 'the light client is still syncing'
   const retry = state.retryAt === undefined ? '' : `; it tries again in ${String(Math.max(1, Math.ceil((state.retryAt - Date.now()) / 1000)))} s`
   return `the light client failed: ${state.reason}${retry}`
 }
@@ -177,8 +181,15 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
 
   let state: LightClientState = { state: 'starting' }
   let helios: Helios | undefined
-  let markSynced: () => void = () => {}
-  let synced = new Promise<void>((resolve) => { markSynced = resolve })
+  /** Loads waiting for the sync under way: woken when it succeeds or fails. */
+  const waiters = new Set<() => void>()
+  const settle = (): void => {
+    for (const wake of waiters) wake()
+    waiters.clear()
+  }
+  /** The attempt the schedule makes next, while the client is failed, and when the last one ended (monotonic). */
+  let next: { readonly attempt: number, readonly timer: NodeJS.Timeout } | undefined
+  let failedAt = 0
   let lastCheckpoint: string | undefined
   /** The local clock time of the last SUCCESSFUL head read -- not the
    * block's own timestamp, which is chain time and does not move with a
@@ -250,7 +261,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     setState({ state: 'synced', block: Number(BigInt(head.number)), at, ...(lead !== 0 && { clockLeadMs: lead, ...(leadBroad && { clockLeadBroad: true as const }) }) })
     // Wakes a request waiting in `provider.request` the moment a refresh
     // recovers from a downgrade, instead of after its full SYNC_WAIT_MS.
-    markSynced()
+    settle()
   }
 
   /** Never changes state, on success or failure -- a checkpoint is a bonus
@@ -295,7 +306,6 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
           if (!(insideGrace && consecutiveFailures < 2) && state.state === 'synced') {
             // A stall while a lead is lent may be the lead's fault, and a head that looks too old may be a clock that has drifted ahead.
             if (heliosClockLead() !== 0 || outOfSync(error) !== undefined) recheckDue = true
-            synced = new Promise<void>((resolve) => { markSynced = resolve })
             setState({ state: 'syncing', since: Date.now() })
           }
           scheduleRefresh(client, REFRESH_RETRY_MS)
@@ -370,7 +380,6 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
         }
       }
       const delay = Math.min(FIRST_RETRY_MS * 2 ** attempt, MAX_RETRY_MS)
-      synced = new Promise<void>((resolve) => { markSynced = resolve })
       // Plain words stand in for Helios's text where the clock may be the cause and the servers could not say; where they say it is right, a head too old is a server's.
       const plain = behind && measured === undefined ? CLOCK_BEHIND_REASON : ahead && measured === undefined ? CLOCK_AHEAD_REASON : ahead && measured === 0 ? serverBehindReason(headAgeSeconds) : undefined
       const trouble = ownTrouble()
@@ -380,8 +389,23 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
       const theirs = !wrongDate && plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code: wrongDate ? 'wrong-date' : failureCode(error, measured, noMainnet), ...(measured !== undefined && { clockLeadMs: measured }) })
-      setTimeout(() => { void run(attempt + 1) }, delay).unref()
+      failedAt = performance.now()
+      const timer = setTimeout(() => {
+        next = undefined
+        void run(attempt + 1)
+      }, delay)
+      timer.unref()
+      next = { attempt: attempt + 1, timer }
+      settle()
     }
+  }
+  /** Makes the scheduled attempt now: for a load, when the last one ended more than `RETRY_GAP_MS` ago, and at once when `atOnce`. */
+  const retryNow = (atOnce = false): void => {
+    if (next === undefined || (!atOnce && performance.now() - failedAt < RETRY_GAP_MS)) return
+    const { attempt, timer } = next
+    clearTimeout(timer)
+    next = undefined
+    void run(attempt)
   }
   let begun = false
   const begin = (): void => {
@@ -392,18 +416,35 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   if (pace.startAfterMs <= 0) begin()
   else setTimeout(begin, pace.startAfterMs).unref()
 
+  const notSynced = (): ResolutionError => {
+    // A server of another chain stays one however often it is asked, so that failure does not pass by itself.
+    const retryInMs = state.state !== 'failed' ? SYNCING_RETRY_MS : noMainnet || state.retryAt === undefined ? undefined : Math.max(0, state.retryAt - Date.now())
+    return new ResolutionError('not-synced', notSyncedReason(state), false, retryInMs)
+  }
+  const isSynced = (): boolean => helios !== undefined && state.state === 'synced'
+  /** Starts what a load needs started, and resolves when the client has synced, has failed, or the load has waited long enough. */
+  const awaitSync = async (): Promise<void> => {
+    begin()
+    retryNow()
+    if (state.state !== 'starting' && state.state !== 'syncing') return
+    let wake: () => void = () => {}
+    const settled = new Promise<void>((resolve) => { wake = resolve })
+    waiters.add(wake)
+    await withTimeout(settled, pace.syncWaitMs, 'syncing').catch(() => {})
+    waiters.delete(wake)
+  }
+
   return {
     status: () => state,
+    ready: () => isSynced() ? undefined : awaitSync().then(() => { if (!isSynced()) throw notSynced() }),
+    retryNow,
     // Through the lane's own failover, as a request of Helios's goes: the servers now in use, which a start that finds one on another chain changes.
     serverReads: serverReads(() => lane.viaExecution, names.execution, clean),
     provider: {
       request: async (args) => {
-        begin()
-        // A failed client retries on its own schedule, so waiting here would only delay the answer.
-        if (state.state === 'starting' || state.state === 'syncing') await withTimeout(synced, pace.syncWaitMs, 'syncing').catch(() => {})
+        if (!isSynced()) await awaitSync()
         const client = helios
-        const now = state
-        if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', notSyncedReason(now))
+        if (client === undefined || state.state !== 'synced') throw notSynced()
         try {
           return await client.request(args)
         } catch (error) {

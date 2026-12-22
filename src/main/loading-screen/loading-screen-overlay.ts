@@ -3,6 +3,7 @@
 // visit to an app (../app-setup/) asks with its own words instead, for an address no protocol has a screen for.
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { onNameSchemeChange } from '../verifier/name-scheme-events.js'
+import { ethereumConnecting, onEthereumConnectingChange } from '../verifier/ethereum-signals.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from '../sad-tab/sad-tab-text.js'
@@ -48,11 +49,23 @@ function asAsk (payload: unknown): { url: string, text: SetupText | undefined } 
 
 type Ask = NonNullable<ReturnType<typeof asAsk>>
 
+const CONNECTING_DETAIL = 'Orivon is connecting to Ethereum to check what this name points to.'
+
+/** Whether the address is a name under a top-level domain Ethereum proves, such as `.eth`. */
+function namedOnChain (url: string): boolean {
+  try {
+    return BUILTIN_ADDRESSES.servedName(new URL(url).hostname)?.namespace.startsWith('.') === true
+  } catch {
+    return false
+  }
+}
+
 /** What the screen says for `ask` now, or undefined when no protocol words a screen for its address. */
 function viewOf (ask: Ask): LoadingScreenView | undefined {
   const screen = ask.text ?? BUILTIN_ADDRESSES.loadingScreenFor(ask.url)
   if (screen === undefined) return undefined
-  return { title: screen.title, detail: screen.detail ?? '', address: BUILTIN_ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true }
+  const detail = ask.text === undefined && ethereumConnecting() && namedOnChain(ask.url) ? CONNECTING_DETAIL : screen.detail ?? ''
+  return { title: screen.title, detail, address: BUILTIN_ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true }
 }
 
 export const loadingScreenOverlay: OverlayDef = {
@@ -79,10 +92,14 @@ export const loadingScreenOverlay: OverlayDef = {
         const view = ask === undefined ? undefined : viewOf(ask)
         if (ask === undefined || view === undefined) { stop(); close(); return undefined }
         shown = ask
-        stopListening ??= onNameSchemeChange(() => {
-          const again = shown === undefined ? undefined : viewOf(shown)
-          if (again !== undefined) send({ type: 'view', view: again })
-        })
+        if (stopListening === undefined) {
+          const reword = (): void => {
+            const again = shown === undefined ? undefined : viewOf(shown)
+            if (again !== undefined) send({ type: 'view', view: again })
+          }
+          const unsubscribe = [onNameSchemeChange(reword), onEthereumConnectingChange(reword)]
+          stopListening = () => { for (const stopOne of unsubscribe) stopOne() }
+        }
         return view
       },
       request: () => undefined,

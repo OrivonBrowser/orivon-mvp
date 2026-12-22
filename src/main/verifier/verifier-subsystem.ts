@@ -33,6 +33,7 @@ import { answerNamesHere } from './resolver-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
+import { announceEthereumConnecting, onNetworkReturn } from './ethereum-signals.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs, type EthTestSeam } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { chooseNameEvidence } from './name-evidence.js'
@@ -181,11 +182,10 @@ export async function forgetNodeData (): Promise<void> {
 
 /** Whether this run was started with the light client forced off from outside (`ORIVON_ETH_LIGHT_CLIENT=off`): no setting changes that. */
 export const lightClientForcedOff = (): boolean => process.env['ORIVON_ETH_LIGHT_CLIENT'] === 'off'
-
 const lightClientSwitchedOff = (): boolean => lightClientForcedOff() || !enabledByPerson()
-
 function changed (): void {
   lendNodeClock(lightClient, renewal.broadLeadMs())
+  announceEthereumConnecting(!hostAsleep && hostDown === undefined && (lightClient.state === 'starting' || lightClient.state === 'syncing'))
   for (const listener of listeners) listener()
 }
 
@@ -205,7 +205,6 @@ function consensusOf (): { readonly url: string, readonly local: boolean, readon
 }
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
-
 const ipfsFromNode = (seam: EthTestSeam | undefined): boolean => ipfsReadFromNode(seam, ipfsSourceChoice())
 
 async function hostConfig (): Promise<HostConfig> {
@@ -238,7 +237,7 @@ async function hostConfig (): Promise<HostConfig> {
     ...(ipfsFromNode(seam) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
-    ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
+    ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }) }),
     shell: hostShell()
   }
 }
@@ -466,6 +465,7 @@ export const verifierSubsystem: Subsystem = {
       }
     })
     supervisor = host
+    onNetworkReturn(() => { renewal.networkReturned(); host.send({ type: 'network-back' }) })
     const responder = serveShell(host)
     followNodes(NODES, host, changed)
     const lifecycle = new HostLifecycle({
