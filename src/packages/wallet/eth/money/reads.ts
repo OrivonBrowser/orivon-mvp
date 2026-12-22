@@ -72,8 +72,8 @@ export async function paymentFees (net: EthNetCall): Promise<EthFees> {
   } catch {
     fees = null
   }
-  if (ethFeesInBounds(fees)) return fees
-  return unavailable(fees !== null && fees.maxFeePerGas > MAX_ETH_FEE_PER_GAS ? WORDS.feeHigh : WORDS.feeUnread)
+  const high = fees !== null && fees.maxFeePerGas > MAX_ETH_FEE_PER_GAS
+  return ethFeesInBounds(fees) ? fees : unavailable(high ? WORDS.feeHigh : WORDS.feeUnread)
 }
 
 /** The words a refusal is answered with: its own, or that the network could not be read. */

@@ -79,7 +79,7 @@ describe('an address typed as the recipient', () => {
   })
 
   it('refuses blank text and control characters, and says nothing of text that is none of Ethereum\'s, which the browser reads', async () => {
-    for (const text of ['', '    ', 'a b.eth', 'a\tb.eth', 'alice\n.eth', 'alice.eth\n', ' alice.eth', 'alice\u007f.eth']) expect((await recipient('ETH', text)).words, JSON.stringify(text)).toBe('This is not an address or a name Orivon can read.')
+    for (const text of ['', '    ', 'a b.eth', 'a\tb.eth', 'alice\n.eth', 'alice.eth\n', '\u00a0alice.eth', 'alice\u2028.eth', 'alice\u007f.eth']) expect((await recipient('ETH', text)).words, JSON.stringify(text)).toBe('This is not an address or a name Orivon can read.')
     for (const text of ['alice.eth', 'bücher.eth', 'alice', '.eth', `${CHECKSUMMED[0] ?? ''}x`, '0xd8da6bf26964af9d7eed9e03e53415d37aa9604', '0Xd8da6bf26964af9d7eed9e03e53415d37aa96045', 'd8da6bf26964af9d7eed9e03e53415d37aa96045', '0x', '__proto__.eth']) expect(await recipient('ETH', text), text).toEqual({ ok: false })
   })
 
