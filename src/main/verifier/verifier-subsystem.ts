@@ -46,6 +46,7 @@ import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
+import { notePageAsked } from '../integration-host/pages-asked.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { askLoadsAbout, documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
@@ -233,7 +234,7 @@ export function verifierStore (): VerifierStore {
 }
 
 // Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
-export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, pageAsked: pageLoads.asked, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, pageAsked: (page) => { notePageAsked(); pageLoads.asked(page) }, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),

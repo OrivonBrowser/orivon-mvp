@@ -173,6 +173,32 @@ describe('the source of one network in the page', () => {
     expect(started).toEqual([])
   })
 
+  it('ends the wait of a failed checkpoint fetch when the person asks for a page, at most once in ten seconds, and never for another read', async () => {
+    let asked = 0
+    const fetch = async (): Promise<Response> => { asked += 1; throw new TypeError('no beacon server answers') }
+    let clock = NOW + 30 * 24 * 60 * 60 * 1000
+    let person = false
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start: standIn().start, asked: async () => { const now = person; person = false; return now } })
+    const read = async (): Promise<unknown> => await source.provider.request({ method: 'eth_blockNumber' }).catch((error: unknown) => error)
+    await read()
+    const once = asked
+    expect(once).toBeGreaterThan(0)
+    clock += 5_000
+    person = true
+    await read()
+    expect(asked, 'within ten seconds of the attempt').toBe(once)
+    clock += 6_000
+    await read()
+    expect(asked, 'a read nobody asked for, past the first wait of ten seconds').toBeGreaterThan(once)
+    const twice = asked
+    clock += 15_000
+    await read()
+    expect(asked, 'a background read within the second wait').toBe(twice)
+    person = true
+    await read()
+    expect(asked, 'the person asked').toBeGreaterThan(twice)
+  })
+
   it('asks again at once when the person names only an Ethereum server of their own, whose clock may settle what the beacon servers could not', async () => {
     const { start } = standIn()
     const asked: string[] = []

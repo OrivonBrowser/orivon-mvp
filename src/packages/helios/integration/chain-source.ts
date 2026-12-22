@@ -49,6 +49,8 @@ export interface ChainSourceDeps {
    * It rejects with `ServersWaiting` when nothing may be asked yet, and the call is then answered `unavailable` with its words.
    */
   readonly servers?: () => Promise<ServersInUse>
+  /** True when the person asked for a page since the last call: the wait after a failed checkpoint fetch ends (`asked.ts`). */
+  readonly asked?: () => Promise<boolean>
   /** Told each state the client reports of itself, and `off` when it is given back: what the page says of how the package stands is made from it. */
   readonly onState?: (state: LightClientState) => void
   /** Told which servers each client was started on and how each attempt at an execution server ended, for the bug report (`server-report.ts`). */
@@ -117,6 +119,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       // Gnosis Chain's client is given no checkpoint of the release's: it asks for one at each start and each retry (`renew`), and fails closed when none can be had.
       let checkpoint: string
       try {
+        if (!gnosis && await deps.asked?.() === true) checkpoints.hurry?.()
         checkpoint = gnosis ? NO_CHECKPOINT : await checkpoints.start()
       } finally {
         deps.facts?.changed()
