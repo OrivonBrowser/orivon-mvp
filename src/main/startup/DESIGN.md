@@ -85,6 +85,10 @@ that ends first never runs them, and the next start does.
 A window the plan fills has no tab until the gate opens: a placeholder new-tab page would flash and then be closed, which is a
 tab closing and can close the window.
 
+**The first window is on a budget, and a step before it must not grow with the person.** A step that runs before the first
+window registers and publishes; it reads no file per installed item and awaits nothing that grows with the profile. What
+must do either runs beside the window or after it, and `scripts/qa/start-budget.mjs` fails the build whose window is late.
+
 **The start-up line is shortened by the program, not by the log.** The log keeps 2000 characters of a line, and a line cut
 there is no longer JSON, so a person's log would hold no record at all. `startupLine` takes the length it may have and
 leaves hooks out, the quickest first, adding up what it left out per phase. The marks are never left out. The record a
