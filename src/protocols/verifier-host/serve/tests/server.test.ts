@@ -17,6 +17,7 @@ import { ShellRelay } from '../shell-relay.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
+import type { EthPageLoad } from '../../protocol.js'
 import { RoutedSites, Sites } from '../sites.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
@@ -131,9 +132,10 @@ const certificate = createRunCertificate()
 const OWN_TOKEN = 'a-secret-chosen-for-this-run'
 let server: Server
 let port: number
+const ethPages: EthPageLoad[] = []
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }))
+  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }), (load) => { ethPages.push(load) })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -558,5 +560,32 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 
   it('does not hold a file against the leaf of a path that does not exist', async () => {
     expect((await get('/missing.js', { headers: { [EXPECT_LEAF_HEADER]: await leafOfFile('/app.js') } })).status).toBe(404)
+  })
+})
+
+describe('what the server says of a .eth page load', () => {
+  const navigation = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  async function load (host: string, path = '/', headers: Record<string, string> = navigation): Promise<EthPageLoad[]> {
+    ethPages.length = 0
+    await get(path, { host, headers })
+    return [...ethPages]
+  }
+
+  it('says it opened, with no name and no address', async () => {
+    expect(await load('site.eth')).toEqual([{ type: 'eth-page', result: 'opened', ms: expect.any(Number) }])
+  })
+
+  it('says the name failed, with the failure code', async () => {
+    expect(await load('gone.eth')).toEqual([{ type: 'eth-page', result: 'name', failure: 'not-found', ms: expect.any(Number) }])
+    expect(await load('syncing.eth')).toEqual([{ type: 'eth-page', result: 'name', failure: 'not-synced', ms: expect.any(Number) }])
+  })
+
+  it('says the content failed once the name was proven', async () => {
+    expect(await load('site.eth', '/no-such-page')).toEqual([{ type: 'eth-page', result: 'content', failure: 'not-found', ms: expect.any(Number) }])
+  })
+
+  it('says nothing of a request that is not a page load', async () => {
+    expect(await load('site.eth', '/app.js', {})).toEqual([])
+    expect(await load('gone.eth', '/', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' })).toEqual([])
   })
 })
