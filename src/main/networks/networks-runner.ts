@@ -21,7 +21,7 @@ import type { NetworksSource, ProcessMetric } from './networks-source.js'
 const CPU_WARM_MS = 10_000
 let lastSample = 0
 
-/** Each process's own memory as last read: the view is drawn at once, so the reading behind a draw is for the next one, and the first draw shows the working set. */
+/** Each process's own memory as last read: the view is drawn at once, so the reading behind a draw is for the next one, and the first draw of a process shows none. */
 let ownMemory: ReadonlyMap<number, number> = new Map()
 
 function readMetrics (): readonly ProcessMetric[] {
@@ -32,7 +32,7 @@ function readMetrics (): readonly ProcessMetric[] {
   return metrics.map((metric) => ({
     pid: metric.pid,
     serviceName: metric.serviceName,
-    memoryKb: ownMemory.get(metric.pid) ?? metric.memory.workingSetSize,
+    memoryKb: ownMemory.get(metric.pid),
     cpuPercent: warm ? metric.cpu.percentCPUUsage : undefined
   }))
 }

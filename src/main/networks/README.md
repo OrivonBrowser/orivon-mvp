@@ -66,7 +66,7 @@ A bug report also lists each card's status word, tone and switch at the moment i
 
 **Nothing polls while the popup is closed.** The popup's IPC subscribes to the source and starts a two-second timer for the
 figures when it is built, and stops both when the popup is destroyed. Memory and CPU come from `app.getAppMetrics()`, matched
-by the process id the supervisor holds, or by service name when it has none; CPU is absent until a second reading.
+by the process id the supervisor holds, or by service name when it has none; CPU and memory are absent until a second reading.
 
 **An integration that does not work is a card, never a notice.** `integrationCards` keeps the installed rows that are on and whose health is
 failing or needs setup, one card for a declaration however many codes it answers, in words (`Failing: did not answer 3 times`, `Needs
