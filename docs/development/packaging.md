@@ -1010,6 +1010,10 @@ stays a `require` call where it asks (`build.commonjsOptions.ignore` in the main
 undici loads only when its SQLite cache store is made), so a host does not load it at start. The Node shim is the
 package `@orivon/shim`, a `devDependency` like the rest, and the packages it stands on are its own dependencies.
 
+The builds write their JavaScript in ASCII alone, with every other character escaped: V8 keeps a source text at one byte
+a character only while it has nothing outside Latin-1, and the main bundle loads at every start
+([`scripts/build/bundles/`](../../scripts/build/bundles/README.md)).
+
 ### Compiled code cache
 
 The main bundle is one large script that V8 would compile from scratch at every start. `src/main/start.ts` turns on
