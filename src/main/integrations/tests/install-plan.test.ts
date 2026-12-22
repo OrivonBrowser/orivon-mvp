@@ -681,11 +681,12 @@ describe('a Crypto and an Address list', () => {
     return item
   }
 
-  it('are runnable as a page, which stays refused as a component or as data', async () => {
-    expect((await itemOf(crypto())).refusals).toEqual([])
-    expect((await itemOf(list())).refusals).toEqual([])
-    expect((await itemOf(pageless(crypto(), { hosting: 'component', module: 'c.wasm', hash: SHA }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
-    expect((await itemOf(pageless(list(), { hosting: 'data' }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+  it('are runnable as a page or a Worker, and never as a component; a list as data too, which a Crypto is not', async () => {
+    const paths = [{ code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }]
+    for (const runs of [crypto(), list(), { ...crypto(), hosting: 'worker' }, { ...list(), hosting: 'worker' }, pageless(list(), { hosting: 'data', paths })]) expect((await itemOf(runs as Integration)).refusals).toEqual([])
+    for (const refused of [pageless(crypto(), { hosting: 'component', module: 'c.wasm', hash: SHA }), pageless(list(), { hosting: 'component', module: 'c.wasm', hash: SHA }), pageless(crypto(), { hosting: 'data' })]) {
+      expect((await itemOf(refused)).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+    }
   })
 
   it('name the page they run when they name none', async () => {

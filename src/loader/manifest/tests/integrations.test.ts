@@ -678,3 +678,78 @@ describe('manifest.integrations: the contracts a name resolver declares', () => 
   })
 })
 
+
+describe('manifest.integrations: an address list hosted as data', () => {
+  const path = { code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }
+  const data = { type: 'address-list', id: 'mine', name: 'Mine', hosting: 'data', codes: ['ETH_0_1'], paths: [path] }
+
+  it('reads its paths back unchanged, with the spelling of a key when it names one', () => {
+    const spelled = { ...data, codes: ['BTC_0_1'], paths: [{ code: 'BTC_0_1', pathTemplate: 'm/84\'/0\'/0\'/0/{i}', format: 'p2wpkh' }] }
+    for (const sample of [data, spelled]) expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
+  })
+
+  it.each([
+    ['no paths', { paths: undefined }, /paths is required/],
+    ['an empty list of paths', { paths: [] }, /must not be empty/],
+    ['more paths than codes', { paths: [path, path] }, /more than the list has codes/],
+    ['a code the list does not list', { paths: [{ ...path, code: 'BTC_0_1' }] }, /not one of the list's codes/],
+    ['a code named twice', { codes: ['ETH_0_1', 'BTC_0_1'], paths: [path, path] }, /repeats an earlier path/],
+    ['a path with no index', { paths: [{ ...path, pathTemplate: 'm/44\'/60\'/0\'/0/0' }] }, /exactly one \{i\}/],
+    ['a path with two indexes', { paths: [{ ...path, pathTemplate: 'm/{i}/{i}' }] }, /exactly one \{i\}/],
+    ['a path past the longest a path may be', { paths: [{ ...path, pathTemplate: `m/${'0/'.repeat(200)}{i}` }] }, /exactly one \{i\}/],
+    ['an entry to run', { entry: 'list.html' }, /entry goes with code that runs/],
+    ['a use of a code', { uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'reads' }] }, /uses goes with code that runs/],
+    ['a background run', { background: true }, /background goes with code that runs/]
+  ])('refuses %s', (_what, change, reason) => {
+    expect(rejection([{ ...data, ...change }])).toMatch(reason)
+  })
+
+  it('refuses paths on a list that answers for itself', () => {
+    expect(rejection([{ ...data, hosting: 'page', entry: 'list.html' }])).toMatch(/paths is only read when hosting is "data"/)
+    expect(rejection([{ ...data, hosting: undefined }])).toMatch(/paths is only read when hosting is "data"/)
+  })
+
+  it('skips the entry for a member of a path this build does not have', () => {
+    const got = read([{ ...data, paths: [{ ...path, change: 1 }] }])
+    expect(got.integrations).toBeUndefined()
+    expect(got.ignored.join(' ')).toMatch(/unrecognised field/)
+  })
+})
+
+describe('manifest.integrations: hosting "worker"', () => {
+  const worker = (sample: Integration, extra: Record<string, unknown> = {}): Record<string, unknown> => {
+    const { module: _module, hash: _hash, export: _export, runner: _runner, background: _background, onTheFly: _fly, entry: _entry, followsNames: _follows, loadingScreen: _screen, endpoint: _endpoint, ...rest } = sample as unknown as Record<string, unknown>
+    return { ...rest, hosting: 'worker', entry: 'host.js', ...extra }
+  }
+
+  it.each(['name-resolution', 'network-node', 'protocol', 'crypto', 'link-scheme', 'address-list', 'data-gathering', 'payment'] as const)('reads a %s hosted as a Worker back unchanged, with the script it names', (type) => {
+    const entry = worker(SAMPLES[type])
+    expect(read([entry])).toEqual({ integrations: [entry], ignored: [] })
+    expect(effectiveHosting(entry as unknown as Integration)).toBe('worker')
+  })
+
+  it.each(['tunnel', 'account', 'dashboard', 'ai-agent', 'extension', 'library', 'standard', 'catalogue', 'search', 'web3-score'] as const)('refuses a %s hosted as a Worker, and says which types may be', (type) => {
+    // A library, a standard and an extension name a file whatever hosts them, which their own reader asks for first.
+    const own = type === 'library' || type === 'standard' ? { module: (SAMPLES[type] as { module?: string }).module, hash: SHA } : type === 'extension' ? { hash: SHA } : {}
+    expect(rejection([worker(SAMPLES[type], own)])).toContain(`integrations[0].hosting "worker" is not for the type ${type}`)
+  })
+
+  it.each([
+    ['capabilities', { capabilities: { net: { tcp: { connect: ['a.example:443'] } } } }, 'network-node'],
+    ['background', { background: true }, 'network-node'],
+    ['panel', { panel: 'panel.html' }, 'payment'],
+    ['runner', { runner: 'runner.html' }, 'network-node']
+  ] as const)('refuses %s beside it', (member, extra, type) => {
+    expect(rejection([worker(SAMPLES[type], extra)])).toContain(`integrations[0].${member} is not allowed when hosting is "worker"`)
+  })
+
+  it('refuses one that names no script', () => {
+    const { entry: _entry, ...bare } = worker(SAMPLES.crypto)
+    expect(rejection([bare])).toContain('integrations[0].entry is required when hosting is "worker"')
+  })
+
+  it('cannot draw a package\'s page', () => {
+    const result = parseManifest(manifestWith({ integrations: [worker(SAMPLES.crypto)], package: { gui: 'gui.html', guiHost: SAMPLES.crypto.id } }))
+    expect(result.ok ? '' : result.reason).toContain('package.guiHost must name an integration that runs a page of its own')
+  })
+})

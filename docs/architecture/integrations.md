@@ -7,8 +7,9 @@ and a person can add them with one click.
 
 The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts), with the Account
 type and its document in [`account-descriptors.ts`](../../src/contracts/account-descriptors.ts), the protocol type in
-[`integration-protocols.ts`](../../src/contracts/integration-protocols.ts) and the search type in
-[`integration-search.ts`](../../src/contracts/integration-search.ts); the
+[`integration-protocols.ts`](../../src/contracts/integration-protocols.ts), the search type in
+[`integration-search.ts`](../../src/contracts/integration-search.ts) and a wallet's other types in
+[`wallet-integrations.ts`](../../src/contracts/wallet-integrations.ts); the
 manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
 Those files transcribe this page; where they disagree, this page wins ([`src/contracts/README.md`](../../src/contracts/README.md), section Source of truth).
 
@@ -61,8 +62,8 @@ widget `name` has the same 60-character bound as an integration's.
 | `type` | One of the eighteen below. A browser that does not know a type skips that entry and loads the rest |
 | `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
 | `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
-| `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
-| `entry` | The hidden page of a page-hosted integration, or the page of a dashboard, as a path in the site's bundle |
+| `hosting` | `page`, `worker`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
+| `entry` | The hidden page of a page-hosted integration, the script of a `worker` one, or the page of a dashboard, as a path in the site's bundle |
 | `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
 | `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
@@ -80,7 +81,7 @@ lower-case hexadecimal digits.
 |---|---|---|---|
 | `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes`, `page?` (at most 4 names pages find the coin under, as data the browser draws them from; this build reads them and draws none), `assets?` (at most 64 coins and tokens that can be held and paid with it; this build reads them and uses none) | `page` |
-| `address-list` | Addresses for a crypto code | `codes` | `page` |
+| `address-list` | Addresses for a crypto code | `codes`, `paths?` (only with `data`: section Hosting shapes) | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_2` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`), `net?` | `page` |
@@ -415,7 +416,7 @@ integration takes, so each is an installed row of its package's origin, removabl
 |---|---|---|---|
 | `https://nodes.orivon.eth#bitcoin` (the Bitcoin node, an added row of the package `orivon.nodes`) | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1`; a hidden page of the site `nodes.orivon.eth`, declared as an installed node declares itself, with `mempool.space` and `blockstream.info` as its servers | its row in the registry and its record of what the person accepted, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
 | `https://ipfs.orivon.eth#ipfs-node` (the IPFS node, an added row of the package `orivon.ipfs`) | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` and `IPFS_0_2`; a hidden page of the site `ipfs.orivon.eth` that holds the loopback port its declaration names and runs the node at the first connection | its row in the registry |
-| `https://nodes.orivon.eth#prices` (the prices node, one row for each code) | Network node (ordered), `ETH_PRICE_0_1` and `BTC_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY`; a hidden page of the same site, declared with no server | as the Bitcoin node's |
+| `https://nodes.orivon.eth#prices` (the prices node, one row for each code) | Network node (ordered), `ETH_PRICE_0_1` and `BTC_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY`; a Worker of the same site, declared with no server | as the Bitcoin node's |
 | `https://thorchain.orivon.eth#thornode` (the THORNode node, an added row of the package `orivon.thorchain`) | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1`; a hidden page of the site `thorchain.orivon.eth`, declared as an installed node declares itself, with `thornode.ninerealms.com` and `gateway.liquify.com` as its servers | its row in the registry and its record of what the person accepted, `browser-calls` among it, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
@@ -488,11 +489,10 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
   to browser answers it, and the grant records the publisher the build read. It adds with no sheet and no tab.
 - **A package the build carries starts no test host, in the passes of the pre-install that ask for it.** These are the pass that adds the packages the build carries (a profile's first start, and a later start for a packet its record does not hold as added) and the background rounds that try again what it left refused. Its files are still refused unless they hash to what the build embedded, and every check
   that reads only the declaration, the files or the profile still runs: the plan's refusals, a standard's file, hash, validation and code, a decoder's
-  file, hash and limits, the name contracts' declared shape and chain read, the search address and the catalogue feed, and, for an Address list, its
-  fit to the coin's keys and the lists the profile already offers. What does not run is what needs a host: the vectors of the codes a page or a
-  component provides, a decoder's vectors, and the Crypto and Address list tests. The vectors are a fact about the build's own bytes, so the
-  build's tests run them (`test/integrations/e2e-packet-checks.test.ts`), and the listing of a package declares the description each of its Address
-  lists answers, which the record pins the list under. Such a record holds no count of tests, and the integration's list row, its hero chip and its page say it came with the browser, where a verified one says "Verified implementation".
+  file, hash and limits, the name contracts' declared shape and chain read, the search address and the catalogue feed, and, for an Address list hosted as `data`,
+  its paths' fit to the coin's keys and the lists the profile already offers. What does not run is what needs a host: the vectors of the codes a page or a
+  component provides, a decoder's vectors, and the Crypto and hosted Address list tests. The vectors are a fact about the build's own bytes, so the
+  build's tests run them (`test/integrations/e2e-packet-checks.test.ts`). Such a record holds no count of tests, and the integration's list row, its hero chip and its page say it came with the browser, where a verified one says "Verified implementation".
   Only the pre-install's runner is given this way (`carriedByBuild`, `src/main/integrations/carried-checks.ts`), and only by a start that asks for it
   (`testHosts`): a person's Add of the same package, an update, a Try again on a resolver and a site a test hands in by folder make every check, test hosts
   included. A test build can ask for every check at any pass (`ORIVON_TEST_PACKET_CHECKS=full`). The pass's log line says beside a try whether it was checked by the build.
@@ -1144,14 +1144,22 @@ special-use list, which the rule for a written name (`nameRefusal` of `src/stand
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
   channel it is handed. Suits accounts, resolvers, the dashboard and anything light or with a screen.
+- **Worker-hosted.** A classic script of the site's bundle, run as a Worker of a page of the browser's, with no document, storage or
+  network of its own. A name resolver, a network node, a protocol, a Crypto, a link scheme, an address list, a data gatherer and a
+  payment may be hosted so, and one that is declares no `capabilities`, `background`, `panel` or `runner` and draws no package's page.
+  Several may run in one process ([`integration-hosting.md`](integration-hosting.md), A Worker of a shared page).
 - **Component-hosted.** A hash-pinned WebAssembly component the browser runs, sealed, inside the
   integration's hidden host; it has no sockets of its own unless its type carries traffic and it
   holds that grant.
-- **Data.** No running code: a declaration or a feed the browser reads.
+- **Data.** No running code: a declaration or a feed the browser reads. An Address list hosted so names its `paths`, one for each
+  code it lists: `code`, `pathTemplate` (exactly one `{i}`) and, when the coin's key has several spellings, `format`. The browser
+  holds each to what it holds a hosted list's `ADDRESS_LIST_0_1.describe` answer to (the coin's keys, its spellings, the paths the
+  wallet offers already), at install and when the wallet reads it. Such a list names no `entry`, `module`, `uses`, `capabilities`,
+  `background` or `panel`, and starts nothing. An update that moves a hosted list to `data` asks nothing for the move.
 
 How each is hosted, and what a page or a component is handed, is in [`integration-hosting.md`](integration-hosting.md).
 
-None of the three needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
+None of them needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
 
 ## The panel
 
@@ -1289,7 +1297,7 @@ on the Electron shell.
 
 | Part | Where |
 |---|---|
-| The types and their bounds | `src/contracts/integrations.ts`; the Account type and its document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the gateways of a name resolver in `name-gateways.ts`; the search type and its keyword grammar in `integration-search.ts` |
+| The types and their bounds | `src/contracts/integrations.ts`; the Account type and its document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the gateways of a name resolver in `name-gateways.ts`; the search type and its keyword grammar in `integration-search.ts`; Cryptos, Address lists and payments in `wallet-integrations.ts` |
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `package`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields (`integration-capabilities.ts` reads a declaration's `capabilities` through the site's own reader and holds it to the rule of the declaration's type); `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |

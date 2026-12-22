@@ -4,7 +4,7 @@ import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { transportOf } from './account-checks.js'
-import { carriedChecksOf } from './carried-checks.js'
+import { isCarriedByBuild } from './carried-checks.js'
 import type { CarriedByBuild } from './carried-checks.js'
 import { checkComponent } from './component-checks.js'
 import { withSiteStandards } from './conformance-at-install.js'
@@ -41,7 +41,7 @@ export interface CheckDeps {
   readonly chain?: ConformanceDeps['chain']
   /** The installed integrations, whose declared contracts a new declaration may not repeat and whose Address lists it may not collide with. */
   readonly integrations?: Pick<IntegrationsService, 'entries' | 'grants'>
-  /** The declarations the build carries, which start no test host (`ConformanceDeps.carriedChecks`). Given only to the pre-install's runner; absent, every declaration is checked as a person's install checks it. */
+  /** The declarations the build carries, which start no test host (`ConformanceDeps.carried`). Given only to the pre-install's runner; absent, every declaration is checked as a person's install checks it. */
   readonly carriedByBuild?: CarriedByBuild | undefined
 }
 
@@ -126,8 +126,8 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims) ?? linkGatewayRefusalOf(item.declaration, linkHosts, linkNamespaces)
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
-    const carriedChecks = carriedChecksOf(deps.carriedByBuild, plan.origin, item.declaration.id)
-    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carriedChecks === undefined ? {} : { carriedChecks }) } })
+    const carried = isCarriedByBuild(deps.carriedByBuild, plan.origin, item.declaration.id)
+    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carried ? { carried } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
     // Standards come first, so the site's own codes are held by now: a program is for an AI model's code and no other.
     const programRefused = programRefusals(item.declaration, nodeView, true)[0]

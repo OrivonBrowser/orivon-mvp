@@ -4,9 +4,9 @@
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
-| `integration/` | The resolver: the declaration, the hidden page and its host, the reads of ENS's contracts through the person's Ethereum nodes, the proof tally ([`README.md`](integration/README.md)) | No |
+| `integration/` | The resolver: the declaration, the script run as a Worker, the reads of ENS's contracts through the person's Ethereum nodes, the proof tally ([`README.md`](integration/README.md)) | No |
 | `records/` | The record page: its declaration, its page, and the judging, signing and sending of one change of a record ([`README.md`](records/README.md)) | No |
-| `manifest.ts`, `packet.ts` | The package as the build reads it: the manifest that declares both integrations; the pages, the two scripts bundled from `integration/host.ts` and `records/page.ts` | No |
+| `manifest.ts`, `packet.ts` | The package as the build reads it: the manifest that declares both integrations; the record page, the two scripts bundled from `integration/host.ts` and `records/page.ts` | No |
 | `main/index.ts` | The door: `ENS_PACKET`, the listing the build's list of packets carries | No |
 
 **What it may import.** Core's generic machinery (`src/protocols/resolution/`, `src/contracts/`) and, among its own folders, only what points the same way: `main/` takes `integration/` and `records/`, `records/` takes `integration/`, and `integration/` takes neither `records/`, `main/` nor `electron`. **What it must never import.** Another package. **What core must never import** of it: anything but `main/index.ts`, and only the build's list of packets does.

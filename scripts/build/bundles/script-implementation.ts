@@ -29,7 +29,8 @@ export function scriptImplementation (script: string, code: string): ScriptImple
     unavailable: coded('unavailable'),
     unsent: coded('unavailable')
   }
-  new Function('window', script)({ orivonIntegration })
+  // A hidden page's script finds its surface on `window`, a Worker's on `self`.
+  new Function('window', 'self', script)({ orivonIntegration }, { orivonIntegration })
   const implementation = provided.get(code)
   if (implementation === undefined) throw new Error(`the page script provides no ${code}`)
   return {

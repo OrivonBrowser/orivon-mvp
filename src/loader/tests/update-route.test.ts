@@ -340,3 +340,38 @@ describe('integrationWideningFrom: capabilities and gateways', () => {
     expect(integrationWideningFrom(resolver(undefined), resolver([{ host: 'one.example', namespace: '.test' }]))).toEqual({ id: 'names', gateways: ['one.example'] })
   })
 })
+
+describe('an Address list and the way it runs', () => {
+  const page: Integration = { type: 'address-list', id: 'mine', name: 'Mine', entry: 'list.html', codes: ['ETH_0_1'] }
+  const data: Integration = { type: 'address-list', id: 'mine', name: 'Mine', hosting: 'data', codes: ['ETH_0_1'], paths: [{ code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }] }
+
+  it('asks for nothing more when it moves to data, which runs no code', () => {
+    expect(integrationWideningFrom(page, data)).toBeNull()
+  })
+
+  it('asks when it moves from data to code that runs', () => {
+    expect(integrationWideningFrom(data, page)).toEqual({ id: 'mine', hosting: true })
+  })
+
+  it('still asks for a coin it newly supplies in the same move', () => {
+    expect(integrationWideningFrom(page, { ...data, codes: ['ETH_0_1', 'BTC_0_1'] })).toEqual({ id: 'mine', provides: ['BTC_0_1'] })
+  })
+})
+
+describe('an integration that moves between a page and a Worker', () => {
+  const page: Integration = { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.eth'], entry: 'names.html' }
+  const worker: Integration = { ...page, hosting: 'worker', entry: 'names.js' }
+
+  it('asks for nothing more when a page becomes a Worker, which can do less', () => {
+    expect(integrationWideningFrom(page, worker)).toBeNull()
+  })
+
+  it('asks when a Worker becomes a page or a component', () => {
+    expect(integrationWideningFrom(worker, page)).toEqual({ id: 'names', hosting: true })
+    expect(integrationWideningFrom(worker, { ...page, hosting: 'component', module: 'names.wasm', hash: 'a'.repeat(64) })).toEqual({ id: 'names', hosting: true })
+  })
+
+  it('still asks for what it newly uses in the same move', () => {
+    expect(integrationWideningFrom(page, { ...worker, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads names.' }] })).toMatchObject({ id: 'names', uses: ['ETH_NET_0_1_READONLY'] })
+  })
+})

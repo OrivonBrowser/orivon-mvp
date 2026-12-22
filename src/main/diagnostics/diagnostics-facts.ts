@@ -87,8 +87,8 @@ export function channelOf (inputs: ChannelInputs): Channel {
 
 export interface ProcessReading {
   readonly type: string
-  /** Electron's `workingSetSize`, in kilobytes. */
-  readonly workingSetKb: number
+  /** The process's own memory, in kilobytes (`process-memory.ts`). */
+  readonly memoryKb: number
 }
 
 export interface DisplayReading {
@@ -142,7 +142,7 @@ export interface IntegrationScoreReading {
 
 /** The hosts integrations run in, as a report states them: kinds, sources and states, never a name, a site or an address. */
 export interface IntegrationHostsReading {
-  /** Each host the browser holds. `kind`: `page` or `component`. `background`: it runs with no tab of its site open. `source`: `installed`, `on-the-fly` or `install-check`. `state`: `live` or `restarting` (its process is gone and starts again; it still counts). `route`: `own` for the host that takes the route its declaration has, else the kind of the tunnel an instance runs on. */
+  /** Each host the browser holds. `kind`: `page`, `worker` or `component`. `background`: it runs with no tab of its site open. `source`: `installed`, `on-the-fly` or `install-check`. `state`: `live` or `restarting` (its process is gone and starts again; it still counts). `route`: `own` for the host that takes the route its declaration has, else the kind of the tunnel an instance runs on. */
   readonly hosts: ReadonlyArray<{ readonly kind: string, readonly background: boolean, readonly source: string, readonly state: string, readonly route: string }>
   /** The last host put to sleep because the machine was short of memory; absent when none was. */
   readonly lastSlept?: HostSleepReading
@@ -391,7 +391,7 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
   const groups = new Map<string, { count: number, kb: number }>()
   for (const reading of readings) {
     const group = groups.get(reading.type) ?? { count: 0, kb: 0 }
-    groups.set(reading.type, { count: group.count + 1, kb: group.kb + reading.workingSetKb })
+    groups.set(reading.type, { count: group.count + 1, kb: group.kb + reading.memoryKb })
   }
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
 }

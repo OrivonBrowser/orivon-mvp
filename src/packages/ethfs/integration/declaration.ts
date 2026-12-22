@@ -17,11 +17,11 @@ export const ETHFS_SCHEME = 'eth'
 /** The record type the integration's row loads, and whose identifier forms name what an `eth://` address serves. */
 export const ETHFS_RECORD = 'ethfs'
 
-export const ETHFS_ENTRY = 'index.html'
 /** The picture the integration and its package are drawn with, a file of the packet. */
 export const ETHFS_ICON_PATH = 'icon.svg'
-/** The one script of the hidden page, as the path it is served at. */
+/** The protocol's one script, which runs as a Worker: the path it is served at, and the declaration's `entry`. */
 export const ETHFS_SCRIPT_PATH = '/protocol-host.js'
+export const ETHFS_ENTRY = 'protocol-host.js'
 
 /** The one code the integration reads Ethereum through: every read is made as the call it serves, under the person's order of Ethereum nodes. */
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
@@ -42,7 +42,7 @@ export const ETHFS_DECLARATION: ProtocolIntegration = {
   type: 'protocol',
   id: ETHFS_DECLARATION_ID,
   name: ETHFS_NAME,
-  hosting: 'page',
+  hosting: 'worker',
   entry: ETHFS_ENTRY,
   schemes: [ETHFS_SCHEME],
   loadingScreen: { title: 'Loading from Ethereum', detail: 'Every byte is checked against the address that names it before it is shown.' },
@@ -92,8 +92,8 @@ export function ethfsManifest (paths: readonly string[]): string {
     id: ETHFS_PACKAGE,
     name: ETHFS_NAME,
     version: ETHFS_VERSION,
-    entry: ETHFS_ENTRY,
-    assets: paths.filter((path) => path !== ETHFS_ENTRY),
+    entry: ETHFS_NODE_ENTRY,
+    assets: paths.filter((path) => path !== ETHFS_NODE_ENTRY),
     capabilities: {},
     integrations: [{ ...ETHFS_DECLARATION, icon: ETHFS_ICON_PATH }, { ...ETHFS_NODE_DECLARATION, icon: ETHFS_ICON_PATH }],
     package: ETHFS_PACKAGE_INFO

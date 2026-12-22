@@ -19,7 +19,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
-import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { declarationHashOf, effectiveHosting, runsScript } from '../../loader/manifest/integrations.js'
 import { SCHEME } from '../../protocols/protocol.js'
 import { hasReservedSchemePrefix } from '../../protocols/reserved-names.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
@@ -64,9 +64,9 @@ export type { PlannedGrant } from './planned-grants.js'
  */
 const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
   library: ['component'],
-  'data-gathering': ['page'],
-  'name-resolution': ['page', 'component'],
-  'network-node': ['page', 'component'],
+  'data-gathering': ['page', 'worker'],
+  'name-resolution': ['page', 'worker', 'component'],
+  'network-node': ['page', 'worker', 'component'],
   'web3-score': ['data'],
   extension: ['none'],
   catalogue: ['data'],
@@ -75,12 +75,12 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   tunnel: ['page'],
   dashboard: ['page'],
   account: ['page'],
-  crypto: ['page'],
-  'address-list': ['page'],
-  payment: ['page'],
+  crypto: ['page', 'worker'],
+  'address-list': ['page', 'worker', 'data'],
+  payment: ['page', 'worker'],
   'ai-agent': ['page'],
-  'link-scheme': ['page'],
-  protocol: ['page', 'component']
+  'link-scheme': ['page', 'worker'],
+  protocol: ['page', 'worker', 'component']
 }
 
 /** What the site's declarations are checked against. */
@@ -152,7 +152,7 @@ function linkSchemeRefusals (declaration: Integration, context: DeclarationConte
 
 /** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
-  if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
+  if (!runsScript(declaration) || declaration.entry !== undefined) return null
   const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || declaration.type === 'ai-agent' || declaration.type === 'protocol' || (declaration.type === 'link-scheme' && declaration.opens === 'payment') || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
   return runs ? noPage(declaration.name) : null
 }
@@ -167,7 +167,7 @@ function agentPanelRefusal (declaration: Integration, origin: string): Refusal |
 
 /** A page cannot gather the content of a record type only a block-hashing reader checks (`readerChecks`): its bytes would reach the site unchecked, so only a source that asks a server may, and its report is no check of its own. */
 function pageContentRefusal (declaration: Integration): Refusal | null {
-  if (declaration.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page') return null
+  if (declaration.type !== 'data-gathering' || declaration.endpoint !== undefined || !runsScript(declaration)) return null
   return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && readerChecks(record)) ? pageHostedContentRecords(declaration.name) : null
 }
 
@@ -303,7 +303,7 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
 export function runFilesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
-    hosting === 'page' ? declaration.entry : undefined,
+    hosting === 'page' || hosting === 'worker' ? declaration.entry : undefined,
     hosting === 'component' ? declaration.module : undefined,
     hosting === 'component' && declaration.type !== 'library' && declaration.module?.endsWith('.wasm') === true ? gluePathOf(declaration.module) : undefined,
     declaration.type === 'network-node' ? declaration.runner : undefined,

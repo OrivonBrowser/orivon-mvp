@@ -231,6 +231,17 @@ function newKeys (old: Integration, declaration: Integration): boolean {
 }
 
 /**
+ * Whether `next` runs another way than the person was asked about. A move that only takes away asks for nothing more: an Address list that
+ * becomes `data` runs no code, and a page that becomes a Worker loses its document and its storage and may hold no grant.
+ */
+function runsAnotherWay (installed: Integration, next: Integration): boolean {
+  const from = effectiveHosting(installed)
+  const to = effectiveHosting(next)
+  if (next.type === 'address-list' && to === 'data') return false
+  return to !== from && !(from === 'page' && to === 'worker')
+}
+
+/**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
  * declaration did not cover, a web host a name resolver newly lists as a gateway, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
@@ -259,7 +270,7 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const widening: IntegrationWidening = {
     id: next.id,
     ...(next.background === true && installed.background !== true && { background: true as const }),
-    ...(effectiveHosting(next) !== effectiveHosting(installed) && { hosting: true as const }),
+    ...(runsAnotherWay(installed, next) && { hosting: true as const }),
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(kinds.length > 0 && { capabilities: kinds }),
     ...(hosts.length > 0 && { gateways: hosts }),

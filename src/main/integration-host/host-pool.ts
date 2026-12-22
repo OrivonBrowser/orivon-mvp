@@ -10,18 +10,17 @@ import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { createStartHold } from './start-hold.js'
-import { HostSupervisor } from './host-process.js'
-import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
+import { HostSupervisor, type HostMessage, type HostPort, type HostProcessAdapter } from './host-process.js'
 import { hostLabel } from './host-label.js'
 import { createRefusalLog } from './host-refusal-log.js'
 import { MEMORY_CHECK_MS, isLow } from './memory-pressure.js'
 import type { MemoryReading } from './memory-pressure.js'
 
 /** What a host is made of: a page is one renderer, a component is a renderer and a Worker in it. */
-export type HostKind = 'page' | 'component'
+export type HostKind = 'page' | 'worker' | 'component'
 
 /** What a declaration's host is made of: a component integration's host is a component host, any other is a page. */
-export const hostKindOf = (spec: Pick<HostSpec, 'component'>): HostKind => spec.component === undefined ? 'page' : 'component'
+export const hostKindOf = (spec: Pick<HostSpec, 'component' | 'worker'>): HostKind => spec.component !== undefined ? 'component' : spec.worker === undefined ? 'page' : 'worker'
 /** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
 export const EXIT_WAIT_MS = 10_000
 export { REFUSAL_LINES_UP_TO } from './host-refusal-log.js'
@@ -32,7 +31,8 @@ export const hostIdOf = (principal: Principal, route?: TunnelKind): string => ro
 /** What starts one host: the declaration it runs for and the files it is allowed to read. */
 export interface HostSpec {
   readonly principal: Principal
-  /** The tunnel this instance's own requests leave by, whatever route its offering site has; absent for the declaration's own host, which takes its offering site's. Only an installed integration has an instance on a route, and one never runs in the background. */
+  /** The tunnel this instance's own requests leave by, whatever route its offering site has; absent for the declaration's own host, which takes its
+   * offering site's. Only an installed integration has an instance on a route, and one never runs in the background. */
   readonly route?: TunnelKind
   readonly origin: string
   readonly declarationId: string
@@ -47,6 +47,8 @@ export interface HostSpec {
   readonly background: boolean
   /** Whether its declaration declares a socket kind: only its host is given `orivonIntegration.net`, and each socket is still the broker's to allow by what the person granted. A change of it ends the host, which starts again with what the declaration now says. */
   readonly egress: boolean
+  /** How long it may go unused before it sleeps, by what its declaration holds (`idleMsFor`); absent is ten minutes. */
+  readonly idleMs?: number
   /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** Whether its row is an AI agent's: only its host is given `orivonIntegration.agent`, and the browser asks the person before its calls that write or spend (src/main/agent-floor/). */
@@ -61,6 +63,7 @@ export interface HostSpec {
   readonly source: HostSource
   /** Set for a component integration: what its host document runs and answers. */
   readonly component?: ComponentLaunch
+  readonly worker?: import('./share-group.js').WorkerScript
 }
 
 /** What happened to a host, for whoever keeps its health: its document came up, it stopped when nobody asked it to, or it is gone. */

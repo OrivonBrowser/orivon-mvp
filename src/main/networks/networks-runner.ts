@@ -4,6 +4,7 @@
 import { app } from 'electron'
 import { setNetworkReader } from '../diagnostics/network-hook.js'
 import { setTunnelReader } from '../diagnostics/tunnel-hook.js'
+import { memoryInputOf, memoryOf } from '../diagnostics/process-memory.js'
 import { withBuiltInRows } from '../integrations/installed-icons.js'
 import { isLocalNode, localNodes, useNode } from '../integrations/node-readers.js'
 import { nodesRunThroughTunnel } from '../verifier/node-route.js'
@@ -24,13 +25,18 @@ import type { NetworksSource, ProcessMetric } from './networks-source.js'
 const CPU_WARM_MS = 10_000
 let lastSample = 0
 
+/** Each process's own memory as last read: the view is drawn at once, so the reading behind a draw is for the next one, and the first draw of a process shows none. */
+let ownMemory: ReadonlyMap<number, number> = new Map()
+
 function readMetrics (): readonly ProcessMetric[] {
   const warm = Date.now() - lastSample < CPU_WARM_MS
   lastSample = Date.now()
-  return app.getAppMetrics().map((metric) => ({
+  const metrics = app.getAppMetrics()
+  memoryOf(metrics.map(memoryInputOf)).then((read) => { ownMemory = read }).catch((error: unknown) => { console.warn(`[networks] the memory of the processes was not read: ${String(error)}`) })
+  return metrics.map((metric) => ({
     pid: metric.pid,
     serviceName: metric.serviceName,
-    memoryKb: metric.memory.workingSetSize,
+    memoryKb: ownMemory.get(metric.pid),
     cpuPercent: warm ? metric.cpu.percentCPUUsage : undefined
   }))
 }

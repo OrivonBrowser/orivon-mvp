@@ -10,6 +10,7 @@ import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { builtinEnv } from '../../integrations/seed-builtins.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from '../../integrations/tests/support.js'
 import { AGENT_PRINCIPAL, builtinAgentSpec } from '../host-spec.js'
+import { IDLE_MS } from '../../../integrations/lifetime.js'
 
 const SOURCE: HostSource = { storage: {} as unknown as LoaderStorage, bundleHash: `sha256:${'a'.repeat(64)}` }
 const shipped = describeBuiltins(builtinEnv()).filter((row) => row.id === AGENT_ROW_ID)
@@ -31,6 +32,7 @@ describe('the host of the built-in agent', () => {
       egress: false,
       provides: {},
       tunnel: false,
+      idleMs: IDLE_MS,
       agent: true,
       entryUrl: `${AGENT_ORIGIN}/index.html`,
       source: SOURCE

@@ -35,6 +35,7 @@ export const REQUIRED_CONTRACT_FILES = [
   'account-descriptors.ts',
   'integration-protocols.ts',
   'integration-search.ts',
+  'wallet-integrations.ts',
   'capability-api.ts',
   'net-options.ts',
   'secure-listen.ts',

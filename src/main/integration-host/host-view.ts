@@ -84,7 +84,7 @@ function reportFailures (label: string, contents: WebContents, hide: (text: stri
 }
 
 /** Watches for the preload's ready message from the main frame; the listener is in place before the load, which can finish first. */
-function watchReady (contents: WebContents): () => Promise<void> {
+export function watchReady (contents: WebContents): () => Promise<void> {
   let seen = false
   let wake: (() => void) | undefined
   contents.ipc.on(INTEGRATION_HOST_READY_CHANNEL, (event) => {

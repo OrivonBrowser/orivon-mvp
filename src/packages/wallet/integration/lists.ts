@@ -1,7 +1,6 @@
 // The Address lists of the wallet package: one `address-list` integration for each, declared in the manifest of the packet beside the Account. A list is a path template and nothing more
-// (`ADDRESS_LIST_0_1`): the browser fills in the index, the person's Account gives the key and the coin's Crypto spells the address, so a list never sees a key or an address. The order
-// is the order the rows start in, and the first of each code is its default (the MetaMask path, BIP-84, NIP-06). Imported by the packet (which writes the manifest and the pages) and by
-// the page script that answers for a list (`../lists/`); it imports nothing of the browser but the contracts.
+// (`hosting: 'data'`): the browser fills in the index, the person's Account gives the key and the coin's Crypto spells the address, so a list never sees a key or an address. The order
+// is the order the rows start in, and the first of each code is its default (the MetaMask path, BIP-84, NIP-06). Imported by the packet (which writes the manifest); it imports nothing of the browser but the contracts.
 import type { AddressListIntegration } from '../../../contracts/index.js'
 import { BITCOIN_MARK, ETHEREUM_MARK, LEDGER_MARK, NOSTR_MARK } from './marks.js'
 
@@ -36,30 +35,11 @@ export const WALLET_LISTS: readonly WalletList[] = [
 
 export const LIST_IDS: readonly string[] = WALLET_LISTS.map((list) => list.id)
 
-/** What a list answers to `describe` for the coin `coin`: the one path template it derives at (and the spelling of the coin's key, when it names one) for its own coin, and that it only shows addresses for any other. */
-export type ListDescription = { readonly kind: 'derivation', readonly pathTemplate: string, readonly format?: string } | { readonly kind: 'fixed' }
-
-/** The one table both the page of a list (`../lists/answers.ts`) and the packet's listing (`../main/index.ts`) read the description from, so what the first start pins a list under is what its page answers. */
-export const describeList = (list: WalletList, coin: unknown): ListDescription => coin === list.code
-  ? { kind: 'derivation', pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) }
-  : { kind: 'fixed' }
-
-/** The folder the pages of the lists are in, and the one script they all load. */
-export const LISTS_FOLDER = 'lists'
-export const LISTS_SCRIPT_PATH = '/lists.js'
-
-/** The page of a list, as a path in the bundle: the hidden host of the declaration. The script reads its list from the path it is served at. */
-export const listEntry = (id: string): string => `${LISTS_FOLDER}/${id}.html`
-
-const ENTRY_PATH = new RegExp(`^/${LISTS_FOLDER}/([a-z][a-z0-9-]*)\\.html$`)
-
-/** The list a page path (`location.pathname`) is the host of, or undefined for a path that is no list's. */
-export function listAt (pathname: string): WalletList | undefined {
-  const id = ENTRY_PATH.exec(pathname)?.[1]
-  return WALLET_LISTS.find((list) => list.id === id)
-}
-
-export const listDeclaration = (list: WalletList): AddressListIntegration => ({ type: 'address-list', id: list.id, name: list.name, hosting: 'page', entry: listEntry(list.id), icon: list.icon, codes: [list.code] })
+/** A list declares its path and runs nothing: the browser reads the path from this declaration, fills in the index, and derives through the person's Account and the coin's Crypto. */
+export const listDeclaration = (list: WalletList): AddressListIntegration => ({
+  type: 'address-list', id: list.id, name: list.name, hosting: 'data', icon: list.icon, codes: [list.code],
+  paths: [{ code: list.code, pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) }]
+})
 
 /** Every list as a declaration, in the order the manifest lists them. */
 export const LIST_DECLARATIONS: readonly AddressListIntegration[] = WALLET_LISTS.map(listDeclaration)

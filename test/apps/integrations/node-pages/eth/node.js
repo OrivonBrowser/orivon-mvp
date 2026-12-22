@@ -25,6 +25,35 @@ const REFUSE = '0x00000000000000000000000000000000000000f4'
 const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
 const DECLINE = '0x00000000000000000000000000000000000000f7'
+/** Addresses whose reading never ends, and whose reading tries to reach what a Worker has none of and answers with what it reached. */
+const SPIN = '0x00000000000000000000000000000000000000e3'
+const REACH = '0x00000000000000000000000000000000000000e4'
+const LEFT = '0x00000000000000000000000000000000000000e5'
+/** What a Worker of the browser's shared page may still name, in lower case: the language's own, timers, text, bytes and events. Anything else of the platform is a door to look at. */
+const EXPECTED = new Set(`globalThis parseInt parseFloat isNaN isFinite escape unescape eval encodeURI encodeURIComponent decodeURI decodeURIComponent undefined console constructor
+self window location navigator name origin isSecureContext crossOriginIsolated performance crypto scheduler trustedTypes fonts atob btoa setTimeout setInterval clearTimeout clearInterval queueMicrotask
+structuredClone createImageBitmap reportError requestAnimationFrame cancelAnimationFrame addEventListener removeEventListener dispatchEvent when orivonIntegration
+hardwareConcurrency deviceMemory userAgent userAgentData platform language languages onLine appVersion appName appCodeName product connection permissions mediaCapabilities globalPrivacyControl`.split(/\s+/))
+/** The whole body of a function of the platform: a script that only mentions the words, as this one does, is not one. */
+const NATIVE = /\{\s*\[native code\]\s*\}\s*$/
+/** The platform's own names a Worker still has, beyond the expected ones, `nothing` when none. */
+function left () {
+  const found = new Set()
+  for (const [scope, prefix] of [[self, ''], [navigator, 'navigator.']]) {
+    for (let holder = scope; holder !== null && holder !== Object.prototype; holder = Object.getPrototypeOf(holder)) {
+      for (const name of Object.getOwnPropertyNames(holder)) {
+        if (!/^[a-z]/.test(name) || name.startsWith('on') || EXPECTED.has(name)) continue
+        const { value, get } = Object.getOwnPropertyDescriptor(holder, name)
+        const code = get ?? value
+        if (code === undefined || (typeof code === 'function' && !NATIVE.test(Function.prototype.toString.call(code))) || (holder === self && typeof code !== 'function')) continue
+        found.add(`${prefix}${name}`)
+      }
+    }
+  }
+  // The list can be longer than the answer that carries the word, so the names go to the log and the answer says how many.
+  if (found.size > 0) console.warn(`left inside: ${[...found].sort().join(' ')}`)
+  return found.size === 0 ? 'nothing' : `${String(found.size)} names`
+}
 /** Addresses that make the node ask the browser for a balance of its own, with proof asked or not, and record what came back (`nodeState().asked`). */
 const ASK_WITH = '0x00000000000000000000000000000000000000f8'
 const ASK_ONLY = '0x00000000000000000000000000000000000000f9'
@@ -67,6 +96,23 @@ window.resetNodeState = () => { for (const each of Object.values(state)) each.le
 const told = (word) => `0x${Array.from(new TextEncoder().encode(word), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
 
 const refuse = (code, message) => Object.assign(new Error(message), { code })
+
+/** What of the network, storage and another Worker answered, as one word for each, or `nothing`. */
+async function reached () {
+  const tries = {
+    fetch: async () => await fetch('https://elsewhere.invalid/'),
+    idb: async () => indexedDB.open('probe'),
+    worker: async () => new Worker('worker.js')
+  }
+  const found = []
+  for (const [name, attempt] of Object.entries(tries)) {
+    try {
+      await attempt()
+      found.push(name)
+    } catch {}
+  }
+  return found.join(' ') || 'nothing'
+}
 
 function account (address) {
   if (typeof address !== 'string' || !ADDRESS.test(address)) throw refuse('invalid', 'not an address')
@@ -293,6 +339,9 @@ const readonly = {
         state.handed.push(Object.keys(context).sort())
         return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
+      case SPIN: for (;;) {}
+      case REACH: return told(await reached())
+      case LEFT: return told(left())
       case DECLINE: throw window.orivonIntegration.refusal('this address is declined')
       case REFUSE_SAYING: throw window.orivonIntegration.refusal('log: this address is declined', REFUSAL_WORDS)
       case LIMIT_SAYING: throw window.orivonIntegration.limit('log: this address is read too often', LIMIT_WORDS)

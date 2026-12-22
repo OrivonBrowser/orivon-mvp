@@ -21,13 +21,13 @@ import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
 import { formatsOf } from '../../standards/coins/index.js'
 import { CRYPTO_REQUIRES } from '../wallet/builtins.js'
 import { BTC_READ_CODE, ETH_READ_CODE } from '../wallet/net-reads.js'
-import { createIntegrationAddressList, ADDRESS_LIST_CODE, MAX_TEMPLATE } from '../wallet/integration-address-list.js'
+import { createIntegrationAddressList, declaredListCall, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
+import type { AddressListCall } from '../wallet/integration-address-list.js'
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
 import { conformanceFailed, listNotDeclared, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { accountOnTheFly, keysOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
-import type { CarriedChecks } from './carried-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { CheckNetworks } from './node-hosting.js'
 
@@ -161,26 +161,17 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
 }
 
 /**
- * What a Crypto or an Address list the build carries is held to with no host. A Crypto is held to what its host path reads without a host: the module of each code and the coin's test driver must be in this build.
- * An Address list is pinned under the description the build declares for each of its codes, held to the same bounds as an answer from its page, to the coin's keys and to the lists the wallet offers already.
- * A code the build declares no description for is refused, never pinned blind.
+ * What an Address list hosted as `data` is held to, with no host: the path its declaration names for each of its codes, held to the bounds of an answer
+ * from a page, to the coin's keys and to the lists the wallet offers already, and pinned. A code the declaration names no path for is refused, never pinned blind.
  */
-function checkCarried (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps, carried: CarriedChecks): Outcome {
-  if (declaration.type === 'crypto') {
-    for (const code of declaration.codes) {
-      if (deps.registry.lookup(code) === null || CRYPTO_REQUIRES[code] === undefined || !Object.hasOwn(CONFORMANCE_DRIVERS, code)) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
-    }
-    return { report: undefined }
-  }
+async function checkDeclaredList (declaration: AddressListIntegration, call: AddressListCall, deps: ConformanceDeps): Promise<Outcome> {
   const pins: Record<string, string> = {}
   for (const code of declaration.codes) {
-    const answer = carried.describe(declaration.id, code)
-    if (answer === undefined) return { refusal: listNotDeclared(declaration.name, code) }
-    if (answer.kind === 'derivation' && answer.pathTemplate.length > MAX_TEMPLATE) return { refusal: listUnusable(declaration.name, code, 'is longer than a path may be') }
-    if (answer.kind === 'derivation' && answer.format !== undefined && !formatsOf(code).includes(answer.format)) return { refusal: listUnusable(declaration.name, code, 'names a spelling of the key the coin does not have') }
-    const described: AddressListInfo = answer.kind === 'fixed'
-      ? { id: declaration.id, code, label: declaration.name, kind: 'fixed' }
-      : { id: declaration.id, code, label: declaration.name, kind: 'derivation', pathTemplate: answer.pathTemplate, ...(answer.format === undefined ? {} : { format: answer.format }) }
+    const path = declaration.paths?.find((each) => each.code === code)
+    if (path === undefined) return { refusal: listNotDeclared(declaration.name, code) }
+    if (path.format !== undefined && !formatsOf(code).includes(path.format)) return { refusal: listUnusable(declaration.name, code, 'names a spelling of the key the coin does not have') }
+    const described = await createIntegrationAddressList({ id: declaration.id, code, label: declaration.name, formats: formatsOf(code), call, strike: () => undefined }).describe()
+    if (described === undefined) return { refusal: listUnusable(declaration.name, code, 'does not follow the standard') }
     const fit = listFit(declaration, code, described, deps)
     if ('refusal' in fit) return fit
     pins[code] = fit.pin
@@ -188,13 +179,24 @@ function checkCarried (declaration: CryptoIntegration | AddressListIntegration, 
   return { report: undefined, lists: pins }
 }
 
+/** A Crypto the build carries is held to what its host path reads without a host: the module of each code and the coin's test driver must be in this build. */
+function checkCarriedCrypto (declaration: CryptoIntegration, deps: ConformanceDeps): Outcome {
+  for (const code of declaration.codes) {
+    if (deps.registry.lookup(code) === null || CRYPTO_REQUIRES[code] === undefined || !Object.hasOwn(CONFORMANCE_DRIVERS, code)) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
+  }
+  return { report: undefined }
+}
+
 /**
- * A Crypto or an Address list tested through its host: the host is started over the pinned bundle with no network and no grant, the
- * checks go through its channel, and the host is ended before the answer, whatever the answer is. One the build carries starts no host (`checkCarried`).
+ * A Crypto, or an Address list hosted as a page, is tested through its host: the host is started over the pinned bundle with no network and no grant, the
+ * checks go through its channel, and the host is ended before the answer, whatever the answer is. An Address list hosted as `data` starts none (`checkDeclaredList`),
+ * and neither does a Crypto the build carries (`checkCarriedCrypto`).
  */
 export async function checkWalletCode (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps): Promise<Outcome> {
   const { name } = declaration
-  if (deps.carriedChecks !== undefined) return checkCarried(declaration, deps, deps.carriedChecks)
+  const declared = declaredListCall(declaration)
+  if (declaration.type === 'address-list' && declared !== undefined) return await checkDeclaredList(declaration, declared, deps)
+  if (declaration.type === 'crypto' && deps.carried === true) return checkCarriedCrypto(declaration, deps)
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration, checkNetworksOf(declaration))
   if (!started.ok) return { refusal: nodeNotStarted(name, started.reason) }

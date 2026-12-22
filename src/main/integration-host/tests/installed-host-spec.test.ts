@@ -13,6 +13,7 @@ import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
 import { partitionOfKind, partitionsOfKind } from '../host-partition.js'
 import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec, libraryLinks } from '../installed-host-spec.js'
+import { IDLE_MS, SHORT_IDLE_MS } from '../../../integrations/lifetime.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
@@ -39,6 +40,7 @@ describe('installedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: true,
+      idleMs: IDLE_MS,
       provides: {},
       tunnel: false,
       entryUrl: `${ORIGIN}/node.html`,
@@ -167,6 +169,7 @@ describe('installedHostSpec for an AI agent', () => {
       egress: false,
       provides: {},
       tunnel: false,
+      idleMs: IDLE_MS,
       agent: true,
       entryUrl: `${ORIGIN}/agent.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
@@ -396,6 +399,7 @@ describe('installedHostSpec for a component', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      idleMs: SHORT_IDLE_MS,
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },

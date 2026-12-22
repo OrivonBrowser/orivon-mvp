@@ -7,6 +7,7 @@ import { contentCid } from '../../broker/policy/pin.js'
 import { integrationPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration, ProtocolIntegration } from '../../contracts/index.js'
+import { idleMsFor } from '../../integrations/lifetime.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import { reachesNode } from './declared-sockets.js'
 import type { FirstManifestApp } from '../../loader/index.js'
@@ -15,8 +16,7 @@ import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integ
 import type { PageTracker } from '../children/page-tracker.js'
 import type { HostSpec } from '../integration-host/host-pool.js'
 import type { CodeProvider } from '../standards/standard-router.js'
-import { checkDeclaration } from './install-plan.js'
-import type { DeclarationContext } from './install-plan.js'
+import { checkDeclaration, type DeclarationContext } from './install-plan.js'
 import type { Refusal } from './install-refusals.js'
 import { protocolSummaryOf } from './protocol-on-the-fly.js'
 import type { ScoreLevel } from './catalogue-service.js'
@@ -279,7 +279,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       allowedInPrivate: true,
       background: false,
       egress: false,
-      tunnel: false,
+      tunnel: false, idleMs: idleMsFor(declaration),
       provides: deps.provides(declaration),
       entryUrl: `${origin}${entry}`,
       source: { storage: deps.bundles.bundleStorageFor(origin), bundleHash: pinned.bundleHash }

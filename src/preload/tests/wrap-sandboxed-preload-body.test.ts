@@ -57,6 +57,9 @@ describe('wrapSandboxedPreloadBody', () => {
     const rendered = (plugin.renderChunk as (code: string, chunk: unknown, options: unknown) => { code: string, map: null })
       .call({}, REDECLARING_CHUNK, { name: 'integration-host' }, {})
     expect(() => compileFunction(rendered.code, SANDBOXED_PRELOAD_PARAMS)).not.toThrow()
+    const component = (plugin.renderChunk as (code: string, chunk: unknown, options: unknown) => { code: string, map: null })
+      .call({}, REDECLARING_CHUNK, { name: 'integration-component-host' }, {})
+    expect(() => compileFunction(component.code, SANDBOXED_PRELOAD_PARAMS)).not.toThrow()
   })
 
   it('leaves every other preload\'s chunk untouched', () => {

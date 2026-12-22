@@ -22,7 +22,8 @@ import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworksView, No
 export interface ProcessMetric {
   readonly pid: number
   readonly serviceName: string | undefined
-  readonly memoryKb: number
+  /** The process's own memory; undefined until it was read once. */
+  readonly memoryKb: number | undefined
   /** Percent of one core since the last reading; undefined when this is a first one. */
   readonly cpuPercent: number | undefined
 }
@@ -131,7 +132,7 @@ function processFactsOf (info: ProcessInfo | undefined, serviceName: string | un
   const metric = (info.pid === undefined ? undefined : metrics.find((candidate) => candidate.pid === info.pid)) ?? (info.pid === undefined ? serviceName === undefined ? undefined : metrics.find((candidate) => candidate.serviceName === serviceName) : undefined)
   return {
     startedAt: info.startedAt,
-    ...(metric === undefined ? {} : { memoryKb: metric.memoryKb }),
+    ...(metric?.memoryKb === undefined ? {} : { memoryKb: metric.memoryKb }),
     ...(metric?.cpuPercent === undefined ? {} : { cpuPercent: metric.cpuPercent })
   }
 }

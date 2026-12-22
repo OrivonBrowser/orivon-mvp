@@ -14,9 +14,11 @@ How long a hosted integration's host lives, and when the browser stops asking it
   the browser starts, once the standards' providers exist, with or without a tab of its site, one after the other. Its host is
   never the one the pool puts to sleep to make room; when the cap leaves no room the integration shows as needing setup, with that
   reason, and the browser goes on.
-- **Any other integration starts on its first call and sleeps after ten minutes without one.** The idle time counts from the last
-  call, so a call moves the moment back. The next call starts a fresh host; nothing about the first one is kept but what the
-  integration stored in its own session.
+- **Any other integration starts on its first call and sleeps once it goes unused.** After one minute when a start has nothing to
+  win back, which the declaration says and no id does: no `capabilities`, not a tunnel, no `runner`, no `panel`. After ten otherwise
+  (*provisional*, both: a measured start time would settle them). The idle time counts from the last call, and from its answer: a
+  host answering a call is never put to sleep for idleness, however long the call takes. The next call starts a fresh host; nothing
+  about the first one is kept but what the integration stored in its own session.
 - **The browser quits with its last window, as it does today.** A host is an offscreen view, not a window, so it never keeps the
   process alive; there is no tray icon and no resident process, and every host exits with the browser. On macOS the process stays
   resident when the last window closes outside a private session, as it already does for every other part of the browser, and a

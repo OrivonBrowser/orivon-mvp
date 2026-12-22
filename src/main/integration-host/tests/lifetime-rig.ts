@@ -3,6 +3,8 @@ import { vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createStrikes } from '../../../integrations/strikes.js'
 import type { AcquireResult, HostEvent, HostPool, HostSpec } from '../host-pool.js'
+import { createCallsInFlight } from '../calls-in-flight.js'
+import type { CallsInFlight } from '../calls-in-flight.js'
 import { createLifetimeManager } from '../lifetime-manager.js'
 import type { LifetimeManager } from '../lifetime-manager.js'
 
@@ -10,11 +12,12 @@ export const ORIGIN = 'https://offer.example'
 export const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id)!
 export const IDLE = 1_000
 
-export function specOf (id: string, background = false): HostSpec {
-  return { principal: principalOf(id), origin: ORIGIN, declarationId: id, kind: 'installed', allowedInPrivate: true, background, egress: false, tunnel: false, entryUrl: `${ORIGIN}/${id}.html`, source: { storage: undefined as never, bundleHash: 'h' } }
+export function specOf (id: string, background = false, idleMs?: number): HostSpec {
+  return { ...(idleMs === undefined ? {} : { idleMs }), principal: principalOf(id), origin: ORIGIN, declarationId: id, kind: 'installed', allowedInPrivate: true, background, egress: false, tunnel: false, entryUrl: `${ORIGIN}/${id}.html`, source: { storage: undefined as never, bundleHash: 'h' } }
 }
 
 export interface Rig {
+  readonly calls: CallsInFlight
   readonly manager: LifetimeManager
   readonly pool: Pick<HostPool, 'acquire' | 'sleep'> & { readonly acquired: string[], readonly slept: string[] }
   readonly time: { at: number }
@@ -30,7 +33,7 @@ export interface Rig {
   readonly background: Set<string>
 }
 
-export function rig (options: { backgrounds?: string[], refuse?: Record<string, AcquireResult>, installed?: string[], busy?: (principal: string) => boolean } = {}): Rig {
+export function rig (options: { backgrounds?: string[], refuse?: Record<string, AcquireResult>, installed?: string[], busy?: (principal: string) => boolean, idleOf?: Record<string, number>, noIdleMs?: boolean } = {}): Rig {
   const time = { at: 100_000 }
   const timers: Rig['timers'] = []
   const logs: string[] = []
@@ -38,6 +41,7 @@ export function rig (options: { backgrounds?: string[], refuse?: Record<string, 
   const slept: string[] = []
   const background = new Set(options.backgrounds ?? [])
   const alive = new Set<string>()
+  const calls = createCallsInFlight(() => time.at)
   const pool: Rig['pool'] = {
     acquired,
     slept,
@@ -56,13 +60,14 @@ export function rig (options: { backgrounds?: string[], refuse?: Record<string, 
     live: (principal) => alive.has(principal),
     specOf: (principal) => {
       const id = installed.find((candidate) => principalOf(candidate) === principal)
-      return id === undefined ? null : specOf(id, background.has(id))
+      return id === undefined ? null : specOf(id, background.has(id), options.idleOf?.[id])
     },
     installed: () => installed.map(principalOf),
     ...(options.busy === undefined ? {} : { busy: options.busy }),
     strikes: createStrikes({ now: () => time.at }),
     nameOf: (principal) => principal === principalOf('a') || principal === principalOf('b') ? 'Feed node' : undefined,
-    idleMs: IDLE,
+    ...(options.noIdleMs === true ? {} : { idleMs: IDLE }),
+    calls,
     now: () => time.at,
     setTimer: (run, ms) => {
       const timer = { at: time.at + ms, run, cancelled: false }
@@ -74,6 +79,7 @@ export function rig (options: { backgrounds?: string[], refuse?: Record<string, 
   const changes: string[] = []
   manager.onChange((principal) => { changes.push(principal) })
   return {
+    calls,
     manager,
     pool,
     time,

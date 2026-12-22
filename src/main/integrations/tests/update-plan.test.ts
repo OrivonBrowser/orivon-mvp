@@ -282,3 +282,26 @@ describe('the question for an update', () => {
     expect(describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items, asks: false }).question.message).toBe(`${ORIGIN} has a new version of these integrations.`)
   })
 })
+
+describe('an Address list that moves from a page to data, as a version already installed meets its next one', () => {
+  const page: Integration = { type: 'address-list', id: 'mine', name: 'My accounts', entry: 'list.html', codes: ['ETH_0_1'] }
+  const data: Integration = { type: 'address-list', id: 'mine', name: 'My accounts', hosting: 'data', codes: ['ETH_0_1'], paths: [{ code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }] }
+
+  it('asks the person nothing more: the reload applies it, under the same row', async () => {
+    const made = createRig({ site: { integrations: [page], files: { 'list.html': '<!doctype html><title>list</title>' } } })
+    rigs.push(made)
+    // The hosted list answers the path the data one then declares.
+    const nodes: NodeHosting = {
+      start: async (): Promise<StartedNode> => ({ ok: true, invokeFor: () => async (fn) => { if (fn === 'describe') return { kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }; throw Object.assign(new Error('no'), { code: 'invalid' }) }, end: async () => {} })
+    }
+    const installed = await createInstallRunner({ ...made.deps, nodes }).install({ hintedUrl: ORIGIN })
+    expect(installed, JSON.stringify(installed)).toMatchObject({ outcome: 'installed' })
+    made.serve({ integrations: [data] })
+    const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
+    if (!read.ok) throw new Error(read.refusal.words)
+    const update = planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
+    expect(update.items.map((item) => [item.id, item.kind])).toEqual([[`${ORIGIN}#mine`, 'moved']])
+    expect(update.asks).toBe(false)
+    expect(update.refusals).toEqual([])
+  })
+})

@@ -5,12 +5,12 @@ import type { ClientFactory, Helios } from './light-client/client-factories.js'
 import { glueOf, startGnosisClient } from './light-client/gnosis-build.js'
 import type { Glue } from './light-client/gnosis-build.js'
 import { GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH } from './declaration.js'
+import { loadedOnce, pageWasm } from './page-wasm.js'
+import type { WasmLoad } from './page-wasm.js'
 
 /** What a test replaces: how the glue is imported, how the WebAssembly is read and compiled. */
-export interface GnosisLoad {
+export interface GnosisLoad extends WasmLoad {
   readonly importGlue?: (url: string) => Promise<unknown>
-  readonly readWasm?: (url: string) => Promise<ArrayBuffer>
-  readonly compile?: (bytes: ArrayBuffer) => Promise<WebAssembly.Module>
 }
 
 /**
@@ -19,24 +19,11 @@ export interface GnosisLoad {
  */
 export function pageGnosisFactory (fetch: (url: string) => Promise<Response>, load: GnosisLoad = {}): ClientFactory {
   const importGlue = load.importGlue ?? (async (url: string) => await import(/* @vite-ignore */ url) as unknown)
-  const readWasm = load.readWasm ?? (async (url: string) => {
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`the Gnosis Chain light client's ${url.slice(url.lastIndexOf('/') + 1)} could not be read (${String(response.status)})`)
-    return await response.arrayBuffer()
+  const wasm = pageWasm(fetch, 'the Gnosis Chain light client', load)
+  const glue = loadedOnce(async (): Promise<Glue> => {
+    const loaded = glueOf(await importGlue(GNOSIS_GLUE_PATH))
+    loaded.initSync({ module: await wasm(GNOSIS_WASM_PATH) })
+    return loaded
   })
-  const compile = load.compile ?? (async (bytes: ArrayBuffer) => await WebAssembly.compile(bytes))
-  let loaded: Promise<Glue> | undefined
-  const load1 = async (): Promise<Glue> => {
-    const glue = glueOf(await importGlue(GNOSIS_GLUE_PATH))
-    glue.initSync({ module: await compile(await readWasm(GNOSIS_WASM_PATH)) })
-    return glue
-  }
-  return async (options): Promise<Helios> => {
-    if (loaded === undefined) {
-      const made = load1()
-      loaded = made
-      made.catch(() => { if (loaded === made) loaded = undefined })
-    }
-    return startGnosisClient(await loaded, options)
-  }
+  return async (options): Promise<Helios> => startGnosisClient(await glue(), options)
 }

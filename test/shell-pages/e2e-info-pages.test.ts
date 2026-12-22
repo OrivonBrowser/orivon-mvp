@@ -211,6 +211,9 @@ it('lists the processes with memory, sorts them, ends a tab\'s process and goes 
       return names.includes('Tab: Page /one') && names.includes('Tab: Page /two') && names.includes('Browser')
     })).toBe(true)
     expect(await tasks.locator('h1').textContent()).toBe('Task manager')
+    // The page says what its memory figure is on this system, and a hidden host is named by what it is, never by its address.
+    expect(await tasks.locator('.intro').textContent()).toMatch(/Memory (is what each process holds|includes what processes have in common)/)
+    expect((await taskNames(tasks)).filter((name) => /\.invalid|\.orivon\.eth/u.test(name))).toEqual([])
 
     // A tab row has a memory figure and a process number; the footer adds them up.
     const one = taskRow(tasks, 'Tab: Page /one')
