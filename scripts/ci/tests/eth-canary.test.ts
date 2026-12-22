@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SETTINGS, UTC, busyShare, changesSystem, chosenSettings, clockCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, waitForQuiet, wakesOnRestore, wakesOnSet, zoneCommands } from '../eth-canary.mjs'
+import { SETTINGS, UTC, busyShare, changesSystem, chosenSettings, clockCommands, clockMoveCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, waitForQuiet, wakesOnRestore, wakesOnSet, zoneCommands } from '../eth-canary.mjs'
 import { siteTarget } from '../eth-canary-packaged.mjs'
 
 const AT = Date.UTC(2027, 0, 2, 3, 4, 5)
@@ -13,6 +13,10 @@ describe('the eth canary\'s settings', () => {
     expect(clockCommands('linux', AT).at(-1)).toEqual(['sudo', ['date', '-u', '-s', `@${String(AT / 1000)}.000`]])
     expect(clockCommands('darwin', AT).at(-1)).toEqual(['sudo', ['date', '-u', '010203042027.05']])
     expect(clockCommands('win32', AT).at(-1)?.[1]?.at(-1)).toContain(`FromUnixTimeMilliseconds(${String(AT)})`)
+  })
+
+  it('moves a Windows clock from its own reading', () => {
+    expect(clockMoveCommands(18_000.4)[0]?.[1]?.at(-1)).toContain('Set-Date -Adjust ([TimeSpan]::FromMilliseconds(18000))')
   })
 
   it('names the zone each system knows', () => {

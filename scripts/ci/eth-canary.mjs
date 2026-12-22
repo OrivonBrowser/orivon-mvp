@@ -90,6 +90,12 @@ export function clockCommands (platform, epochMs) {
   ]
 }
 
+/**
+ * Moves a Windows clock by `ms` from where it is. PowerShell can take many seconds to start on a busy runner, and a
+ * time worked out before it did is that much stale when set; a move from the clock's own reading is not.
+ */
+export const clockMoveCommands = (ms) => [powershell(`Set-Date -Adjust ([TimeSpan]::FromMilliseconds(${String(Math.round(ms))})) | Out-Null`)]
+
 /** The commands that hand the clock back to network time. */
 export function clockRestoreCommands (platform) {
   if (platform === 'linux') return [['sudo', ['sh', '-c', 'systemctl start chrony 2>/dev/null; timedatectl set-ntp true']]]
@@ -247,6 +253,7 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
       // Stopping a time service can take many seconds, so the time to set is read after it.
       run(clockCommands(platform, 0).slice(0, -1))
       run(clockCommands(platform, trueNow() + setting.clockSeconds * 1000).slice(-1))
+      if (platform === 'win32' && !clockHeld([offBy()])) run(clockMoveCommands(-offBy()))
       row.clockOffByMs = [offBy()]
     }
     if (platform === 'win32' && (owed.calm || wakesOnSet(setting))) {
