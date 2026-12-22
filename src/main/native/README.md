@@ -1,0 +1,22 @@
+# main/native
+
+The programs an integration's declaration names (`capabilities.native`), started and held for its page host. Nothing here names a program, an integration or a package.
+
+| File | What |
+|---|---|
+| `find-program.ts`, `executable-format.ts` | the file: looked for in the declared folders and the search path, judged at each start |
+| `refuse-while.ts` | what stops a start: a file, a folder or a registry key that is there |
+| `command-line.ts` | what a connect asks, held to the declared commands and slots |
+| `child-env.ts`, `start-program.ts`, `process-kill.ts` | the environment, the start with no shell, the end of the whole process tree |
+| `native-connection.ts` | a running program's lines, input and end |
+| `native-door.ts` | what one host may do; the grant and the declaration are asked at each start and again when either moves |
+| `report.ts` | what a bug report states |
+
+**May depend on:** `broker/` (errors, policy), `contracts/`. **Never imports:** Electron, `packages/`, any integration.
+
+## Design notes
+
+- A program is judged by the file it leads to now, and started by that file's real path; nothing is remembered between starts, so a link moved since the last one is judged again.
+- On Windows Node reports no owner and no access list, so a file there is judged by its header alone.
+- A program that detaches a child into a group of its own escapes the end of the tree.
+- The working folder is a fresh private one, removed once the program is gone, and so are the files of `file` slots.

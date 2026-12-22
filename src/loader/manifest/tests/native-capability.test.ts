@@ -68,7 +68,10 @@ describe('capabilities.native', () => {
     ['a slot no command declares', withProgram({ commands: { run: ['{other}'] } })],
     ['a slot of an unknown kind', withProgram({ slots: { model: 'shell', config: 'file' } })],
     ['an env name with an equals sign', withProgram({ env: ['A=B'] })],
-    ['an empty refusal path', withProgram({ refuseWhile: [''] })]
+    ['an empty refusal path', withProgram({ refuseWhile: [''] })],
+    ['a relative refusal path', withProgram({ refuseWhile: ['relative'] })],
+    ['an empty list of places', withProgram({ places: [] })],
+    ['a name with a capital', withProgram({ name: 'Upper' })]
   ])('refuses %s', (_what, native) => {
     expect(asNode(native)).toContain('integrations[0].capabilities.native')
   })

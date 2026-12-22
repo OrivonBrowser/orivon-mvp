@@ -453,7 +453,7 @@ function readIdCapability (raw: unknown, path: string): IdCapability {
 
 /** Who the `capabilities` are read for: a site's manifest, or an integration's declaration (`./integration-capabilities.ts`). */
 export interface CapabilitiesReader {
-  /** Whether the reader is an integration's declaration. Only an integration may declare `net.tcp.router` and `native`: a site has no door that opens a port on the router or starts a program. Omitted, it is a site's. */
+  /** Whether the reader is an integration's declaration. Only an integration may declare `net.tcp.router` or `native`: a site has no door that opens a port on the router or runs a program. Omitted, it is a site's. */
   readonly integration?: boolean
 }
 
@@ -490,6 +490,9 @@ export function readCapabilities (raw: unknown, path: string, reader: Capabiliti
   if (protocols !== undefined) result.protocols = protocols
   if (reader.integration !== true && result.net?.tcp?.router !== undefined) {
     reject(`${path}.net.tcp.router is refused: only an integration's declaration may name router ports, and a site's manifest declares none`)
+  }
+  if (reader.integration !== true && result.native !== undefined) {
+    reject(`${path}.native is refused: only an integration's declaration may name programs, and a site's manifest declares none`)
   }
   return result
 }

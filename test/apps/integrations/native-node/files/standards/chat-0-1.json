@@ -1,0 +1,114 @@
+{
+  "format": "orivon-standard/1",
+  "code": "NATIVE_CHAT_0_1@native.eth",
+  "kind": "network-node",
+  "nodeKind": "model",
+  "title": "Native chat",
+  "waitWords": "Asking the program",
+  "description": "Answers through a program on this computer. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "chat": {
+      "words": "Answer with a model",
+      "risk": 2,
+      "section": "read",
+      "learns": "the text you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "say": {
+      "group": "chat",
+      "args": [
+        {
+          "name": "text",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    },
+    "ask": {
+      "group": "chat",
+      "args": [
+        {
+          "name": "command",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        },
+        {
+          "name": "word",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        },
+        {
+          "name": "file",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    },
+    "start": {
+      "group": "chat",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    },
+    "stop": {
+      "group": "chat",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "say echoes through a program; ask fills a command's slots; start and stop hold one; when the browser refuses, each answers the words refused: and the code.",
+    "vectors": []
+  }
+}

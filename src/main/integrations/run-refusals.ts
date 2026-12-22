@@ -24,6 +24,7 @@ export type RunRefusalCode =
   | 'gateway-declaration'
   | 'component-stream'
   | 'account-transport'
+  | 'not-a-model'
   | 'node-unchecked'
   | 'node-not-started'
   | 'node-not-stopped'

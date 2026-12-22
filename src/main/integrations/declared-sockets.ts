@@ -24,6 +24,19 @@ export function declaresListener (declaration: Pick<Integration, 'capabilities'>
   return (listen?.local?.length ?? 0) + (listen?.network?.length ?? 0) > 0
 }
 
+/**
+ * Whether a declaration names a program to run (`capabilities.native`). A program is a way out that no route of the browser holds: it opens its own
+ * connections, on this computer's own route, so the declaration has one route and answers no call that serves a tunnel.
+ */
+export function runsPrograms (declaration: Pick<Integration, 'capabilities'>): boolean {
+  return (declaration.capabilities?.native?.programs.length ?? 0) > 0
+}
+
+/** Whether a declaration's page can have only one copy, on one route: it listens on a port, or runs a program. */
+export function hasOneRoute (declaration: Pick<Integration, 'capabilities'>): boolean {
+  return declaresListener(declaration) || runsPrograms(declaration)
+}
+
 /** Whether a declaration lists a tcp connect to a loopback address (`localhost`, `127.0.0.1`, `[::1]`), at any port: its page talks to a program on this computer. */
 function connectsToLoopback (declaration: Pick<Integration, 'capabilities'>): boolean {
   for (const pattern of declaration.capabilities?.net?.tcp?.connect ?? []) {

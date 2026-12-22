@@ -134,6 +134,8 @@ export interface IntegrationHostsReading {
   readonly lastSlept?: HostSleepReading
   /** What the browser still owes the hosts when it retires what it kept for a site (a Delete, a clear): the hosts that have not heard a retirement and the retired spaces owed to them one by one, as counts. */
   readonly owes: ForgetOwedReading
+  /** The programs integrations have asked to run since the browser started: each by the name its declaration gives, how many run now, and why the last refused start was refused. */
+  readonly programs?: ReadonlyArray<{ readonly program: string, readonly running: number, readonly refused?: string }>
 }
 
 /** A host put to sleep for want of memory: its kind, the machine's free memory and the line it counts as short under, in MB, at that moment. */
@@ -395,7 +397,8 @@ function integrationHostsStated (reading: IntegrationHostsReading): IntegrationH
   return {
     hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route })),
     ...(lastSlept === undefined ? {} : { lastSlept: { kind: lastSlept.kind, freeMb: lastSlept.freeMb, lineMb: lastSlept.lineMb } }),
-    owes: forgetOwedStated(reading.owes)
+    owes: forgetOwedStated(reading.owes),
+    ...(reading.programs === undefined || reading.programs.length === 0 ? {} : { programs: reading.programs.map(({ program, running, refused }) => ({ program, running, ...(refused === undefined ? {} : { refused }) })) })
   }
 }
 
