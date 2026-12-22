@@ -220,7 +220,7 @@ it('the person turns off a listed app\'s permission: the running worker stops, t
 
       const { settings, card } = await openAppCard(app, chrome, origin)
       const row = await bareRow(card)
-      check(`the app's card in Settings shows the row on, and says where it comes from (${JSON.stringify(row)})`, row.on && row.note.includes('Granted by Orivon\'s list of known developers'))
+      check(`the app's panel in Settings shows the row on, and says where it comes from (${JSON.stringify(row)})`, row.on && row.note.includes('Granted by Orivon\'s list of known developers'))
       await flipBareRow(card, false)
       const closed = await waitForFact(app, url, 'closed') as { ok: boolean, error?: { code?: string } }
       check(`the running worker's closed rejects revoked (${JSON.stringify(closed)})`, !closed.ok && closed.error?.code === 'revoked')

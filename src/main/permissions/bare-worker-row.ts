@@ -1,4 +1,4 @@
-// The `bare.worker` row of the site's permissions, in the key popup and the apps card of Settings. The kind is not one the
+// The `bare.worker` row of the site's permissions, in the key popup and the Web3sites list of Settings. The kind is not one the
 // ordinary rows can carry: no prompt or switch ever grants it (`../consent/bare-worker-consent.ts` decides it by the
 // origin), so the row builders leave it out and this adds it:
 //   - an origin whose key is on the allow-list shows it granted, with a note saying where the grant comes from, and a switch

@@ -15,6 +15,7 @@ import { answerAccepting, answerQuestion, stubNativeDialogs, waitQuestion } from
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, closeElectronApp, shellWindowCount, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
 import { pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
 
 const APP_DIR = join(process.cwd(), 'test', 'apps', 'bare-echo')
@@ -353,13 +354,13 @@ export function onlyWorker (reading: BareReading): { kind: string, key: string |
 
 // ---- The permissions ----
 
-/** Opens Settings, Apps, and answers the app's card there, once it lists the app. */
+/** Opens Settings, Web3sites, and answers the app's row there with its panel open, once it lists the app. */
 export async function openAppCard (app: ElectronApplication, chrome: Page, origin: string): Promise<{ settings: Page, card: ReturnType<Page['locator']> }> {
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
-  expect(await waitFor(() => app.windows().some((page) => page.url().startsWith('orivon://settings') && !page.isClosed()))).toBe(true)
-  const settings = app.windows().find((page) => page.url().startsWith('orivon://settings') && !page.isClosed()) as Page
-  const card = settings.locator(`.app-card[data-origin="${origin}"]`)
+  const settings = await openSettings(app, chrome, '/apps')
+  const card = settings.locator(`.w3s-site[data-origin="${origin}"]`)
   await card.waitFor({ timeout: 20_000 })
+  await card.locator('.w3s-toggle').click()
+  await card.locator('.w3s-panel').waitFor({ timeout: 20_000 })
   return { settings, card }
 }
 
