@@ -93,6 +93,8 @@ interface Files {
 interface Result {
   readonly setting: string
   seen?: Record<string, unknown>
+  /** Orivon's own names for its processes, for what measures them from outside (eth-canary-weak.mjs). */
+  processes?: Array<{ pid: number, name: string }>
   readonly sites: Array<{ name: string, attempts: Attempt[] }>
   readonly settings: Array<{ state: string, checkpoint: string }>
   readonly log: string[]
@@ -347,6 +349,10 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
         // The evidence's log lines were printed as they came.
         console.log(`[eth live] ${SETTING} ${site.name} try ${String(attempt)}: ${JSON.stringify({ ...tried, evidence: tried.evidence && { ...tried.evidence, log: undefined } })}`)
         if (!tried.ok) failed.push(site)
+        result.processes = await app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().flatMap(({ pid, serviceName, name }) => {
+          const known = name ?? serviceName
+          return known === undefined ? [] : [{ pid, name: known }]
+        })).catch(() => [])
         await save()
       }
       waiting = failed
