@@ -9,7 +9,6 @@ import type { MeterRow, MeterStorage } from '../../../broker/grants/meter-storag
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { topLevel } from '../../../standards/call-context.js'
 import { createOfficialRegistry } from '../../../standards/official/index.js'
-import { CLAUDE_METER_OVERHEAD } from '../claude-code/limits.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
 
@@ -23,6 +22,9 @@ const memory = <Row>() => {
   const files = new Map<string, readonly Row[]>()
   return { read: (principal: string) => files.get(principal), write: (principal: string, rows: readonly Row[]) => { files.set(principal, rows) }, delete: (principal: string) => { files.delete(principal) }, listPrincipals: () => [...files.keys()] }
 }
+
+/** The overhead of a provider that adds its own prompt and tool listings to each request. */
+const METER_OVERHEAD = 7_000
 
 /** The browser half over the official module, with a budget no call here can spend, and one provider that sends one item and waits to be cancelled. */
 function build (overhead?: number, reply: () => AsyncGenerator<unknown, unknown> = async function * () { yield { type: 'text', text: 'a' }; await new Promise(() => {}) }) {
@@ -84,9 +86,9 @@ describe('a call of LLM_0_1 that ends with no report', () => {
   it('counts what the provider adds to every call besides, and the Claude Code provider adds its own', async () => {
     const request = asking(user(text('look')), call, result(text('the page'), picture(100)))
     const plain = await build().counted(request)
-    const claude = await build(CLAUDE_METER_OVERHEAD).counted(request)
-    expect(claude - plain).toBe(CLAUDE_METER_OVERHEAD)
-    expect(claude).toBeGreaterThanOrEqual(PER_PICTURE + CLAUDE_METER_OVERHEAD + 1)
+    const claude = await build(METER_OVERHEAD).counted(request)
+    expect(claude - plain).toBe(METER_OVERHEAD)
+    expect(claude).toBeGreaterThanOrEqual(PER_PICTURE + METER_OVERHEAD + 1)
   })
 })
 

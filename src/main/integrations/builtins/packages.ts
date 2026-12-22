@@ -54,9 +54,6 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   }
 ]
 
-/** The rows of a model connection the person made: `builtin:model-<12 hex>`, each a package of its own, named by its id. */
-const MODEL_ROW = /^builtin:(model-[a-f0-9]{12})$/
-
 type Described = Pick<NewBuiltIn, 'id' | 'name'> & { readonly placeholder?: true, readonly engine?: true, readonly icon?: string }
 
 /** The rows that are no integration of their own, and so no package's member: a stand-in of the load order, the engine row of a group, the rows that make a link scheme ask each time or send its links to the system. */
@@ -68,19 +65,12 @@ const BY_ROW: ReadonlyMap<string, readonly BuiltinPackage[]> = (() => {
   return held
 })()
 
-/** The package a model connection's row makes, which has the row's own name for its title. */
-export function modelPackageOf (row: Described): BuiltinPackage | undefined {
-  const id = MODEL_ROW.exec(row.id)?.[1]
-  return id === undefined ? undefined : { name: `orivon.${id}`, title: row.name, ...(row.icon === undefined ? {} : { mark: row.icon }), rows: [row.id] }
-}
-
 /** Every package that holds the row `row`: none for a row that is no integration of its own, one for any other. A test holds the build's rows to that. */
 export function packagesHolding (row: Described): readonly BuiltinPackage[] {
   if (isNoPackageRow(row)) return []
   const listed = BY_ROW.get(row.id) ?? []
   const prefixed = BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined && row.id.startsWith(each.rowPrefix))
-  const model = modelPackageOf(row)
-  return [...listed, ...prefixed, ...(model === undefined ? [] : [model])]
+  return [...listed, ...prefixed]
 }
 
 /** The name of the package that holds the row `row`, or undefined when it holds none. */
@@ -89,5 +79,5 @@ export const packageNameOfRow = (row: Described): string | undefined => packages
 /** The built-in package named `name`, or undefined for a name no built-in package holds. */
 export const builtinPackageNamed = (name: string): BuiltinPackage | undefined => BUILTIN_PACKAGES.find((each) => each.name === name)
 
-/** The order a package stands in: the shelf's, then the connections the person made. */
+/** The order the packages stand in on the shelf. */
 export const BUILTIN_ORDER: readonly string[] = BUILTIN_PACKAGES.map((each) => each.name)

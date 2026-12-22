@@ -27,8 +27,6 @@ const MAY_START_PROGRAMS = [
   'os/default-browser-runner.ts', // the system's tool that sets the default browser
   'os/linux-link-handler.ts', // the system's tool that names the program a link scheme opens
   'route/proxy-mirror/run-readers.ts', // the system's tools that read its proxy settings
-  'standards/claude-code/process-kill.ts', // the system's tool that ends the person's own Claude Code and its children
-  'standards/claude-code/run-program.ts' // the Claude Code the person installed, when they chose it to answer the AI codes
 ]
 
 describe('the guard that finds a program started from src/main', () => {

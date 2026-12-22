@@ -15,7 +15,6 @@ async function through (answer: (typeof FAILURE_KINDS)[number] | 'fails-after-it
   r.engine.answers.set(id, answer)
   const provider = fake({
     id: 'model-aaaaaaaaaaaa',
-    billing: 'subscription',
     models: async () => await r.provider.models?.(context()) as ListedModel[],
     respond: (request: ModelRequest) => (answer === 'ok' ? answers() : (asked: ModelRequest) => r.provider.respond?.(context(), asked) as AsyncGenerator<ModelItem, ModelFinal>)(request, context() as never)
   })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isPackageName, isReservedPackageName } from '../../../integrations/package-name.js'
 import { isReservedOrigin } from '../../../integrations/reserved-origin.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
-import { BUILTIN_PACKAGES, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
+import { BUILTIN_PACKAGES, isNoPackageRow, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { builtinEnv } from '../seed-builtins.js'
@@ -96,14 +96,6 @@ describe('the packages this build ships', () => {
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ens')).toBe(false)
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
-  })
-
-  it('make a package of each model connection, named by its id and titled by its name', () => {
-    const made = modelPackageOf({ id: 'builtin:model-0123456789ab', name: 'My server' })
-    expect(made).toEqual({ name: 'orivon.model-0123456789ab', title: 'My server', rows: ['builtin:model-0123456789ab'] })
-    expect(isPackageName(made?.name ?? '')).toBe(true)
-    expect(modelPackageOf({ id: 'builtin:model-nothex', name: 'X' })).toBeUndefined()
-    expect(packageNameOfRow({ id: 'builtin:model-0123456789ab', name: 'My server' })).toBe('orivon.model-0123456789ab')
   })
 
   it('hold nothing for a row of the load order\'s stand-ins or an engine', () => {

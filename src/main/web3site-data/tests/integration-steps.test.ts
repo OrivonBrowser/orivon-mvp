@@ -88,7 +88,6 @@ function stepsAround (integration: IntegrationSteps, sharedLibraries: DeleteStep
     confirmedGrants: nothing('confirmed grants'),
     accountSpecific: nothing('account specific'),
     onTheFly: nothing('on the fly'),
-    modelCalls: nothing('model calls'),
     extensions: nothing('extensions'),
     browserStorage: nothing('browser storage'),
     files: nothing('files'),

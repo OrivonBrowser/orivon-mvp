@@ -69,7 +69,6 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     turnOn: vi.fn(async () => 'ok' as const),
     turnOff: vi.fn(async () => {}),
     revokePickedPath: vi.fn(async () => {}),
-    forgetModelCalls: vi.fn(),
     forgetWebReads: vi.fn(),
     deleteLocalFileData: vi.fn(async () => false),
     applyUpdate: vi.fn(async () => ({ ok: true as const })),
@@ -611,7 +610,6 @@ describe('registerSiteInfoIpc -- clearBrowserData', () => {
 
     await dispatch({ type: 'clearBrowserData' })
 
-    expect(controller.forgetModelCalls).toHaveBeenCalledWith(ORIGIN)
     expect(controller.forgetWebReads).toHaveBeenCalledWith(ORIGIN)
     logged.mockRestore()
   })

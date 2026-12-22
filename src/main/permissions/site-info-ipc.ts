@@ -340,8 +340,6 @@ export function registerSiteInfoIpc (
         } catch (error) {
           console.error('[site-info] clearData failed', origin, error)
         }
-        // The record of calls to the person's AI models names the site, so it goes with the rest of the site's data.
-        controller.forgetModelCalls(origin)
         controller.forgetWebReads(origin)
         return
       }

@@ -10,7 +10,6 @@ import type { CallContext, CallingPage, CallLane, ReadThrough } from '../../stan
 import type { ConfirmedCall, StandardRegistryView } from '../../standards/registry.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CallTracker } from './call-tracker.js'
-import type { Billing } from './who-pays.js'
 
 /**
  * What a provider is handed with a call: how deep the chain is, when it must be over and a signal that fires when
@@ -75,8 +74,6 @@ export interface CodeProvider {
    * refuses the call. Without it the router never asks the provider for such a call, since it would answer by the route of the call's own caller.
    */
   readonly servesTunnel?: true
-  /** How the person pays for its answers; absent, nothing the router needs to weigh. */
-  readonly billing?: Billing
   /**
    * For a metered group, what each call of this provider is counted for beyond what the request holds, in the unit of the group's meter: the instructions and
    * framing a provider adds that the caller never sees (a program's own system prompt, a service's prompt for tools). A call that ends without the provider's

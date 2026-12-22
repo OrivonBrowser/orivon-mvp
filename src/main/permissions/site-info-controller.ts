@@ -8,7 +8,6 @@
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
-import { modelCallsSlot } from '../registry-models.js'
 import { extensionsPath, integrationEntryPath } from '../pages/internal-pages.js'
 import { webFetchSlot } from '../registry-web-fetch.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
@@ -163,8 +162,6 @@ export interface SiteInfoController {
   turnOn: (origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[]) => Promise<TurnOnResult>
   turnOff: (origin: string, capability: CapabilityKind) => Promise<void>
   revokePickedPath: (origin: string, pickId: string) => Promise<void>
-  /** Forgets the calls the site, and the integrations it offers, made to the person's AI models: part of deleting the data of a site. */
-  forgetModelCalls: (origin: string) => void
   /** Forgets the pages read for the site's integrations and the websites it let them read, and the reads of the site itself as a website: part of deleting the data of a site. */
   forgetWebReads: (origin: string) => void
   /** "Delete data" of a local file: its grants, session, saved files and record. False for a key that is not one, or when a step failed. */
@@ -468,10 +465,6 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const broker = ctx.broker
       if (broker === undefined) return
       await broker.revokeUserSelectedPath(origin, pickId)
-    },
-
-    forgetModelCalls (origin) {
-      modelCallsSlot.get(ctx)?.forgetCallsOf(origin)
     },
 
     forgetWebReads (origin) {
