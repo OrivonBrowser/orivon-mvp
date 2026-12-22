@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
 import { expect, it } from 'vitest'
-import { HELIOS_GLUE, heliosWasmFile } from '../bundles/helios-wasm-plugin.js'
+import { GLUE_FALLBACK, HELIOS_GLUE, heliosWasmFile } from '../bundles/helios-wasm-plugin.js'
 
 const MODULES = resolve(import.meta.dirname, '../../../node_modules')
 
@@ -27,3 +27,13 @@ it('a page script holds one copy of the glue, with node_modules a link too', asy
     rmSync(root, { recursive: true, force: true })
   }
 }, 60_000)
+
+it('a build that would hold two copies of the glue fails', () => {
+  const { transform, buildStart } = heliosWasmFile(resolve(MODULES, '..')) as unknown as { transform: (code: string, id: string) => unknown, buildStart: () => void }
+  const id = '/a/node_modules/@a16z/helios/pkg/index.js'
+  expect(transform(GLUE_FALLBACK, id)).toMatchObject({ code: expect.stringContaining('was not given its WebAssembly') as string })
+  expect(transform(GLUE_FALLBACK, id)).not.toBeNull()
+  expect(() => transform(GLUE_FALLBACK, `/b${id}`)).toThrow('a page script holds one glue of Helios')
+  buildStart()
+  expect(transform(GLUE_FALLBACK, `/b${id}`)).not.toBeNull()
+})
