@@ -459,6 +459,7 @@ export function boot (runtime: Runtime): void {
         return firstWindow
       })
       // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window. A facilitator's row may come from a package.
+      // orivon:floating-ok -- it never rejects: `brought` does not, and the resume is caught
       void resumeOnceBrought(brought, quitting, resumePayments)
     }
     // Nothing the first window needs: it waits until the start has ended instead of delaying the window (startup/after-start.ts).
