@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost, LightClientConfig } from '../../protocol.js'
 import { REFRESH_RETRY_MS, RETRY_GAP_MS, SYNC_WAIT_MS, startHeliosLightClient } from '../light-client.js'
+import { reloadSeconds } from '../../serve/error-pages.js'
 import type { LightClient } from '../../service.js'
 import { heliosClockLead, resetHeliosClock } from '../clock.js'
 import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, serverBehindReason } from '../helios-errors.js'
@@ -723,6 +724,21 @@ describe('startHeliosLightClient -- a load that finds it syncing or failed', () 
     expect(error.failure).toBe('not-synced')
     expect(error.retryInMs).toBeGreaterThan(30_000)
     expect(error.retryInMs).toBeLessThanOrEqual(40_000)
+  })
+
+  it('adds no attempt for a page that reloads itself when its failure said it would', async () => {
+    const { client, starts } = failing()
+    await backedOff(starts)
+    const ask = async (): Promise<{ retryInMs: number }> => {
+      const refused = client.provider.request({ method: 'eth_chainId' }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(10)
+      return await refused as { retryInMs: number }
+    }
+    const { retryInMs } = await ask()
+    await vi.advanceTimersByTimeAsync(reloadSeconds(retryInMs) * 1000)
+    expect(starts()).toBe(5)
+    await ask()
+    expect(starts()).toBe(5)
   })
 
   it('tries again at once when the computer comes back online', async () => {
