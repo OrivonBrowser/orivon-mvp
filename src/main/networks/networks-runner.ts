@@ -84,7 +84,8 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     settings: { get: (key) => settings.get(key), onChange: (listener) => settings.onChange(listener) },
     nodesThroughTunnel: nodesRunThroughTunnel,
     installedTunnels: {
-      list: () => tunnelsInUse(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), ctx.routes?.hub.kindsInUse() ?? []),
+      // The one the setting names counts as in use while it is off too: its card stays, to say its sites are stopped and to switch it on again.
+      list: () => tunnelsInUse(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), [...ctx.routes?.hub.kindsInUse() ?? [], settings.get('network.route.kind')]),
       use: (tunnel, on) => tunnel.row !== undefined && (ctx.integrations?.change((entries) => setState(entries, { id: tunnel.row as string, key: BROWSER_SCOPE }, on ? 'on' : 'off')).ok ?? false)
     },
     tunnel: tunnelSourceFor(ctx),

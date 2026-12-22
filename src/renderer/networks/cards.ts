@@ -87,6 +87,11 @@ export function createNetworkCards (container: HTMLElement, onSwitch: (id: strin
 
   return {
     update: (view) => {
+      for (const [id, entry] of drawn) {
+        if (view.cards.some((card) => card.id === id)) continue
+        entry.root.remove()
+        drawn.delete(id)
+      }
       for (const card of view.cards) {
         let entry = drawn.get(card.id)
         if (entry === undefined) {
