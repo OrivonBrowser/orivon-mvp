@@ -10,6 +10,8 @@ import { createChainReader } from '../../../packages/wallet/eth/net.js'
 import { createEthRules } from '../../../packages/wallet/eth/provider.js'
 import { conformanceNet } from '../../../wallet/eth/conformance.js'
 import { createNostrCrypto } from '../../../packages/wallet/nostr/crypto.js'
+import { createNostrRules } from '../../../packages/wallet/nostr/provider.js'
+import { addressRowsOf } from '../../../standards/coins/address-rows.js'
 import { rulesHost } from '../../wallet/tests/crypto-host.js'
 import type { Tweak } from '../../wallet/tests/crypto-host.js'
 import type { ConformanceDeps } from '../conformance-at-install.js'
@@ -259,6 +261,69 @@ describe('what a Crypto the build carries is held to with no host', () => {
   it('adds a Crypto with no test and no host', async () => {
     const counts = { ended: 0, started: 0 }
     expect(await checkWalletCode(nostr, carriedOf(counts))).toEqual({ report: undefined })
+    expect(counts.started).toBe(0)
+  })
+})
+
+describe('the tests of an installed Crypto that alone reads and checks its coin', () => {
+  type Rules = Record<string, (context: IntegrationCallContext, ...given: readonly unknown[]) => unknown>
+  const context = { depth: 1, deadlineAt: Number.POSITIVE_INFINITY, signal: new AbortController().signal, use: async () => null, progress: () => {}, prove: () => {} } as unknown as IntegrationCallContext
+
+  /** The host of the wallet package's Crypto: every call recorded, `tweak` turning one address into what a wrong Crypto would spell. */
+  function hosted (rules: Rules, asked: Array<{ fn: string, args: readonly unknown[] }>, tweak: (spelled: unknown, args: readonly unknown[]) => unknown = (spelled) => spelled): StartedNode {
+    return started(() => async (fn, args) => {
+      asked.push({ fn, args })
+      const answer = await (rules[fn] as Rules[string])(context, ...args)
+      return fn === 'addressFromKey' ? tweak(answer, args) : answer
+    })
+  }
+  const deps = (start: StartedNode, seen: Array<CheckNetworks | undefined> = []): ConformanceDeps => ({
+    files: { origin: 'https://crypto.example', read: async () => undefined },
+    registry,
+    onePath: true,
+    startNode: async (_declaration, networks) => { seen.push(networks); return start }
+  })
+  const coins = [
+    [ethereum, () => createEthRules({ reader: createChainReader(() => 0) }), 'ETH_0_1'],
+    [bitcoin, () => createBtcRules({ reader: createTransactionReader() }), 'BTC_0_1'],
+    [nostr, () => createNostrRules(), 'NOSTR_0_1']
+  ] as const
+
+  it.each(coins)('%j spells every published address of its coin, with no signature asked and no chain given', async (declaration, rules, code) => {
+    const asked: Array<{ fn: string, args: readonly unknown[] }> = []
+    const seen: Array<CheckNetworks | undefined> = []
+    const checked = await checkWalletCode(declaration, deps(hosted(rules() as unknown as Rules, asked), seen))
+    if (!('report' in checked) || checked.report === undefined) throw new Error(`refused: ${JSON.stringify(checked)}`)
+    expect(checked.report.failed).toEqual([])
+    const spelled = asked.filter((each) => each.fn === 'addressFromKey' && each.args[0] === code && each.args[1] instanceof Uint8Array)
+    expect(spelled).toHaveLength(addressRowsOf(code).length)
+    expect(spelled.length).toBeGreaterThan(1)
+    // The vectors of the rules are refusals of odd arguments; none hands the Crypto a signature or has it prepare a request.
+    expect(asked.filter((each) => each.args.some((arg) => arg instanceof Uint8Array) && each.fn !== 'addressFromKey')).toEqual([])
+    expect(seen).toEqual([undefined])
+  })
+
+  it.each(coins)('%j is refused when one published address is spelled otherwise', async (declaration, rules, code) => {
+    const last = addressRowsOf(code).at(-1)?.address
+    const checked = await checkWalletCode(declaration, deps(hosted(rules() as unknown as Rules, [], (spelled) => spelled === last ? `${String(spelled)}x` : spelled)))
+    expect(checked).toMatchObject({ refusal: { code: 'conformance-failed' } })
+  })
+
+  it('refuses one that answers no address', async () => {
+    const checked = await checkWalletCode(nostr, deps(hosted(createNostrRules() as unknown as Rules, [], () => null)))
+    expect(checked).toMatchObject({ refusal: { code: 'conformance-failed' } })
+  })
+
+  it('holds the published key to the address it has, not to one Crypto\'s say', () => {
+    expect(addressRowsOf('ETH_0_1').length).toBeGreaterThan(0)
+    expect(addressRowsOf('BTC_0_1').map((row) => row.format)).toEqual(expect.arrayContaining(['p2wpkh', 'p2tr']))
+    expect(addressRowsOf('XMR_0_1')).toEqual([])
+    expect(addressRowsOf('constructor')).toEqual([])
+  })
+
+  it('refuses a code with no published address, and adds a carried one with no host', async () => {
+    const counts = { ended: 0, started: 0 }
+    expect(await checkWalletCode(nostr, { ...depsOf(cryptoHost(), counts), onePath: true, carried: true })).toMatchObject({ report: undefined })
     expect(counts.started).toBe(0)
   })
 })

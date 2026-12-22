@@ -1,5 +1,5 @@
-// The Crypto of NOSTR_0_1 in the wallet package. It holds no key: it names the keys it needs, writes a signing request the Account can sign, and assembles the signed event. The private-message calls
-// (`nip44Encrypt`, `nip44Decrypt`) are no work of a Crypto: the Account does them (`src/wallet/nostr/nostr-cipher.ts`).
+// The signed event of NOSTR_0_1. It holds no key: it names the keys it needs, writes a signing request the Account can sign, and assembles the signed event; an answer that is not the signature of
+// the event by the address's key is `bad-signature`. The private-message calls are `ask.ts`'s and `finish.ts`'s: the Account works them.
 import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
 import { nostrAnswerHolds } from '../../../wallet/nostr/nostr-code.js'
 import { NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer } from '../../../wallet/nostr/nostr-code.js'
@@ -50,7 +50,8 @@ export function createNostrCrypto (): CoreCrypto {
       const kept = carryOf(carry)
       const payload = kept === null ? null : encodeNostrEvent(kept.event)
       const key = kept === null ? null : bytesOfHex(kept.pubkey, 32)
-      if (kept === null || payload === null || key === null || !await nostrAnswerHolds(payload, key, signature)) return refused('failed')
+      if (kept === null || payload === null || key === null) return refused('failed')
+      if (!await nostrAnswerHolds(payload, key, signature)) return refused('bad-signature')
       const id = await nostrEventId(kept.event, kept.pubkey)
       return { ok: true, result: { id, pubkey: kept.pubkey, createdAt: kept.event.created_at, kind: kept.event.kind, tags: kept.event.tags, content: kept.event.content, sig: hexOf(signature) } }
     }

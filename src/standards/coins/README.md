@@ -3,6 +3,7 @@
 What Orivon holds of its crypto codes besides their standard modules: `coins.json`, an array with one coin file for each code, in the order the wallet
 lists their rows (format `orivon-coin/1`, each entry validated by `coin.ts` when `index.ts` loads), and each code's published test vectors beside
 it (`<code>.vectors.json`), which the install test of any Crypto of the code runs through the wallet's proxy.
+`address-rows.ts` reads the rows of them that give a public key and its address, the ones an installed Crypto is held to through `addressFromKey`.
 
 A coin file names the payload types a Crypto of the code may ask an Account to sign and the keys it will ask for (`requires`). The wallet reads
 them for every Crypto of the code, however it is installed, so a Crypto can neither word a request another code covers nor ask for a key outside its

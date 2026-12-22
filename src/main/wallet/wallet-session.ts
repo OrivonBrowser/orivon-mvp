@@ -95,7 +95,7 @@ export interface SessionDeps {
 }
 
 /** Throws when the call's answer is no longer wanted: its deadline came, or the page cancelled it. */
-export function mustBeWanted (context: ProviderContext): void {
+export function mustBeWanted (context: Pick<ProviderContext, 'signal'>): void {
   if (context.signal.aborted) throw fail('closed', 'the call is no longer wanted')
 }
 

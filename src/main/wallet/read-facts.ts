@@ -7,7 +7,7 @@ import { factsFromLine } from './confirm-facts.js'
 import type { SignFlowDeps, SignJob } from './sign-flow.js'
 
 /** The facts a Crypto answered, drawn as an integration's words: every row is the request's own and never the shell's, whatever its label says, and every chip is the Crypto's and never one of the browser's flags. */
-const quoted = (facts: CryptoFacts): ConfirmFacts => ({
+export const quoted = (facts: CryptoFacts): ConfirmFacts => ({
   headline: facts.headline,
   rows: facts.rows.map((row): ConfirmRow => ({ label: row.label, value: row.value, payload: true })),
   chips: facts.chips.map((chip): ConfirmChip => ({ kind: chip.kind, text: chip.text, quoted: true }))
@@ -36,6 +36,6 @@ export async function readFacts (deps: Pick<SignFlowDeps, 'decode' | 'levelOfRow
 }
 
 /** Who read a request: the browser's own code under its row's name, or an integration under the name it gave itself, qualified when that name would pass for the browser's, with the level its row holds. */
-function readByOf (deps: Pick<SignFlowDeps, 'levelOfRow'>, by: CryptoIdentity): ReadBy {
+export function readByOf (deps: Pick<SignFlowDeps, 'levelOfRow'>, by: CryptoIdentity): ReadBy {
   return { name: by.browser ? by.name : providerNameShown(by.name, []), level: deps.levelOfRow?.(by.id) ?? null, quoted: !by.browser }
 }
