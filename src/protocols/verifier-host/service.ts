@@ -21,7 +21,7 @@ import { fixtureSeamOf, startProtocols } from './protocols.js'
 import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ANSWERED_ROUTES, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, PROTOCOL_CANONICAL_NAME, clipMessage } from './protocol.js'
+import { isAnsweredRoute, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, PROTOCOL_CANONICAL_NAME, clipMessage } from './protocol.js'
 import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import { ShellRelay } from './serve/shell-relay.js'
@@ -167,7 +167,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return latch === undefined ? await call() : await latch.carrying(call)
   }
   // The tunnels main said have carried a response back (`TunnelAnsweredMessage`): the only thing, besides the host's own fetches, that answers a latch. A tunnel whose table starts later is answered when it starts.
-  const answeredRoutes = new Set<AnsweredRoute>((config.tunnelsAnswered ?? []).filter((route) => ANSWERED_ROUTES.includes(route)))
+  const answeredRoutes = new Set<AnsweredRoute>((config.tunnelsAnswered ?? []).filter(isAnsweredRoute))
   if (answeredRoutes.has('browser')) browserTunnel?.answeredThrough()
   // What a row a protocol integration brought asks is made from the answerer its own scheme row is part of, so it is looked up when an address is opened, not when the protocols start.
   // A table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
@@ -268,7 +268,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) if (source.idle !== true) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), route: protocolsOf.route, latch: protocolsOf.latch }
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel, config.tunnelNames), schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel), dnsRecordsOn(tunnel, protocolsOf.dnsRecords)), route: protocolsOf.route, latch: protocolsOf.latch }
       if (answeredRoutes.has(tunnel)) protocolsOf.latch.answeredThrough()
       tunnelSets.set(tunnel, set)
     }
@@ -281,7 +281,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     chains.forget(host)
     for (const set of tunnelSets.values()) set.chains.forget(host)
   }
-  const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser'), schemesIn(undefined), dnsRecordsOn(undefined, dnsRecords)), (tunnel) => tunnelSet(tunnel).sites)
+  const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser', config.tunnelNames), schemesIn(undefined), dnsRecordsOn(undefined, dnsRecords)), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true, undefined, schemesIn(undefined), dnsRecordsOn(undefined, dnsRecords)), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
@@ -375,12 +375,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     gatherReply: (message) => { stores.gather.reply(message) },
     protocolReply: (message) => { protocolAsker.reply(message) },
     tunnelAnswered: (route) => {
-      if (!ANSWERED_ROUTES.includes(route)) return
+      if (!isAnsweredRoute(route)) return
       answeredRoutes.add(route)
       latchOf(route === 'browser' ? undefined : route)?.answeredThrough()
     },
     tunnelForgotten: (route) => {
-      if (!ANSWERED_ROUTES.includes(route)) return
+      if (!isAnsweredRoute(route)) return
       answeredRoutes.delete(route)
       latchOf(route === 'browser' ? undefined : route)?.forget()
     },

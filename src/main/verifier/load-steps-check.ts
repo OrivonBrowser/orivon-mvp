@@ -5,14 +5,14 @@ import { LOAD_STAGES, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LAB
 import type { LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
 import { MAX_ADDRESS_NAME, ADDRESSES } from '../../protocols/address.js'
 import { MAX_LOAD_PARTITION } from '../../protocols/verifier-host/load-notices-protocol.js'
-import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
+import { isKnownTunnel } from '../route/tunnel-keys.js'
 
 const STEP_KEYS: ReadonlySet<string> = new Set(['stage', 'by', 'label', 'state', 'detail', 'fraction', 'startedMs', 'endedMs', 'limitMs'])
 const STEPS_KEYS: ReadonlySet<string> = new Set(['startedAt', 'steps', 'folded', 'ended', 'files'])
 const FILES_KEYS: ReadonlySet<string> = new Set(['asked', 'served', 'failed', 'cancelled', 'bytes', 'waiting', 'lastEndedMs'])
 const MESSAGE_KEYS: ReadonlySet<string> = new Set(['type', 'host', 'partition', 'route', 'steps'])
 /** How a load's fetches leave: direct, or through one of the tunnels. */
-export const LOAD_ROUTES: ReadonlySet<unknown> = new Set<FetchRoute>(['direct', 'nym', 'socks5', 'integration'])
+export const LOAD_ROUTES: Pick<ReadonlySet<unknown>, 'has'> = { has: (route) => route === 'direct' || isKnownTunnel(route) }
 const RUNNING_STATES: ReadonlySet<unknown> = new Set(['running', 'asking'])
 const ENDED_STATES: ReadonlySet<unknown> = new Set(['done', 'failed', 'skipped'])
 /** The host of a request as the verifier host reads it (every printable character but the colon of a port), at the longest an address's name is. */

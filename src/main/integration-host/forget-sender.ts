@@ -55,7 +55,7 @@ const MAX_NOTED_REFUSALS = 4 * 1024
 export const MAX_LEDGER_PRINCIPALS = 1024
 
 /** The most hosts a ledger holds as owed the clear: an integration has its own host and one on each tunnel's route, for each of `MAX_LEDGER_PRINCIPALS` integrations, and the newest are kept past it. */
-export const MAX_OWED_CLEARS = MAX_LEDGER_PRINCIPALS * (knownTunnels().length + 1)
+export const maxOwedClears = (): number => MAX_LEDGER_PRINCIPALS * (knownTunnels().length + 1)
 
 /** The most instances on a tunnel's route (hosts of their own, beside the integration's own host) remembered for one integration. */
 export const MAX_INSTANCES = 16

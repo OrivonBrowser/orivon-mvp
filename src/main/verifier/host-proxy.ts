@@ -2,7 +2,8 @@
 // they may dial around a proxy), and, while the whole browser is on the tunnel, the front it fetches through. Read once per start, so the host restarts when any of it changes.
 import { app } from 'electron'
 import type { RouteService } from '../route/route-service.js'
-import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
+import { SHARED_ORIGIN, profileOrigin } from '../route/route-hub.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
 import type { HostConfig, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { answersFront, unproxiedGateways } from './proxy-check.js'
 import { RefusedToStart } from './process-supervisor.js'
@@ -59,7 +60,10 @@ export async function tunnelFront (routes: RouteService | undefined): Promise<No
 export async function tunnelProfileFronts (routes: RouteService | undefined): Promise<NonNullable<HostConfig['profileFronts']>> {
   const fronts: Partial<Record<TunnelRoute, { port: number, username: string, password: string }>> = {}
   if (routes === undefined) return fronts
-  for (const [tunnel, origin] of [['nym', NYM_PROFILE_ORIGIN], ['socks5', PROXY_PROFILE_ORIGIN], ['integration', THIRD_PARTY_PROFILE_ORIGIN]] as const) {
+  for (const tunnel of knownTunnels()) {
+    const origin = profileOrigin(tunnel)
+    // A front is taken only when its names are asked on this very tunnel: one the hub does not know would be carried by another, or by none.
+    if (routes.hub.askRouteOf(origin)?.route !== tunnel) continue
     try {
       const front = await routes.hub.front(origin)
       fronts[tunnel] = { port: front.port, username: front.username, password: front.secret }

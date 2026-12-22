@@ -7,7 +7,7 @@
 // sender as it was. No Electron.
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { MAX_HANDED, MAX_INSTANCES, MAX_KEPT_TOTAL, MAX_LEDGER_PRINCIPALS, MAX_OWED, MAX_OWED_CLEARS } from './forget-sender.js'
+import { MAX_HANDED, MAX_INSTANCES, MAX_KEPT_TOTAL, MAX_LEDGER_PRINCIPALS, MAX_OWED, maxOwedClears } from './forget-sender.js'
 import type { ForgetLedger, LedgerNote, LedgerState } from './forget-sender.js'
 
 const VERSION = 1
@@ -47,10 +47,10 @@ function sitesOf (value: unknown): Record<string, Record<string, string>> {
 
 const isHost = (each: unknown): boolean => typeof each === 'string' && each.length > 0 && each.length <= MAX_HOST
 
-/** The hosts a record says are owed the clear: names of the length the host admits, the newest `MAX_OWED_CLEARS` of them (the last written are the last asked). */
+/** The hosts a record says are owed the clear: names of the length the host admits, the newest `maxOwedClears()` of them (the last written are the last asked). */
 function namesOf (value: unknown): string[] {
   if (!Array.isArray(value)) return []
-  return (value as unknown[]).filter((name): name is string => isHost(name)).slice(-MAX_OWED_CLEARS)
+  return (value as unknown[]).filter((name): name is string => isHost(name)).slice(-maxOwedClears())
 }
 
 /** What a line of stamps handed after the first one says, or nothing for a line that is not one. */
@@ -132,12 +132,12 @@ export function fileLedger (path: string, log?: (line: string) => void): ForgetL
         return { handed: {}, owed: {}, ...marked() }
       }
     },
-    markClear: (hosts) => { writeFileAtomic(mark, `${JSON.stringify(hosts.slice(-MAX_OWED_CLEARS))}\n`) },
+    markClear: (hosts) => { writeFileAtomic(mark, `${JSON.stringify(hosts.slice(-maxOwedClears()))}\n`) },
     save: (state) => {
       writeFileAtomic(path, `${whole(state)}\n`)
       // A state that names hosts is written while the clear is not over: the mark stays, with the hosts it now names.
       if (state.clearMarked !== undefined) {
-        writeFileAtomic(mark, `${JSON.stringify(state.clearMarked.slice(-MAX_OWED_CLEARS))}\n`)
+        writeFileAtomic(mark, `${JSON.stringify(state.clearMarked.slice(-maxOwedClears()))}\n`)
         return
       }
       // The state written holds what the mark stood for, so a start after this one needs no mark.

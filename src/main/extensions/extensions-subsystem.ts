@@ -167,7 +167,7 @@ export function wakeProfileSession (target: Session): Promise<void> | undefined 
 }
 
 /**
- * Both persistent profile sessions, whether or not a website has used them yet this run: an uninstall empties the extension's data
+ * Every persistent profile session, whether or not a website has used it yet this run: an uninstall empties the extension's data
  * in each. A session is made by name, which the route subsystem fits with its controls like any other.
  */
 export function profileExtensionSessions (): readonly Session[] {

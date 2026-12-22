@@ -72,6 +72,8 @@ import type { RouteService } from '../route/route-service.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { onSystemProxyAppliesChanged, systemProxyAppliesNow } from '../route/system-proxy.js'
 import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
+import { defaultTunnelOfBuild } from '../route/tunnel-keys.js'
+import { tunnelNames, tunnelsSignature } from './tunnel-names.js'
 import { configureNodeRoute, nodeServingChanged, nodeRouteDecidedBySystem } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
@@ -133,11 +135,17 @@ export function tunnelDefaultChanged (): void {
   changed()
 }
 
+/** The installed integrations, for the names of the tunnels; none until they are read. */
+let tunnelRows: () => readonly IntegrationEntry[] = () => []
+/** The tunnels the running host was told of (`tunnelsSignature`); undefined before any host was built. */
+let toldTunnels: string | undefined
+
 /** Gives the verifier the places it reads the person's choices from. */
 export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, settings?: Pick<SettingsStore, 'get' | 'onChange'>, nodesFollowTunnel?: () => boolean }): void {
-  if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym', systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.targetOf(kind) !== undefined })
+  if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? defaultTunnelOfBuild(), systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.targetOf(kind) !== undefined })
   // A node fixes its route when it starts and the host its config when it is built, both from the answer about the proxy: when it moves they start again, as when the nodes setting moves (a second call adds nothing).
   onSystemProxyAppliesChanged(tunnelDefaultChanged, nodeRouteDecidedBySystem)
+  if (options.integrationEntries !== undefined) tunnelRows = options.integrationEntries
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
@@ -174,6 +182,8 @@ export function loadOrderChanged (): void {
 
 /** The person's integrations changed: the installed node is read again, and the host sleeps when where it is or whether it is there changed. */
 export function installedNodesChanged (): void {
+  // The host holds a port, a front and a name for each tunnel it was started with.
+  if (toldTunnels !== undefined && toldTunnels !== tunnelsSignature(tunnelRows())) { toldTunnels = undefined; idleHost() }
   if (refreshLocalNodes()) { idleHost(); changed() }
 }
 
@@ -237,6 +247,7 @@ const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
   installedSources,
   routesOf: () => routesOf(),
+  tunnelNames: () => tunnelNames(tunnelRows()),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
   ...addressInputs,
   store: verifierStore,
@@ -348,7 +359,10 @@ export const verifierSubsystem: Subsystem = {
     forEachWebsiteSession((target) => { installPartitionStamp(target, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target, sessionHooks.askRouteOf); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1', ...HOST_LOGIN_FORK }),
-      config: async () => await buildHostConfig(hostConfigInputs),
+      config: async () => {
+        toldTunnels = tunnelsSignature(tunnelRows())
+        return await buildHostConfig(hostConfigInputs)
+      },
       events: stoppingLoads({
         starting: () => {
           resetFirstContacts()
