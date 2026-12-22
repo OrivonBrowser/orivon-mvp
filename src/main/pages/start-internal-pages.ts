@@ -129,8 +129,7 @@ import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
 import { openAccountSetup, setupAccounts } from '../integration-host/account-setup.js'
 import { setConfirmPanelSource } from '../shell/confirm-sheet/panel-seam.js'
 import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
-import type { InternalDomain } from './internal-ipc.js'
-import { registerInternalIpc } from './internal-ipc.js'
+import { domainsBuiltLater, registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
 import { accountSetupDepsFor } from './account-setup-deps.js'
 import { aboutDomain } from './build-domain.js'
@@ -138,6 +137,8 @@ import { internalSession } from './internal-session.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 
 export interface InternalPagesStarted {
+  /** Builds the table of domains the channel answers from; calls made before it wait for it. Once: the start runs it after the first window. */
+  readonly buildDomains: () => void
   /** Clears the app partitions of origins that hold a grant and no app; never rejects. */
   readonly cleanOrphanedAppPartitions: () => Promise<void>
 }
@@ -199,7 +200,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     windows: services.windows,
     extensionName: (id) => extensions.list().find((entry) => entry.id === id)?.name
   }
-  registerInternalIpc(services.internalPages, internalSession, {
+  // The table is built when the start asks (`buildDomains`); the channel exists from here, and nothing below waits for the table.
+  const later = domainsBuiltLater(() => ({
     settings: settingsDomain(services.settings, {
       // 'Your own picture' is a choice only once a picture is held: the Settings page asks for one first, and main does not take its word for it.
       refuses: (key, value) => key === 'appearance.newTabBackground' && value === 'custom' ? services.newTabBackground.hasUsableCopy().then((has) => !has) : undefined
@@ -410,7 +412,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     report: reportDomainFor(services, ctx),
     models: modelsDomainFor(services, ctx),
     about: aboutDomain()
-  })
+  }))
+  registerInternalIpc(services.internalPages, internalSession, later.domains)
   for (const source of [extensions.prefs, extensions.commandKeys]) source.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
   // What the page lists or says of a row follows each of these, the domains found for a proxy included.
   for (const source of [integrations, integrations.grants, services.hidIntegrationDevices, health, foundDomains()]) source?.onChange(integrationsChanged)
@@ -476,6 +479,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     onTelemetryChanged(() => { services.internalPages.publish('usage.changed', undefined, ['settings']) })
   }
   return {
+    buildDomains: later.build,
     // A one-time cleanup that no window needs: `index.ts` runs it after the start (orphaned-app-partitions.ts's header has the reasoning).
     // A second, throwaway LoaderStorage (a stateless closure over userDataPath, as loader/subsystem.ts's) tells "a pin exists on disk" from "serving is live".
     cleanOrphanedAppPartitions: async () => {

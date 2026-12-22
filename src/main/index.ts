@@ -38,7 +38,7 @@ import { disableDnsPrefetching } from './privacy/dns-prefetch-switch.js'
 import { readSettingBeforeReady } from './settings/settings-file.js'
 import { chromeUserAgent } from './shell/user-agent.js'
 import { planIntro } from './shell/intro-state.js'
-import { whatsNewDue } from './info/whats-new-runner.js'
+import { readWhatsNew } from './info/whats-new-runner.js'
 import { setTelemetryOn, telemetryRenewal, welcomeOffersTelemetry } from '../telemetry/runner.js'
 import { firstWindowOptions } from './shell/first-window.js'
 import { seedClosedStack } from './session-restore/restore.js'
@@ -56,6 +56,7 @@ import { loadFetchStack } from './startup/fetch-stack.js'
 import { startFailureText } from './startup/start-failure.js'
 import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
+import { createAfterWindow } from './startup/after-window.js'
 import { verifyDeferredTrees } from '../loader/electron/serve.js'
 import { pruneRestoredApps } from '../loader/electron/restore.js'
 import { withOriginQueue } from './install/origin-queue.js'
@@ -257,7 +258,14 @@ export function boot (runtime: Runtime): void {
       openWebContent: async () => { openWebContent(); await webContentReady(); markStartup('webContentReady') },
       mark: markStartup
     })
+    // Wiring no first frame needs runs once the window shows, and web pages wait for it: the list is made before the tail can open the gate (startup/after-window.ts).
+    const afterWindow = createAfterWindow()
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
+    // Read beside the wiring below; awaited where the first of them is needed.
+    const loads = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
+    // What the first window opens on, read now so that nothing waits for it later: both only read the profile. A private session has neither.
+    const introRead = runtime.isPrivate ? undefined : planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } })
+    const newsRead = runtime.isPrivate ? undefined : readWhatsNew(app.getPath('userData'))
     // Wires every window's tab lifecycle into the extensions library (extensionsSubsystem.afterReady already constructed it, above) and
     // hands its icon requests the chrome view's own session.
     attachExtensionShell(ctx, shell, session.fromPartition(SHELL_PARTITION))
@@ -295,7 +303,7 @@ export function boot (runtime: Runtime): void {
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
     // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
-    const storesRead = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()]).then(() => {
+    const storesRead = loads.then(() => {
       markStartup('storesLoaded')
       carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
     })
@@ -329,8 +337,6 @@ export function boot (runtime: Runtime): void {
     if (runtime.isPrivate) await brought
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
-    // The extensions installed before this start have their rows in the registry from here.
-    restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []).catch((error: unknown) => { console.error('[main] putting back the rows of the installed extensions failed:', error) })
     // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host and the start has set the route's sessions.
     webContentReady().then(async () => { await ctx.integrationHost?.launch() }).catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
@@ -364,6 +370,9 @@ export function boot (runtime: Runtime): void {
       if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })
     const internalPages = startInternalPages(shell, ctx)
+    afterWindow.add('internal pages', internalPages.buildDomains)
+    // The extensions installed before this start have their rows in the registry from here.
+    afterWindow.add('extension rows', async () => { await restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []) })
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
     // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
@@ -371,7 +380,7 @@ export function boot (runtime: Runtime): void {
     if (registeredAt !== undefined) setWebsiteLookup((origin) => !registeredAt.isRegisteredSync(origin))
     // Another profile's own process can rename, add, remove or start one -- profiles-watcher.ts's own header on why this is the one store the
     // filesystem itself has to announce.
-    shell.profiles.startWatching()
+    afterWindow.add('profiles watcher', () => { shell.profiles.startWatching() })
     app.once('will-quit', () => { shell.profiles.stopWatching() })
     shell.commands.bind({ services: shell, openWindow: (options) => { createShellWindow(ctx, shell, options) }, displays: () => screen.getAllDisplays(), quit: () => { app.quit() } })
     installShortcuts(app, shell.shortcuts, shell.windows, shell.commands, ctx.extensions?.commandKeys)
@@ -407,7 +416,9 @@ export function boot (runtime: Runtime): void {
       markStartup('firstWindowStart')
       // firstOfLaunch: true -- the ONLY createShellWindow call ORIVON_WINDOW_NO_FOCUS=1 may leave
       // unfocused (window-options.ts's own doc); every other window this process opens always takes focus.
-      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: x11VulkanWindowShown, painted: x11VulkanWindowPainted })
+      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { x11VulkanWindowShown(); afterWindow.start() }, painted: x11VulkanWindowPainted })
+      // A window closed before it showed still has its wiring.
+      window.once('closed', () => { afterWindow.start() })
       markStartup('firstWindowCreated')
       const asked = news()
       const fill = async (): Promise<void> => {
@@ -433,7 +444,7 @@ export function boot (runtime: Runtime): void {
     // opener with a window that has none of its tabs yet, or with no window open, creating one of its own -- two windows for
     // one launch. endStart marks it even when the window cannot be made, so a failure does not strand a second launch.
     const begin = async (open: () => Promise<ReturnType<typeof createFirstWindow>>): Promise<void> => {
-      await endStart(tail, open(), launches.markStarted)
+      await endStart(tail, open(), launches.markStarted, afterWindow.start)
     }
     if (runtime.isPrivate) {
       await begin(async () => {
@@ -449,8 +460,8 @@ export function boot (runtime: Runtime): void {
         // A package tagged for an app opens it, after the welcome screen, on the first run of a new profile.
         const afterWelcome = startFirstRunFlavour(shell, runtime.dir, runtime.launch.kind === 'default', process.argv, process.env, process.execPath)
         const plan = firstWindowOptions({ services: shell, isPrivate: false, argv: process.argv, packaged: app.isPackaged, displays: screen.getAllDisplays(), openWindow: (options) => { createShellWindow(ctx, shell, options) } })
-        const intro = afterWelcome.wrap(plan.intro ?? await planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } }))
-        const firstWindow = createFirstWindow(plan, { intro }, async () => await whatsNewDue(app.getPath('userData')))
+        const intro = afterWelcome.wrap(plan.intro ?? await introRead)
+        const firstWindow = createFirstWindow(plan, { intro }, async () => await (await newsRead)?.() === true)
         afterWelcome.windowOpened(intro)
         // Registered as soon as the window exists: a macOS dock click before the tail has run opens a window of its own.
         app.on('activate', () => {
