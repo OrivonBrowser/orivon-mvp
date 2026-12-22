@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, BTC_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION_ID, BTC_READ_CODE, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, LINKS_DECLARATION, LINKS_DECLARATION_ID, NOSTR_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION_ID, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
+import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, BTC_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION_ID, BTC_PRICE_CODE, BTC_READ_CODE, BTC_SEND_CODE, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, LINKS_DECLARATION, LINKS_DECLARATION_ID, NOSTR_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION_ID, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
 import { LIST_IDS } from '../integration/lists.js'
 import { HOST_PAGE, PANEL_PAGE } from '../integration/pages.js'
 import { WALLET_PACKET } from '../main/index.js'
@@ -27,9 +27,10 @@ describe('the wallet package\'s declaration', () => {
     for (const own of ['net', 'camera', 'capabilities', 'devices']) expect(ETH_CRYPTO_DECLARATION).not.toHaveProperty(own)
   })
 
-  it('declares the Bitcoin Crypto as a Crypto run as a Worker, of BTC_0_1 whose one read is optional, and holds no network of its own', () => {
+  it('declares the Bitcoin Crypto as a Crypto run as a Worker, of BTC_0_1 whose codes are all optional, and holds no network of its own', () => {
     expect(BTC_CRYPTO_DECLARATION).toMatchObject({ type: 'crypto', id: BTC_CRYPTO_DECLARATION_ID, hosting: 'worker', entry: 'btc-host.js', codes: ['BTC_0_1'] })
-    expect(BTC_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[BTC_READ_CODE, true]])
+    expect(BTC_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[BTC_READ_CODE, true], [BTC_SEND_CODE, true], [BTC_PRICE_CODE, true]])
+    expect(BTC_CRYPTO_DECLARATION.assets).toEqual([{ code: 'BTC_0_1', asset: 'BTC', title: 'Bitcoin', decimals: 8, coinType: 0 }])
     for (const own of ['net', 'camera', 'capabilities', 'devices']) expect(BTC_CRYPTO_DECLARATION).not.toHaveProperty(own)
   })
 
