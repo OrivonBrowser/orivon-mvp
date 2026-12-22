@@ -68,6 +68,7 @@ import { networkServiceSubsystem } from './sessions/network-service-runner.js'
 import { verifierNetworkServiceSubsystem } from './verifier/network-service-reapply.js'
 import { storageCarrySubsystem } from './storage-carry/install-storage-carry.js'
 import { websiteWorkersSubsystem } from './sessions/website-workers-subsystem.js'
+import { bareSubsystem } from './bare/bare-lanes.js'
 import { browserReadsSubsystem } from './browser-reads/browser-reads-subsystem.js'
 
 export const subsystems: Subsystem[] = [
@@ -147,5 +148,6 @@ export const subsystems: Subsystem[] = [
   // nostr -> src/wallet/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
   browserReadsSubsystem, // what a page granted `integrations.list` or `install.id` reads of the browser: the installed packages and this computer's id for the site -> src/main/browser-reads/. Publishes ctx.installedIntegrations and ctx.clientId. Reads ctx.integrations, ctx.integrationInstall and the telemetry's install ID, each when a page asks, so it has no ordering constraint.
+  bareSubsystem, // the Bare worker host: a listed app's or a loopback page's worker, as a process -> src/main/bare/. Reads ctx.broker and ctx.routes and shares the page tracker of childrenSubsystem -- must stay below brokerIpcSubsystem, routeSubsystem and childrenSubsystem.
   pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]

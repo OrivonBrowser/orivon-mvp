@@ -39,6 +39,7 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
+import type { OrivonBare } from './bare.js'
 import type { OrivonFetch } from './fetch.js'
 import type { OrivonIntegrations } from './installed.js'
 import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
@@ -73,6 +74,7 @@ export interface Orivon {
   readonly pay: OrivonPay
   /** Read any address the way a tab would load it (`fetch.ts`); needs the `fetch` grant. */
   readonly fetch: OrivonFetch
+  readonly bare: OrivonBare
 }
 
 /**

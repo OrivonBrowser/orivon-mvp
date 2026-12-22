@@ -50,6 +50,7 @@ export const REQUIRED_CONTRACT_FILES = [
   'pay.ts',
   'integration-host.ts',
   'devices.ts',
+  'bare.ts',
   'index.ts'
 ]
 

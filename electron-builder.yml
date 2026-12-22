@@ -57,6 +57,9 @@ asar: true
 # choice here, not an unexamined default -- see docs/development/packaging.md for what
 # it does and does not buy.
 
+# Refuses a macOS build that was asked to be signed and was not (scripts/build/mac-sign.mjs).
+afterSign: ./scripts/build/mac-sign.mjs
+
 npmRebuild: false
 # SAFETY CONSTRAINT, not a build-time-savings optimisation -- read this before ever
 # flipping it. `electron-builder`'s own installed source
@@ -165,6 +168,14 @@ extraResources:
       - "*-tunnel/**/*"
 # Every local node's and tunnel's files, in a folder named after it (src/main/verifier/local-node-artifact.ts checks
 # them against the hashes compiled into the app before every start). `package:*` fetches them first.
+  - from: resources/bare-runtime/${platform}-${arch}
+    to: bare-runtime/${platform}-${arch}
+  - from: resources/bare-runtime/LICENSE
+    to: bare-runtime/LICENSE
+# The Bare runtime that starts a Pear desktop app's worker: the program of the system and architecture being packaged
+# only (`${platform}` is the system this runs on, `${arch}` each architecture a target builds, so `package:mac` ships
+# one in each of its two apps), and its licence beside it. src/main/bare/runtime-binary.ts checks the file against the
+# hashes compiled into the app before every start. `package:*` fetches it first.
   - from: LICENSE
     to: LICENSE.orivon.txt
 # Orivon's own licence, which every copy has to display (its Terms); electron-builder adds Electron's and Chromium's
@@ -280,6 +291,10 @@ appImage:
 # --- Windows and macOS: packages, and registration as a browser --------------------------
 # Only an installed package registers Orivon as a browser (src/main/os/default-browser.ts).
 win:
+  # The Bare runtime program stays exactly the file the pin names: signing would rewrite it, and the app checks it
+  # against that pin before every start (src/main/bare/runtime-pin.ts).
+  signExts:
+    - '!bare.exe'
   target:
     - target: nsis
       arch:
@@ -366,6 +381,10 @@ mac:
   # its own signature no longer holds.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # The Bare runtime program is signed with build/entitlements.bare.mac.plist instead: scripts/build/mac-sign.mjs
+  # gives it that one file, since electron-builder has one entitlements file for everything inside the app.
+  # It also records what signing made of that program, which the packaged app checks it against.
+  sign: ./scripts/build/mac-sign.mjs
   # The reason macOS shows when a page first asks for the camera or microphone; without one
   # the system ends the process at the request.
   extendInfo:

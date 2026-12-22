@@ -16,6 +16,11 @@ function project (name: string, imports: string | undefined): { root: string, pa
   writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ name, version: '2.0.0', license: 'MIT', main: 'index.js' }))
   writeFileSync(join(packageDir, 'index.js'), 'module.exports = 1\n')
   writeFileSync(join(packageDir, 'LICENSE'), `${name} licence text`)
+  // Every build's notices hold the shipped runtime's, read from the folder its pin is in.
+  const runtime = join(root, 'resources', 'bare-runtime')
+  mkdirSync(runtime, { recursive: true })
+  writeFileSync(join(runtime, 'bare-runtime.json'), JSON.stringify({ version: '1.0.0', licence: { spdx: 'Apache-2.0', file: 'LICENSE' } }))
+  writeFileSync(join(runtime, 'LICENSE'), 'the runtime licence text')
   writeFileSync(join(root, 'entry.js'), imports === undefined ? 'export const x = 1\n' : `import value from '${imports}'\nexport const x = value\n`)
   return { root, packageDir }
 }

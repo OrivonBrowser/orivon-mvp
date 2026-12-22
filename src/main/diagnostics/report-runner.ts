@@ -21,6 +21,7 @@ import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { memoryInputOf, memoryOf } from './process-memory.js'
 import { BUILD_COMMIT } from './build-commit.js'
+import { currentBareWorkers } from '../bare/bare-report.js'
 import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
@@ -163,6 +164,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       confirmCalls: confirmCallsReading(),
       aiAgent: agentReading(),
       tlsListeners: readTlsListeners(broker),
+      bareWorkers: await currentBareWorkers(),
       settings: reportedSettings((key) => services.settings.get(key)),
       nameChanges: nameChangeReading(),
       nameJudgements: nameJudgementReading(),

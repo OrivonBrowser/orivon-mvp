@@ -6,6 +6,7 @@ import { installFetchBuilder } from './main-world-fetch.js'
 import { installStreamBuilders } from './main-world-streams.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
+import { barePathsBridge, bareRunBridge, readBareVersions } from './bare.js'
 import { fetchOpen } from './fetch.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
@@ -323,7 +324,8 @@ function exposeFallback (): void {
     use: deniedRejection,
     pay: deniedRejection,
     fetch: deniedRejection,
-    web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
+    web: { openContext: deniedRejection, setEmbedScript: deniedRejection },
+    bare: { versions: null, run: deniedRejection, paths: deniedRejection }
   })
 }
 
@@ -392,6 +394,9 @@ export function buildOrivonBridge (): MainWorldBridge {
     netListen: netListenBridge,
     netListenSecure: netListenSecureBridge,
     netLookup: netLookupBridge,
+    bareVersions: readBareVersions(),
+    bareRun: bareRunBridge,
+    barePaths: barePathsBridge,
     useRequest: useRequestBridge,
     useCall: useCallBridge,
     useStream: useStreamBridge,

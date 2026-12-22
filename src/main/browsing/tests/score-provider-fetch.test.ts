@@ -68,6 +68,12 @@ describe('netFetchJson', () => {
     expect(net.fetch).not.toHaveBeenCalled()
   })
 
+  it('refuses a file larger than the cap it is asked with, and says how large that is', async () => {
+    respondWith(200, JSON.stringify({ padding: 'x'.repeat(3000) }))
+
+    expect(await netFetchJson('http://provider.example/a.json', APP, 2048)).toEqual({ kind: 'failed', reason: 'http://provider.example/a.json is larger than 2 KiB.' })
+  })
+
   it('reads a missing file and a refusal from the route as such', async () => {
     respondWith(404, '')
     respondWith(502, '')
