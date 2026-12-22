@@ -193,6 +193,18 @@ describe('CheckpointRenewal', () => {
       beaconTime.aheadMs = aheadMs
     }
 
+    it('forgets that the clock was too far off once it has been set', async () => {
+      const { renewal } = harness()
+      serve(FRESH)
+      vi.setSystemTime(NOW_MS + 30 * 24 * 3600 * 1000)
+      beaconTime.aheadMs = -30 * 24 * 3600 * 1000
+      await renewal.start()
+      expect(renewal.problem()).toBe('clock-off')
+      vi.setSystemTime(NOW_MS)
+      expect(renewal.problem()).toBeUndefined()
+      expect(renewal.clockLeadMs()).toBeUndefined()
+    })
+
     it('fetches, keeps and chooses a checkpoint dated by their time, and tells of the lead', async () => {
       aged()
       const { renewal, saved } = harness()

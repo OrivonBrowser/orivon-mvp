@@ -55,7 +55,17 @@ export class CheckpointRenewal {
   /** The last lead the beacon servers' time gave, and where the wall clock stood against the monotonic one then. */
   private measured: { readonly leadMs: number, readonly clock: number } | undefined
 
+  /** Where the wall clock stood against the monotonic one when an attempt failed on a clock too far off. */
+  private offAt: number | undefined
+
   constructor (private readonly deps: RenewalDeps) {}
+
+  /** A failure that said the clock is too far off says nothing once the clock has been set: it is forgotten, with its wait. */
+  private forgetSetClock (): void {
+    if (this.offAt === undefined || Math.abs(Date.now() - performance.now() - this.offAt) <= CLOCK_SET_MS) return
+    this.offAt = undefined
+    if (this.fetcher.lastProblem() === 'clock-off') this.fetcher.reset()
+  }
 
   /**
    * How far this computer's clock is behind the beacon servers', in ms, negative when ahead; 0 until one was measured. It is
@@ -73,6 +83,7 @@ export class CheckpointRenewal {
 
   /** The lead to tell the person of: the one applied, or the one too large to apply that the last attempt failed on. Undefined under a minute. */
   clockLeadMs (): number | undefined {
+    this.forgetSetClock()
     const leadMs = this.fetcher.lastProblem() === 'clock-off' ? this.fetcher.lastLeadMs() ?? 0 : this.leadMs()
     return Math.abs(leadMs) < TOLD_LEAD_MS ? undefined : leadMs
   }
@@ -157,12 +168,14 @@ export class CheckpointRenewal {
 
   /** Why the last attempt to renew failed, until one succeeds. */
   problem (): FetchProblem | undefined {
+    this.forgetSetClock()
     return this.fetcher.lastProblem()
   }
 
   /** Whether no checkpoint at hand can be used (aged out, one the beacon server has no bootstrap for, or dated after this computer's clock): the servers are asked. */
   private aged (): boolean {
     if (this.deps.switchedOff()) return false
+    this.forgetSetClock()
     // A clock behind the checkpoints is worth asking about too: the servers' time may show they are not ahead of it.
     return !this.choose().ok
   }
@@ -199,6 +212,7 @@ export class CheckpointRenewal {
     for (const { server, problem, detail } of outcome.silent ?? []) console.log(`[verifier] checkpoint: ${displayEndpoint(server)} gave nothing to use (${problem}: ${detail})`)
     console.log(`[verifier] checkpoint: ${outcome.ok ? `agreed by ${outcome.checkpoint.servers.map((server) => displayEndpoint(server)).join(' and ')}` : `not fetched (${outcome.problem})`} after ${String(Date.now() - started)} ms`)
     if (!outcome.ok) {
+      if (outcome.problem === 'clock-off') this.offAt = Date.now() - performance.now()
       if (outcome.problem === 'clock-off') console.log(`[verifier] no checkpoint: this computer's clock is ${String(Math.round((outcome.leadMs ?? 0) / 1000))} s behind the beacon servers' (negative: ahead), more than is made up for`)
       return outcome
     }
