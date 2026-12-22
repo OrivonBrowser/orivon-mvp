@@ -28,7 +28,7 @@ import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter
 import { openStream, replayFirst } from './stream-session.js'
 import { startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
-import { isTunnelKind } from '../route/route-state.js'
+import { isKnownTunnel } from '../route/tunnel-keys.js'
 import { createTunnelLackLine } from './tunnel-lack-line.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
@@ -187,7 +187,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // A chain that serves the load of a website in a tunnel's profile is asked only of the providers that hold such a call to the tunnel.
     const list = context.tunnel === undefined ? asked : asked.filter((provider) => provider.servesTunnel === true)
     if (list.length === 0) {
-      if (asked.length > 0 && isTunnelKind(context.tunnel)) lackingTunnel(found.moduleCode, context.tunnel)
+      if (asked.length > 0 && isKnownTunnel(context.tunnel)) lackingTunnel(found.moduleCode, context.tunnel)
       const none = fail('unavailable', wordsFor('unavailable'))
       throw asked.length === 0 ? lackingProvider(none, found.moduleCode) : none
     }
@@ -470,7 +470,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      return served === undefined || (served.tunnel !== undefined && !isTunnelKind(served.tunnel))
+      return served === undefined || (served.tunnel !== undefined && !isKnownTunnel(served.tunnel))
         ? undefined
         : {
             caller: served.caller,

@@ -9,7 +9,7 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import type { DeviceRows } from '../devices/hid-rows.js'
 import type { RouteState } from '../route/route-hub.js'
-import { isTunnelKind } from '../route/route-state.js'
+import { isKnownTunnel } from '../route/tunnel-keys.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
@@ -196,7 +196,7 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
         case 'setRoute': {
           const origin = originOf(request.origin)
           const kind = request.kind
-          if (origin === null || (kind !== null && !isTunnelKind(kind))) return { ok: false }
+          if (origin === null || (kind !== null && !isKnownTunnel(kind))) return { ok: false }
           // A tunnel needs an address (the proxy), to be switched on (Nym) or to be the active one (the installed tunnel), and an app held in the cache; giving one up never waits on either.
           if (kind !== null && deps.routes.blockedFor(origin, kind) !== undefined) return { ok: false }
           // A choice that could not be kept is reported, never shown as made.

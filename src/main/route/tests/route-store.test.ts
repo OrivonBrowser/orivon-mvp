@@ -350,10 +350,10 @@ describe('each origin names its own tunnel', () => {
     expect(new RouteStore(path).apart('socks5')).toEqual([SITE])
   })
 
-  it('reads an origin as going through Nym unless via names the proxy for it, and ignores a via for an origin not listed', () => {
+  it('keeps the tunnel via names for an origin, one nobody answers to among them, and ignores a via for an origin not listed', () => {
     const raw = `{ "version": 1, "profiles": 1, "kinds": 1, "origins": ["${SITE}", "${OTHER}"], "via": { "${OTHER}": "socks5", "${SITE}": "tor", "https://unlisted.example": "socks5", "__proto__": "socks5" } }`
     const parsed = parseRoutes(raw)
-    expect([...(parsed?.entries ?? [])]).toEqual([[SITE, 'nym'], [OTHER, 'socks5']])
+    expect([...(parsed?.entries ?? [])]).toEqual([[SITE, 'tor'], [OTHER, 'socks5']])
   })
 
   it('keeps a third-party tunnel entry across a restart and its storage in a profile of its own, and an older build reads the entry as Nym', () => {

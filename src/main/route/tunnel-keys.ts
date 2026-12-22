@@ -105,3 +105,8 @@ export function defaultTunnelOfBuild (): TunnelKind {
 export function knownTunnels (): readonly TunnelKind[] {
   return [...new Set([...buildTunnels().map((tunnel) => tunnel.key), SOCKS5_KEY, SHARED_INSTALLED_KEY, ...installed().map(tunnelKeyOf), ...recorded()])]
 }
+
+/** Whether `value` is the key of a tunnel there is or has been: what a command that names one must pass. A stored key is kept whether or not it does. */
+export function isKnownTunnel (value: unknown): value is TunnelKind {
+  return typeof value === 'string' && knownTunnels().includes(value)
+}
