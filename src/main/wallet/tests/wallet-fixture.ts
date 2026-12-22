@@ -110,6 +110,8 @@ export interface FixtureOptions {
   readonly series?: SeriesStore | null
   /** The Crypto the person installed in place of the build's, when the registry's active Crypto of a code is one. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
+  /** Turns on the one path of the crypto codes, over these installed Cryptos; left out, the providers of `code-providers.ts` answer. */
+  readonly onePath?: Pick<InstalledCryptos, 'clientFor'> & Pick<WalletProvidersDeps, 'many' | 'record' | 'declared' | 'published'>
   /** The clock the wallet counts a site's reads by; the real one when left out. */
   readonly now?: () => number
 }
@@ -239,6 +241,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
     // The Ethereum, Bitcoin and Nostr Cryptos are the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
     cryptos: {
+      ...(options.onePath === undefined ? {} : { clientFor: options.onePath.clientFor }),
       cryptoFor: (code, builtin, serving) => {
         const own = code === 'ETH_0_1'
           ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin })
@@ -248,6 +251,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
       }
     },
     ...(series === undefined ? {} : { series }),
+    ...(options.onePath === undefined ? {} : { ...options.onePath, onePath: true }),
     ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }
   const wallet = createWalletProviders(providerDeps)

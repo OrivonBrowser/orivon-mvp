@@ -87,6 +87,11 @@ export function landingOf (candidate: NameCallCandidate, root: string): NameLand
   return landed === undefined ? undefined : async (signal) => await landed({ origin: originOf(root), signal, deadlineMs: NAME_CALL_SHEET_MS })
 }
 
+/** Tells the names a signed request changes, as its Crypto read them, with the Crypto's own look at whether the chain shows it yet. */
+export function tellNamesChanged (told: ((names: readonly string[], landing: NameLandingRead | undefined) => void) | undefined, names: readonly string[], landed: () => Promise<NameLanding>): void {
+  if (told !== undefined && names.length > 0) told(names, async () => await landed())
+}
+
 /** Tells what a signed name call changed to `told` (`SignFlowDeps.nameChanged`): nothing for a call that is no declared call, and nothing is read here that the confirmed signature did not make. */
 export function tellNameChange (told: ((names: readonly string[], landing: NameLandingRead | undefined) => void) | undefined, start: NameCallStart | undefined, root: string): void {
   if (told !== undefined && start?.kind === 'candidate') told(start.candidate.changes, landingOf(start.candidate, root))

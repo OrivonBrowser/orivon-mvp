@@ -21,6 +21,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
+import type { ScoreSubject } from '../browsing/operation-score.js'
 import { pinKeysFor } from './answer-finish.js'
 import type { Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
@@ -45,6 +46,8 @@ export const CIPHER_RISK = riskLevelOf(8)
 export interface SignFlowDeps {
   readonly decode: DecodeRequest
   readonly scoreOf: ScoreOf
+  /** The score of a subject a Crypto named (`../browsing/operation-score.ts`); left out, a `caip10:` subject is scored by `scoreOf` and any other reads "not rated". */
+  readonly scoreSubject?: ScoreSubject
   readonly places: PlaceDeps
   readonly openForContents: OpenForContents
   readonly askAnchored: AskAnchored
@@ -181,7 +184,7 @@ export const READING_AGAIN = 'Reading the name again...'
 const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that is not one of its payload type or does not match its key, so nothing was signed'
 const UNJUDGED_LINE = 'wallet: an answer was not judged because the request could not be, so it was refused, nothing was signed and no Account was counted against'
 const BAD_ANSWER_STRIKE = 'answered a signature that does not match its key'
-const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an answer that passed the wallet\'s check, so nothing was signed'
+const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an Account\'s answer, so nothing was signed'
 const UNCHECKED_LINE = 'wallet: the wallet has no check for the payload type of a request, so its answer was refused and nothing was signed'
 
 const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
@@ -207,7 +210,7 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: P
   }
   if (judged.fault === 'crypto') {
     saying(deps)(REFUSED_ANSWER_LINE)
-    noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'crypto-refused-answer', detail: 'a Crypto refused an answer that passed the wallet\'s check' })
+    noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'crypto-refused-answer', detail: 'a Crypto refused an Account\'s answer' })
     return { ok: false, reason: 'failed' }
   }
   deps.strike(session.address.accountEntryId, BAD_ANSWER_STRIKE)

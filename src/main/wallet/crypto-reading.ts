@@ -1,0 +1,127 @@
+// What the person is shown of a request on the one path of the crypto codes: the facts, the risk and the words are the Crypto's (`read`), drawn under its name; the scores are the
+// ones of the subjects it named; the rows and cautions of the browser's own are what only the browser knows. A request the Crypto cannot read, or answers for in a way that breaks a
+// rule, is said to be unreadable and asked at Severe.
+import { NOT_RATED } from '../../trust/operation-mix.js'
+import type { OperationMix } from '../../trust/operation-mix.js'
+import { addressOfCaip10, evmChainNumber } from '../../trust/operation-subject.js'
+import type { SignRequest } from '../../wallet/account.js'
+import type { AnsweredKey } from '../../wallet/crypto.js'
+import { riskLevelOf } from '../consent/risk-scale.js'
+import { cleanLine } from '../shell/confirm-sheet/clean-line.js'
+import type { ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { originOf } from './asking-place.js'
+import { UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed } from './confirm-facts.js'
+import type { About, CryptoClient, Reading, Told } from './crypto-client.js'
+import { toldOf } from './crypto-told.js'
+import type { Declared } from './crypto-told.js'
+import { rateSubjects } from './operation-rating.js'
+import type { PublishedAddresses } from './published-seat.js'
+import { tellNamesChanged } from './name-change-forget.js'
+import { quoted, readByOf } from './read-facts.js'
+import type { RequestReading, SignFlowDeps } from './sign-flow.js'
+import { mustBeWanted } from './wallet-session.js'
+import type { Session } from './wallet-session.js'
+
+/** A request with no risk of the Crypto's is asked at High. */
+const UNSAID_RISK = 8
+/** The longest the addresses published for a site are waited for. */
+const PUBLISHED_WAIT_MS = 5_000
+
+export interface ReadingSources {
+  /** What installed name systems declare for the contracts a request names (`crypto-told.ts`); left out, none. */
+  readonly declared?: (subjects: Reading['subjects'], caller: string) => readonly Declared[]
+  /** The addresses this browser published for a site; left out, none is listed. */
+  readonly published?: PublishedAddresses
+}
+
+export interface ReadingJob {
+  readonly session: Session
+  readonly context: { readonly signal: AbortSignal }
+  readonly crypto: CryptoClient
+  /** The very bytes the Account is asked to sign, and the keys it gave for them. */
+  readonly request: SignRequest
+  readonly keys: readonly AnsweredKey[]
+  readonly about: About
+  readonly rows?: readonly ConfirmRow[]
+  readonly notes?: readonly ConfirmRow[]
+  readonly cautions?: readonly string[]
+}
+
+export type CryptoRequestReading = RequestReading & {
+  /** The names whose record the request changes. */
+  readonly names: readonly string[]
+}
+
+/** The score of each subject, with the Crypto's proof of the same code elsewhere where the browser's score lookup takes one. */
+function scorerOf (deps: SignFlowDeps, job: ReadingJob): (id: string) => Promise<OperationMix> {
+  const origin = originOf(job.session.root)
+  return async (id) => {
+    const { scoreSubject } = deps
+    if (scoreSubject !== undefined) {
+      return await scoreSubject(id, origin, async () => {
+        const copy = await job.crypto.codeId(id)
+        return copy === null ? { kind: 'none', why: 'not-proven' } : { kind: 'read', id: copy }
+      })
+    }
+    const address = addressOfCaip10(id)
+    const chainId = evmChainNumber(id.split(':').slice(1, 3).join(':'))
+    return address === undefined || chainId === undefined ? NOT_RATED : await deps.scoreOf({ chainId, address }, origin)
+  }
+}
+
+async function publishedFor (sources: ReadingSources, job: ReadingJob): Promise<readonly string[] | undefined> {
+  if (sources.published === undefined) return undefined
+  const { session, context } = job
+  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(PUBLISHED_WAIT_MS)])
+  const late = new Promise<readonly string[]>((resolve) => { signal.addEventListener('abort', () => { resolve([]) }, { once: true }) })
+  const asked = sources.published({ caller: session.root, origin: originOf(session.root), sender: session.parties.sender, ms: PUBLISHED_WAIT_MS, signal })
+  return await Promise.race([asked.catch((): readonly string[] => []), late])
+}
+
+/** Whether a provider block is one the browser handed over: a Crypto draws no words under the name of a provider that gave none. */
+const saidBy = (told: Told | null, by: string): boolean => told?.providers.some((provider) => provider.by === by && provider.functions !== undefined) === true
+
+export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSources, job: ReadingJob): Promise<CryptoRequestReading> {
+  const { session, context, crypto, request, keys, about } = job
+  const say = deps.say ?? ((line: string) => { console.warn(line) })
+  const read = async (told: Told | null): Promise<Reading | null> => await crypto.read(request, keys, about, told)
+  const shell = (facts: ConfirmFacts): ConfirmFacts => withNotes(withRows(withCautions(facts, job.cautions ?? []), job.rows ?? []), job.notes ?? [])
+
+  let reading = await read(null)
+  mustBeWanted(context)
+  const subjects = reading?.subjects ?? []
+  const rating = await rateSubjects(subjects, scorerOf(deps, job))
+  mustBeWanted(context)
+  let told: Told | null = null
+  if (reading?.more === true) {
+    const declared = sources.declared?.(subjects, session.parties.caller) ?? []
+    told = toldOf(rating, declared, declared.length === 0 ? undefined : await publishedFor(sources, job))
+    mustBeWanted(context)
+    reading = await read(told)
+    mustBeWanted(context)
+  }
+  if (reading?.explained !== undefined && !saidBy(told, reading.explained.by)) {
+    crypto.strike('explained a call in the name of a provider that gave it no words')
+    reading = null
+  }
+  if (reading === null) return { facts: shell(UNREADABLE_FACTS), risk: 'severe', score: rating.score, names: [] }
+
+  if (reading.note !== undefined) say(`[sheet-words] ${cleanLine(crypto.by.name, 60)}: ${cleanLine(reading.note, 80)}`)
+  if (rating.code !== undefined && rating.code !== 'by-code') say(`[sheet-words] no code id: ${rating.code}`)
+  const power = subjects.find((subject) => subject.role === 'power')
+  return {
+    facts: withSpenderNamed(shell(quoted(reading.facts)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id)),
+    readBy: readByOf(deps, { ...crypto.by, browser: false }),
+    risk: riskLevelOf(reading.risk ?? UNSAID_RISK),
+    score: rating.score,
+    ...(reading.explained === undefined ? {} : { explained: reading.explained }),
+    names: reading.names
+  }
+}
+
+/** One request of several, read as a single one is: the reading, and for a request that changes names, what to run once it was signed. */
+export const stepReader = (deps: SignFlowDeps, sources: ReadingSources) => async (job: ReadingJob): Promise<{ readonly reading: CryptoRequestReading, readonly signed?: () => void }> => {
+  const reading = await readCryptoRequest(deps, sources, job)
+  if (reading.names.length === 0) return { reading }
+  return { reading, signed: () => { tellNamesChanged(deps.nameChanged, reading.names, async () => await job.crypto.landed(job.request)) } }
+}
