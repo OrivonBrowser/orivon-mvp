@@ -9,8 +9,19 @@ The person's connections to AI models, as one `network-node` integration (`orivo
 | `integration/` | The connections and the host page: the store, order, choice, who pays, health, usage, report facts, the declaration, and the joining of the engine and the sign-in to them |
 | `engine/` | The kinds of service and the adapters that speak to them |
 | `plan/` | The ChatGPT plan's sign-in and sessions |
+| `e2e/` | The library bundled for a page and asked through the engine's `fetch`, in the real shell |
 | `main/index.ts`, `packet.ts` | The door core imports and the files of the packet |
 
 **Who pays.** A call moves between connections only before its first item. A connection that does not list the model is passed over. After a connection paid by a plan was tried and missed, one paid per request is asked only with the person's switch on; with it off, a call nothing else answered ends `limit` with no words, so no other provider of the browser's is asked either.
 
 **May depend on** `contracts/`, `standards/`, `protocols/` and core's generic machinery. **Never** another package.
+
+## Design notes
+
+**The library runs in the page as it is.** Its requests leave by the page's `fetch`, which the browser routes through the grants of the integration, so a stream arrives item by
+item, an abort closes the socket and no header of this computer is sent. A page script is bundled with Vite, as the build bundles every packet: esbuild alone drops
+the initialiser of a re-exported module of the library, and the page then fails on the first call.
+
+**The library is set up when a connection is first asked**, not when the page starts.
+
+**The ChatGPT plan's route takes less than the library sends.** `createPiRunner` is given the rewrite of the request body, so the runner cannot be made without one.
