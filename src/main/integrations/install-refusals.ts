@@ -306,8 +306,8 @@ export const paymentNoLegs = (): Refusal =>
 
 const LEG_WORDS: Readonly<Record<LegRefusal, (text: string) => string>> = {
   form: (text) => `The route ${text} is not written as mechanism:FROM>TO, for example swap:ETH>USDC.`,
-  mechanism: (text) => `This version of Orivon can carry out swaps, atomic swaps, bridges and Lightning payments ("lightning:BTC>LN") for a third party, so it cannot offer ${text}.`,
-  asset: (text) => `This version of Orivon can pay from Ether, Bitcoin or a token it knows, into one of those or a Lightning invoice, so it cannot offer ${text}.`,
+  mechanism: (text) => `This version of Orivon can carry out swaps, atomic swaps, bridges and invoice payments for a third party, so it cannot offer ${text}.`,
+  asset: (text) => `This version of Orivon can pay from a coin or token it knows, into one of those or an invoice, so it cannot offer ${text}.`,
   same: (text) => `The route ${text} starts and ends in the same asset.`
 }
 

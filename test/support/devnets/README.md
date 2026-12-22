@@ -33,30 +33,10 @@ ORIVON_DEVNETS=1 node scripts/run/run-headless.mjs npx vitest run --config test/
 The image is `ghcr.io/foundry-rs/foundry:stable`; `ORIVON_ANVIL_IMAGE` names another (pin a version to repeat a run exactly).
 Pull it once beforehand (`docker pull`), so the spec's clock is not spent on a download.
 
-## The payment routes on local chains
+## Payments on local chains
 
-[`e2e-pay-routes-devnets.test.ts`](../../integrations/e2e-pay-routes-devnets.test.ts) runs a payment of each built-in route from the
-confirmed payment to the paid payee, through the real runner, the real executors and the real facilitators. The chains are these devnets;
-the spec's helpers sit beside it in `test/integrations/` (`pay-route-*.ts`), so this folder keeps importing nothing from `src/`.
-
-| Route | Chains | What stands in for the rest |
-|---|---|---|
-| Ether into USDC, then a direct transfer to the payee (Uniswap, then the transfer) | `anvil` forked from Ethereum mainnet (`ORIVON_DEVNET_FORK_RPC` names the endpoint to fork), where Uniswap and USDC are deployed | Nothing: the swap and the transfer are mined by the fork. A second test stops the runner between the legs and resumes the payment, which has to spend what the first leg delivered |
-| Bitcoin into Ether through THORChain, then a direct transfer to the payee | `bitcoind-esplora` for the deposit, `anvil` (chain id 1) for the payout | `thorchain-mock` prices the swap and, through both of its operators, names the vault; the network's own part, the payout, is a stand-in contract at the router's pinned address that sends the Ether and logs `TransferOut` with the memo the real router writes |
-| Bitcoin into a Lightning invoice through Boltz | `bitcoind-esplora` | A model of Boltz in the process of the spec: it makes a swap with a real taproot lockup, and claims it with a real signature once it is confirmed (or sleeps, for the refund test, which mines to the swap's timeout and watches the refund confirm) |
-
-Boltz's own regtest cannot carry this route. No public image that serves its API is known to this repository (`ORIVON_BOLTZ_REGTEST_IMAGE` names one when there is one), and the pinned `boltz/regtest` has the nodes and no explorer for the executors to read the lockup from. The model is
-honest about what Boltz does on chain; the Boltz API's own answers stay covered by
-[`e2e-pay-boltz-regtest.test.ts`](../../integrations/e2e-pay-boltz-regtest.test.ts), which runs against the real image when it is given.
-
-Each test skips, naming the reason, when `ORIVON_DEVNETS` is unset or Docker is missing; the Ethereum fork route skips by itself when
-`ORIVON_DEVNET_FORK_RPC` is unset. To run it:
-
-```bash
-ORIVON_DEVNETS=1 ORIVON_DEVNET_FORK_RPC=https://ethereum-rpc.publicnode.com node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-routes-devnets.test.ts
-```
-
-Pull `blockstream/esplora` (or the image `ORIVON_ESPLORA_IMAGE` names) and the Foundry image once beforehand, so the clock of the spec is not spent on a download.
+[`e2e-pay-boltz-regtest.test.ts`](../../integrations/e2e-pay-boltz-regtest.test.ts) runs a Lightning payment against Boltz's own regtest when `ORIVON_BOLTZ_REGTEST_IMAGE` names an image that serves its API. No
+public image known to this repository does. No devnet spec runs the Uniswap or THORChain swap of its package.
 
 ## Rules for a new devnet
 

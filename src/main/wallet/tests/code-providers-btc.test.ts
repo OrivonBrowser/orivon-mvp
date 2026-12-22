@@ -177,7 +177,7 @@ describe('the refund of a swap, which only the browser asks for', () => {
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
     const [sheet] = fixture.sheets
     expect(sheet?.anchored).toEqual({ kind: 'internal' })
-    expect(sheet?.spec.verb).toBe('take back the coins of a Lightning payment that did not complete')
+    expect(sheet?.spec.verb).toBe('spend coins locked to a key of yours for one payment')
     expect(sheet?.spec.risk).toBe('medium')
     expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('Take back 0.0014')
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-swap-refund', outcome: 'signed', path: swapRefundPath('mainnet', 4) })
