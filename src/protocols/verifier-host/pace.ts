@@ -4,12 +4,13 @@
 // stretched by how much slower the route is; on a direct connection they are what they were written as.
 
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE, ceilingWait } from '../route-pace.js'
+import { HARD_LIMIT_FACTOR } from './serve/mount-deadline.js'
 import type { RoutePace } from '../route-pace.js'
 
 export interface Pace {
   /** How long a `.eth` load waits for the light client's first sync before it says "cannot verify yet". The load's own deadline starts after it. */
   readonly syncWaitMs: number
-  /** How long a name is proved before the load fails. */
+  /** How long a name is proved, and its content may then give nothing, before the load fails. */
   readonly mountTimeoutMs: number
   /** How long after the host starts the shared light client starts syncing if no `.eth` name has asked for it by then; see below. */
   readonly lightClientStartAfterMs: number
@@ -70,10 +71,10 @@ export function paceOn (route: RoutePace): Pace {
   }
 }
 
-/** The most a mount can take on a route of this kind, the wait for the first sync and then `mountTimeoutMs`, whatever it has measured: the shell asks the host for a mount and must not give up before the host does. */
+/** The most a mount can take on a route of this kind, the wait for the first sync and then the mount's hard limit (`serve/mount-deadline.ts`), whatever it has measured: the shell asks the host for a mount and must not give up before the host does. */
 export function mountCeilingMs (tunnelled: boolean): number {
   const most = (directMs: number): number => tunnelled ? ceilingWait({ ...TUNNEL_PROFILE }, directMs) : directMs
-  return most(SYNC_WAIT_MS) + most(MOUNT_TIMEOUT_MS)
+  return most(SYNC_WAIT_MS) + most(MOUNT_TIMEOUT_MS) * HARD_LIMIT_FACTOR
 }
 
 /** The route of requests that leave through the tunnel, or the direct one. A tunnel route keeps what it has measured. */

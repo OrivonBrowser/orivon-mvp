@@ -62,6 +62,9 @@ export type ResolutionFailure = 'invalid-name' | 'not-found' | 'unsupported' | '
 
 export class ResolutionError extends Error {
   override readonly name = 'ResolutionError'
+  /** Set when trying again soon cannot help: what failed is switched off or absent, not slow. */
+  lasting?: true
+
   /**
    * `sourceFault`: the source Orivon asked (a gateway, an IPNS source, an RPC provider) sent what failed its proof or its hash, and nothing
    * better came back. That says the source is bad, not that the content is: an app's own bytes cannot fail a hash they were named by.

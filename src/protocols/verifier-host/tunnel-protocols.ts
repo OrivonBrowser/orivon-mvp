@@ -47,7 +47,7 @@ function refusedSwarm (): Protocol {
   const gatherer: DataGatherer = {
     id: 'swarm',
     supports: (records) => records.some((record) => record.pointer.kind === 'swarm'),
-    mount: async () => { throw new ResolutionError('unavailable', SWARM_NOT_TUNNELLED) }
+    mount: async () => { throw Object.assign(new ResolutionError('unavailable', SWARM_NOT_TUNNELLED), { lasting: true }) }
   }
   return defineProtocol(SWARM, { resolvers: createSwarmAddressResolvers(), gatherers: [gatherer] })
 }

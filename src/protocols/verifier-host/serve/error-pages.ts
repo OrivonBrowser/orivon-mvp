@@ -72,9 +72,10 @@ const OFFER_SETTINGS = 'To read IPFS from public gateways every time, choose it 
 export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer, reloadAfter?: number): { status: number, html: string } {
   const { status, title, lead } = PAGES[page]
   // A meta refresh is a navigation to this very address, which the policy above allows and which adds no history entry.
-  const reloads = reloadAfter !== undefined && MAY_PASS.has(page) && offer === undefined
+  const reloads = reloadAfter !== undefined && MAY_PASS.has(page)
   const refresh = reloads ? `<meta http-equiv="refresh" content="${String(reloadAfter)}">` : ''
-  const waits = reloads ? '<p>This page opens by itself as soon as it can.</p>' : ''
+  // Only the light client's wait is certain to end; content may never arrive.
+  const waits = !reloads ? '' : page === 'not-synced' ? '<p>This page opens by itself as soon as it can.</p>' : '<p>Orivon tries again by itself in a moment.</p>'
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
   const retry = MAY_PASS.has(page) ? '<p><a class="retry" href="">Try again</a></p>' : ''
   const gateways = offer === undefined ? '' : `<p>${escapeHtml(offerWords(offer.tunnelled))}</p><p><a class="retry" id="load-through-gateways" href="${escapeHtml(offer.href)}">Load through public gateways</a></p><p class="detail">${escapeHtml(OFFER_SETTINGS)}</p>`
