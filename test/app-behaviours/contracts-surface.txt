@@ -333,6 +333,9 @@ export type {
   IntegrationUse,
   IntegrationBase,
   CryptoIntegration,
+  PageDoor,
+  PageDoorError,
+  CoinAsset,
   AddressListIntegration,
   PaymentIntegration,
   NetworkNodeIntegration,
@@ -712,6 +715,32 @@ export interface IntegrationBase {
 export interface CryptoIntegration extends IntegrationBase {
   readonly type: 'crypto'
   readonly codes: readonly StandardCode[]
+  readonly page?: readonly PageDoor[]
+  readonly assets?: readonly CoinAsset[]
+}
+export interface PageDoor {
+  readonly name: string
+  readonly title: string
+  readonly methods: readonly string[]
+  readonly constants?: Readonly<Record<string, string | number | boolean>>
+  readonly events?: readonly string[]
+  readonly failure: 'throws' | 'json-rpc'
+  readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
+  readonly asks: readonly string[]
+  readonly declined: PageDoorError
+  readonly absent: PageDoorError
+}
+export interface PageDoorError {
+  readonly code: string | number
+  readonly message: string
+}
+export interface CoinAsset {
+  readonly code: StandardCode
+  readonly asset: string
+  readonly title: string
+  readonly decimals: number
+  readonly test?: true
+  readonly coinType?: number
 }
 export interface AddressListIntegration extends IntegrationBase {
   readonly type: 'address-list'
