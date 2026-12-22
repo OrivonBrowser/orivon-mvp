@@ -1,5 +1,5 @@
 // The Ethereum Crypto's second reading of a request, with what the browser was told beside its bytes (`CRYPTO_RULES_0_2`, group `rules` `read` with `told`, and group `told`): the words
-// score providers give a call, the name calls declared by name systems, the code walk, `codeId` and `landed`. `provider.ts` calls these with the call's `use`; the Crypto holds no key.
+// score providers give a call, the name calls declared by name systems, the code walk, `codeId` and `landed`. `rules.ts` makes them the functions of the rules, read with the call's `use`; the Crypto holds no key.
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { AnsweredKey, CryptoFacts } from '../../../../wallet/crypto.js'
@@ -55,9 +55,6 @@ export interface ToldRead {
   readonly told: unknown
   readonly base: BaseReading
 }
-
-/** Whether the first reading should answer `more`: a call to a contract none of the readers claimed, which providers and name systems may have something to say of. */
-export const wantsTold = (payload: Uint8Array): boolean => readEthPayload(payload)?.unclaimed !== undefined
 
 const signerOf = (request: ToldRequest, keys: readonly AnsweredKey[]): string | undefined => {
   const key = keys.find((each) => each.path === request.path && each.scheme === request.scheme)
