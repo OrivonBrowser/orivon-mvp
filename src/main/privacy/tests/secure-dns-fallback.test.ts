@@ -17,6 +17,7 @@ function harness (initial: { answers: boolean, online?: boolean }) {
   let clock = 0
   const deps: { -readonly [K in keyof Quad9FallbackDeps]: Quad9FallbackDeps[K] } = {
     ask: async () => { calls.push('ask'); return state.answers },
+    now: () => clock,
     after: (task, ms) => {
       const timer = { task, at: clock + ms, cancelled: false }
       waiting.push(timer)
@@ -53,6 +54,17 @@ function harness (initial: { answers: boolean, online?: boolean }) {
 }
 
 describe('createQuad9Fallback', () => {
+  it('says since when it has answered as it does, and how many checks failed', async () => {
+    const h = harness({ answers: false })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.pass(0)
+    expect(guard.history()).toEqual({ since: 0, failedTries: 2 })
+    h.state.answers = true
+    await h.pass(QUAD9_RETRY_MS[1] ?? 0)
+    expect(guard.history()).toEqual({ since: QUAD9_RETRY_MS[1], failedTries: 0 })
+  })
+
   it('starts in secure mode with Quad9, and stays there while Quad9 answers', async () => {
     const h = harness({ answers: true })
     createQuad9Fallback(h.deps).start()

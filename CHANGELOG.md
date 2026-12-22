@@ -43,6 +43,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- **A problem report says which DNS the nodes use**: for the IPFS node and the Swarm node, whose answer came last, how often that changed, how many of the computer's answers were dropped as wrong, and whether DNS over HTTPS is resting.
 - **The blocker's list updates wait for the first page**, 25 seconds at most, so a slow line brings the page before the lists.
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
 - **A new version's first start is faster**: a package ships the compiled form of the browser's main code, which every start of an AppImage now uses too.
