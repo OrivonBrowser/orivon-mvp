@@ -127,6 +127,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   if (primary === undefined) throw new Error('no execution RPC configured')
   installTimerScope()
   installHeliosClock()
+  if (config.clockLeadMs !== undefined) setHeliosClockLead(config.clockLeadMs)
   const dates = certificateDates()
   const fetch = dates.watch(plainFetch)
   const names = laneNames(route)
