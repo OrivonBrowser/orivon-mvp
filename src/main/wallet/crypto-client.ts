@@ -251,8 +251,9 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
   }
 
   function askedOf (reply: Fields, from: SigningSource, about: About): Asked {
-    const kind = reply['kind'] ?? 'sign'
-    const allowed = typeof kind === 'string' && Object.hasOwn(REPLY, kind) ? REPLY[kind] as readonly string[] : undefined
+    const said = reply['kind'] ?? 'sign'
+    const kind = typeof said === 'string' && Object.hasOwn(REPLY, said) ? said : ''
+    const allowed = REPLY[kind]
     if (allowed === undefined || !onlyKeys(reply, allowed)) return broke('answered a field the standard does not give that kind of answer')
     const words = { ...optional('asks', line(reply['asks'], 80)), ...optional('confirm', line(reply['confirm'], 24)) }
     const malformed = (): Asked => broke('answered a call with a shape the standard does not allow')
