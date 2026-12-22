@@ -16,7 +16,7 @@ import { Outrun, racePass } from '../../gateways/race.js'
 import type { AttemptOutcome, PassResult } from '../../gateways/race.js'
 import { sleepOrAbort, unlessAborted } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
-import { RATE_WAIT_MS, Turns, limitedAs, pauseBefore } from './rate-limited.js'
+import { RATE_WAIT_MS, TURN_WAIT_MS, Turns, limitedAs, pauseBefore } from './rate-limited.js'
 import { RPC_AGAIN_MS, RPC_ATTEMPT_TIMEOUT_MS, RPC_HEDGE_MS } from '../pace.js'
 
 export interface FailoverTiming {
@@ -223,7 +223,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
       let timer: ReturnType<typeof setTimeout>
       // Giving up pays when another endpoint can take its place, and when this is the one attempt still running of a pass of several, which cannot end while it waits. The others may end after its time is up, so it looks again until it ends itself.
       const giveUpIfItPays = (): void => {
-        if (started < order.length || (order.length > 1 && running === 1)) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
+        // A try made in turn holds everyone behind it, so it is given up on though nobody is left to take its place.
+        if (inTurn || started < order.length || (order.length > 1 && running === 1)) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
       timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
@@ -294,25 +295,26 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
 
     const pass = async (): Promise<PassResult<Response>> => {
       const asked = secondPass && kind.waitsOutRateLimits === true ? endpoints.filter((endpoint) => !limited.has(endpoint)) : endpoints
-      order = [...asked.filter((endpoint) => !health.get(endpoint)!.cooling()), ...asked.filter((endpoint) => health.get(endpoint)!.cooling())]
+      // An endpoint with requests waiting out its limit goes after one that is only cooling: asking it means joining that line.
+      const rank = (endpoint: string): number => kind.waitsOutRateLimits === true && turns.busy(limitKey(endpoint)) ? 2 : health.get(endpoint)!.cooling() ? 1 : 0
+      order = [...asked].sort((a, b) => rank(a) - rank(b))
       started = 0
       return await racePass(order, attempt, timing.hedgeAfterMs, callerSignal)
     }
 
     /** Asks the limited endpoints again, after a pause each time, until one answers something else or the wait is up. */
     const waitOut = async (): Promise<PassResult<Response> | undefined> => {
-      const deadline = now() + RATE_WAIT_MS
+      const asked = now()
       return await turns.take(limitKey(limited.keys().next().value!), callerSignal, async () => {
+        const deadline = Math.max(asked + RATE_WAIT_MS, now() + TURN_WAIT_MS)
         for (let refusals = 0; limited.size > 0; refusals++) {
           const [endpoint, retryAfter] = [...limited][refusals % limited.size]!
           const pause = pauseBefore(retryAfter, refusals)
           if (now() + pause > deadline) return undefined
           await sleepOrAbort(pause, callerSignal)
           callerSignal.throwIfAborted()
-          // As in a pass of several: a try that says nothing is given up on.
-          order = [...endpoints]
-          started = 0
           const outcome = await attempt(endpoint, callerSignal, true)
+          callerSignal.throwIfAborted()
           if (outcome.kind === 'verified') return outcome
         }
         return undefined

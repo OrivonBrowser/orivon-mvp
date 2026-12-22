@@ -79,6 +79,26 @@ describe('a beacon server that says it is asked too often, with no other to give
     expect(net.asked.second).toHaveLength(asked)
   })
 
+  it('is given up on where it says nothing when asked again, though it is the only server', async () => {
+    let asks = 0
+    const fetch = async (): Promise<Response> => ++asks === 1 ? new Response('{}', { status: 429 }) : await new Promise<Response>(() => {})
+    const beacon = failoverBeacon([SECOND], NAME, fetch, 5_000)
+    const answer = beacon(`${NAME}${block(1)}`, { method: 'GET' })
+    await vi.advanceTimersByTimeAsync(RATE_WAIT_MS + 6_000)
+    expect((await answer).status).toBe(429)
+  })
+
+  it('ends with the caller leaving while it is being asked again, not with the old refusal', async () => {
+    const leave = new AbortController()
+    let asks = 0
+    const fetch = async (): Promise<Response> => ++asks === 1 ? new Response('{}', { status: 429 }) : await new Promise<Response>(() => {})
+    const answer = expect(failoverBeacon([SECOND], NAME, fetch, 5_000)(`${NAME}${block(1)}`, { method: 'GET', signal: leave.signal })).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(asks).toBe(2)
+    leave.abort()
+    await answer
+  })
+
   it('is not waited for while the first server answers in its place', async () => {
     const fetch = async (url: string): Promise<Response> => url.startsWith(FIRST) ? new Response('{}', { status: 429 }) : new Response('{"data":1}')
     const answer = await failoverBeacon([FIRST, SECOND], NAME, fetch, 5_000)(`${NAME}${block(1)}`, { method: 'GET' })

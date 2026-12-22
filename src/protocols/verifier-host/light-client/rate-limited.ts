@@ -6,6 +6,8 @@ import { unlessAborted } from '../../resolution/timing.js'
 
 /** How long one request goes on asking a server that says it is asked too often. */
 export const RATE_WAIT_MS = 30_000
+/** What a request still has when its turn comes late, so that it is asked more than once: two pauses and a limit's few seconds. */
+export const TURN_WAIT_MS = 10_000
 const FIRST_PAUSE_MS = 1_000
 const LONGEST_PAUSE_MS = 5_000
 
@@ -22,6 +24,11 @@ export function limitedAs (address: string): string {
 /** One piece of work at a time for each key, in the order it came. */
 export class Turns {
   private readonly tails = new Map<string, Promise<void>>()
+
+  /** Whether anything is waiting for `key`. */
+  busy (key: string): boolean {
+    return this.tails.has(key)
+  }
 
   /** Resolves once nothing is waiting for `key`. */
   async clear (key: string): Promise<void> {
