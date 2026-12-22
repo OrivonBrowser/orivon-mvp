@@ -449,10 +449,10 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
 }
 
 /**
- * A signature for a coin a site defines itself: the request is shown as the bytes it is and asked at Severe, since nothing in the browser reads that coin, and the Account's answer goes to
- * the site's own code, which alone can judge it, so an answer counts against nobody.
+ * A signature for a coin a site defines itself: the request is shown as the bytes it is and asked at Severe, since nothing in the browser reads that coin. The site's own code receives the
+ * answer, so `finish` judges it first: it is a signature of the digest by the key of the path, or it reaches nobody and counts against the Account.
  */
-export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: Common & Pick<SignJob, 'request' | 'notes'> & { readonly facts: ConfirmFacts }): Promise<Uint8Array> {
+export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: Common & Pick<SignJob, 'request' | 'notes' | 'finish'> & { readonly facts: ConfirmFacts }): Promise<PlainValue> {
   const { session, context, request } = job
   const { spec, place } = await frame(deps, job, withNotes(job.facts, job.notes ?? []), 'severe', 'not rated')
   return await confirmed(deps, {
@@ -464,7 +464,9 @@ export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: Common & P
     act: async (signal) => {
       const result = await session.account.accountOperate(session.address.accountId, request, { serving: context, signal })
       if (!result.ok) return result
-      return signal.aborted ? CUT_SHORT : { ok: true, value: result.signature }
+      if (signal.aborted) return CUT_SHORT
+      const judged = await job.finish(result.signature)
+      return signal.aborted ? CUT_SHORT : answered(deps, session, judged)
     }
   })
 }

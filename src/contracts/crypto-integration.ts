@@ -29,7 +29,10 @@ export interface PageDoor {
   readonly failure: 'throws' | 'json-rpc'
   /** Tells pages it is there: an event with `{ info, provider }`, sent at load and whenever the page sends `asks`; or an entry added to a list. */
   readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
-  /** Requests that ask the person something. With no Account or no Crypto able to answer, these show the notice and end with `declined`; every other request ends with `absent`. At most 32. */
+  /**
+   * Requests that ask the person something, which may be none. With no Account or no Crypto able to answer, these show the notice and end with `declined`. Every other request is still the
+   * Crypto's to answer with no Account there, and ends with `absent` where no Crypto answers the door. At most 32.
+   */
   readonly asks: readonly string[]
   readonly declined: PageDoorError
   readonly absent: PageDoorError

@@ -106,14 +106,12 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
       scope,
       stop
     }
-    const notes = [{ label: 'Payload', value: hexOf(request.payload) }]
-    if (deps.onePath === true) return await confirmAndSignAsGiven(deps.flow, { session, context, code: job.code, verb: SIGN_VERB, request, facts: UNREADABLE_COMMUNITY_FACTS, notes })
-    // No decoder of a site's own coin is run at the moment of a signature, so the request is rated severe and its bytes are shown as they are.
     // The site's own code receives the answer, so the wallet judges it first: a signature of the digest by the key read above, and nothing else.
-    const signature = await confirmAndSign(
-      { ...deps.flow, decode: async () => ({ ok: false, reason: 'unavailable' }) },
-      { session, context, code: job.code, verb: SIGN_VERB, request, style: 'sentences', finish: finishingAsGiven(request, session), unreadable: UNREADABLE_COMMUNITY_FACTS, notes }
-    )
+    const asked = { session, context, code: job.code, verb: SIGN_VERB, request, finish: finishingAsGiven(request, session), notes: [{ label: 'Payload', value: hexOf(request.payload) }] }
+    // No decoder of a site's own coin is run at the moment of a signature, so the request is rated severe and its bytes are shown as they are.
+    const signature = deps.onePath === true
+      ? await confirmAndSignAsGiven(deps.flow, { ...asked, facts: UNREADABLE_COMMUNITY_FACTS })
+      : await confirmAndSign({ ...deps.flow, decode: async () => ({ ok: false, reason: 'unavailable' }) }, { ...asked, style: 'sentences', unreadable: UNREADABLE_COMMUNITY_FACTS })
     if (!(signature instanceof Uint8Array)) throw fail('unavailable', 'no provider can answer this call now')
     return signature
   }
