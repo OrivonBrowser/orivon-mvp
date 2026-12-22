@@ -187,7 +187,6 @@
     "src/main/route/cookie-mirror/mirror-site.ts": 2,
     "src/main/route/host-road.ts": 1,
     "src/main/route/hosted-road.ts": 1,
-    "src/main/route/integration-tunnel-server.ts": 6,
     "src/main/route/isolation-secret.ts": 1,
     "src/main/route/kinds-migration.ts": 7,
     "src/main/route/leave-decision.ts": 1,
