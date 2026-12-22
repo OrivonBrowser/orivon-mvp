@@ -47,7 +47,6 @@ function main (): void {
     const message = event.data as ToHost
     if (message.type === 'start') {
       if (host !== undefined) return
-      started = message.config
       const { front } = message.config
       paths = createLiveNamePaths(message.config.namePaths, (line) => { console.warn(line) })
       road = createRequestsRoad(message.config.requestsCarried, (line) => { console.warn(line) })
@@ -139,10 +138,6 @@ function main (): void {
     }
     if (message.type === 'cancel') {
       requests.cancel(message.id)
-      return
-    }
-    if (message.type === 'light-client-off') {
-      if (started !== undefined) noteStillOff(started, message)
       return
     }
     if (message.type === 'shell-serves') {

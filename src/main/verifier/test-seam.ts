@@ -47,8 +47,6 @@ export interface EthTestSeam {
   readonly namesInPlaceOf?: string
   /** How long after its first ask a fixture name answers `not-synced`, as a light client still syncing does. */
   readonly notSyncedMs?: number
-  /** A fixture name answers only from a host that was started with a checkpoint: without one it says why there is none, as a real name does. */
-  readonly needCheckpoint?: true
 }
 
 function list (value: string | undefined): string[] | undefined {
