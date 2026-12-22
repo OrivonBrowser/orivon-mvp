@@ -34,8 +34,6 @@ describe('the invoice checks', () => {
 
   const refused: Array<[string, string, RegExp]> = [
     ['expired', invoice({ timestamp: SECONDS - 7200 }), /expired/],
-    ['lapsing before a lockup could confirm', invoice({ expirySeconds: 600 }), /before .*confirm/],
-    ['lapsing exactly when the allowance ends', invoice({ expirySeconds: 1800 }), /before .*confirm/],
     ['amountless', buildInvoice({ hrp: 'lnbc', timestamp: SECONDS, fields: [paymentHashField(HASH), secretField(), descriptionField('x'), expiryField(3600)] }), /no amount/],
     ['another network (testnet)', invoice({ hrp: 'lntb2100n' }), /another network/],
     ['another network (signet)', invoice({ hrp: 'lntbs2100n' }), /another network/],
@@ -61,9 +59,9 @@ describe('the invoice checks', () => {
     expect(checkInvoice(ok, NOW, 'regtest')).toMatchObject({ ok: false })
   })
 
-  it('takes an invoice that outlasts the lockup allowance by a second, and not one that lapses on it', () => {
-    expect(checkInvoice(invoice({ expirySeconds: 1801 }), NOW, 'mainnet').ok).toBe(true)
-    expect(checkInvoice(invoice({ expirySeconds: 1800 }), NOW, 'mainnet').ok).toBe(false)
+  it('takes an invoice with any time left and says when it lapses: the planner leaves out a way that takes longer', () => {
+    expect(checkInvoice(invoice({ expirySeconds: 600 }), NOW, 'mainnet')).toMatchObject({ ok: true, expiresAt: SECONDS + 600 })
+    expect(checkInvoice(invoice({ expirySeconds: 1 }), NOW - 1000, 'mainnet').ok).toBe(true)
   })
 
   it('never says anything the invoice\'s own description said', () => {

@@ -4,6 +4,7 @@
 // inputs, bounds what Boltz asks for and when the coins come back, and keeps the swap before anything is locked.
 
 import { hex } from '@scure/base'
+import { LIGHTNING } from '../assets.js'
 import { Bolt11Error, decodeBolt11 } from '../bolt11.js'
 import type { Bolt11Invoice, InvoiceNetwork } from '../bolt11.js'
 import { BoltzError } from '../clients/boltz.js'
@@ -21,7 +22,7 @@ export const BOLTZ_NAME = 'Boltz (built in)'
 export const BOLTZ_ORIGIN = 'https://api.boltz.exchange'
 
 export const BITCOIN: AssetRef = { code: 'BTC_0_1', asset: 'BTC' }
-export const LIGHTNING: AssetRef = { code: 'LN_0_1', asset: 'BTC' }
+export { LIGHTNING }
 
 /** How long a quoted fee is shown as current. */
 export const QUOTE_LIFETIME_MS = 120_000

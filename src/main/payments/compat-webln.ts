@@ -1,7 +1,7 @@
 // `window.webln`'s one payment method, answered as a payment: `sendPayment` decodes the invoice here, builds the ask from the invoice's own
 // amount, and enters the gate a page's `orivon.pay` passes (`pay-request.ts`) through its internal entry, so the site's right to ask, the
-// person's click, one sheet per tab and the private-window notice are the same as for `orivon.pay`. The route is a Lightning payment through
-// the Boltz leg; the page is answered the preimage, checked against the invoice's payment hash, and every payment that ends unpaid is
+// person's click, one sheet per tab and the private-window notice are the same as for `orivon.pay`. It asks for a Lightning payment, whatever
+// way to pay it the planner finds; the page is answered the preimage, checked against the invoice's payment hash, and every payment that ends unpaid is
 // answered in one of two fixed sets of words. Tied to Electron through what it is given.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
@@ -9,8 +9,7 @@ import type { CompatReply, WeblnRequest } from '../../broker/transport/compat-va
 import type { WeblnHandler } from '../../broker/transport/control-ctx.js'
 import { Bolt11Error, decodeBolt11 } from '../../payments/bolt11.js'
 import type { Bolt11Failure } from '../../payments/bolt11.js'
-import { LIGHTNING, LOCKUP_CONFIRMATION_SECONDS } from '../../payments/facilitators/boltz.js'
-import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
+import { LIGHTNING } from '../../payments/assets.js'
 import type { PaymentAsk } from '../../payments/types.js'
 import type { PayOffer } from './pay-offer.js'
 import { MAX_RECORDS_PER_ORIGIN } from './pay-records.js'
@@ -29,6 +28,9 @@ export const NOT_SUPPORTED_WORDS = 'not supported'
 const MAX_SATS = 2_100_000_000_000_000n
 const SATS_PER_BTC = 100_000_000n
 
+/** The network an invoice must be for. */
+export type InvoiceNetworkChoice = 'mainnet' | 'regtest'
+
 export type InvoiceCheck =
   | { readonly ok: true, readonly sats: bigint, readonly paymentHash: Uint8Array, readonly expiresAt: number }
   | { readonly ok: false, readonly message: string }
@@ -45,11 +47,11 @@ const refuse = (message: string): InvoiceCheck => ({ ok: false, message })
 const btcOf = (sats: bigint): string => `${(sats / SATS_PER_BTC).toString()}.${(sats % SATS_PER_BTC).toString().padStart(8, '0')}`
 
 /**
- * What a payment through Boltz needs of an invoice, before the person is asked anything: a main-network invoice (a regtest one only where the
- * Boltz node is a test build's) with an amount in whole satoshis, that is still good for the time a lockup takes to confirm (the facilitator
- * holds the same line again at Pay). The words name the problem and carry nothing the invoice said.
+ * What a Lightning payment needs of an invoice, before the person is asked anything: a main-network invoice (a regtest one only in a test build)
+ * with an amount in whole satoshis, not yet expired. Which ways can pay it in the time it has left is the planner's to say. The words name the
+ * problem and carry nothing the invoice said.
  */
-export function checkInvoice (text: string, now: number, network: BoltzNetwork): InvoiceCheck {
+export function checkInvoice (text: string, now: number, network: InvoiceNetworkChoice): InvoiceCheck {
   let invoice
   try {
     invoice = decodeBolt11(text)
@@ -58,19 +60,18 @@ export function checkInvoice (text: string, now: number, network: BoltzNetwork):
   }
   if (invoice.network !== (network === 'regtest' ? 'regtest' : 'bitcoin')) return refuse('This invoice is for another network than Bitcoin\'s own.')
   if (invoice.amountMsat === null) return refuse('This invoice names no amount, so the payment could not be shown.')
-  if (invoice.amountMsat % 1000n !== 0n) return refuse('This invoice asks for a part of a satoshi, which a Bitcoin payment through Boltz cannot carry.')
+  if (invoice.amountMsat % 1000n !== 0n) return refuse('This invoice asks for a part of a satoshi, which a Bitcoin payment cannot carry.')
   const sats = invoice.amountMsat / 1000n
   if (sats > MAX_SATS) return refuse('This invoice asks for more bitcoin than exists.')
   if (invoice.expiresAt * 1000 <= now) return refuse('This invoice has expired.')
-  if (invoice.expiresAt * 1000 <= now + LOCKUP_CONFIRMATION_SECONDS * 1000) return refuse(`This invoice lapses in less than ${String(LOCKUP_CONFIRMATION_SECONDS / 60)} minutes, before a Bitcoin payment through Boltz could confirm.`)
   return { ok: true, sats, paymentHash: invoice.paymentHash, expiresAt: invoice.expiresAt }
 }
 
 export interface WeblnCompatDeps {
   readonly requests: Pick<PayRequests, 'beginInternal' | 'status'>
   readonly now: () => number
-  /** `regtest` only while a test build points Boltz at a loopback server, as for the Boltz facilitator. */
-  readonly network: BoltzNetwork
+  /** `regtest` only while a test build pays on the Bitcoin regtest. */
+  readonly network: InvoiceNetworkChoice
   readonly log?: ((message: string) => void) | undefined
 }
 
@@ -107,7 +108,7 @@ export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
     if (!checked.ok) return failure(checked.message)
     const value = btcOf(checked.sats)
     const offer: PayOffer = { amount: { value, unit: 'BTC', decimals: 8 }, accepts: [{ index: 0, asset: LIGHTNING, to: invoice, lightning: invoice }], deadlineAt: checked.expiresAt * 1000 }
-    const ask: PaymentAsk = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: value }] }
+    const ask: PaymentAsk = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: value, until: checked.expiresAt * 1000 }] }
     try {
       const begun = await deps.requests.beginInternal({
         origin,

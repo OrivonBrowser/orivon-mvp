@@ -11,6 +11,8 @@ export const ETHEREUM_CODE = 'ETH_0_1'
 export const BITCOIN_CODE = 'BTC_0_1'
 export const BITCOIN_ASSET: AssetRef = { code: BITCOIN_CODE, asset: 'BTC' }
 export const NATIVE_SYMBOL = 'ETH'
+/** A Lightning payment: what an invoice is paid in. */
+export const LIGHTNING: AssetRef = { code: 'LN_0_1', asset: 'BTC' }
 
 export const ETHEREUM_DECIMALS = 18
 export const BITCOIN_DECIMALS = 8

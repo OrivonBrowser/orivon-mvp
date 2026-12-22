@@ -1,5 +1,5 @@
 // The spec the payment sheet is asked with, read from the offer by the browser and never by the page.
-import { LIGHTNING } from '../../payments/facilitators/boltz.js'
+import { LIGHTNING } from '../../payments/assets.js'
 import { sameAsset } from '../../payments/types.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { MAX_QUALIFIED_NAME, providerLine, providerNameShown } from '../../trust/provider-name.js'
