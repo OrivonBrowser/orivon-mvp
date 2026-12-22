@@ -18,6 +18,9 @@ export const withListen = (declaration: Integration): Integration => ({ ...decla
 /** A node that also connects to a program on this computer: its declaration reaches a node, whatever its rows say they read. */
 export const withLocal = (declaration: Integration): Integration => ({ ...declaration, capabilities: { net: { ...declaration.capabilities?.net, tcp: { connect: ['localhost:5001'] } } } })
 
+/** A node that also runs a program on this computer: it has one route, and answers no call in a tunnel. */
+export const withProgram = (declaration: Integration): Integration => ({ ...declaration, capabilities: { ...declaration.capabilities, native: { programs: [{ name: 'fixture', title: 'Fixture', file: 'fixture', commands: { run: [] } }] } } })
+
 export const READ = 'ETH_NET_0_1_READONLY'
 export const PRINCIPAL = integrationPrincipal(ORIGIN, 'mine') ?? ''
 export const OTHER = integrationPrincipal(ORIGIN, 'other') ?? ''
@@ -67,6 +70,8 @@ export interface SetupOptions {
   readonly hosts?: readonly HostDocument[]
   /** The pool refuses to start an instance on a route (a tunnel with no address to carry it): the host of the declaration itself is started as ever. */
   readonly refuseRoutes?: true
+  /** The node `mine` also runs a program. */
+  readonly program?: true
   readonly privateSession?: boolean
   readonly spacesFile?: string
   readonly replaceSalt?: () => void
@@ -80,7 +85,7 @@ export function setup (options: SetupOptions = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   const node = withNet(nodeDeclaration('mine', [READ]))
-  service.install(options.mine !== undefined ? installed(options.mine.declaration, options.mine.key) : installed(options.listens === true ? withListen(node) : options.local === true ? withLocal(node) : node, READ))
+  service.install(options.mine !== undefined ? installed(options.mine.declaration, options.mine.key) : installed(options.listens === true ? withListen(node) : options.local === true ? withLocal(node) : options.program === true ? withProgram(node) : node, READ))
   const standards = createStandardsService({ now: Date.now })
   const doc = document()
   // The fork hook always tells the kind of the host it forked; a test that does not name one forks an installed host.

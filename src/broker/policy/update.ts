@@ -337,7 +337,7 @@ export function covers (granted: Pattern, requested: Pattern): boolean {
   if (ORIGIN_SHAPED.test(granted) || ORIGIN_SHAPED.test(requested)) return granted === requested
   // A hid filter has no subset structure this grammar understands: equal strings only, so a changed filter asks again.
   if (HID_SHAPED.test(granted) || HID_SHAPED.test(requested)) return granted === requested
-
+  // A program name covers itself and nothing else.
   if (PROGRAM_SHAPED.test(granted) || PROGRAM_SHAPED.test(requested)) return granted === requested
 
   const from = parseForCoverage(granted)

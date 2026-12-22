@@ -14,7 +14,7 @@ function row (id: string, key: string, extra: Partial<IntegrationRow> = {}): Int
 }
 
 describe('the words over each kind of node', () => {
-  it('say Price, Network, Chain, AI and Other, in the casing of the page\'s other headings', () => {
+  it('say Price, Network, Chain and Other nodes, in the casing of the page\'s other headings', () => {
     expect(NODE_KIND_HEADINGS).toEqual({ price: 'Price nodes', network: 'Network nodes', chain: 'Chain nodes', model: 'AI models', other: 'Other nodes' })
   })
 

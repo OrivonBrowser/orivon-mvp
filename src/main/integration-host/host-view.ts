@@ -4,7 +4,7 @@
 import { WebContentsView } from 'electron'
 import type { MessagePortMain, Session, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PACKAGE_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT } from '../channels.js'
+import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NATIVE_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PACKAGE_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT } from '../channels.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { componentLaunchArgument } from './component-launch.js'
 import type { ComponentLaunch } from './component-launch.js'
@@ -31,6 +31,8 @@ export interface HostViewSpec extends HostSessionSpec {
   readonly tunnelDatagrams?: boolean
   /** The row is an AI agent's: its preload is told so, and stands `orivonIntegration.agent`. A component's document never is. */
   readonly agent?: boolean
+  /** Its declaration names programs: its preload is told so, and stands `orivonIntegration.native`. A component's document never is. */
+  readonly native?: boolean
   /** The package the integration belongs to, by the browser's record of its address: a test build hands the page host the value it was given under this name and no other. A component's document is never told it. */
   readonly packageName?: string
   /** Called with the web contents before the first load, so whatever answers a request of the document is in place when its script first runs. */
@@ -110,6 +112,7 @@ function launchArguments (spec: HostViewSpec): string[] {
     ...(spec.egress === true && page && spec.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : []),
     ...(spec.egress === true && page && spec.tunnel === true && spec.tunnelDatagrams === true ? [INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT] : []),
     ...(spec.agent === true && page ? [INTEGRATION_HOST_AGENT_ARGUMENT] : []),
+    ...(spec.native === true && page ? [INTEGRATION_HOST_NATIVE_ARGUMENT] : []),
     ...(spec.packageName !== undefined && page ? [`${INTEGRATION_HOST_PACKAGE_ARGUMENT}${spec.packageName}`] : [])
   ]
 }

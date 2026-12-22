@@ -1,0 +1,146 @@
+import { chmodSync, copyFileSync, existsSync, readdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { forgetNativeReading, nativeReading } from '../report.js'
+import { alive, doorOf, eventually, fixture, readAll } from './support.js'
+import type { Fixture } from './support.js'
+
+const posix = process.platform !== 'win32'
+
+describe.skipIf(!posix)('a door to the declared programs', () => {
+  let fx: Fixture
+  beforeEach(() => { fx = fixture({ ORIVON_KEPT: 'kept', ORIVON_DROPPED: 'dropped' }); forgetNativeReading() })
+  afterEach(() => { fx.remove() })
+
+  it('runs a declared command, exchanges lines, and ends the program on close', async () => {
+    const { door } = doorOf(fx)
+    const { id } = await door.connect({ program: 'fixture', command: 'echo' })
+    await door.send(id, 'one')
+    await door.send(id, 'two')
+    const first = await door.read(id)
+    expect('lines' in first && first.lines[0]).toBe('one')
+    await door.close(id)
+    await expect(door.send(id, 'three')).rejects.toMatchObject({ code: 'closed' })
+  })
+
+  it('passes a word and a file as whole arguments, and only the listed environment', async () => {
+    const { door } = doorOf(fx)
+    const { id } = await door.connect({ program: 'fixture', command: 'show', slots: { word: 'a;b'.replace(';', ':'), file: 'line $(one)\nline two' } })
+    const out = await readAll(door, id)
+    expect(out.lines).toEqual(['a:b', 'line $(one)', 'line two', 'kept|'])
+    expect(out.code).toBe(0)
+    expect(readdirSync(fx.workRoot)).toEqual([])
+  })
+
+  it('refuses what the declaration does not name, and a word that would be an option or more than one argument', async () => {
+    const { door } = doorOf(fx)
+    const ask = async (payload: unknown): Promise<unknown> => await door.connect(payload)
+    for (const payload of [
+      { program: 'other', command: 'echo' },
+      { program: 'fixture', command: 'nope' },
+      { program: 'fixture', command: 'constructor' },
+      { program: 'fixture', command: 'echo', slots: { word: 'x' } },
+      { program: 'fixture', command: 'show', slots: { word: '-x', file: '' } },
+      { program: 'fixture', command: 'show', slots: { word: 'a b', file: '' } },
+      { program: 'fixture', command: 'show', slots: { word: 'ok' } },
+      { program: 'fixture', command: 'show', slots: { word: 'ok', file: 'f', extra: 'x' } }
+    ]) await expect(ask(payload), JSON.stringify(payload)).rejects.toMatchObject({ code: 'invalid' })
+    expect(existsSync(fx.workRoot) ? readdirSync(fx.workRoot) : []).toEqual([])
+  })
+
+  it('starts nothing without the grant, or while the integration does not run', async () => {
+    const held = doorOf(fx)
+    held.state.granted = []
+    await expect(held.door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ code: 'denied' })
+    held.state.granted = ['fixture']
+    held.state.runs = false
+    await expect(held.door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it('judges the file at each start, through the link and never a remembered target', async () => {
+    const good = join(fx.dir, 'good')
+    copyFileSync('/bin/sh', good)
+    chmodSync(good, 0o700)
+    const script = join(fx.dir, 'script')
+    writeFileSync(script, '#!/bin/sh\n', { mode: 0o700 })
+    unlinkSync(fx.bin)
+    symlinkSync(good, fx.bin)
+    const { door } = doorOf(fx)
+    const first = await door.connect({ program: 'fixture', command: 'echo' })
+    await door.close(first.id)
+    unlinkSync(fx.bin)
+    symlinkSync(script, fx.bin)
+    await expect(door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ code: 'unavailable', platformCode: 'not-native' })
+    unlinkSync(fx.bin)
+    symlinkSync(good, fx.bin)
+    chmodSync(good, 0o722)
+    await expect(door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ platformCode: 'writable-by-others' })
+  })
+
+  it('says why each start was refused in the report, with no path and no argument', async () => {
+    const { door, logs } = doorOf(fx, { file: 'orivon-absent', refuseWhile: [] })
+    await expect(door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ platformCode: 'not-found' })
+    expect(nativeReading()).toEqual([{ program: 'fixture', running: 0, refused: 'not-found' }])
+    expect(logs.join('\n')).not.toContain(fx.dir)
+  })
+
+  it('refuses while something the declaration names is there', async () => {
+    const marker = join(fx.dir, 'policy')
+    writeFileSync(marker, '')
+    const { door } = doorOf(fx, { refuseWhile: [join(fx.dir, 'absent'), marker] })
+    await expect(door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ code: 'unavailable', platformCode: 'refused-here' })
+    unlinkSync(marker)
+    await expect(door.connect({ program: 'fixture', command: 'echo' })).resolves.toHaveProperty('id')
+    await door.closeAll()
+  })
+
+  it('reports a program that is running, then not', async () => {
+    const { door } = doorOf(fx)
+    const { id } = await door.connect({ program: 'fixture', command: 'echo' })
+    expect(nativeReading()).toEqual([{ program: 'fixture', running: 1 }])
+    await door.close(id)
+    expect(nativeReading()).toEqual([{ program: 'fixture', running: 0 }])
+  })
+
+  it('tells the exit code and the end of the error output', async () => {
+    const { door } = doorOf(fx)
+    const { id } = await door.connect({ program: 'fixture', command: 'fail' })
+    expect(await door.wait(id)).toEqual({ code: 3, errors: 'bad\n' })
+  })
+
+  const started = async (held: ReturnType<typeof doorOf>): Promise<{ id: string, child: number }> => {
+    const { id } = await held.door.connect({ program: 'fixture', command: 'tree' })
+    const read = await held.door.read(id)
+    const child = Number('lines' in read ? read.lines[0] : NaN)
+    expect(alive(child)).toBe(true)
+    return { id, child }
+  }
+
+  it.each([
+    ['close', async (held: ReturnType<typeof doorOf>, id: string) => { await held.door.close(id) }],
+    ['the host ending', async (held: ReturnType<typeof doorOf>) => { await held.door.closeAll() }],
+    ['the grant being taken back', async (held: ReturnType<typeof doorOf>) => { held.state.granted = []; await held.door.recheck() }],
+    ['the integration being switched off', async (held: ReturnType<typeof doorOf>) => { held.state.runs = false; await held.door.recheck() }],
+    ['the declaration changing', async (held: ReturnType<typeof doorOf>) => { held.state.programs = [{ ...held.state.programs[0]!, env: [] }]; await held.door.recheck() }]
+  ])('ends the whole process tree on %s', async (_why, end) => {
+    const held = doorOf(fx)
+    const { id, child } = await started(held)
+    await end(held, id)
+    expect(await eventually(() => !alive(child))).toBe(true)
+  })
+
+  it('ends what a program left behind when it exits by itself', async () => {
+    const { door } = doorOf(fx)
+    const { id } = await door.connect({ program: 'fixture', command: 'leave' })
+    const read = await door.read(id)
+    const child = Number('lines' in read ? read.lines[0] : NaN)
+    expect(await eventually(() => !alive(child))).toBe(true)
+  })
+
+  it('takes no new program once it is shut', async () => {
+    const { door } = doorOf(fx)
+    await door.closeAll()
+    await expect(door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ code: 'denied' })
+  })
+
+})

@@ -16,6 +16,9 @@ const SLOT_ARGUMENT = /^\{([a-z][a-z0-9-]{0,39})\}$/
 /** A folder from the root of a disk or from the person's home. */
 const PLACE = /^(?:\/|~\/|[A-Za-z]:[\\/])/
 
+/** A folder, file or Windows registry key that is looked for: nothing relative, which would be read from wherever the browser runs. */
+const REFUSAL = /^(?:\/|~\/|[A-Za-z]:[\\/]|\\\\|(?:HKLM|HKCU|HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER)\\)/i
+
 const MAX_PROGRAMS = 4
 const MAX_COMMANDS = 8
 const MAX_PLACES = 8
@@ -62,6 +65,11 @@ function readPlace (raw: unknown, at: string): string {
   return place
 }
 
+function readRefusal (raw: unknown, at: string): string {
+  const path = plain(raw, at, MAX_PATH_LENGTH)
+  return REFUSAL.test(path) ? path : reject(`${at} must be an absolute path, one starting with "~/", or a Windows registry key, got ${describeValue(path)}`)
+}
+
 function readCommand (raw: unknown, at: string): readonly string[] {
   return list(raw, at, 0, MAX_ARGUMENTS).map((argument, index) =>
     typeof argument === 'string' && argument.length <= MAX_ARGUMENT_LENGTH && !argument.includes('\0')
@@ -85,9 +93,9 @@ function readProgram (raw: unknown, at: string): NativeProgram {
       if (slot !== undefined && !Object.hasOwn(slots ?? {}, slot)) reject(`${at}.commands.${command} fills a slot the program does not declare: ${describeValue(argument)}`)
     }
   }
-  const places = entry.places === undefined ? undefined : list(entry.places, `${at}.places`, 0, MAX_PLACES).map((place, index) => readPlace(place, `${at}.places[${String(index)}]`))
+  const places = entry.places === undefined ? undefined : list(entry.places, `${at}.places`, 1, MAX_PLACES).map((place, index) => readPlace(place, `${at}.places[${String(index)}]`))
   const env = entry.env === undefined ? undefined : list(entry.env, `${at}.env`, 0, MAX_ENV).map((name, index) => matching(name, `${at}.env[${String(index)}]`, ENV_NAME, 'the name of an environment variable'))
-  const refuseWhile = entry.refuseWhile === undefined ? undefined : list(entry.refuseWhile, `${at}.refuseWhile`, 0, MAX_REFUSALS).map((path, index) => plain(path, `${at}.refuseWhile[${String(index)}]`, MAX_PATH_LENGTH))
+  const refuseWhile = entry.refuseWhile === undefined ? undefined : list(entry.refuseWhile, `${at}.refuseWhile`, 0, MAX_REFUSALS).map((path, index) => readRefusal(path, `${at}.refuseWhile[${String(index)}]`))
   return {
     name: matching(entry.name, `${at}.name`, NAME, 'a lower-case letter, then lower-case letters, digits and hyphens'),
     title: plain(entry.title, `${at}.title`, MAX_TITLE_LENGTH),

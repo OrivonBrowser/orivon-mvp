@@ -16,7 +16,7 @@ import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook
 import { setIntegrationReportsReader } from '../diagnostics/integration-reports.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
-import { declaresListener, hostHasNet } from '../integrations/declared-sockets.js'
+import { hasOneRoute, hostHasNet } from '../integrations/declared-sockets.js'
 import { holdsHid } from '../integrations/hid-grant.js'
 import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { publishIntegrationHost } from '../registry.js'
@@ -55,6 +55,7 @@ import { createHostNet } from './net-bridge.js'
 import { netForHost, routerForHost } from './install-check-net.js'
 import { createRouterOfHost } from './host-router.js'
 import { createHostRouters } from './host-routers.js'
+import { createNativeHosts } from './native-bridge.js'
 import { createConnectAsker } from '../consent/ask-connect.js'
 import { createConnectPrompt } from '../consent/ask-connect-prompt.js'
 import type { ConnectAskBroker } from '../consent/ask-connect.js'
@@ -110,6 +111,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
   let ledgerWatch: (() => void) | undefined
   // The ports hosts hold on the person's router are let go of before Orivon ends, and waited for.
   const routers = createHostRouters()
+  // The programs hosts have started are ended with their host, with what allowed them, and before Orivon ends.
+  let natives: ReturnType<typeof createNativeHosts> | undefined
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -179,6 +182,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
         const adapter = made.adapterOf(principal, route)
         return adapter !== undefined && (bridges.get(adapter)?.size() ?? 0) > 0
       }
+      natives = createNativeHosts({ integrations, broker: () => ctx.broker, limiter, privateSession: ctx.privateSession, home: app.getPath('home'), workRoot: join(userData, 'native-work'), log: warn })
+      const programs = natives
+      integrations.onChange(() => { programs.recheck() })
+      integrations.grants.onChange(() => { programs.recheck() })
       const made = createHostPool({
         privateSession: ctx.privateSession,
         // An instance on a route is no state of the integration's own host: the lifetime reads the declaration's own host alone.
@@ -209,6 +216,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 tunnel: spec.tunnel,
                 ...(spec.tunnelDatagrams === true ? { tunnelDatagrams: true } : {}),
                 ...(spec.agent === true ? { agent: true } : {}),
+                ...(spec.native === true ? { native: true } : {}),
                 // A test build hands a page host the value it was given under the name of its own package, and no other (`orivonIntegration.testValue`).
                 ...(packageName === undefined ? {} : { packageName }),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
@@ -219,6 +227,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                     const hostSecrets = createHostSecrets({ mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), door: secretsDoor(spec.principal, () => ctx.broker, limiter, () => runsNow(spec.principal), spec.route) })
                     contents.ipc.handle(INTEGRATION_HOST_SECRETS_CHANNEL, async (event, envelope) => await hostSecrets.handle(event, envelope))
                   }
+                  if (spec.native === true && spec.component === undefined) programs.attach(spec, contents)
                   if (!spec.egress) return
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
@@ -322,8 +331,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const onRoutes = createRouteInstances({
         pool: made,
         specOf,
-        // A page that declares a port to listen on is a node: it has one route, so no instance of it is made on another.
-        oneRoute: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.declaration !== undefined && declaresListener(entry.declaration)),
+        // A page that declares a port to listen on, or a program to run, has one route, so no instance of it is made on another.
+        oneRoute: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.declaration !== undefined && hasOneRoute(entry.declaration)),
         busy: (principal, route) => carriesConnections(principal, route),
         // Whether the nodes serve a tunnel's websites decides what an instance's loopback may reach and whether it may listen, asked when it connects or listens: when it changes, each starts again with what it now is.
         onNodeServing: onNodeServingChanged,
@@ -368,7 +377,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // The first time the broker is there its ledger is listened to, and what is held then is the baseline a later revocation is measured from.
       const settleGrants = (): void => {
         if (ledgerWatch === undefined && ctx.broker !== undefined) {
-          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') for (const revocation of revocations) revocation.settle() }, 'integration-hosts')
+          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => {
+            if (scope === 'code') return
+            programs.recheck()
+            for (const revocation of revocations) revocation.settle()
+          }, 'integration-hosts')
           for (const revocation of revocations) revocation.settle()
         }
         for (const revocation of revocations) revocation.settle()
@@ -462,6 +475,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
     beforeQuit: async () => {
       ledgerWatch?.()
       await routers.closeAll()
+      await natives?.closeAll()
       await servers?.stopAll()
       lifetime?.shutdown()
       instances?.shutdown()

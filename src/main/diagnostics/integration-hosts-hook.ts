@@ -2,6 +2,7 @@
 // fills the reader once, when its pool is made. Before that, and in a unit test, there are no hosts.
 import type { IntegrationHostsReading } from './diagnostics-facts.js'
 import { forgetOwedReading } from './forget-owed-hook.js'
+import { nativeReading } from '../native/report.js'
 
 /** What the pool of hosts says of itself: what the browser still owes them is read apart (`forget-owed-hook.ts`) and joined in `integrationHostsReading`. */
 type PoolReading = Omit<IntegrationHostsReading, 'owes'>
@@ -17,7 +18,7 @@ export function setIntegrationHostsReader (next: typeof reader): void {
 /** The hosts as of now, for the `diagnostics` block of a report. It never throws: a report that cannot read them is still a report. */
 export function integrationHostsReading (): IntegrationHostsReading {
   try {
-    return { ...reader(), owes: forgetOwedReading() }
+    return { ...reader(), owes: forgetOwedReading(), programs: nativeReading() }
   } catch {
     return { ...NONE, owes: forgetOwedReading() }
   }

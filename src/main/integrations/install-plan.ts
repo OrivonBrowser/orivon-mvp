@@ -34,7 +34,7 @@ import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { serverUnread } from './unread-server.js'
 import { readsAsTheBrowser } from '../../protocols/resolution/records.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, namedAsBrowser, programNotForAModel } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, namedAsBrowser } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import type { PackageNames } from './package-names.js'
@@ -181,13 +181,6 @@ function nameRefusals (declaration: Integration): readonly Refusal[] {
   return readsAsTheBrowser(declaration.name) ? [namedAsBrowser(declaration.name)] : []
 }
 
-/** A program runs for an AI model only: a declaration that names one is refused unless every code it provides is a model node's. A code this build holds no definition of is no model's. */
-function programRefusals (declaration: Integration, view: StandardsRead['view']): readonly Refusal[] {
-  if (declaration.capabilities?.native === undefined) return []
-  const codes = declaration.type === 'network-node' ? declaration.codes : []
-  return codes.length > 0 && codes.every((code) => view.lookup(code)?.nodeKind === 'model') ? [] : [programNotForAModel(declaration.name)]
-}
-
 /** `reach` is what the reach rules refuse of `uses`: all of it for a declaration that runs for its site, and for an install what stays once the optional uses it names are left off (`judgedUses`). */
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[], reach: readonly Refusal[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
@@ -205,7 +198,6 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...schemeRefusals(declaration),
-    ...programRefusals(declaration, standards.view),
     ...linkSchemeRefusals(declaration, context),
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
