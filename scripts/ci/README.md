@@ -147,7 +147,7 @@ changes the live session's files starts one on each system and drives it once th
 
 ## The eth canary
 
-[`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night, on demand, and on a pull request that changes
+[`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night (in the official repository only), on demand, and on a pull request that changes
 the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Three kinds of job:
 
 - **default servers**: `src/main/verifier/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server
