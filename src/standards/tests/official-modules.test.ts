@@ -265,10 +265,12 @@ describe('THORNODE_NET_0_1', () => {
   const pair = { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '1000000' }
   const check = (fn: string, args: unknown[]) => registry.checkCall('THORNODE_NET_0_1', fn, args).ok
 
-  it('is a site\'s to ask for, as any network node\'s code, with no group kept to the browser', () => {
+  it('may be asked for by a holder of the grant, so that an integration reaches its node, and every group only reads', () => {
     expect(registry.isBrowserOnly('THORNODE_NET_0_1')).toBe(false)
-    for (const group of registry.groupsFor('THORNODE_NET_0_1')) expect(registry.isBrowserOnly('THORNODE_NET_0_1', group), group).toBe(false)
-    expect(registry.isBrowserOnly('BTC_NET_0_1')).toBe(false)
+    for (const group of registry.groupsFor('THORNODE_NET_0_1')) {
+      expect(registry.isBrowserOnly('THORNODE_NET_0_1', group), group).toBe(false)
+      expect(registry.riskOf('THORNODE_NET_0_1', group), group).toBe(2)
+    }
   })
 
   it('keeps the quote and the status of the network apart, both reads at the floor of their section', () => {
@@ -312,9 +314,11 @@ describe('BOLTZ_NET_0_1', () => {
   const check = (fn: string, args: unknown[]) => registry.checkCall('BOLTZ_NET_0_1', fn, args).ok
   const leaf = { version: 192, output: 'a914' + '00'.repeat(20) + '88ac' }
 
-  it('is a site\'s to ask for, as any network node\'s code, with no group kept to the browser', () => {
+  it('may be asked for by a holder of the grant, so that an integration reaches its node, and making a swap is a write of risk 4', () => {
     expect(registry.isBrowserOnly('BOLTZ_NET_0_1')).toBe(false)
     for (const group of registry.groupsFor('BOLTZ_NET_0_1')) expect(registry.isBrowserOnly('BOLTZ_NET_0_1', group), group).toBe(false)
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'swap')).toBe(4)
+    expect(registry.lookup('BOLTZ_NET_0_1')?.groups['swap']?.section).toBe('write')
   })
 
   it('keeps the fees, the making of a swap and its status apart, the one that puts data on a network a write', () => {
