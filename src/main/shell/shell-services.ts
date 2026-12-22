@@ -3,7 +3,8 @@
 // would win.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, dialog, safeStorage, session } from 'electron'
+import { app, safeStorage, session } from 'electron'
+import { askQuestion } from './question/ask-question.js'
 import { BookmarkStore } from '../browsing/bookmarks.js'
 import { defaultBookmarks } from '../default-profile/default-profile.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
@@ -230,7 +231,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     kiosk,
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
     passwordCode: createPasswordCode(() => ctx.standards?.router),
-    profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf, { defaultKind: () => String(settings.get('network.route.kind')), say: (message) => { void dialog.showMessageBox({ type: 'warning', message }) } }),
+    profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf, { defaultKind: () => String(settings.get('network.route.kind')), say: (message) => { void askQuestion({}, { kind: 'notice', title: 'No private window was opened', message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[private] saying why no window opened failed:', error) }) } }),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate, seedsFile: join(currentDefaultProfileDir(), 'site-engines.json') }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
