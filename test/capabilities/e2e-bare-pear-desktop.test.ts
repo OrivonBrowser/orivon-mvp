@@ -82,7 +82,7 @@ function startPeer (modules: string): NativePeer {
   }
 }
 
-interface Shown { status: string, peers: string[], mine: string[] }
+interface Shown { status: string, count: string, peers: string[], mine: string[] }
 
 /** What the app's page shows now, or null while no page at `url` answers. */
 async function shown (app: ElectronApplication, url: string): Promise<Shown | null> {
@@ -93,6 +93,7 @@ async function shown (app: ElectronApplication, url: string): Promise<Shown | nu
       return await Promise.race([
         newest.executeJavaScript(`({
           status: document.getElementById('status')?.textContent ?? '',
+          count: document.getElementById('peers')?.textContent ?? '',
           peers: [...document.querySelectorAll('#messages li.peer')].map((item) => item.textContent),
           mine: [...document.querySelectorAll('#messages li.you')].map((item) => item.textContent)
         })`) as Promise<Shown>,
@@ -120,6 +121,9 @@ it.skipIf(!ENABLED)('a Pear desktop app built by the SDK starts its Bare worker 
       check(`the testnet of this machine is up (${JSON.stringify(testnet ?? peer.events)})`, testnet?.bootstrap?.startsWith('127.0.0.1:') === true)
       const topicName = `orivon-e2e-${String(process.pid)}-${String(Date.now())}`
       const url = `${served.origin}/?topic=${topicName}&bootstrap=${testnet?.bootstrap ?? ''}`
+      // The native peer is there first, so the worker meets it while it is still joining.
+      peer.send({ type: 'join', topic: topicName })
+      const joined = await peer.next((event) => event.type === 'joined')
       const rootPid = app.process().pid as number
 
       // 1. The page asks for its worker: the highest warning level, and two presses.
@@ -146,11 +150,8 @@ it.skipIf(!ENABLED)('a Pear desktop app built by the SDK starts its Bare worker 
       check(`the report names the worker, a bare process under the shell (${JSON.stringify(worker)})`, worker.kind === 'loopback' && (await bareUnder(rootPid)).includes(worker.pid))
 
       // 3. A native peer on the same topic: the page shows one peer.
-      // It joins once the worker is ready: the template's page shows the last event it was told, and `ready` follows the peers found by then.
-      peer.send({ type: 'join', topic: topicName })
-      const joined = await peer.next((event) => event.type === 'joined')
       check(`the native peer is on the topic the page names (${JSON.stringify(joined)})`, joined?.topic?.startsWith(announced?.[2] ?? '-') === true)
-      const counted = await waitShown(app, url, (page) => page.status === `1 peer (${joined?.id ?? '-'} joined)`)
+      const counted = await waitShown(app, url, (page) => page.count === `1 peer (${joined?.id ?? '-'} joined)`)
       check(`the page shows one peer, the native one (${JSON.stringify(counted.page)})`, counted.found)
       const seen = await peer.next((event) => event.type === 'peer' && event.joined === true)
       check(`the native peer sees the page's worker (${JSON.stringify(seen)})`, seen?.id === announced?.[1])
