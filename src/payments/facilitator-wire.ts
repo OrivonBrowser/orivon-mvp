@@ -1,8 +1,8 @@
 // What an installed facilitator answers (`FACILITATOR_0_2`), read into the values the planner works with. Everything on the wire is text or a plain number:
 // amounts are strings of base units, and a field this reader does not know (a `score` among them) is never read. A leg must be for the
 // pair that was asked, by a mechanism and between assets the integration declared at install, and its numbers must be inside the
-// bounds below. A leg is paid by calls, on Ethereum, to the contracts it names, or by one Bitcoin deposit to an address `prepare` names. One
-// that does not hold is dropped, with a fixed word for the reason. Pure.
+// bounds below. A leg is paid by calls, on Ethereum, to the contracts it names, by one Bitcoin deposit to an address `prepare` names, or it is a
+// transfer, which the browser builds, prices and sends itself. One that does not hold is dropped, with a fixed word for the reason. Pure.
 
 import { BITCOIN_ASSET, ETHEREUM_CODE, readDirectAsset } from './assets.js'
 import { checkQuotedLeg, readAsset, readDuration, readFee, readStoppers, readText } from './check-quote.js'
@@ -25,8 +25,8 @@ export type WireDrop = 'malformed' | 'wrong-pair' | 'not-declared' | 'bad-bounds
 
 /** What the quote fixed for a leg. */
 export interface QuoteMemo {
-  /** Whether the leg is signed as contract calls or paid by one deposit. */
-  readonly shape: 'calls' | 'deposit'
+  /** Whether the leg is signed as contract calls, paid by one deposit, or a transfer the browser carries out. */
+  readonly shape: 'calls' | 'deposit' | 'transfer'
   /** The contracts a signature may go to; none for a deposit. */
   readonly contracts: readonly string[]
   readonly signs: number
@@ -77,7 +77,14 @@ const isCount = (value: unknown, min: number, max: number): value is number => t
 /** How a leg is paid and what that needs, or the reason it is not one this build can carry out. */
 function readShape (answer: Record<string, unknown>, from: AssetRef): QuoteMemo | WireDrop {
   const { shape = 'calls', contracts: named, target: payee, steps: signs, gas, memoBytes, feeRate, key = false } = answer
-  if ((shape !== 'calls' && shape !== 'deposit') || typeof key !== 'boolean' || !isCount(signs, 1, MAX_SIGN_STEPS)) return 'malformed'
+  if ((shape !== 'calls' && shape !== 'deposit' && shape !== 'transfer') || typeof key !== 'boolean' || !isCount(signs, 1, MAX_SIGN_STEPS)) return 'malformed'
+  // The browser builds a transfer and signs it once: it has nothing for an integration to name.
+  if (shape === 'transfer') {
+    if (readDirectAsset(from) === undefined) return 'not-carried'
+    return Array.isArray(named) && named.length === 0 && payee === undefined && signs === 1 && !key && gas === undefined && memoBytes === undefined && feeRate === undefined
+      ? { shape, contracts: [], signs, key }
+      : 'malformed'
+  }
   if (shape === 'deposit') {
     // A deposit is one payment to an address `prepare` names: it has no contracts, no target and one step. Only Bitcoin is sent that way here.
     if (!sameAsset(from, BITCOIN_ASSET)) return 'not-carried'
@@ -128,6 +135,9 @@ export function readQuotedLeg (raw: unknown, request: LegRequest, declared: read
   if (expiresAt <= now || expiresAt > now + MAX_QUOTE_AHEAD_MS || duration.worst > MAX_WORST_SECONDS) return drop('bad-bounds')
   const paid = readShape(answer, from)
   if (typeof paid === 'string') return drop(paid)
+  // A transfer and its shape are one thing, and it delivers exactly what was asked: the browser sends `input` to the payee, so no answer chooses how much.
+  if ((mechanism === 'transfer') !== (paid.shape === 'transfer')) return drop('malformed')
+  if (paid.shape === 'transfer' && (input !== request.amount || output !== request.amount)) return drop('bad-bounds')
   const timelock = answer['timelockBlocks']
   const rate = answer['rate']
   const protocol = answer['protocol']
@@ -174,7 +184,7 @@ export function wireLeg (leg: QuotedLeg, paid: QuoteMemo): Record<string, unknow
     ...(leg.target === undefined ? {} : { target: leg.target }),
     contracts: [...paid.contracts],
     steps: paid.signs,
-    ...(paid.shape === 'deposit' ? { shape: paid.shape } : {}),
+    ...(paid.shape === 'calls' ? {} : { shape: paid.shape }),
     ...(paid.gas === undefined ? {} : { gas: [...paid.gas] }),
     ...(paid.memoBytes === undefined ? {} : { memoBytes: paid.memoBytes }),
     ...(paid.feeRate === undefined ? {} : { feeRate: paid.feeRate }),

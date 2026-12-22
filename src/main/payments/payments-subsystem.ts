@@ -159,6 +159,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     strike: options.strike ?? (() => undefined),
     now: options.now,
     receiptsProvable: options.receiptsProvable,
+    testNetworks: options.testNetworks,
     ethereumFees: async (origin, signal) => await portsFor(origin).eth.fees(signal ?? new AbortController().signal).catch((): null => null),
     bitcoinFeeRate: async (origin, signal) => await portsFor(origin).btc.feeRate(signal ?? new AbortController().signal).catch((): null => null),
     takeLegKey

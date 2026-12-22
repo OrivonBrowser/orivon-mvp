@@ -27,7 +27,7 @@ const COMPANION_CODES: readonly string[] = ['NAMES_PAY_0_1', 'NAMES_OWNER_0_1']
 export const NAMES_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3', ...COMPANION_CODES]
 const LOOKUP_CODES: readonly string[] = NAMES_CODES.filter((code) => !COMPANION_CODES.includes(code))
 const orList = (items: readonly string[]): string => `${items.slice(0, -1).join(', ')} or ${items.at(-1) ?? ''}`
-const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
+const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.@>-]{1,64}$/
 const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
 const MAX_OUTPUTS = 16
 

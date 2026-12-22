@@ -31,7 +31,7 @@ export interface AddressListIntegration extends IntegrationBase {
   readonly paths?: readonly AddressListPath[]
 }
 
-/** The payment legs it carries, each `mechanism:FROM>TO`. FROM is a coin or token the browser pins; TO is one of those, or `LN` (an invoice), which only an off-chain leg ends in. */
+/** The payment legs it carries, each `mechanism:FROM>TO`. FROM is a coin or token the browser pins; TO is one of those, or `LN` (an invoice), which only an off-chain leg ends in. A `transfer` leg ends in the asset it starts from, which may be a test network's (`ETH@sepolia`), and the browser sends it itself. */
 export interface PaymentIntegration extends IntegrationBase {
   readonly type: 'payment'
   readonly legs: readonly string[]

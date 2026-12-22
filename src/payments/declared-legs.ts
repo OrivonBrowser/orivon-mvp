@@ -17,31 +17,31 @@ export interface DeclaredLeg {
 /** Why a declared route cannot be offered here; each is a fixed word of this file. */
 export type LegRefusal = 'form' | 'mechanism' | 'asset' | 'same'
 
-const FORM = /^([a-z][a-z0-9-]{0,31}):([A-Za-z0-9]{1,12})>([A-Za-z0-9]{1,12})$/
+const FORM = /^([a-z][a-z0-9-]{0,31}):([A-Za-z0-9]{1,12}(?:@[a-z]{1,12})?)>([A-Za-z0-9]{1,12}(?:@[a-z]{1,12})?)$/
 
 const MECHANISM_WORDS: Readonly<Partial<Record<Mechanism, string>>> = { swap: 'swap', 'atomic-swap': 'atomic swap', bridge: 'bridge' }
 
 const assetWords = (asset: AssetRef): string => asset.code === INVOICE.code ? 'a Lightning invoice' : sameAsset(asset, BITCOIN_ASSET) ? 'Bitcoin' : asset.asset
 
-/** The mechanisms a third party may offer: the ones that move an asset into another without the browser holding anything between, and a payment of an invoice. */
-const OFFERED: readonly Mechanism[] = ['swap', 'atomic-swap', 'bridge', 'lightning']
+/** The mechanisms an integration may offer: the ones that move an asset into another without the browser holding anything between, a payment of an invoice, and a transfer, which the browser carries out itself. */
+const OFFERED: readonly Mechanism[] = ['transfer', 'swap', 'atomic-swap', 'bridge', 'lightning']
 
 /** An invoice, which only a `lightning` route ends in. */
 const INVOICE: AssetRef = { code: 'LN_0_1', asset: 'BTC' }
 
 const mainnet = (symbol: string): AssetRef => ({ code: 'ETH_0_1', asset: symbol })
 
-/** The asset of a declared symbol: Bitcoin on the person's network, or the coin or a pinned token of the Ethereum mainnet. */
-function assetOf (symbol: string): AssetRef | undefined {
+/** The asset of a declared symbol: Bitcoin on the person's network, or the coin or a pinned token of Ethereum, on a test network only where `tests` says so. */
+function assetOf (symbol: string, tests: boolean): AssetRef | undefined {
   if (symbol === BITCOIN_ASSET.asset) return BITCOIN_ASSET
   const ref = mainnet(symbol)
   const read = readDirectAsset(ref)
-  return read === undefined || read.kind === 'bitcoin' || read.network !== 'mainnet' ? undefined : ref
+  return read === undefined || read.kind === 'bitcoin' || (read.test && !tests) ? undefined : ref
 }
 
 export type DeclaredLegRead = { readonly ok: true, readonly leg: DeclaredLeg } | { readonly ok: false, readonly reason: LegRefusal }
 
-/** One route: `mechanism:FROM>TO`. FROM is the coin, a pinned token or Bitcoin; TO is one of those, or `LN` (an invoice), which only a `lightning` route ends in. */
+/** One route: `mechanism:FROM>TO`. FROM is the coin, a pinned token or Bitcoin; TO is one of those, or `LN` (an invoice), which only a `lightning` route ends in. A `transfer` ends in the asset it starts from, which may be one of a test network (`ETH@sepolia`); no other route does either. */
 export function readDeclaredLeg (text: string): DeclaredLegRead {
   const parts = FORM.exec(text)
   const mechanism = parts?.[1]
@@ -51,10 +51,12 @@ export function readDeclaredLeg (text: string): DeclaredLegRead {
   if (!MECHANISMS.includes(mechanism as Mechanism) || !OFFERED.includes(mechanism as Mechanism)) return { ok: false, reason: 'mechanism' }
   const invoice = to === 'LN'
   if ((mechanism === 'lightning') !== invoice) return { ok: false, reason: 'mechanism' }
-  const start = assetOf(from)
-  const end = invoice ? INVOICE : assetOf(to)
+  const transfer = mechanism === 'transfer'
+  const start = assetOf(from, transfer)
+  const end = invoice ? INVOICE : assetOf(to, transfer)
   if (start === undefined || end === undefined) return { ok: false, reason: 'asset' }
-  if (sameAsset(start, end)) return { ok: false, reason: 'same' }
+  if (transfer && !sameAsset(start, end)) return { ok: false, reason: 'mechanism' }
+  if (!transfer && sameAsset(start, end)) return { ok: false, reason: 'same' }
   return { ok: true, leg: { text, mechanism: mechanism as Mechanism, from: start, to: end } }
 }
 
@@ -71,6 +73,10 @@ export function readDeclaredLegs (texts: readonly string[]): { readonly ok: true
 
 /** The routes in the words the install prompt shows: `swap ETH to USDC`. */
 export function describeDeclaredLeg (leg: DeclaredLeg): string {
+  if (leg.mechanism === 'transfer') {
+    const [symbol, network] = leg.from.asset.split('@')
+    return `send ${leg.from.code === BITCOIN_ASSET.code ? 'Bitcoin' : symbol ?? leg.from.asset}${network === undefined ? '' : ` on the ${network} test network`}`
+  }
   if (leg.to.code === INVOICE.code) return `pay ${assetWords(leg.to)} from ${assetWords(leg.from)}`
   return `${MECHANISM_WORDS[leg.mechanism] ?? leg.mechanism} ${assetWords(leg.from)} to ${assetWords(leg.to)}`
 }
