@@ -191,7 +191,8 @@ Ethereum and beacon servers, by its place in the shipped list, how many requests
 found by name or could not be reached (a server you set yourself is only said to be in use, and nothing is counted for it); the
 secure DNS setting and whether Quad9 or your computer's own DNS answers now; whether IPFS is read from your IPFS node or gateways,
 what the node is doing, a fixed word for why it is not running, and how many peers it has; and how many `.eth` pages opened or failed
-in this run (at the name or at the content), with the last failure's fixed code and how long it took. Never a name, an address or a
+in this run (at the name or at the content), with the last failure's fixed code and how long it took; and how many certificate
+roots your system trusts that Orivon's own list lacks. Never a name, an address or a
 server you set. In every part of a report, the path of your home
 folder is replaced by `~`.
 
