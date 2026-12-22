@@ -100,3 +100,23 @@ describe('what a way to pay through an installed facilitator costs', () => {
   })
 })
 
+describe('a sheet that is no longer the payment', () => {
+  it('is drawn again with the new cost, and no strike, when the deposit asks a dearer rate than it was priced at, and is paid at that rate once the person pays it', async () => {
+    const d = deposits((leg) => depositAt(leg, 500))
+    const made = sheetOf([d.facilitator])
+    const result = made.shown()
+    await made.until(() => made.opens.length > 0)
+    expect(made.bodyOf().routes.map((row) => row.fee)).toEqual(['fee 0.00003512 BTC'])
+    await press(made)
+    expect(made.begun).toHaveLength(0)
+    expect(made.bodyOf().notice).toBe(AMOUNTS_CHANGED_WORDS)
+    expect(made.bodyOf().routes.map((row) => row.fee)).toEqual(['fee 0.00126 BTC'])
+    await press(made)
+    await result
+    expect(made.begun).toHaveLength(1)
+    expect(made.begun[0]?.first.deposit?.feeRate).toBe(500)
+    expect(d.world.strikes).toEqual([])
+  })
+
+})
+

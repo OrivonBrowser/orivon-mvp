@@ -1,3 +1,5 @@
+import { btcPricedRate } from './fees.js'
+import { networkFeeOf } from './network-fee.js'
 import type { AssetRef, Leg, LegFee, LegRequest, Mechanism, QuotedLeg } from './types.js'
 
 /**
@@ -82,11 +84,29 @@ export interface FacilitatorPreparer {
    * earlier legs had moved the person's funds. It sends the destination to no service; reading the chain for it is the one exception.
    */
   checkDestination?(leg: Leg, destination: string, signal?: AbortSignal): Promise<string | undefined>
+  /**
+   * Optional. Whether what `prepare` answered for `leg` and `destination` is still at hand, for a facilitator that holds the steps to sign in memory alone. A leg it no longer
+   * holds, after a restart or past its quote, is prepared again before it is asked. Absent, a prepared leg needs nothing beside what is stored with it.
+   */
+  holds?(leg: Leg, destination: string): boolean
 }
 
 export type Facilitator = FacilitatorQuoter & FacilitatorPreparer
 
-export type PreparedChange = 'input' | 'output' | 'fee' | 'target'
+export type PreparedChange = 'input' | 'output' | 'fee' | 'target' | 'network'
+
+/** What the network charges a deposit that asks a dearer rate than its leg was priced at, or undefined when it asks none. */
+function dearerNetwork(leg: Leg, prepared: PreparedLeg): Pick<Leg, 'network' | 'networkFee'> | undefined {
+  const rate = prepared.deposit?.feeRate
+  if (rate === undefined || leg.network?.kind !== 'bitcoin' || btcPricedRate(rate) <= leg.network.rate) return undefined
+  const network = { ...leg.network, rate: btcPricedRate(rate) }
+  return { network, networkFee: networkFeeOf(network) }
+}
+
+/** The leg at the amounts, the target and the network fee it was prepared at: what the person is shown when the prepared answer changes anything. */
+export function legAsPrepared(leg: Leg, prepared: PreparedLeg): Leg {
+  return { ...leg, input: prepared.input, output: prepared.output, fee: prepared.fee, ...(leg.target === undefined ? {} : { target: prepared.target }), ...dearerNetwork(leg, prepared) }
+}
 
 /**
  * What a prepared answer changes against the quoted leg. A quote that named no target does not
@@ -98,5 +118,6 @@ export function changesOnPrepare(quoted: Leg, prepared: PreparedLeg): readonly P
   if (!(typeof prepared.output === 'bigint' && prepared.output >= quoted.output)) changes.push('output')
   if (prepared.fee?.amount !== quoted.fee.amount || prepared.fee?.asset?.code !== quoted.fee.asset.code || prepared.fee?.asset?.asset !== quoted.fee.asset.asset) changes.push('fee')
   if (quoted.target !== undefined && prepared.target !== quoted.target) changes.push('target')
+  if (dearerNetwork(quoted, prepared) !== undefined) changes.push('network')
   return changes
 }

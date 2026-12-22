@@ -8,7 +8,7 @@
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
 import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, LIGHTNING, NATIVE_SYMBOL } from '../../payments/assets.js'
-import { changesOnPrepare } from '../../payments/facilitator.js'
+import { changesOnPrepare, legAsPrepared } from '../../payments/facilitator.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
@@ -357,7 +357,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     }
     if (changesOnPrepare(first, prepared).length > 0) {
       // The sheet the person pressed Pay on is not the payment that would be made: it is drawn again with the prepared amounts.
-      const changed: Leg = { ...first, input: prepared.input, output: prepared.output, fee: prepared.fee, ...(first.target === undefined ? {} : { target: prepared.target }) }
+      const changed = legAsPrepared(first, prepared)
       session.routes = session.routes.map((candidate) => candidate.id === route.id ? { ...candidate, legs: [changed, ...candidate.legs.slice(1)] } : candidate)
       session.ranked = rankedRows(services, input, session)
       selectRow(session, route.id)

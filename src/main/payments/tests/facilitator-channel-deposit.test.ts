@@ -9,6 +9,9 @@ import type { Leg, LegRequest } from '../../../payments/types.js'
 import { createChannelFacilitator, createChannelMemory, readNextStep, readStatus } from '../facilitator-channel.js'
 import type { ChannelFacilitatorDeps } from '../facilitator-channel.js'
 import { createChannelFacilitators } from '../channel-facilitators.js'
+import { prepareLater } from '../prepare-later.js'
+import { NO_RULES } from '../../../payments/rules.js'
+import { heldOf, paymentOf, storedLeg } from './payments-fixture.js'
 import { ROW } from '../executors/tests/channel-rig.js'
 
 const NOW = 1_800_000_000_000
@@ -118,6 +121,29 @@ describe('a leg paid by a Bitcoin deposit', () => {
     await expect(r.facilitator.prepare(leg, { destination: PAYEE })).rejects.toThrow()
     expect(r.world.strikes).toHaveLength(1)
   })
+})
+
+describe('a later leg paid by a deposit, whose sheet is long gone', () => {
+  const signal = new AbortController().signal
+  const later = async (r: ReturnType<typeof rig>, kept: Partial<Leg> = {}) => {
+    const { contracts: _named, network: _network, ...stored } = await r.leg()
+    const payment = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done', delivered: '200000' }) }), storedLeg({ leg: { ...stored, ...kept }, destination: PAYEE })] })
+    return await prepareLater({ facilitatorFor: () => r.facilitator, rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: () => 0n }), now: () => NOW }, payment, 1, signal)
+  }
+
+  it('goes on at a rate inside the margin the plan kept back, and is told its new cost', async () => {
+    const r = rig()
+    r.world.prepare = () => prepared({ steps: [deposit({ feeRate: 15 })] })
+    expect(await later(r)).toMatchObject({ ok: true, prepared: { deposit: { feeRate: 15 } } })
+  })
+
+  it('is not signed at a rate past that margin, and is asked for again instead', async () => {
+    const r = rig()
+    r.world.prepare = () => prepared({ steps: [deposit({ feeRate: 500 })] })
+    expect(await later(r)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
+    expect(r.world.strikes).toEqual([])
+  })
+
 })
 
 describe('a leg that needs a key of the person\'s', () => {

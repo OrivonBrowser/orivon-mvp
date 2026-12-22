@@ -4,12 +4,14 @@
 import { checkQuotedLeg } from '../../payments/check-quote.js'
 import { DEFAULT_LIMITS } from '../../payments/compose.js'
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
-import { changesOnPrepare, PayeeRefused } from '../../payments/facilitator.js'
+import { changesOnPrepare, legAsPrepared, PayeeRefused } from '../../payments/facilitator.js'
+import { withLaterLegMargin } from '../../payments/fees.js'
+import { networkFeeOf } from '../../payments/network-fee.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import { judgeRoute } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
 import { paymentTypeOf } from '../../payments/types.js'
-import type { StopReason, StoredPayment } from './in-progress-model.js'
+import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 
 export interface PrepareDeps {
   readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
@@ -45,6 +47,26 @@ export function stopOfWaitingLeg (deps: PrepareDeps, payment: StoredPayment, ind
   return broken(deps, payment, index, stored.leg) ? 'rule-broken' : undefined
 }
 
+/**
+ * Whether a leg that waited for its signature can be asked as it was prepared. A deposit is stored whole with the leg, so it stands for as long as it may be sent, whatever the
+ * quote it came from; any other leg needs its quote and the steps its facilitator holds, which a restart loses. What does not stand is prepared again.
+ */
+export function standsAsPrepared (deps: PrepareDeps, payment: StoredPayment, index: number): boolean {
+  const stored = payment.legs[index]
+  const sendBy = stored?.prepared?.deposit?.sendBy
+  if (stored === undefined) return false
+  if (sendBy !== undefined) return deps.now() < sendBy
+  return stored.leg.expiresAt > deps.now() && deps.facilitatorFor(stored.leg.facilitator, payment.payer)?.holds?.(stored.leg, stored.destination) !== false
+}
+
+/** Whether a deposit asks more of the network than the plan kept back for the leg: its rate is the facilitator's word, and no sheet is left to show it on. */
+function pastReserve (shown: Leg, prepared: PreparedLeg): boolean {
+  const { deposit } = prepared
+  if (deposit?.feeRate === undefined || shown.networkFee === undefined) return false
+  const asked = networkFeeOf({ kind: 'bitcoin', rate: deposit.feeRate, ...(deposit.memo === undefined ? {} : { dataBytes: new TextEncoder().encode(deposit.memo).length }) })
+  return asked.amount > withLaterLegMargin(shown.networkFee.amount)
+}
+
 export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, index: number, signal: AbortSignal): Promise<Prepared> {
   const stored = payment.legs[index]
   const delivered = payment.legs[index - 1]?.held?.delivered
@@ -61,6 +83,18 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
     leg = { ...checked.leg, score: leg.score }
   }
   if (broken(deps, payment, index, leg)) return stop('rule-broken')
+  const looked = await prepareOnce(deps, facilitator, payment, index, leg, BigInt(delivered), signal)
+  // A facilitator whose price moved may answer the new amounts and nothing to sign: it is asked once more, at them.
+  const signable = (answer: Prepared): boolean => !answer.ok || answer.prepared.deposit !== undefined || facilitator.holds?.(answer.leg, stored.destination) !== false
+  if (!looked.ok || signable(looked)) return looked
+  const again = await prepareOnce(deps, facilitator, payment, index, looked.leg, BigInt(delivered), signal)
+  return signable(again) ? again : stop('quote-unavailable', true)
+}
+
+/** One `prepare` of a later leg, held to what the payee is owed, to what the plan kept back, to the rules of now and to what the leg before it delivered. */
+async function prepareOnce (deps: PrepareDeps, facilitator: Facilitator, payment: StoredPayment, index: number, quoted: Leg, delivered: bigint, signal: AbortSignal): Promise<Prepared> {
+  const stored = payment.legs[index] as StoredLeg
+  let leg = quoted
   let prepared: PreparedLeg
   try {
     prepared = await facilitator.prepare(leg, { destination: stored.destination, ...(stored.refund === undefined ? {} : { refund: { kind: 'address' as const, address: stored.refund } }) }, signal)
@@ -68,6 +102,7 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
     // A refusal of the payee is the facilitator's answer to the address itself: another look cannot change it, so it ends the leg rather than being retried as a service that did not answer.
     return error instanceof PayeeRefused ? stop('check-failed') : stop('quote-unavailable', true)
   }
+  if (pastReserve(stored.leg, prepared)) return stop('quote-unavailable', true)
   // A price that moved, or a facilitator that answers low, never lowers what the payee is paid: the last leg owes the output the person
   // confirmed and any other the input the next leg was quoted to take in, and a leg that falls short ends here with the earlier legs' funds in the wallet.
   const next = payment.legs[index + 1]
@@ -75,9 +110,9 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
   if (!(typeof prepared.output === 'bigint' && prepared.output >= owed)) return stop('pays-less')
   if (changesOnPrepare(leg, prepared).length > 0) {
     // The leg's own sheet shows what was prepared, and the rules are asked again of those amounts.
-    leg = { ...leg, input: prepared.input, output: prepared.output, fee: prepared.fee, ...(leg.target === undefined ? {} : { target: prepared.target }) }
+    leg = legAsPrepared(leg, prepared)
     if (broken(deps, payment, index, leg)) return stop('rule-broken')
   }
-  if (BigInt(delivered) < prepared.input) return stop('delivered-less')
+  if (delivered < prepared.input) return stop('delivered-less')
   return { ok: true, leg, prepared }
 }
