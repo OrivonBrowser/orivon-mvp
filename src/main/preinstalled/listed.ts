@@ -14,6 +14,7 @@ import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
 import type { ListedPackage } from '../integrations/package-names.js'
+import { runsPrograms } from '../integrations/declared-sockets.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import type { CarriedRow } from '../integrations/registry-assembly.js'
 import { loadRowEntryId } from '../../integrations/load-rows.js'
@@ -53,6 +54,12 @@ export interface ListedSite {
   readonly fromBuild?: true
 }
 
+/**
+ * Whether a start adds nothing of the listed site: every integration its listing names runs a program on this computer, whose grant is severe, so the person adds it
+ * from the package's page. A pass is not given such a site, and `run.ts` leaves out such a declaration of any site.
+ */
+export const isOfferedOnly = ({ declarations }: ListedSite): boolean => declarations !== undefined && declarations.length > 0 && declarations.every(runsPrograms)
+
 export interface Listed {
   /** The packages the build carries, in the order they are added: each is added before the shell's first window, so the profile holds its rows when the person first sees it. */
   readonly packets: readonly ListedSite[]
@@ -79,10 +86,10 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
  * build embedded it. Read from the list alone, never from what a profile holds, so a package whose origin holds nothing is still one of them.
  */
 export function listedPackagesOf (packets: readonly ListedSite[]): readonly ListedPackage[] {
-  return packets.flatMap(({ site, look }): ListedPackage[] => {
+  return packets.flatMap(({ site, look, info }): ListedPackage[] => {
     try {
       const title = look?.names[0]
-      return [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin: originOf(site), ...(title === undefined ? {} : { title }) }]
+      return [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin: originOf(site), ...(title === undefined ? {} : { title }), ...(info?.summary === undefined ? {} : { summary: info.summary }) }]
     } catch {
       // An address no site can have is refused where the packet is tried; it pairs nothing.
       return []
@@ -90,9 +97,13 @@ export function listedPackagesOf (packets: readonly ListedSite[]): readonly List
   })
 }
 
-/** The packages of `listedPackagesOf` whose packet this profile added at some time, as `added` says (the pre-install's record, which a removal does not unsay): a packet that was refused or never tried is none. */
-export function addedPackagesOf (packets: readonly ListedSite[], added: (origin: string) => boolean): readonly ListedPackage[] {
-  return listedPackagesOf(packets).filter(({ origin }) => added(origin))
+/**
+ * The packages of `listedPackagesOf` that stay on the shelf while they hold nothing: those whose packet this profile added at some time, as `added` says (the pre-install's record, which a removal
+ * does not unsay; a packet that was refused or never tried is none), and, with `offers`, those the person adds themselves (`isOfferedOnly`). A private session adds nothing, so it offers none.
+ */
+export function shelfPackagesOf (packets: readonly ListedSite[], added: (origin: string) => boolean, offers: boolean): readonly ListedPackage[] {
+  const offered = new Set(offers ? listedPackagesOf(packets.filter(isOfferedOnly)).map(({ origin }) => origin) : [])
+  return listedPackagesOf(packets).filter(({ origin }) => offered.has(origin) || added(origin))
 }
 
 /** The package names the list pairs with an origin, as a question: `listedPackagesOf`, and no other site is read as holding a packet's name. */

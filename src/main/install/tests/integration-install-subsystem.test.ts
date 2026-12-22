@@ -45,7 +45,8 @@ vi.mock('../../preinstalled/listed.js', () => ({
   readListed: async () => ({ declarations: [], look: { names: [], marks: [] }, blocks: built.blocks }),
   rowCarriesOf: () => [],
   pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`),
-  addedPackagesOf: (packets: typeof built.listed.packets, added: (origin: string) => boolean) => packets.map((each) => ({ name: `orivon.${each.site.folder}`, origin: `https://${each.site.folder}.orivon.eth` })).filter(({ origin }) => added(origin))
+  isOfferedOnly: () => false,
+  shelfPackagesOf: (packets: typeof built.listed.packets, added: (origin: string) => boolean) => packets.map((each) => ({ name: `orivon.${each.site.folder}`, origin: `https://${each.site.folder}.orivon.eth` })).filter(({ origin }) => added(origin))
 }))
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../preinstalled/carried-block.js', () => ({ completeCarried: vi.fn(() => []) }))

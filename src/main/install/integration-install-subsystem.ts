@@ -27,7 +27,7 @@ import { installedOrigins, putBackHeldForTest, putBackInstalled } from './put-ba
 import { createTurns } from '../integrations/turns.js'
 import { withFirstPassWrites } from '../preinstalled/first-pass-writes.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
-import { addedPackagesOf, addsOf, carriedPacketsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf } from '../preinstalled/listed.js'
+import { addsOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
@@ -127,8 +127,8 @@ export const integrationInstallSubsystem: Subsystem = {
     const installDeps = {
       loader,
       integrations,
-      // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists and the profile added stays a package while it holds nothing.
-      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => addedPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added) }),
+      // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists stays a package while it holds nothing once the profile added it, or while the person is the one who adds it.
+      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => shelfPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added, !ctx.privateSession) }),
       standards: { view: standards.view, providers: standards.providers },
       // Read at the moment of the question: the shield is published once the shell exists.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
@@ -285,7 +285,9 @@ export const integrationInstallSubsystem: Subsystem = {
     // Adds the packets: it begins when the first window is shown, so it costs that window nothing, or after a cap when none is. With nothing to add (a private session, or a record that lets no packet be tried) it begins at once.
     // It never rejects, and settles once the packets' rows are in the registry and the namespaces of the resolvers not added are listed.
     // Read after `reopen`, which gives a resolver that was given up a fresh run of tries.
-    const toAdd = !ctx.privateSession && anyMayBeTried(ctx.app.getPath('userData'), listed.packets)
+    // A packet the person adds is never given to a pass, so it delays no start.
+    const startPackets = listed.packets.filter((packet) => !isOfferedOnly(packet))
+    const toAdd = !ctx.privateSession && anyMayBeTried(ctx.app.getPath('userData'), startPackets)
     const addPackets = async (): Promise<readonly PreinstallResult[]> => {
       if (toAdd && !await settledWithin(whenMarked('windowShown'), PACKETS_WINDOW_WAIT_MS)) console.log(`[preinstalled] no window was shown within ${String(PACKETS_WINDOW_WAIT_MS)} ms: the packages this browser carries are added without one`)
       // The pass, and what follows it, reads the registry and the standards as they are once what was installed is back.
@@ -294,7 +296,7 @@ export const integrationInstallSubsystem: Subsystem = {
       let results: readonly PreinstallResult[] = []
       try {
         await packetsHeldForTest()
-        results = await withFirstPassWrites(ctx.app.getPath('userData'), async () => await startPreinstalls(notForCarried(listed.packets)), (line) => { console.log(line) })
+        results = await withFirstPassWrites(ctx.app.getPath('userData'), async () => await startPreinstalls(notForCarried(startPackets)), (line) => { console.log(line) })
       } catch (error) {
         console.error('[preinstalled] the packages this browser carries were not added:', error)
       }

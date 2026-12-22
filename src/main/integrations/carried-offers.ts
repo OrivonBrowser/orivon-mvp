@@ -1,8 +1,10 @@
-// What a package's page offers to add that its integrations are not: the browser extensions its site carries in its own files. An
-// extension has no row among the integrations until it is added, so a package that was added without it holds nothing that says
-// it carries one; the site's manifest does, and it is read again when the page asks, with the same checks an install makes. What
-// adds the extension is the carried install (`./carried-extensions.ts`), reached with the declaration's id like any one integration of a site.
+// What a package's page offers to add that its integrations are not: the browser extensions its site carries in its own files, and the
+// integrations that run a program on this computer, whose grant is severe, so no start adds them. None has a row among the integrations
+// until it is added, so a package added without it holds nothing that says it carries one; the site's manifest does, and it is read again
+// when the page asks, with the same checks an install makes. Add is the ordinary install of that one declaration (an extension through
+// `./carried-extensions.ts`), reached with the declaration's id.
 import { isCarried } from './carried-extensions.js'
+import { runsPrograms } from './declared-sockets.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlanDeps } from './install-plan.js'
@@ -14,15 +16,18 @@ export interface CarriedOffer {
   readonly name: string
   /** Whether the browser holds the copy this declaration installed. */
   readonly added: boolean
+  /** Set for an integration that runs a program on this computer; absent for an extension. */
+  readonly program?: true
 }
 
 export interface CarriedOffers {
-  /** The extensions `origin` carries that an install of its integrations could add, with whether each is added. None for a private window, a site whose manifest cannot be read in time, or an origin that waits (`paused`). Never throws. */
+  /** The extensions and programs' integrations `origin` carries that an install of them could add, with whether each is added. None for a private window, a site whose manifest cannot be read in time, or an origin that waits (`paused`). Never throws. */
   readonly of: (origin: string) => Promise<readonly CarriedOffer[]>
 }
 
 export interface CarriedOffersDeps extends InstallPlanDeps {
-  readonly siteExtensions: Pick<SiteExtensions, 'installed'>
+  /** Absent in a build without the extension subsystem: no extension is offered then. */
+  readonly siteExtensions?: Pick<SiteExtensions, 'installed'> | undefined
   /** Whether reading `origin` must wait: it is routed through a tunnel. */
   readonly paused?: ((origin: string) => boolean) | undefined
 }
@@ -35,6 +40,7 @@ const KEEP_MS = 30_000
 interface Carried {
   readonly id: string
   readonly name: string
+  readonly program?: true
 }
 
 export function createCarriedOffers (deps: CarriedOffersDeps): CarriedOffers {
@@ -45,7 +51,12 @@ export function createCarriedOffers (deps: CarriedOffersDeps): CarriedOffers {
     try {
       const planned = await buildInstallPlan(deps, { hintedUrl: origin, boundMs: BOUND_MS })
       if (!planned.ok || planned.plan.origin !== origin) return []
-      return planned.plan.items.filter((item) => isCarried(item) && item.refusals.length === 0).map((item) => ({ id: item.declaration.id, name: item.declaration.name }))
+      return planned.plan.items.flatMap((item): Carried[] => {
+        const carried = { id: item.declaration.id, name: item.declaration.name }
+        if (isCarried(item)) return deps.siteExtensions !== undefined && item.refusals.length === 0 ? [carried] : []
+        // An added one is refused as already added, and stays on the page as added.
+        return runsPrograms(item.declaration) && item.refusals.every((refusal) => refusal.code === 'already-added') ? [{ ...carried, program: true }] : []
+      })
     } catch (error) {
       console.warn(`[integrations] the extensions ${origin} carries could not be read: ${String(error)}`)
       return []
@@ -67,8 +78,14 @@ export function createCarriedOffers (deps: CarriedOffersDeps): CarriedOffers {
       if (deps.integrations.privateSession || deps.paused?.(origin) === true) return []
       const carried = await carriedBy(origin)
       if (carried.length === 0) return []
-      const held = deps.siteExtensions.installed()
-      return carried.map(({ id, name }) => ({ id, name, added: held.some((each) => each.origin === origin && each.declarationId === id) }))
+      const extensions = deps.siteExtensions?.installed() ?? []
+      const rows = deps.integrations.entries()
+      return carried.map(({ id, name, program }) => ({
+        id,
+        name,
+        added: program === true ? rows.some((row) => row.id === `${origin}#${id}`) : extensions.some((each) => each.origin === origin && each.declarationId === id),
+        ...(program === undefined ? {} : { program })
+      }))
     }
   }
 }

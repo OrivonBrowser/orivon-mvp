@@ -13,6 +13,7 @@ import { groupsOf, grantsOf, integrationCountWords, levelWords, linesOf, MAX_DET
 import type { InfoGroup, InfoMember } from '../package-info-model.js'
 import { guiAddressOf, isUnpackedCard, markOf, originWords, tintOf, withoutMarks } from '../package-model.js'
 import { isCard, vettedIcons } from '../packages-feed.js'
+import type { CarriedMember } from '../package-types.js'
 import type { EntryDetail, IndexItem, IntegrationType, LevelFact, PackageAnswer, PackageDetail, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { markView } from './mark-view.js'
 import { guiLink, link, markSlot, pictureField, verifiedMark } from './package-card.js'
@@ -50,10 +51,13 @@ const WORDS = {
   extensions: 'Browser extensions',
   extensionsIntro: 'The browser extensions this package carries. Add asks the extension install question.',
   extension: 'Browser extension',
+  programs: 'To add',
+  programsIntro: 'This package runs a program on this computer, so Orivon never adds it by itself. Add asks the install question.',
+  program: 'Runs a program on this computer',
   added: 'Added',
   add: 'Add',
   adding: 'Adding...',
-  notAdded: 'Orivon could not add the extension.'
+  notAdded: 'Orivon could not add it.'
 }
 
 /** What the package's extensions rows share between draws: the ones being added now, and the words of the last refusal. */
@@ -201,19 +205,27 @@ function addButton (name: string, id: string, pressed: boolean, ctx: PageContext
   return button
 }
 
-/** The extensions the package carries, each with Add until the browser holds its copy; none when it carries none. */
-function extensionsCard (detail: PackageDetail, ctx: PageContext, state: ExtensionState): HTMLElement | null {
-  const carried = detail.carries
-  if (carried === undefined || carried.length === 0) return null
+/** What the package carries of one kind, each with Add until the browser holds it; none when it carries none. */
+function carriedCard (title: string, intro: string, kind: string, carried: readonly CarriedMember[], name: string, ctx: PageContext, state: ExtensionState): HTMLElement | null {
+  if (carried.length === 0) return null
   const rows = carried.map((each) => {
     const pressed = state.adding.has(each.id)
-    const action = each.added ? h('span', { className: 'muted', textContent: WORDS.added }) : addButton(detail.name, each.id, pressed, ctx, state)
-    return h('div', { className: 'pwo-irow' }, h('div', { className: 'pwo-it' }, h('b', { textContent: each.name }), h('span', { textContent: WORDS.extension })), action)
+    const action = each.added ? h('span', { className: 'muted', textContent: WORDS.added }) : addButton(name, each.id, pressed, ctx, state)
+    return h('div', { className: 'pwo-irow' }, h('div', { className: 'pwo-it' }, h('b', { textContent: each.name }), h('span', { textContent: kind })), action)
   })
-  return card(WORDS.extensions,
-    h('p', { className: 'muted pwo-intro', textContent: WORDS.extensionsIntro }),
+  return card(title,
+    h('p', { className: 'muted pwo-intro', textContent: intro }),
     ...rows,
     state.refused === undefined ? null : h('p', { className: 'muted pwo-intro', role: 'status', textContent: state.refused }))
+}
+
+/** The programs' integrations first, then the extensions. */
+function carriedCards (detail: PackageDetail, ctx: PageContext, state: ExtensionState): Array<HTMLElement | null> {
+  const carried = detail.carries ?? []
+  return [
+    carriedCard(WORDS.programs, WORDS.programsIntro, WORDS.program, carried.filter((each) => each.program === true), detail.name, ctx, state),
+    carriedCard(WORDS.extensions, WORDS.extensionsIntro, WORDS.extension, carried.filter((each) => each.program !== true), detail.name, ctx, state)
+  ]
 }
 
 function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDetail>): HTMLElement {
@@ -246,7 +258,7 @@ function found (outcome: Extract<Outcome, { kind: 'found' }>, types: ReadonlyMap
         h('div', { className: 'pwo-duo' }, aboutCard(detail), grantsCard(entries, outcome.unread, outcome.left)),
         // A package that holds no integration (a carried one whose integrations were removed) has no list to draw; what it carries is below.
         groups.length === 0 ? null : card(WORDS.members, ...groups.map((group) => groupView(group, types, ctx, slots))),
-        extensionsCard(detail, ctx, extensions)),
+        ...carriedCards(detail, ctx, extensions)),
       sideCard(detail, entries)))
 }
 
