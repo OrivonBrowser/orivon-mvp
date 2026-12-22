@@ -507,12 +507,31 @@ export interface OrivonAgentPanel {
   saveFolder(files: readonly { readonly path: string, readonly text: string }[]): Promise<
     { readonly outcome: 'saved', readonly files: number } | { readonly outcome: 'cancelled' } | { readonly outcome: 'refused' | 'failed', readonly words: string }>
 }
+== integration-host-tunnel.ts
+import type { Datagram } from './handles.js'
+export interface TunnelTarget {
+  readonly host: string
+  readonly port: number
+  readonly isolation: string
+}
+export interface TunnelStream {
+  readonly readable: ReadableStream<Uint8Array>
+  readonly writable: WritableStream<Uint8Array>
+}
+export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
+export type TunnelDatagram = Pick<Datagram, 'data' | 'address' | 'port'>
+export interface TunnelDatagrams {
+  readonly readable: ReadableStream<TunnelDatagram>
+  readonly writable: WritableStream<TunnelDatagram>
+}
+export type TunnelDatagramOpener = (target: Pick<TunnelTarget, 'isolation'>) => Promise<TunnelDatagrams>
 == integration-host.ts
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
-import type { Datagram } from './handles.js'
 import type { OrivonNative } from './integration-host-native.js'
 import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
+import type { TunnelOpener, TunnelDatagramOpener } from './integration-host-tunnel.js'
+export type { TunnelTarget, TunnelStream, TunnelOpener, TunnelDatagram, TunnelDatagrams, TunnelDatagramOpener } from './integration-host-tunnel.js'
 export interface IntegrationCallContext {
   readonly depth: number
   readonly deadlineAt: number
@@ -530,22 +549,6 @@ export type IntegrationFunction = (
   ...args: readonly unknown[]
 ) => unknown
 export type IntegrationImplementation = Readonly<Record<string, IntegrationFunction>>
-export interface TunnelTarget {
-  readonly host: string
-  readonly port: number
-  readonly isolation: string
-}
-export interface TunnelStream {
-  readonly readable: ReadableStream<Uint8Array>
-  readonly writable: WritableStream<Uint8Array>
-}
-export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
-export type TunnelDatagram = Pick<Datagram, 'data' | 'address' | 'port'>
-export interface TunnelDatagrams {
-  readonly readable: ReadableStream<TunnelDatagram>
-  readonly writable: WritableStream<TunnelDatagram>
-}
-export type TunnelDatagramOpener = (target: Pick<TunnelTarget, 'isolation'>) => Promise<TunnelDatagrams>
 export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
 export interface AgentPlanStep {
   readonly code: StandardCode
@@ -639,10 +642,12 @@ export interface SearchIntegration extends IntegrationBase {
 == integrations.ts
 import type { AccountIntegration } from './account-descriptors.js'
 import type { LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
+import type { NameCallArg, NameCallContract } from './name-calls.js'
 import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
+export type { NameCallShape, NameCallArg, NameCallRead, NameCallFunction, NameCallContract } from './name-calls.js'
 export const INTEGRATION_TYPES = [
   'account',
   'crypto',
@@ -726,44 +731,6 @@ export interface NetworkNodeIntegration extends IntegrationBase {
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
-}
-export type NameCallShape =
-  | 'claim-name'
-  | 'give-name'
-  | 'set-record'
-  | 'clear-record'
-  | 'set-manager'
-  | 'clear-manager'
-  | 'set-primary'
-  | 'clear-primary'
-  | 'prepare-wrap'
-  | 'wrap'
-  | 'unwrap'
-export type NameCallArg =
-  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
-  | { readonly role: 'key' }
-  | { readonly role: 'account' }
-  | { readonly role: 'token' }
-  | { readonly role: 'value', readonly as: 'address' | 'text' | 'contenthash' | 'bytes32' }
-export interface NameCallRead {
-  readonly signature: string
-  readonly args: readonly ('name' | 'key' | 'signer' | 'token')[]
-  readonly returns: 'address' | 'text' | 'contenthash' | 'bytes32' | 'label-bytes32' | 'dns-name' | 'name-string'
-}
-export interface NameCallFunction {
-  readonly signature: string
-  readonly shape: NameCallShape
-  readonly args: readonly NameCallArg[]
-  readonly now?: NameCallRead
-  readonly nameOf?: NameCallRead
-}
-export interface NameCallContract {
-  readonly chainId: number
-  readonly address: string
-  readonly codeHash: string
-  readonly implementation?: { readonly address: string, readonly codeHash: string }
-  readonly namespace: string
-  readonly functions: readonly NameCallFunction[]
 }
 export interface NameResolutionIntegration extends IntegrationBase {
   readonly type: 'name-resolution'
@@ -1164,6 +1131,45 @@ export const MARK_LIMITS = {
   idChars: 24,
   perDocument: 64
 } as const
+== name-calls.ts
+export type NameCallShape =
+  | 'claim-name'
+  | 'give-name'
+  | 'set-record'
+  | 'clear-record'
+  | 'set-manager'
+  | 'clear-manager'
+  | 'set-primary'
+  | 'clear-primary'
+  | 'prepare-wrap'
+  | 'wrap'
+  | 'unwrap'
+export type NameCallArg =
+  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
+  | { readonly role: 'key' }
+  | { readonly role: 'account' }
+  | { readonly role: 'token' }
+  | { readonly role: 'value', readonly as: 'address' | 'text' | 'contenthash' | 'bytes32' }
+export interface NameCallRead {
+  readonly signature: string
+  readonly args: readonly ('name' | 'key' | 'signer' | 'token')[]
+  readonly returns: 'address' | 'text' | 'contenthash' | 'bytes32' | 'label-bytes32' | 'dns-name' | 'name-string'
+}
+export interface NameCallFunction {
+  readonly signature: string
+  readonly shape: NameCallShape
+  readonly args: readonly NameCallArg[]
+  readonly now?: NameCallRead
+  readonly nameOf?: NameCallRead
+}
+export interface NameCallContract {
+  readonly chainId: number
+  readonly address: string
+  readonly codeHash: string
+  readonly implementation?: { readonly address: string, readonly codeHash: string }
+  readonly namespace: string
+  readonly functions: readonly NameCallFunction[]
+}
 == name-gateways.ts
 export interface NameGateway {
   readonly host: string
