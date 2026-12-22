@@ -6,7 +6,7 @@
 // loaded (in whatever order they come) and web pages may load, or after the cap with what exists (`complete` false).
 // Keys, in this order:
 //   schema (2), base (`process-creation` or `performance-origin`), complete, firstRun, electron, node, app, packaged,
-//   launch (StartupLaunch),
+//   launch (StartupLaunch), compiled (CompiledFrom),
 //   marks (the names of STARTUP_MARKS that were reached, in order, each a whole number),
 //   hooks (`{phase: {name: ms}}`, the slowest first),
 //   leftOut (`{phase: {count, ms}}`: the hooks that did not fit, how many and what they add up to).
@@ -57,6 +57,12 @@ export interface HookTiming {
 /** How the program was started: an AppImage, an installed package, one unpacked into a folder, or a run from source. */
 export type StartupLaunch = 'appimage' | 'installed' | 'unpacked' | 'source'
 
+/**
+ * Where the main bundle's compiled form came from: shipped in the package, Node's compile cache folder (which holds
+ * nothing at a build's first start), or nowhere.
+ */
+export type CompiledFrom = 'shipped' | 'folder' | 'none'
+
 /** What does not change during a start. */
 export interface StartupFacts {
   /** A new profile began from the default profile (`default-profile/`). */
@@ -74,6 +80,7 @@ export interface StartupRecord extends StartupFacts {
   readonly base: 'process-creation' | 'performance-origin'
   /** The first window is shown, its chrome page and its first tab have loaded, and web pages may load. */
   readonly complete: boolean
+  readonly compiled: CompiledFrom
   readonly marks: Readonly<Record<StartupMark, number | null>>
   readonly hooks: readonly HookTiming[]
 }
@@ -92,6 +99,7 @@ export interface StartupMarks {
   readonly mark: (name: StartupMark) => void
   readonly hook: (timing: HookTiming) => void
   readonly setFacts: (facts: StartupFacts) => void
+  readonly setCompiled: (from: CompiledFrom) => void
   readonly isComplete: () => boolean
   readonly record: () => StartupRecord
 }
@@ -114,12 +122,14 @@ export function createStartupMarks (clock: StartupClock): StartupMarks {
   const reached = new Map<StartupMark, number>()
   const hooks: HookTiming[] = []
   let facts: StartupFacts = { firstRun: false, electron: '', node: '', app: '', packaged: false, launch: 'source' }
+  let compiled: CompiledFrom = 'none'
 
   const isComplete = (): boolean => reached.has('windowShown') && reached.has('chromeLoaded') && reached.has('firstTabLoaded') && reached.has('webContentReady')
   return {
     mark: (name) => { if (!reached.has(name)) reached.set(name, elapsed()) },
     hook: ({ name, phase, ms }) => { hooks.push({ name, phase, ms: Math.round(ms) }) },
     setFacts: (next) => { facts = next },
+    setCompiled: (from) => { compiled = from },
     isComplete,
     record: () => ({
       schema: 2,
@@ -131,6 +141,7 @@ export function createStartupMarks (clock: StartupClock): StartupMarks {
       app: facts.app,
       packaged: facts.packaged,
       launch: facts.launch,
+      compiled,
       marks: Object.fromEntries(STARTUP_MARKS.map((name) => [name, reached.get(name) ?? null])) as Record<StartupMark, number | null>,
       hooks: [...hooks]
     })
