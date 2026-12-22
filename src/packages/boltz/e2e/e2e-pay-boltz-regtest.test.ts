@@ -7,27 +7,27 @@
 // block needs Boltz's regtest image (ORIVON_BOLTZ_REGTEST_IMAGE, an image that serves the Boltz API; the public boltz/regtest has only the nodes): the real service makes the swap the package
 // rebuilds, pays an invoice of the second Lightning node when the exact amount is locked, and holds an under-paid lockup until the refund.
 //
-//   ORIVON_DEVNETS=1 npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-boltz-regtest.test.ts
+//   ORIVON_DEVNETS=1 npx vitest run --config test/vitest.e2e.config.ts src/packages/boltz/e2e/e2e-pay-boltz-regtest.test.ts
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { Transaction } from '@scure/btc-signer'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { IntegrationCallContext } from '../../src/contracts/index.js'
-import { createBoltzClient } from '../../src/packages/boltz/integration/client.js'
-import { BOLTZ_CODE, BTC_READ_CODE } from '../../src/packages/boltz/integration/declaration.js'
-import { readKeep } from '../../src/packages/boltz/integration/keep.js'
-import type { Lock } from '../../src/packages/boltz/integration/keep.js'
-import { claimLeafScript, refundLeafScript, swapOutput } from '../../src/packages/boltz/integration/lock-tree.js'
-import { BITCOIN, createSwapRow, LIGHTNING } from '../../src/packages/boltz/integration/swap-row.js'
-import { decodeAddress, encodeAddress } from '../../src/wallet/btc/btc-address.js'
-import { buildSwapRefund, finishRefund, inspectSwapRefund, refundDigest } from '../../src/wallet/btc/swap-refund.js'
-import type { Lockup, RefundTree } from '../../src/wallet/btc/swap-refund.js'
-import { skipReason } from '../support/devnets/anvil.js'
-import { startBitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
-import type { BitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
-import { imageReason, startBoltzRegtest } from '../support/devnets/boltz-regtest.js'
-import type { BoltzRegtest } from '../support/devnets/boltz-regtest.js'
+import type { IntegrationCallContext } from '../../../contracts/index.js'
+import { createBoltzClient } from '../integration/client.js'
+import { BOLTZ_CODE, BTC_READ_CODE } from '../integration/declaration.js'
+import { readKeep } from '../integration/keep.js'
+import type { Lock } from '../integration/keep.js'
+import { claimLeafScript, refundLeafScript, swapOutput } from '../integration/lock-tree.js'
+import { BITCOIN, createSwapRow, LIGHTNING } from '../integration/swap-row.js'
+import { decodeAddress, encodeAddress } from '../../../wallet/btc/btc-address.js'
+import { buildSwapRefund, finishRefund, inspectSwapRefund, refundDigest } from '../../../wallet/btc/swap-refund.js'
+import type { Lockup, RefundTree } from '../../../wallet/btc/swap-refund.js'
+import { skipReason } from '../../../../test/support/devnets/anvil.js'
+import { startBitcoindEsplora } from '../../../../test/support/devnets/bitcoind-esplora.js'
+import type { BitcoindEsplora } from '../../../../test/support/devnets/bitcoind-esplora.js'
+import { imageReason, startBoltzRegtest } from '../../../../test/support/devnets/boltz-regtest.js'
+import type { BoltzRegtest } from '../../../../test/support/devnets/boltz-regtest.js'
 
 const SKIP = skipReason()
 if (SKIP !== undefined) console.log(`[devnets] e2e-pay-boltz-regtest is skipped: ${SKIP}`)

@@ -5,39 +5,37 @@
 // A vault is deposited to only when both operators name it: the last spec shows the refusal of two operators that name different vaults, a
 // different router, one that does not answer, and one that reports the chain halted.
 //
-//   npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-thorchain.test.ts
+//   npx vitest run --config test/vitest.e2e.config.ts src/packages/thorchain/e2e/e2e-pay-thorchain.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex as viemHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import type { IntegrationCallContext, IntegrationImplementation } from '../../src/contracts/index.js'
-import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
-import { BTC_READ_CODE, ETH_READ_CODE, SWAP_DECLARATION, SWAP_DECLARATION_ID, THORCHAIN_ORIGIN, THORNODE_CODE } from '../../src/packages/thorchain/integration/declaration.js'
-import { writeKeep } from '../../src/packages/thorchain/integration/keep.js'
-import { createSwapRow } from '../../src/packages/thorchain/integration/swap-row.js'
-import { createThornodeQuorum } from '../../src/packages/thorchain/integration/thornode-quorum.js'
-import type { ThornodeQuorum } from '../../src/packages/thorchain/integration/thornode-quorum.js'
-import type { ThornodeFetch } from '../../src/packages/thorchain/integration/thornode.js'
-import { createChannelExecutor } from '../../src/main/payments/executors/facilitator-channel.js'
-import { confirmedLeg } from '../../src/main/payments/executors/executor.js'
-import type { ConfirmedLeg, LegState, Payer } from '../../src/main/payments/executors/executor.js'
-import type { BtcPort, EthPort, EthReceipt, EthTransaction, PaymentPorts } from '../../src/main/payments/executors/ports.js'
-import { createChannelFacilitator, createChannelMemory, legKey, stepsKey } from '../../src/main/payments/facilitator-channel.js'
-import type { ChannelCall } from '../../src/main/payments/facilitator-channel.js'
-import { BITCOIN_ASSET, ethereumAsset } from '../../src/payments/assets.js'
-import { checkQuotedLeg } from '../../src/payments/check-quote.js'
-import type { Facilitator } from '../../src/payments/facilitator.js'
-import type { LegRequest } from '../../src/payments/types.js'
-import { depositLog, transferOutLog } from '../../src/wallet/eth/thorchain-calls.js'
-import { ANVIL_ACCOUNTS } from '../support/devnets/anvil.js'
-import { BTC_VAULT as MOCK_BTC_VAULT, ETH_ROUTER as MOCK_ROUTER, KNOWN_DEPOSIT, PAID_OUT_TX, startThorchainMock } from '../support/devnets/thorchain-mock.js'
-import type { ThorchainMock } from '../support/devnets/thorchain-mock.js'
+import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { BTC_READ_CODE, ETH_READ_CODE, SWAP_DECLARATION, SWAP_DECLARATION_ID, THORCHAIN_ORIGIN, THORNODE_CODE } from '../integration/declaration.js'
+import { writeKeep } from '../integration/keep.js'
+import { createSwapRow } from '../integration/swap-row.js'
+import type { ThornodeQuorum } from '../integration/thornode-quorum.js'
+import { createChannelExecutor } from '../../../main/payments/executors/facilitator-channel.js'
+import { confirmedLeg } from '../../../main/payments/executors/executor.js'
+import type { ConfirmedLeg, LegState, Payer } from '../../../main/payments/executors/executor.js'
+import type { BtcPort, EthPort, EthReceipt, EthTransaction, PaymentPorts } from '../../../main/payments/executors/ports.js'
+import { createChannelFacilitator, createChannelMemory, legKey, stepsKey } from '../../../main/payments/facilitator-channel.js'
+import type { ChannelCall } from '../../../main/payments/facilitator-channel.js'
+import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
+import { checkQuotedLeg } from '../../../payments/check-quote.js'
+import type { Facilitator } from '../../../payments/facilitator.js'
+import type { LegRequest } from '../../../payments/types.js'
+import { depositLog, transferOutLog } from '../../../wallet/eth/thorchain-calls.js'
+import { ANVIL_ACCOUNTS } from '../../../../test/support/devnets/anvil.js'
+import { BTC_VAULT as MOCK_BTC_VAULT, KNOWN_DEPOSIT, PAID_OUT_TX, startThorchainMock } from '../../../../test/support/devnets/thorchain-mock.js'
+import type { ThorchainMock } from '../../../../test/support/devnets/thorchain-mock.js'
+import { PINNED_ROUTER, realNode, thornodeCode, thornodeOver } from './pay-route-thorchain.test-helpers.js'
 
 const SWAP_ROW_ID = `${THORCHAIN_ORIGIN}#${SWAP_DECLARATION_ID}`
 const signal = new AbortController().signal
 const PAYER: Payer = { origin: 'https://shop.eth' }
 const ETH = ethereumAsset('mainnet', 'ETH')
-const PINNED_ROUTER = '0xD37BbE5744D730a1d98d8DC97c42F0Ca46aD7146'
 const MAINNET_VAULT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
 const MAINNET_PAYEE = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
 const PAYEE_ETH = '0x1111111111111111111111111111111111111111'
@@ -47,18 +45,6 @@ let mock: ThorchainMock
 
 beforeAll(async () => { mock = await startThorchainMock() })
 afterAll(async () => { await mock.close() })
-
-const REAL_NODE = (vault: string): Readonly<Record<string, string>> => ({ [MOCK_BTC_VAULT]: vault, [MOCK_ROUTER]: PINNED_ROUTER })
-
-/** THORNode over HTTP through the package's own client, asked of the mock's two operators, with the mock's addresses answered as `swaps` says. */
-function thornodeOver (swaps: () => Readonly<Record<string, string>>): ThornodeQuorum {
-  const swapped: ThornodeFetch = async (url, init) => {
-    const response = await fetch(url, init)
-    const body = Object.entries(swaps()).reduce((text, [from, to]) => text.replaceAll(from, to), await response.text())
-    return new Response(body, { status: response.status, headers: { 'content-type': 'application/json' } })
-  }
-  return createThornodeQuorum({ fetch: swapped, operators: mock.urls.map((endpoint, at) => ({ operator: `operator-${String(at + 1)}`, endpoint })) })
-}
 
 const signEth = async (transaction: EthTransaction): Promise<Uint8Array> => hexToBytes((await account.signTransaction({
   type: 'eip1559',
@@ -91,30 +77,11 @@ function memoryEth (): { port: EthPort, receipts: Map<string, { receipt: EthRece
   return { port, receipts }
 }
 
-const spelled = (value: bigint | null): string | null => value === null ? null : String(value)
-
 /** The package's swap as its host would run it, the codes it uses answered by `node` and by a chain where the pinned router has code; and the browser's side of the channel over it. */
 function swapOver (node: ThornodeQuorum) {
   const eth = memoryEth()
   const answers: Record<string, Record<string, (...args: any[]) => Promise<unknown>>> = {
-    [THORNODE_CODE]: {
-      quote: async (asked: { fromAsset: string, toAsset: string, amount: string, destination?: string }) => {
-        const quote = await node.quote({ from: asked.fromAsset, to: asked.toAsset, amount: BigInt(asked.amount), ...(asked.destination === undefined ? {} : { destination: asked.destination }) }, {})
-        return {
-          ...quote,
-          expectedAmountOut: String(quote.expectedAmountOut),
-          fees: { ...quote.fees, affiliate: String(quote.fees.affiliate), outbound: String(quote.fees.outbound), liquidity: String(quote.fees.liquidity), total: String(quote.fees.total) },
-          dustThreshold: spelled(quote.dustThreshold),
-          recommendedMinAmountIn: spelled(quote.recommendedMinAmountIn),
-          recommendedGasRate: spelled(quote.recommendedGasRate)
-        }
-      },
-      inboundAddresses: async () => (await node.inboundAddresses({})).map((vault) => ({ ...vault, gasRate: spelled(vault.gasRate), outboundFee: spelled(vault.outboundFee), dustThreshold: spelled(vault.dustThreshold), agreedBy: [...vault.agreedBy] })),
-      depositStatus: async (hash: string) => {
-        const status = await node.depositStatus(hash, {})
-        return status === null ? null : { ...status, outTxs: status.outTxs.map((out) => ({ ...out, amount: String(out.amount) })) }
-      }
-    },
+    [THORNODE_CODE]: thornodeCode(node),
     [ETH_READ_CODE]: {
       chainId: async () => 1,
       getCode: async (address: string) => address.toLowerCase() === PINNED_ROUTER.toLowerCase() ? Uint8Array.of(1) : new Uint8Array(),
@@ -172,11 +139,11 @@ async function confirm (facilitator: Facilitator, request: LegRequest, destinati
 
 it('[app:pay-thorchain-leg-shows-network-custody] a THORChain leg is shown as a swap held by the network, asks the node for the destination only after Pay, and is done only when the destination chain shows the payout', async () => {
   // A node that lists a vault that is no Bitcoin address, or a router that is not the pinned one, yields no route and no signature.
-  const hostile = swapOver(thornodeOver(() => ({})))
+  const hostile = swapOver(thornodeOver(mock.urls, () => ({})))
   expect(await hostile.facilitator.quote({ from: BITCOIN_ASSET, to: ETH, amount: 10n ** 17n })).toEqual([])
   expect(await hostile.facilitator.quote(TO_BITCOIN)).toEqual([])
 
-  const swap = swapOver(thornodeOver(() => REAL_NODE(MAINNET_VAULT)))
+  const swap = swapOver(thornodeOver(mock.urls, () => realNode(MAINNET_VAULT)))
   const before = mock.requests.length
   const fromBitcoin = await quoted(swap.facilitator, { from: BITCOIN_ASSET, to: ETH, amount: 10n ** 17n })
   const fromEther = await quoted(swap.facilitator, TO_BITCOIN)
@@ -222,8 +189,8 @@ it('[app:pay-thorchain-leg-shows-network-custody] a THORChain leg is shown as a 
 }, 120_000)
 
 it('refuses to sign a deposit when the node swaps the router since it quoted', async () => {
-  let swaps = REAL_NODE(MAINNET_VAULT)
-  const swap = swapOver(thornodeOver(() => swaps))
+  let swaps = realNode(MAINNET_VAULT)
+  const swap = swapOver(thornodeOver(mock.urls, () => swaps))
   const leg = await quoted(swap.facilitator, TO_BITCOIN)
   // The mock's own router: a contract the browser does not trust.
   swaps = { [MOCK_BTC_VAULT]: MAINNET_VAULT }
@@ -233,7 +200,7 @@ it('refuses to sign a deposit when the node swaps the router since it quoted', a
 
 it('[app:pay-thorchain-needs-two-operators-on-the-vault] offers no route and signs nothing while the two operators name different vaults, a different router, or one does not answer, and goes on once they agree', async () => {
   const [, second] = mock.operators
-  const swap = swapOver(thornodeOver(() => REAL_NODE(MAINNET_VAULT)))
+  const swap = swapOver(thornodeOver(mock.urls, () => realNode(MAINNET_VAULT)))
   const leg = await quoted(swap.facilitator, TO_BITCOIN)
   // An operator that does not answer is a quote that fails, which leaves the swap out of the routes as an empty one does.
   const offered = async (): Promise<number> => await swap.facilitator.quote(TO_BITCOIN).then((legs) => legs.length, () => 0)

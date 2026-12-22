@@ -1,11 +1,13 @@
 import { hex } from '@scure/base'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
+import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
+import { readQuotedLeg } from '../../../../payments/facilitator-wire.js'
 import { validInvoice } from '../../../../payments/tests/invoice-builder.js'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../../standards/registry.js'
 import type { SubmarinePair, SubmarineRequest, SubmarineSwap } from '../client.js'
-import { BTC_READ_CODE, BOLTZ_CODE, FACILITATOR_CODE } from '../declaration.js'
+import { BTC_READ_CODE, BOLTZ_CODE, FACILITATOR_CODE, SWAP_DECLARATION } from '../declaration.js'
 import { readKeep } from '../keep.js'
 import { BITCOIN, createSwapRow, LIGHTNING, QUOTE_LIFETIME_MS, serviceFee, SWAP_TIMEOUT_MAX_BLOCKS, SWAP_TIMEOUT_MIN_BLOCKS } from '../swap-row.js'
 import type { SwapRowOptions } from '../swap-row.js'
@@ -83,6 +85,14 @@ describe('a quote', () => {
       expiresAt: NOW + QUOTE_LIFETIME_MS, duration: { expected: 1800, worst: SWAP_TIMEOUT_MAX_BLOCKS * 600 }, custody: 'time-locked', timelockBlocks: SWAP_TIMEOUT_MAX_BLOCKS, whoCanStop: ['provider'],
       ifItFails: expect.stringContaining('refund') as unknown, contracts: [], steps: 1, shape: 'deposit', key: true
     }])
+  })
+
+  it('is one the browser takes: within the bounds it holds every installed facilitator\'s leg to', async () => {
+    const [leg] = (await rig().call('quote', REQUEST)).legs
+    const request = { from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'LN_0_1', asset: 'BTC' }, amount: AMOUNT }
+    const declaredLegs = readDeclaredLegs(SWAP_DECLARATION.legs)
+    if (!declaredLegs.ok) throw new Error('the declaration cannot be read')
+    expect(readQuotedLeg(leg, request, declaredLegs.legs, { id: 'row', origin: 'https://boltz.orivon.eth', mechanisms: ['lightning'] }, NOW)).toMatchObject({ ok: true })
   })
 
   it('stands for five minutes, so that an Account that takes minutes to sign can still pay', () => {

@@ -17,8 +17,8 @@ import { MAX_UNITS } from './units.js'
 
 /** A quote is trusted to stand for this long at most (*provisional*): a facilitator that names a later end is asking to be held to a price for longer than the person will stay at the sheet. */
 export const MAX_QUOTE_AHEAD_MS = 15 * 60_000
-/** The longest a leg may say it takes, worst case (*provisional*). */
-export const MAX_WORST_SECONDS = 7 * 24 * 3600
+/** The longest a leg may say it takes, worst case (*provisional*): two weeks, so a time lock of over a thousand blocks can be told as it is. A measured need for longer settles it. */
+export const MAX_WORST_SECONDS = 14 * 24 * 3600
 export const MAX_IF_IT_FAILS = 300
 
 export type WireDrop = 'malformed' | 'wrong-pair' | 'not-declared' | 'bad-bounds' | 'bad-contract' | 'not-carried' | 'refused'

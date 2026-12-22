@@ -1,5 +1,5 @@
 // The hold an Ethereum leg keeps on its paying address in the nonce ledger from its signature until a block shows it, which every executor of an Ethereum leg
-// shares: a direct transfer of Ether or of a token, a swap on Uniswap, a leg of an installed facilitator and a THORChain deposit. The ledger's readers ask for the
+// shares: a direct transfer of Ether or of a token, and a leg of a facilitator, whether a swap or a deposit. The ledger's readers ask for the
 // balance and the transaction count at the latest block, which do not count a transaction that is only signed or sent: a payment let in meanwhile would sign
 // behind it, at a nonce that is a gap if the earlier one never goes, or spend what the earlier one is still to take and be refused by the node or mined as a revert.
 // A transaction a leg sends ahead of its own (an allowance, a call) holds the address the same way from its send, and the chain shows its hold over.

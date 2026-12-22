@@ -24,7 +24,7 @@ import type { BtcPort, EthPort, EthReceipt } from '../../src/main/payments/execu
 import type { PaymentPorts } from '../../src/main/payments/executors/direct-transfer.js'
 import { createEsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import type { EsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
-import { outspendOf } from './pay-route-bitcoin-support.js'
+import { outspendOf } from '../support/pay-route-bitcoin-support.js'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
 import { TRANSFER_TOPIC } from '../../src/wallet/eth/eth-token-calls.js'
 import { ANVIL_ACCOUNTS, skipReason, startAnvil } from '../support/devnets/anvil.js'

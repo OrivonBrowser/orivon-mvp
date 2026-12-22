@@ -1,6 +1,6 @@
 # `src/packages/thorchain/`: the THORChain package
 
-**What it is.** The THORChain node and swap that come with the browser, as a packet: the files of the site `thorchain.orivon.eth`, which the build makes from this folder. The site declares two integrations, each with a hidden page:
+**What it is.** The THORChain node and swap that come with the browser, as a packet: the files of the site `thorchain.orivon.eth`, which the build makes from this folder. The site declares two integrations, each with a hidden page: Why the swap is built as it is: [`DESIGN.md`](DESIGN.md). Its payment specs are in `e2e/`.
 `thornode`, a `network-node` (`THORNODE_NET_0_1`: a swap's quote, the vaults a deposit goes to and a deposit's status, from the THORNode operators Nine Realms and Liquify), which the browser adds at a profile's first start, with no question,
 as the rows an Add of the same files writes ([`../../main/preinstalled/`](../../main/preinstalled/)); and `swap`, a `payment` (`FACILITATOR_0_2`: Bitcoin for Ether or USDC and back), which the first start adds beside the node. The rows are removable and
 off in a private window until the person allows them, and each host starts from the copy the profile pinned. The package is named `orivon.thorchain` (its manifest's `id`), and the facilitator row that core still describes under that name is on

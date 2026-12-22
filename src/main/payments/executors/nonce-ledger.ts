@@ -133,7 +133,7 @@ export interface NonceLedger {
    * not of the payment: the hold ends and no later `hold` of its id renews it, its nonce stays spoken for (no later nonce is given out on it), and the floor goes
    * back to the missing nonce when no other hold is on it or past it, so the next payment takes the place the transaction waits for. `behind` is that missing nonce,
    * given for a transaction the payment sent ahead of its own, which goes on with it; the stuck transaction itself needs none. `also` are the nonces of the same leg
-   * signed before the transaction and not held on their own (the allowance of a THORChain deposit): they are spoken for with it. Any other transaction gives its nonce
+   * signed before the transaction and not held on their own (the allowance before a deposit): they are spoken for with it. Any other transaction gives its nonce
    * back when it was the last one taken: the next payment may then be signed with the same number, and only one of the two is mined; a passive hold gives none back, because
    * the network took the transaction. A passive hold is no payment to keep the floor above the nonce a stuck transaction waited behind.
    */
