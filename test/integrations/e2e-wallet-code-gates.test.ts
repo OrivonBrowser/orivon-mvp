@@ -110,7 +110,7 @@ it('[app:wallet-code-groups-gate-the-functions] hands a site only the functions 
 
   const btc = await site('gates-btc-addresses', 'BTC_0_1', ['addresses'])
   const btcRun = await runCode(btc.server, btc.view, 'BTC_0_1', [{ fn: 'getAddresses' }, { fn: 'signMessage', args: ['hi'] }, { fn: 'signTransaction', args: [{ $hex: hex.encode(btcPayment()) }] }], { groups: btc.groups })
-  // The `addresses` group of BTC_0_1 is these three functions: the handle holds them and not one of the groups the site was not given (`sign`, `swap`, `swap-key`).
+  // The `addresses` group of BTC_0_1 is these three functions: the handle holds them and not one of the groups the site was not given (`sign`, `leaf-spend`, `leg-key`).
   expect([...btcRun.functions ?? []].sort()).toEqual(['buildTransaction', 'getAddressLists', 'getAddresses'])
   expect(btcRun.steps).toEqual([{ ok: true, value: [FIXTURE_BTC_ADDRESS] }, { ok: false, code: 'absent' }, { ok: false, code: 'absent' }])
 

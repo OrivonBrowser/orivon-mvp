@@ -30,7 +30,7 @@ describe('the refund key and the refund signature', () => {
   it('asks the wallet\'s Bitcoin code for the key of an index, as the payments principal for the paying site', async () => {
     const r = rig(() => new Uint8Array(33).fill(2))
     expect(await r.ports.sign.refundKey(4, { origin: SITE, sender: 7 }, signal)).toEqual(new Uint8Array(33).fill(2))
-    expect(r.seen).toEqual([{ principal: 'internal:payments', code: 'BTC_0_1', fn: 'swapRefundKey', args: [4], options: { onBehalfOf: SITE, signal, sender: 7 } }])
+    expect(r.seen).toEqual([{ principal: 'internal:payments', code: 'BTC_0_1', fn: 'legKey', args: [4], options: { onBehalfOf: SITE, signal, sender: 7 } }])
   })
 
   it('takes no key that is not 33 bytes, and a wallet that cannot answer is unavailable', async () => {
@@ -46,8 +46,8 @@ describe('the refund key and the refund signature', () => {
     expect(await r.ports.sign.refund(psbt, 4, { origin: SITE, sender: 7 }, signal)).toEqual(Uint8Array.of(0xab, 0xcd))
     await r.ports.sign.refund(psbt, 4, { origin: SITE, background: true }, signal)
     expect(r.seen.map((call) => [call.code, call.fn, call.args, call.options.sender, call.options.background])).toEqual([
-      ['BTC_0_1', 'signSwapRefund', [psbt, 4], 7, undefined],
-      ['BTC_0_1', 'signSwapRefund', [psbt, 4], undefined, true]
+      ['BTC_0_1', 'signLeafSpend', [psbt, 4], 7, undefined],
+      ['BTC_0_1', 'signLeafSpend', [psbt, 4], undefined, true]
     ])
   })
 

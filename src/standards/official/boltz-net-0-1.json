@@ -5,8 +5,7 @@
   "nodeKind": "other",
   "title": "Boltz swaps",
   "waitWords": "your Boltz node",
-  "description": "Read the fees of a swap from Bitcoin to a Lightning payment, make one and follow it at Boltz. Only the browser's own payments ask it: a site's ask for it is answered as for a code nothing defines.",
-  "browserOnly": true,
+  "description": "Read the fees of a swap from Bitcoin to a Lightning payment, make one and follow it at Boltz.",
   "groups": {
     "quote": {
       "words": "Ask Boltz for the fees of a swap to Lightning",

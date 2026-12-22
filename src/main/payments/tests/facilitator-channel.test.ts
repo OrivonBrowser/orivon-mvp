@@ -223,12 +223,12 @@ describe('the memory of what was quoted and prepared', () => {
   it('forgets an entry when its quote ends and keeps a bounded number', () => {
     let now = 1_000
     const memory = createChannelMemory(() => now)
-    memory.remember('a', { contracts: [CONTRACT], signs: 1 }, 2_000)
+    memory.remember('a', { shape: 'calls', contracts: [CONTRACT], signs: 1, key: false }, 2_000)
     expect(memory.recall('a')).toBeDefined()
     now = 2_000
     expect(memory.recall('a')).toBeUndefined()
     now = 0
-    for (let at = 0; at < 200; at++) memory.remember(`k${String(at)}`, { contracts: [CONTRACT], signs: 1 }, 10_000)
+    for (let at = 0; at < 200; at++) memory.remember(`k${String(at)}`, { shape: 'calls', contracts: [CONTRACT], signs: 1, key: false }, 10_000)
     expect(memory.recall('k0')).toBeUndefined()
     expect(memory.recall('k199')).toBeDefined()
   })

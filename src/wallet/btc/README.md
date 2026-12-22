@@ -86,11 +86,11 @@ input a taproot amount counts only when a previous transaction proves it, and `p
 
 **A swap's refund is signed by a key no address list reaches, and only in one shape.** The refund key of a swap is on chain 2 of the first
 BIP-84 account (`swapRefundPath`), so it is neither a receive nor a change address and a site can neither list nor sign with it. Only
-`signSwapRefund`, a function of the browser's own code, reaches it, with a `btc-swap-refund` payload: one input that names only the refund
+`signLeafSpend`, a function of the browser's own code, reaches it, with a `btc-swap-refund` payload: one input that names only the refund
 leaf of that key, `nLockTime` equal to the leaf's height, `nSequence` `0xfffffffd`, one output whose amount and fee are bounded. The output
 pays an address of the Account and the signer proves it: the output names the key origin of that address (a BIP-84 or BIP-86 path of the
 refund key's coin), the signer derives the key at that path from its own seed, and signs only when it is the key named and the one the
-output's script pays to, so no address that is not the seed's is ever paid. `signSwapRefund` takes the path as its third argument (a fresh
+output's script pays to, so no address that is not the seed's is ever paid. `signLeafSpend` takes the path as its third argument (a fresh
 address the swap kept), or with none pays the address the call was made for; the Crypto writes the origin into the output and checks it
 first, and the signer checks it again. The sheet says "Take back" because that address is the person's own. The handler refuses a
 `tapLeafScript` in any other PSBT, so a PSBT payload cannot be turned into the refund, and the refund payload cannot spend anything else.

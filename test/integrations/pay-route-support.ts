@@ -75,7 +75,8 @@ export function ethereumReads (rpc: Rpc, account: PrivateKeyAccount): EthereumRe
     input: async (txid) => {
       const found = await rpc('eth_getTransactionByHash', [txid]) as { hash: string, input: string } | null
       return found === null ? null : { transactionHash: found.hash, input: hexToBytes(found.input.slice(2)), verified: true }
-    }
+    },
+    code: async () => new Uint8Array()
   }
   return { eth, call, ethBalance, tokenBalance }
 }

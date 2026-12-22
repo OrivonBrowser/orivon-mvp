@@ -48,12 +48,12 @@ export function createBoltzPorts (deps: RouterPortsDeps): (origin: string) => Bo
       sign: {
         ...sign,
         async refundKey (index, payer, signal) {
-          const key = await ask(BTC_WALLET, 'swapRefundKey', [index], signal, payer).catch(() => { throw new LegError('unavailable', 'the wallet could not give the refund key') })
+          const key = await ask(BTC_WALLET, 'legKey', [index], signal, payer).catch(() => { throw new LegError('unavailable', 'the wallet could not give the refund key') })
           if (!(key instanceof Uint8Array) || key.length !== 33) throw new LegError('unavailable', 'the wallet did not give a refund key')
           return key
         },
         async refund (psbt, index, payer, signal, payeePath) {
-          const signed = await ask(BTC_WALLET, 'signSwapRefund', payeePath === undefined ? [psbt, index] : [psbt, index, payeePath], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { txHex?: unknown } | null
+          const signed = await ask(BTC_WALLET, 'signLeafSpend', payeePath === undefined ? [psbt, index] : [psbt, index, payeePath], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { txHex?: unknown } | null
           const hex = signed?.txHex
           if (typeof hex !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(hex)) throw new LegError('refused', 'the wallet could not finish the refund')
           return Uint8Array.from(Buffer.from(hex, 'hex'))

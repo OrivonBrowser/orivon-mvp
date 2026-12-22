@@ -3,7 +3,7 @@
 // state can, after a restart, send the same bytes again and never sign a second time: a second signature takes the next nonce or
 // other coins and pays twice.
 
-import type { PreparedLeg } from '../../../payments/facilitator.js'
+import type { LegKey, PreparedLeg } from '../../../payments/facilitator.js'
 import { MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS } from '../../../payments/fees.js'
 import type { Leg } from '../../../payments/types.js'
 
@@ -147,6 +147,20 @@ export interface LegState {
   readonly confirmations?: { readonly have: number, readonly need: number }
   /** The block after which the leg's lock can be taken back, when it has one. */
   readonly refundAfterBlock?: number
+  /** The facilitator's own note about the leg (`PreparedLeg.keep`), on disk before anything is signed. */
+  readonly keep?: string
+  /** The key made for the leg, on disk before anything is signed. */
+  readonly key?: LegKey
+  /** Milliseconds since the epoch after which the signed bytes are never sent, nor sent again. */
+  readonly sendBy?: number
+  /** The block that has the person's deposit, and when it was first seen there. */
+  readonly depositMined?: { readonly block: number, readonly at: number }
+  /** The facilitator's words about what the leg waits for, shown under its name. */
+  readonly words?: string
+  /** The person's own address a later step pays, and its derivation path, on disk before that step is signed. */
+  readonly payTo?: { readonly address: string, readonly path: string }
+  /** A later step the person signed, held until a block has it so that it is sent again and never signed twice. */
+  readonly step?: { readonly hex: string, readonly txid: string, readonly ends: 'returned' | 'sent' }
   /** A swap's refund once the person signed it, hex, held until a block has it so that it is sent again and never signed twice. */
   readonly refundHex?: string
   /** The preimage of a Lightning payment, 64 hex digits, once the leg is `done`: the proof the invoice was paid, whose sha256 is the payment hash of the invoice. */

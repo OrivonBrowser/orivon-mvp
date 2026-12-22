@@ -167,7 +167,7 @@ export function ports (w: World): BoltzPorts {
       coins: async () => w.coins,
       feeRate: async () => w.rate,
       build: async (outputs) => {
-        const first = outputs[0]
+        const first = (outputs as readonly { readonly address: string, readonly amountSats: number }[])[0]
         const paid = BigInt(first?.amountSats ?? 0)
         const target = first === undefined ? null : decodeAddress(first.address)
         const built = buildPsbt([{ script: own.script, amount: FUNDS, proof: true }], [{ script: target?.script ?? stranger.script, amount: paid }, { script: own.script, amount: FUNDS - paid - 2_000n }])
@@ -193,7 +193,9 @@ export function ports (w: World): BoltzPorts {
         if (w.outspendDown) throw new PortError('unavailable')
         const key = `${txid}:${String(index)}`
         return w.outspends.has(key) ? w.outspends.get(key) ?? null : { spent: false }
-      }
+      },
+      legKey: async () => { throw new Error('no leg key in this rig') },
+      freshAddress: async () => ({ ok: false as const, reason: 'no fresh address in this rig' })
     },
     sign: {
       ethereum: async () => { throw new Error('an Ethereum signature is not asked for a swap') },
@@ -219,7 +221,8 @@ export function ports (w: World): BoltzPorts {
         const signed = w.refundAnswer === 'elsewhere' ? signRefund(redirected(psbt), REFUND_PRIVATE) : signRefund(psbt, REFUND_PRIVATE)
         w.signedRefund = signed
         return signed
-      }
+      },
+      leafSpend: async () => { throw new Error('no leaf spend in this rig') }
     },
     chain: {
       tip: async () => { if (w.tip === undefined) throw new PortError('unavailable'); return w.tip },

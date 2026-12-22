@@ -74,8 +74,26 @@ export interface SettingCarry {
   readonly state?: string
 }
 
-export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry
+/**
+ * A service of an earlier build's payments that a declaration of this packet took over. The browser reads it from the build's own list at a start, gives the person's choice for the
+ * earlier row to the new one, and hands every stored leg of that service to `leg`.
+ */
+export interface PaymentCarry {
+  /** The earlier row's id. */
+  readonly payment: string
+  /** The declaration of this packet that took over. */
+  readonly declaration: string
+  /** The executor id the earlier build's stored legs name. */
+  readonly executor: string
+  /** A file under the profile's folder the legs need; read, never written or deleted. */
+  readonly beside?: string
+  /** One stored leg as this build reads it, `wait` when it cannot be told yet (the file cannot be read): the leg then stays as it is written and is tried at the next start. */
+  readonly leg: (leg: Record<string, unknown>, beside: string | undefined) => Record<string, unknown> | 'wait'
+}
 
+export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | PaymentCarry
+
+export const isPaymentCarry = (carry: PacketCarry): carry is PaymentCarry => 'payment' in carry
 export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry
 export const isFileCarry = (carry: PacketCarry): carry is FileCarry => 'file' in carry
 export const isSecretCarry = (carry: PacketCarry): carry is SecretCarry => 'secret' in carry
@@ -106,6 +124,8 @@ export interface PacketListing {
    * being. What is refused is told in a notice, and it is not added again at a later start: the person adds it from the packet's site.
    */
   readonly optional?: readonly string[]
+  /** Ids a later build gave the package: a profile that already holds the packet tries each once, under its own key. */
+  readonly later?: readonly string[]
   /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */

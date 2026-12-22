@@ -135,7 +135,7 @@ export function channelRig (settings = { receiptsProvable: true }) {
     }
     return id
   }
-  const ports = { eth: eth.port, sign: { ethereum: eth.sign.ethereum, bitcoin: async (): Promise<Uint8Array> => { throw new Error('no Bitcoin here') } } }
+  const ports = { eth: eth.port, sign: { ethereum: eth.sign.ethereum, bitcoin: async (): Promise<Uint8Array> => { throw new Error('no Bitcoin here') }, leafSpend: async () => { throw new Error('no leaf spend in this rig') } } }
   const memory = createChannelMemory(() => world.now)
   const call: ChannelCall = async (fn, args) => {
     world.calls.push({ fn, args })

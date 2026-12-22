@@ -75,7 +75,7 @@ export function swapRig (settings = { receiptsProvable: true }) {
     }
     return id
   }
-  const ports: UniswapPorts = { eth: eth.port, sign: { ethereum: eth.sign.ethereum, bitcoin: async () => { throw new Error('no Bitcoin here') } }, call }
+  const ports: UniswapPorts = { eth: eth.port, sign: { ethereum: eth.sign.ethereum, bitcoin: async () => { throw new Error('no Bitcoin here') }, leafSpend: async () => { throw new Error('no leaf spend in this rig') } }, call }
   const origins: string[] = []
   const facilitator = createUniswapFacilitator({
     now: () => world.now,

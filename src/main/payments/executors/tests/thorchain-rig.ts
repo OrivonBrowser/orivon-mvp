@@ -70,6 +70,7 @@ export function thorRig () {
     btc: btc.port,
     sign: {
       ...eth.sign,
+      leafSpend: btc.sign.leafSpend,
       // A finished transaction with data outputs: the shared rig's signer refuses a script it does not know.
       async bitcoin (psbt) {
         btc.world.signs += 1

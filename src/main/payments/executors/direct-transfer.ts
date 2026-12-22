@@ -13,16 +13,11 @@ import { createGraces, isConfirmedLeg, LegError, refuse, sendRecorded } from './
 import { adoptStep, releaseHold, settleHold, stepHeld } from './ethereum-holds.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
-import type { BtcPort, EthPort, SignPort } from './ports.js'
+import type { PaymentPorts } from './ports.js'
 import { createUnresolvedSends } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 
-/** What an executor reaches the world through for one paying site: every read it makes is made on that site's behalf. */
-export interface PaymentPorts {
-  readonly eth: EthPort
-  readonly btc: BtcPort
-  readonly sign: SignPort
-}
+export type { PaymentPorts } from './ports.js'
 
 export interface DirectExecutorDeps {
   readonly now: () => number

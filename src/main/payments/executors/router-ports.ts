@@ -165,7 +165,8 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         const found = proven.value as { hash?: unknown, input?: unknown }
         if (typeof found.hash !== 'string') throw unavailable()
         return { transactionHash: found.hash, input: bytesOf(found.input), verified: proven.proven }
-      }
+      },
+      code: async () => { throw unavailable() }
     }
 
     const btc: BtcPort = {
@@ -188,7 +189,7 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         }
       },
       async build (outputs, feeRate, coins, payer, signal) {
-        const built = await ask('BTC_0_1', 'buildTransaction', [outputs.map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { psbt?: unknown, changeAddress?: unknown } | null
+        const built = await ask('BTC_0_1', 'buildTransaction', [outputs.map((output) => 'data' in output ? { data: output.data } : { address: output.address, amountSats: output.amountSats }), feeRate, coins], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { psbt?: unknown, changeAddress?: unknown } | null
         const changeAddress = built?.changeAddress
         if (changeAddress !== null && typeof changeAddress !== 'string') throw unavailable()
         return { psbt: bytesOf(built?.psbt), changeAddress }
@@ -216,7 +217,9 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         if (found.spent === false) return { spent: false }
         if (found.spent !== true || typeof found.txid !== 'string' || !/^[0-9a-f]{64}$/.test(found.txid)) throw unavailable()
         return { spent: true, txid: found.txid, confirmations: integer(found.confirmations) }
-      }
+      },
+      legKey: async () => { throw unavailable() },
+      freshAddress: async () => ({ ok: false, reason: 'these ports give no fresh address' })
     }
 
     const sign: SignPort = {
@@ -230,7 +233,8 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         const hex = signed?.txHex
         if (typeof hex !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(hex)) throw new LegError('refused', 'the wallet could not finish the transaction')
         return Uint8Array.from(Buffer.from(hex, 'hex'))
-      }
+      },
+      leafSpend: async () => { throw unavailable() }
     }
 
     return { eth, btc, sign }

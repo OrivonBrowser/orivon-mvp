@@ -35,7 +35,7 @@ const built = createBtcCrypto({ getTransaction: async () => null })
 const refunds = createSwapRefundCrypto({ publicKey: readKey })
 
 async function prepared (operation: CryptoOperation): Promise<PreparedOperation> {
-  const result = await (operation.name === 'signSwapRefund' ? refunds : built).prepare(operation, from)
+  const result = await (operation.name === 'signLeafSpend' ? refunds : built).prepare(operation, from)
   if (!result.ok) throw new Error(`prepare refused: ${result.reason}`)
   return result
 }
@@ -208,10 +208,10 @@ describe('an installed Crypto that finishes a Bitcoin message or a swap refund',
 
   it('is handed a swap refund only when the leaf\'s key signed it: another key\'s signature never reaches it', async () => {
     const swap = swapFixture(4)
-    const ready = await prepared(op('signSwapRefund', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index))
+    const ready = await prepared(op('signLeafSpend', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index))
     expect(ready.request.path).toBe(swapRefundPath('mainnet', 4))
     const { crypto, seen } = acceptingCrypto()
-    const finish = finishing(crypto, op('signSwapRefund'), ready, key)
+    const finish = finishing(crypto, op('signLeafSpend'), ready, key)
     const read = inspectSwapRefund(ready.request.payload, swap.refundPublic)
     if (!read.ok) throw new Error('not a refund')
     const answer = signBtcPayload(ready.request, signer)

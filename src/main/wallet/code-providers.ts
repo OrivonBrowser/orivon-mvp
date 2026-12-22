@@ -178,7 +178,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   }
 }
 
-const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message', signSwapRefund: 'take back the coins of a Lightning payment that did not complete' }
+const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message', signLeafSpend: 'spend coins locked to a key of yours' }
 
 function btcProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'BTC_0_1'
@@ -195,7 +195,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const session = await openSession(deps, crypto, code, context, verb === undefined ? 'address' : 'key')
       if (fn === 'getAddresses') return [session.text]
       if (fn === 'getAddressLists') return [...await deps.service.usableLists(code)]
-      if (fn === 'swapRefundKey') {
+      if (fn === 'legKey') {
         // The key of the next swap refund, from a chain no address list reaches. Only the browser's own payments ask (the group is browser-only).
         const index = args[0]
         const network = parseFormat(session.address.format)?.network ?? 'mainnet'
@@ -209,7 +209,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         return built.ok ? built.result : refused(built.reason)
       }
       if (verb === undefined) return unknownFunction()
-      if (fn === 'signSwapRefund') {
+      if (fn === 'signLeafSpend') {
         // A refund is asked at the key of the swap's own chain, which a Crypto's request may not name, so the browser prepares, reads and finishes it itself.
         const refunder = createSwapRefundCrypto({ publicKey: session.readKey })
         const ready = await prepared(refunder, fn, args, session, deps)

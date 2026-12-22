@@ -110,7 +110,8 @@ const ports: UniswapPorts = {
     input: async (txid) => {
       const found = await rpc('eth_getTransactionByHash', [txid]) as { hash: string, input: string } | null
       return found === null ? null : { transactionHash: found.hash, input: hexToBytes(found.input.slice(2)), verified: true }
-    }
+    },
+    code: async () => new Uint8Array()
   },
   sign: {
     ethereum: async (transaction) => {
@@ -127,7 +128,8 @@ const ports: UniswapPorts = {
         maxPriorityFeePerGas: BigInt(transaction.maxPriorityFeePerGas)
       })).slice(2))
     },
-    bitcoin: async () => { throw new Error('no Bitcoin here') }
+    bitcoin: async () => { throw new Error('no Bitcoin here') },
+    leafSpend: async () => { throw new Error('no leaf spend in this rig') }
   },
   call: async (to, data) => await call(to, data)
 }

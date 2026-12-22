@@ -34,12 +34,35 @@ export interface PrepareDetails {
   readonly refund?: { readonly kind: 'address'; readonly address: string } | { readonly kind: 'public-key'; readonly key: string }
 }
 
+/** A leg paid by sending Bitcoin to an address the facilitator gives. */
+export interface PreparedDeposit {
+  readonly to: string
+  readonly memo?: string
+  /** The least satoshis per virtual byte the deposit may pay. */
+  readonly feeRate?: number
+  /** Milliseconds since the epoch after which the deposit is never sent, nor sent again. */
+  readonly sendBy?: number
+}
+
+/** A key of the person's Account made for one leg: its random index, its public key in hex and the Account that holds it. */
+export interface LegKey {
+  readonly index: number
+  readonly publicKey: string
+  readonly account?: string
+}
+
 /** The final answer for a leg, made with the destination. */
 export interface PreparedLeg {
   readonly input: bigint
   readonly output: bigint
   readonly fee: LegFee
   readonly target: string
+  /** Set when the leg is a Bitcoin deposit and not a list of signatures. */
+  readonly deposit?: PreparedDeposit
+  /** The facilitator's own note about the leg, which the browser stores before anything is signed and never reads. */
+  readonly keep?: string
+  /** The key made for the leg, stored so that a restart before the signature needs no second `prepare`. */
+  readonly key?: LegKey
 }
 
 /**

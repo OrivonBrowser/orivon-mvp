@@ -5,8 +5,7 @@
   "nodeKind": "chain",
   "title": "THORChain network",
   "waitWords": "your THORChain node",
-  "description": "Quote a swap, read the vaults and follow a deposit on THORChain. Only the browser's own payments ask it: a site's ask for it is answered as for a code nothing defines.",
-  "browserOnly": true,
+  "description": "Quote a swap, read the vaults and follow a deposit on THORChain.",
   "groups": {
     "quote": {
       "words": "Ask THORChain for the price of a swap",

@@ -43,7 +43,7 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
     address: async () => main,
     coins: async () => await confirmedCoinsOf(addresses, async (_fn, args) => await chain.esplora.utxos(String(args[0]))),
     async build (outputs, feeRate, coins) {
-      const built = await buildCall([outputs.map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins.map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: coin.address }))], source, { publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: readTransaction, ownIndexes: refundIndexes })
+      const built = await buildCall([(outputs as readonly { readonly address: string, readonly amountSats: number }[]).map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins.map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: coin.address }))], source, { publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: readTransaction, ownIndexes: refundIndexes })
       if (!built.ok) throw new Error(`the wallet's Crypto refused to build: ${built.reason}`)
       const { psbt, changeAddress } = built.result as { psbt: Uint8Array, changeAddress: string | null }
       return { psbt, changeAddress }
@@ -63,7 +63,8 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
       const txHex = finished.ok ? (finished.result as { txHex?: unknown }).txHex : undefined
       if (typeof txHex !== 'string') throw new Error('the signature did not finish the transaction')
       return hexToBytes(txHex)
-    }
+    },
+    leafSpend: async () => { throw new Error('no leaf spend in this rig') }
   }
   return { ports: { btc, sign }, main, requests }
 }
