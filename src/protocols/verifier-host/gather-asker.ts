@@ -38,8 +38,6 @@ export interface GatherAsk {
    * the call takes, never past `MAX_GATHER_MS`. It counts only with `report`, without which main is not asked for the lines.
    */
   readonly longestMs?: number
-  /** Told of each line that counted, on a call with `longestMs`. */
-  readonly moved?: () => void
   /** The step the load lists for this call: the source's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }
@@ -99,7 +97,6 @@ export function createGatherAsker (post: (message: FromHost) => void): GatherAsk
           if (deadlineMs === quietMs || now - movedAt < MOVED_EVERY_MS) return
           movedAt = now
           arm(Math.max(0, Math.min(quietMs, startedAt + deadlineMs - now)))
-          ask.moved?.()
         }
         pending.set(id, { report: ask.report, working, resolve: (value) => { settle(() => { resolve(value) }) }, reject: (error) => { settle(() => { reject(error) }) } })
         arm(quietMs)

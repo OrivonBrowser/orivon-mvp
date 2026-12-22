@@ -13,7 +13,7 @@ const RECORDS = [{ type: 'arw', pointer: arweaveContent(ARW), provenance: { via:
 const ANSWER = { mountId: 'm1', identity: `arw:${ARW}`, pointers: [], ddoc: { status: 'met', refusals: [] } }
 
 /** A mount under a mount's deadline, of a source main answers for by hand. */
-function mounting (): { say: (detail: string, id?: number) => void, answer: () => void, ended: () => 'open' | 'mounted' | 'failed', expired: () => boolean, deadlineMs: () => number | undefined, cancelled: () => FromHost | undefined } {
+function mounting (): { say: (detail: string, id?: number) => void, answer: () => void, ended: () => 'open' | 'mounted' | 'failed', expired: () => boolean, deadlineMs: () => number | undefined, calls: () => number, callId: () => number, cancelled: () => FromHost | undefined } {
   const posted: FromHost[] = []
   const asker = createGatherAsker((message) => { posted.push(message) })
   const source = createIntegrationSource({ source: SOURCE, asker, salt: 'aabbccdd' })
@@ -21,7 +21,7 @@ function mounting (): { say: (detail: string, id?: number) => void, answer: () =
   const watch = new MountDeadline(45_000, () => { expired = true })
   watch.loadingContent()
   let ended: 'open' | 'mounted' | 'failed' = 'open'
-  void watchMount(watch, async (): Promise<MountedSite> => await source.mount('site.eth', RECORDS, undefined, 'https://site.eth'))
+  void watchMount(watch, async (): Promise<MountedSite> => await source.mount('site.eth', RECORDS, undefined, 'https://site.eth', { report: () => {} }))
     .then(() => { ended = 'mounted' }, () => { ended = 'failed' })
     .finally(() => { watch.stop() })
   const call = (): Extract<FromHost, { type: 'gather-call' }> | undefined => posted.find((message): message is Extract<FromHost, { type: 'gather-call' }> => message.type === 'gather-call')
@@ -31,6 +31,8 @@ function mounting (): { say: (detail: string, id?: number) => void, answer: () =
     ended: () => ended,
     expired: () => expired,
     deadlineMs: () => call()?.deadlineMs,
+    calls: () => posted.filter((message) => message.type === 'gather-call').length,
+    callId: () => posted.filter((message): message is Extract<FromHost, { type: 'gather-call' }> => message.type === 'gather-call').at(-1)?.id ?? 0,
     cancelled: () => posted.find((message) => message.type === 'gather-cancel')
   }
 }
@@ -64,16 +66,16 @@ describe('a mount of a source that runs as a page', () => {
     expect(load.cancelled()).toMatchObject({ overdue: true })
   })
 
-  it('that only ever says lines ends at the longest a call takes', async () => {
+  it('is asked again while it still says lines when the longest a call takes is over, and no more once it is silent', async () => {
     vi.useFakeTimers()
     const load = mounting()
-    for (let i = 0; i < 29; i++) {
+    for (let i = 0; i < 35; i++) {
       await wait(2_000)
-      load.say('still going')
+      load.say('still going', load.callId())
     }
-    expect(load.ended()).toBe('open')
-    await wait(5_000)
-    expect(load.ended()).toBe('failed')
+    expect([load.ended(), load.expired(), load.calls()]).toEqual(['open', false, 2])
+    await wait(65_000)
+    expect([load.ended(), load.calls()]).toEqual(['failed', 2])
   })
 
   it('is not helped by a line of another call', async () => {

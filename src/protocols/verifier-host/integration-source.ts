@@ -17,7 +17,8 @@ import type { StepReport } from '../resolution/progress.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import { GatherCallFailed } from './gather-asker.js'
-import type { GatherAsk, GatherAsker } from './gather-asker.js'
+import { askedWhileArriving } from './moving-call.js'
+import type { GatherAsker } from './gather-asker.js'
 import { currentMount } from './mount-progress.js'
 import { callDeadlineMs } from './pace.js'
 import { pageOriginOf, partitionOnRoute, partitionStoreKey } from './partition-key.js'
@@ -194,10 +195,10 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
    * `report`, when given, is the step the source's lines of what it is doing for this call are shown on. `origin`, on a mount, is the website whose space `partition` stands for: main hands the source the stamp of it, with the generation of the site.
    * Every call names the tunnel the source's profile uses, so main asks the source on that tunnel and no call leaves by another.
    */
-  const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, origin?: string, unspaced = false, moving?: Pick<GatherAsk, 'longestMs' | 'moved'>): Promise<unknown> => {
+  const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, origin?: string, unspaced = false, longestMs?: number): Promise<unknown> => {
     return await turn(async () => {
       try {
-        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin }), ...(unspaced ? { unspaced: true as const } : {}), ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }), ...moving }, signal)
+        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin }), ...(unspaced ? { unspaced: true as const } : {}), ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }), ...(longestMs === undefined ? {} : { longestMs }) }, signal)
       } catch (error) {
         if (error instanceof GatherCallFailed) {
           const failed = unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
@@ -224,11 +225,14 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()
 
-      // A mount somebody waits on may go on while the source says what it is doing (bytes counted, a node starting), up to the longest a call takes; each line also moves the mount's own deadline.
-      const watch = currentMount()
-      const lines: StepReport | undefined = watch === undefined ? hints?.report : (detail, fraction) => { hints?.report?.(detail, fraction) }
-      const moving = watch === undefined ? undefined : { longestMs: MAX_GATHER_MS, moved: () => { watch.received() } }
-      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, mountSignal, lines, pageOriginOf(partition), partition === undefined, moving))
+      // A mount somebody waits on may go on while the source says what it is doing (`moving-call.ts`): a call is then given the longest one takes, and silence still ends it at `mountMs`.
+      const moves = currentMount() !== undefined && hints?.report !== undefined
+      const mounted = mountedOf(await askedWhileArriving({
+        call: async (lines) => await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, mountSignal, lines, pageOriginOf(partition), partition === undefined, moves ? MAX_GATHER_MS : undefined),
+        callMs: moves ? MAX_GATHER_MS : mountMs,
+        signal: mountSignal,
+        report: hints?.report
+      }))
       // A record of these types names its content by hash, which fixes the identity: a hop the source says it followed would only let it choose, and is dropped.
       const pointers: PointerStep[] = [firstStep(name, named)]
 
