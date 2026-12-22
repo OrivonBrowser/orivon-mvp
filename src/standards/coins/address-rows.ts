@@ -36,13 +36,13 @@ const PUBLISHED: Readonly<Record<string, readonly Published[]>> = {
 }
 
 function rowOf (row: Published, firstPath: string): AddressRow | undefined {
-  const key = row.publicKey ?? (row.internalKey === undefined ? row.xOnlyPublicKey ?? row.hex : \`02\${row.internalKey}\`)
+  const key = row.publicKey ?? (row.internalKey === undefined ? row.xOnlyPublicKey ?? row.hex : `02${row.internalKey}`)
   const address = row.address ?? row.npub
   if (key === undefined || address === undefined) return undefined
   return { publicKey: bytesOf(key), path: row.path ?? firstPath, ...(row.format === undefined ? {} : { format: row.format }), address }
 }
 
-/** The rows of \`code\`, none for a code with no vector file or coin file. */
+/** The rows of `code`, none for a code with no vector file or coin file. */
 export function addressRowsOf (code: string): readonly AddressRow[] {
   const requires = requiresOf(code)
   if (requires === undefined || !Object.hasOwn(PUBLISHED, code)) return []

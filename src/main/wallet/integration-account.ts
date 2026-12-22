@@ -154,6 +154,9 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     return { entries, sent: { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload, context, ...(indexes.length === 0 ? {} : { ownIndexes: indexes }) } }
   }
 
+  /** A key the wallet can hold the Account to: of its scheme's curve, or where the Crypto alone reads its coin, of a key's size. */
+  const acceptsKey = (scheme: string, key: unknown): key is Uint8Array => deps.onePath === true ? isKey(key) : isPublicKey(scheme, key)
+
   async function keyOf (accountId: string, scheme: string, path: string, scope: CallScope | undefined): Promise<{ readonly ok: true, readonly publicKey: Uint8Array } | Refusal> {
     // A key the browser cannot read cannot be held to, and the wallet signs nothing it cannot check the Account's key of.
     if (deps.onePath !== true && !isKeyScheme(scheme)) return refused('unsupported')
@@ -161,7 +164,7 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     if (reply === undefined) return refused('failed')
     if (reply['ok'] !== true) return reasonOf(reply)
     const publicKey = reply['publicKey']
-    if (!(deps.onePath === true ? isKey(publicKey) : isPublicKey(scheme, publicKey))) {
+    if (!acceptsKey(scheme, publicKey)) {
       deps.strike('answered a public key that is not one of its scheme')
       return refused('failed')
     }

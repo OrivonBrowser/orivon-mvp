@@ -78,7 +78,7 @@ describe('whether a Crypto keeps the addresses the one answering its coin gives 
   const spelled = (prefix: string): Speller => ({ addressFromKey: async () => `${prefix}-address` })
 
   /** `answering` is what the active Crypto says, `next` what the one that would replace it says; null is a Crypto that answers nothing. */
-  function compared (answering: Speller | undefined, next: Speller | undefined, activeRow: IntegrationEntry | undefined = active) {
+  function compared (answering: Speller | undefined, next: Speller | undefined, activeRow: IntegrationEntry | null = active) {
     const service: Pick<WalletService, 'siteAddress' | 'accountOf'> = {
       siteAddress: async (principal) => ({ ok: true, address: { principal, code: 'NOSTR_0_1', accountEntryId: 'builtin:acct', accountId: CONFORMANCE_ACCOUNT_ID, listId: 'l', groupId: 'main', index: 0, path: NOSTR_CONFORMANCE.path, scheme: NOSTR_SCHEME } }),
       accountOf: () => ({ accountGetKey: async (id: string, request: Parameters<typeof account.accountGetKey>[1]) => await account.accountGetKey(id, request) }) as never
@@ -89,7 +89,7 @@ describe('whether a Crypto keeps the addresses the one answering its coin gives 
       connections: { list: () => [{ principal: SITE, code: 'NOSTR_0_1', connectedAt: 1, how: 'asked' as const, switchedOff: [] }] },
       callersOf: () => [],
       cryptos: { candidate: () => { throw new Error('the build\'s own Crypto was asked') } },
-      onePath: { activeRow: () => activeRow, speller: (of) => { asked.push(of.name); return of === active ? answering : next } }
+      onePath: { activeRow: () => activeRow ?? undefined, speller: (of) => { asked.push(of.name); return of === active ? answering : next } }
     })
     return { check, asked }
   }
@@ -108,7 +108,7 @@ describe('whether a Crypto keeps the addresses the one answering its coin gives 
     const silent: Speller = { addressFromKey: async () => null }
     expect(await compared(silent, spelled('b')).check(row)).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
     expect(await compared(undefined, spelled('b')).check(row)).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
-    expect(await compared(spelled('a'), spelled('a'), undefined).check(row)).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
+    expect(await compared(spelled('a'), spelled('a'), null).check(row)).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
   })
 
   it('names the row itself when it cannot be asked', async () => {

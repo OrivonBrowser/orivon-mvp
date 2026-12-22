@@ -507,7 +507,7 @@ describe('an installed Account where the installed Crypto alone reads and checks
   it('still refuses a payload type that is no word, a path outside the key list and a payload past the size', async () => {
     const { provider, calls } = onePath()
     expect((await provider.accountOperate('one', sign({ payloadType: 'a b' }))).ok).toBe(false)
-    expect((await provider.accountOperate('one', sign({ path: 'm/44'/60'/0'/0/0' }))).ok).toBe(false)
+    expect((await provider.accountOperate('one', sign({ path: 'm/44\'/60\'/0\'/0/0' }))).ok).toBe(false)
     expect((await provider.accountOperate('one', sign({ payload: new Uint8Array(4096) }))).ok).toBe(false)
     expect(calls.filter((each) => each.fn === 'accountOperate')).toEqual([])
   })

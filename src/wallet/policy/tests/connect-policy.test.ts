@@ -60,7 +60,7 @@ describe('the codes a connect takes without a question, from what Orivon holds a
     expect([...WALLET_CONNECT_CODES]).toEqual(['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'])
   })
 
-  it('count the read-only network codes the wallet's own Cryptos use, and only those', () => {
+  it('count the read-only network codes the own Cryptos of the wallet use, and only those', () => {
     const uses = [ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION].flatMap((declaration) => declaration.uses ?? [])
     expect([...readOnlyNetworksOf(uses)]).toEqual([['ETH_NET_0_1_READONLY', 'read'], ['BTC_NET_0_1_READONLY', 'read']])
   })
