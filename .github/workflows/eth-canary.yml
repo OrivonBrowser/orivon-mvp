@@ -2,7 +2,7 @@ name: Eth canary
 
 # Opens real .eth sites in a fresh Orivon on Linux, Windows and macOS every night, under a wrong clock, far time zones,
 # other calendars and awkward profile paths (scripts/ci/eth-canary.mjs), and in the newest published release's own
-# package. It is not a required check: public servers and the IPFS network fail for reasons no change here made, so a
+# package, and on bad networks: servers blocked, lines slow or lost (scripts/ci/eth-canary-network.mjs). It is not a required check: public servers and the IPFS network fail for reasons no change here made, so a
 # red run is read, not obeyed. A failed nightly run reaches a person through GitHub's own notification for a scheduled
 # workflow.
 on:
@@ -13,6 +13,12 @@ on:
       settings:
         description: 'settings to run, comma separated (scripts/ci/eth-canary.mjs); empty runs all'
         default: ''
+      rows:
+        description: 'bad-network rows to run alone, comma separated (scripts/ci/eth-canary-network.mjs), or all; empty runs every job'
+        default: ''
+      repeat:
+        description: 'how many times to run each of those bad-network rows, 1 to 10, spread over jobs'
+        default: '1'
   pull_request:
     paths:
       - .github/workflows/eth-canary.yml
@@ -34,7 +40,7 @@ jobs:
   # stops answering, is seen here the next night.
   servers:
     name: default servers
-    if: github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp'
+    if: (inputs.rows || '') == '' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -61,7 +67,7 @@ jobs:
 
   source:
     name: from source (${{ matrix.system }})
-    if: github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp'
+    if: (inputs.rows || '') == '' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -123,7 +129,7 @@ jobs:
 
   release:
     name: newest release (${{ matrix.platform }})
-    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
+    if: (inputs.rows || '') == '' && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -181,3 +187,130 @@ jobs:
           cp -R "$RUNNER_TEMP/dmg/Orivon.app" "$RUNNER_TEMP/Orivon.app"
           hdiutil detach "$RUNNER_TEMP/dmg"
           node scripts/run/run-headless.mjs node scripts/ci/eth-canary-packaged.mjs "$RUNNER_TEMP/Orivon.app/Contents/MacOS/Orivon"
+
+  # Bad networks, one real load a row (scripts/ci/eth-canary-network.mjs): built once, then at most two rows a runner,
+  # eight runners at once, since the organisation's runners also serve every pull request.
+  network-build:
+    name: build for the network rows
+    if: github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      groups: ${{ steps.groups.outputs.groups }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: List the rows
+        id: groups
+        env:
+          ROWS: ${{ inputs.rows }}
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          groups="$(node scripts/ci/eth-canary-network.mjs --groups "$ROWS" --repeat "$REPEAT")"
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+
+      - name: Fetch what a package carries
+        run: |
+          node scripts/build/fetch-bundled-extensions.mjs --required
+          node scripts/build/fetch-local-nodes.mjs --required
+
+      - name: Build with the developer-only hooks the spec needs
+        run: node scripts/build/build-e2e.mjs
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eth-network-build
+          path: |
+            out/
+            resources/*-node/
+            resources/*-tunnel/
+            resources/default-profile/extensions/
+          if-no-files-found: error
+          retention-days: 1
+
+  network:
+    name: network (${{ matrix.rows }})
+    needs: network-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        rows: ${{ fromJSON(needs.network-build.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: eth-network-build
+
+      - name: Install a virtual display, the network tools and Chromium's setuid sandbox helper
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb nftables ethtool
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+
+      - name: Open a .eth site on each row's network
+        env:
+          ROWS: ${{ matrix.rows }}
+        run: node scripts/ci/eth-canary-network.mjs --rows "$ROWS"
+
+      - name: Put the clock back
+        if: always()
+        run: node scripts/ci/eth-canary.mjs --restore
+
+      - name: Name this job's evidence
+        if: ${{ !cancelled() }}
+        env:
+          ROWS: ${{ matrix.rows }}
+        run: echo "EVIDENCE=eth-network-rows-${ROWS//,/-}" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ env.EVIDENCE }}
+          path: qa-artifacts/eth-network/
+          if-no-files-found: warn
+          retention-days: 14
+
+  network-table:
+    name: network table
+    needs: network
+    if: ${{ !cancelled() && needs.network.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: eth-network-rows-*
+          path: rows
+
+      - name: Put every row in one table
+        run: node scripts/ci/eth-canary-network.mjs --table rows
