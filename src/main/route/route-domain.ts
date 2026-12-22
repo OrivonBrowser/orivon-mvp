@@ -1,50 +1,114 @@
-// What the Settings page may ask about the tunnel: what Nym is doing, whether the tunnel answers, which sites and apps have a
-// setting or storage of their own, and clearing a website's own storage. The page sends no address to test; what is
-// tested is the choice the settings hold (Nym, or the SOCKS5 address saved), so a page cannot make main connect anywhere
-// it chooses. An origin it names is checked as the canonical origin of an address, and only a website that has storage
-// of its own can be cleared.
+// What the Settings page may ask about tunnels: one row for each tunnel, whether a tunnel answers, which sites and apps have a setting or storage of their own, and clearing a website's own storage.
+// The page sends a tunnel's key and no address: what is tested is the tunnel the registry or the saved setting holds, against a destination fixed here, so a page cannot make main connect anywhere it
+// chooses. An origin it names is checked as the canonical origin of an address, and only a website that has storage of its own can be cleared.
+import { createSocks5Provider } from '../../broker/route/socks5.js'
 import type { Socks5Probe } from '../../broker/route/socks5-probe.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
+import { BROWSER_SCOPE, entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
-import type { BuiltInTunnelKind, ThirdPartyTunnelView, TunnelRemoved } from '../permissions/site-info.js'
-import type { NymState, NymTestResult } from './nym-status.js'
+import { defaultTunnelRow, kindOfTunnelId } from '../integrations/builtins/tunnels.js'
+import type { IntegrationTunnelEndpoint } from './integration-tunnel-server.js'
+import type { NymTestResult, NymState } from './nym-status.js'
 import type { RouteSwitch } from './route-switch.js'
-import type { BuiltInTunnel, TunnelKind } from './route-state.js'
-import { SOCKS5_KEY, defaultTunnelOfBuild } from './tunnel-keys.js'
+import type { TunnelKind } from './route-state.js'
+import { SOCKS5_KEY, tunnelKeyOf } from './tunnel-keys.js'
+import type { TunnelState, TunnelView } from './tunnel-view.js'
 
-export interface RouteDomainDeps {
+/** A tunnel as the pages draw it. */
+export interface TunnelDescription extends TunnelView {
+  /** The row of the registry that stands for it, whose page in Integrations is its own; absent for a tunnel that has no row. */
+  readonly row?: string
+  /** Installed from a site: it is asked about before it becomes the default tunnel. */
+  readonly installed: boolean
+  readonly isDefault: boolean
+  /** While it is failing: how many connections in a row it did not carry. */
+  readonly strikes?: number
+}
+
+export interface TunnelFacts {
+  readonly rows: () => readonly IntegrationEntry[]
+  readonly healthOf?: (entry: IntegrationEntry) => IntegrationHealth
   /** The `network.route.proxy` setting as saved. */
   readonly proxy: () => string
   /** The `network.route.kind` setting as saved. */
   readonly kind: () => TunnelKind
+  /** How many connections the tunnel integration of `principal` carries now. */
+  readonly connections?: (principal: string) => number
+  /** The state of a tunnel the browser's own build runs, which has no health of its row to read. */
+  readonly builtIn?: (key: TunnelKind) => { readonly state: TunnelState, readonly reason?: string, readonly connections: number } | undefined
+  /** The keys a site, an app or a tab is set to: one with no tunnel is listed as missing. */
+  readonly referenced?: () => readonly TunnelKind[]
+}
+
+/** The name of a tunnel whose row is gone: the browser keeps no name of one. */
+export const GONE_NAME = 'A tunnel that was removed'
+
+type Status = Pick<TunnelDescription, 'state' | 'reason' | 'connections' | 'strikes'>
+
+function statusOf (row: IntegrationEntry, key: TunnelKind, facts: TunnelFacts): Status {
+  if (row.state === 'off') return { state: 'off', connections: 0 }
+  if (key === SOCKS5_KEY) return { state: facts.proxy().trim() === '' ? 'no-address' : 'idle', connections: 0 }
+  if (row.builtIn) return facts.builtIn?.(key) ?? { state: 'idle', connections: 0 }
+  const health = facts.healthOf?.(row)
+  const connections = row.principal === undefined ? 0 : facts.connections?.(row.principal) ?? 0
+  switch (health?.status) {
+    case 'failing': return { state: 'failing', reason: health.reason, strikes: health.strikes, connections }
+    case 'off': case 'needs-ok': return { state: 'off', ...(health.reason === undefined ? {} : { reason: health.reason }), connections }
+    case 'needs-setup': return { state: 'missing', reason: health.reason, connections }
+    case 'starting': return { state: 'connecting', connections }
+    default: return { state: connections > 0 ? 'ready' : 'idle', connections }
+  }
+}
+
+/** Every tunnel there is a row for, the default first, and one `missing` for a key something is set to that has none. */
+export function describeTunnels (facts: TunnelFacts): readonly TunnelDescription[] {
+  const entries = facts.rows()
+  const chosen = facts.kind()
+  const defaultId = defaultTunnelRow(entries, chosen)?.id
+  const listed = entriesOf(entries, 'tunnel', BROWSER_SCOPE).flatMap((row): TunnelDescription[] => {
+    const key = row.builtIn ? kindOfTunnelId(row.id) : row.principal === undefined ? undefined : tunnelKeyOf(row.principal)
+    if (key === undefined) return []
+    return [{ key, name: row.name, row: row.id, installed: !row.builtIn, isDefault: row.id === defaultId, ...(row.origin === undefined ? {} : { from: row.origin }), ...statusOf(row, key, facts) }]
+  })
+  const known = new Set(listed.map((tunnel) => tunnel.key))
+  const gone = [...new Set([...(defaultId === undefined ? [chosen] : []), ...facts.referenced?.() ?? []])].filter((key) => !known.has(key))
+  const missing = gone.map((key): TunnelDescription => ({ key, name: GONE_NAME, installed: true, isDefault: defaultId === undefined && key === chosen, state: 'missing', connections: 0 }))
+  return [...listed, ...missing].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+}
+
+/** Where a tunnel's test connects: one address everybody knows, so the test says whether the tunnel carries a connection and nothing about the person. */
+const TEST_DESTINATION = { host: 'example.com', port: 443 } as const
+/** How long a test waits, as long as a tunnel's own slowest open. */
+const TEST_TIMEOUT_MS = 70_000
+
+export type TunnelTestReply = { readonly tunnel: true, readonly ok: boolean }
+
+/** Opens one connection through an installed tunnel's own server and closes it. */
+export async function testInstalled (endpoint: () => Promise<IntegrationTunnelEndpoint>, connect: typeof createSocks5Provider = createSocks5Provider): Promise<TunnelTestReply> {
+  try {
+    const { port, secret } = await endpoint()
+    const provider = connect({ host: '127.0.0.1', port, credentials: { userId: 'settings-test', password: secret }, timeoutMs: TEST_TIMEOUT_MS })
+    const socket = await provider.connect(TEST_DESTINATION.host, TEST_DESTINATION.port, AbortSignal.timeout(TEST_TIMEOUT_MS))
+    socket.destroy()
+    return { tunnel: true, ok: true }
+  } catch {
+    return { tunnel: true, ok: false }
+  }
+}
+
+export interface RouteDomainDeps extends TunnelFacts {
   readonly probe: (target: { readonly host: string, readonly port: number }) => Promise<Socks5Probe>
   readonly nym: { readonly state: () => NymState, readonly test: () => Promise<NymTestResult> }
   readonly routeSwitch: Pick<RouteSwitch, 'rows' | 'removeSiteStorage'>
+  /** Where the server of an installed tunnel listens, starting it if need be. */
+  readonly endpoint?: ((principal: string) => Promise<IntegrationTunnelEndpoint>) | undefined
   /** Whether the settings file could not be used, so the whole browser was put on the tunnel until the person says otherwise. */
   readonly settingsUnreadable?: () => boolean
   /** Whether this window is held to Nym (a private window that always goes through it): the person's own proxy is not tested from it. */
   readonly heldToNym?: () => boolean
-  /** The tunnel integration that is active, as the page names it; undefined when none is (the page then offers no third tunnel). */
-  readonly thirdParty?: () => ThirdPartyTunnelView | undefined
-  /** Why the active tunnel integration is failing, in the words its row in Integrations reads after "Failing:"; undefined while it works or none is active. */
-  readonly thirdPartyFailing?: () => string | undefined
-  /** The last move from a tunnel integration that went away to a built-in tunnel, until another takes its place. */
-  readonly removed?: () => TunnelRemoved | undefined
-  /** The built-in tunnel that carries the sites the third-party tunnel would, read when asked: it can change after a removal. */
-  readonly carrier?: () => BuiltInTunnelKind
-}
-
-/**
- * Why the active tunnel integration is failing, read from the health of its row, so the page says what Integrations says of it and nothing else. Undefined while
- * it works, is starting or waiting for the person, and while none is active.
- */
-export function activeTunnelFailing (rows: () => readonly IntegrationEntry[], healthOf: ((entry: IntegrationEntry) => IntegrationHealth) | undefined, active: { readonly principal: string } | undefined): string | undefined {
-  const row = active === undefined ? undefined : rows().find((entry) => entry.type === 'tunnel' && entry.principal === active.principal)
-  const health = row === undefined ? undefined : healthOf?.(row)
-  return health?.status === 'failing' ? health.reason : undefined
 }
 
 export type ProxyTestReply = Socks5Probe | { readonly ok: false, readonly reason: 'no-proxy' } | ({ readonly nym: true } & NymTestResult)
@@ -60,39 +124,32 @@ export async function testTunnel (kind: 'nym' | 'socks5', deps: Pick<RouteDomain
   return target === undefined ? { ok: false, reason: 'no-proxy' } : await deps.probe(target)
 }
 
-/** What the page is sent about Nym, on request and whenever it changes. */
-export interface NymView {
-  readonly nym: NymState
+/** What the page is sent on request. */
+export interface TunnelsView {
+  readonly tunnels: readonly TunnelDescription[]
   /** The settings file could not be used and the whole browser is on the tunnel for that reason. */
   readonly unreadable?: boolean
-  /** The active tunnel integration: the third choice of the default tunnel. Absent while none is active. */
-  readonly thirdParty?: ThirdPartyTunnelView
-  /** Why that tunnel integration is failing; absent while it works. */
-  readonly thirdPartyFailing?: string
-  /** Absent unless a tunnel integration went away and what chose it moved to a built-in tunnel. */
-  readonly removed?: TunnelRemoved
-  /** While no tunnel integration is active: the built-in tunnel its sites go through now. */
-  readonly fallbackKind?: BuiltInTunnelKind
 }
 
 export function routeDomain (deps: RouteDomainDeps): InternalDomain {
+  const referenced = (): readonly TunnelKind[] => deps.routeSwitch.rows().flatMap((row) => row.entry === undefined || row.entry === 'off' ? [] : [row.entry])
+  const tunnels = (): readonly TunnelDescription[] => describeTunnels({ ...deps, referenced })
   return {
     pages: ['settings'],
-    handle: async (command): Promise<ProxyTestReply | NymView | { rows: ReturnType<RouteSwitch['rows']> } | { ok: boolean } | undefined> => {
+    handle: async (command): Promise<ProxyTestReply | TunnelTestReply | TunnelsView | { rows: ReturnType<RouteSwitch['rows']> } | { ok: boolean } | undefined> => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as { type?: unknown, origin?: unknown, kind?: unknown }
       switch (request.type) {
-        case 'status': {
-          const thirdParty = deps.thirdParty?.()
-          const failing = thirdParty === undefined ? undefined : deps.thirdPartyFailing?.()
-          const noted = thirdParty === undefined ? deps.removed?.() : undefined
-          const fallbackKind = thirdParty === undefined ? deps.carrier?.() : undefined
-          const removed = noted === undefined ? undefined : { ...noted, builtIn: fallbackKind ?? noted.builtIn }
-          return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true, ...(thirdParty === undefined ? {} : { thirdParty }), ...(failing === undefined ? {} : { thirdPartyFailing: failing }), ...(removed === undefined ? {} : { removed }), ...(fallbackKind === undefined ? {} : { fallbackKind }) }
-        }
-        // The tunnel asked about, or the one chosen for everything when the page names none. A tunnel integration is not tested from here: it answers when a site uses it.
+        case 'status':
+          return { tunnels: tunnels(), unreadable: deps.settingsUnreadable?.() === true }
+        // The tunnel asked about, or the default one when the page names none that is listed.
         case 'test': {
-          const asked = request.kind === 'nym' || request.kind === 'socks5' ? request.kind : deps.kind()
-          return asked === SOCKS5_KEY || asked === defaultTunnelOfBuild() ? await testTunnel(asked as BuiltInTunnel, deps) : undefined
+          const listed = tunnels()
+          const tunnel = listed.find((each) => each.key === request.kind) ?? listed.find((each) => each.isDefault)
+          if (tunnel === undefined || tunnel.state === 'off' || tunnel.state === 'missing') return undefined
+          if (!tunnel.installed) return await testTunnel(tunnel.key === SOCKS5_KEY ? 'socks5' : 'nym', deps)
+          const principal = deps.rows().find((row) => row.id === tunnel.row && row.type === 'tunnel')?.principal
+          const endpoint = deps.endpoint
+          return principal === undefined || endpoint === undefined ? undefined : await testInstalled(async () => await endpoint(principal))
         }
         case 'list':
           return { rows: deps.routeSwitch.rows() }

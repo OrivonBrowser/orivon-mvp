@@ -41,7 +41,6 @@ import { appsDomain } from '../permissions/apps-domain.js'
 import { budgetSettings } from '../standards/budget-rows.js'
 import { siteThroughSettings } from '../standards/site-through-settings.js'
 import { thirdPartyTunnelView } from '../permissions/site-info.js'
-import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
@@ -49,7 +48,8 @@ import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import type { AppRoutes } from '../permissions/apps-domain.js'
 import { probeSocks5 } from '../../broker/route/socks5-probe.js'
-import { activeTunnelFailing, routeDomain } from '../route/route-domain.js'
+import { routeDomain } from '../route/route-domain.js'
+import { tunnelFactsFor } from '../route/tunnel-facts.js'
 import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
@@ -386,7 +386,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     apps: afterStartTail(appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), throughBudgets: siteThroughSettings(ctx), changed: announceEntryChange })),
     web3siteData: afterStartTail(web3siteDataDomainFor(services, ctx, appSwitches)),
-    route: afterStartTail(routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), thirdPartyFailing: () => activeTunnelFailing(() => integrations.entries(), health === undefined ? undefined : (entry) => health.healthOf(entry), routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' })),
+    route: afterStartTail(routeDomain({ ...tunnelFactsFor(ctx, services.settings), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, endpoint: ctx.integrationHost === undefined ? undefined : async (principal) => await ctx.integrationHost!.tunnels.endpoint(principal as Principal), settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' })),
     web3: web3Domain({
       loadOrder: () => loadOrderFacts(integrations.entries(), integrations.revocationOf),
       view: verifierView
