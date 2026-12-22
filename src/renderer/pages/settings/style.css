@@ -146,6 +146,9 @@ details > summary { cursor: pointer; }
 .tunnel-list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--wborder); border-radius: 8px; background: var(--wsurface); }
 .tunnel-list-text p { margin: 2px 0 0; }
 .tunnel-list-origin { overflow-wrap: anywhere; }
+.tunnel-row-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 55%; }
+.tunnel-default { color: var(--waccent-text); font-weight: 500; font-size: 13px; }
+.tunnel-row .link-btn { font-size: 13px; }
 .route-confirm { display: grid; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--waccent-wash); }
 .route-confirm p { margin: 0; overflow-wrap: anywhere; }
 .route-confirm-buttons { display: flex; gap: 8px; flex-wrap: wrap; }

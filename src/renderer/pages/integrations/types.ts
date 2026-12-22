@@ -189,10 +189,10 @@ export interface SetAsideCopy {
 
 /** What the Tunnel list reads of the browser's tunnel setting; a copy of `BrowserTunnelFacts` in `src/main/integrations/page-rows.ts`. */
 export interface BrowserTunnelFacts {
-  /** Whether the whole browser is sent through a tunnel. */
-  readonly everywhere: boolean
-  /** The tunnel that carries what has no choice of its own. */
-  readonly kind: 'nym' | 'socks5' | 'integration'
+  /** Whether the whole browser is sent through a tunnel, and the key of the one that carries what has no choice of its own. */
+  readonly everywhere: boolean, readonly kind: string
+  /** The id of that tunnel's row; absent while it has none. */
+  readonly row?: string
 }
 
 export interface Snapshot {

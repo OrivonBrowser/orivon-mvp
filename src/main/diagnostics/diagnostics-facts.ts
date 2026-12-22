@@ -108,6 +108,19 @@ export interface NetworkReading {
   readonly on: boolean
 }
 
+/** One tunnel, as a report states it: a name the build knows, a switch, a fixed word and counts, never a site, an address or a reason. */
+export interface TunnelReading {
+  /** The name of a tunnel a package of the build carries or of the one the build runs itself, `proxy` for the person's own address, or `installed` for any other. */
+  readonly id: string
+  readonly on: boolean
+  /** One of `idle`, `connecting`, `ready`, `failing`, `off`, `missing`, `no-address`. */
+  readonly state: string
+  /** Connections it carries now. */
+  readonly connections: number
+  /** Connections in a row it did not carry, while it is failing; 0 otherwise. */
+  readonly strikes: number
+}
+
 /** What the Web3 Score providers said of one integration: fixed words and numbers, never a name, a site, an address or an identifier. */
 export interface IntegrationScoreReading {
   /** A built-in's row (`builtin:<name>`, the same in every build), or `installed`: a report names no site. */
@@ -294,6 +307,8 @@ export interface DiagnosticsFacts {
     readonly secureDnsAnswering: string
   }
   readonly networks: readonly NetworkReading[]
+  /** Where each tunnel stood when the report was made. */
+  readonly tunnels: readonly TunnelReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly integrationHosts: IntegrationHostsReading
   readonly models: readonly ModelReading[]
@@ -329,6 +344,8 @@ export interface Diagnostics {
   readonly browser: DiagnosticsFacts['browser']
   /** Where each node Orivon runs stood when the report was made: the word on its card, how the card counts, and whether it is switched on. */
   readonly networks: readonly NetworkReading[]
+  /** Where each tunnel stood when the report was made: its switch, its state, what it carries and how often it failed. */
+  readonly tunnels: readonly TunnelReading[]
   /** What the Web3 Score providers said of each integration when the report was made, and why there is no verdict where there is none; no name, site or identifier. */
   readonly integrationScores: readonly IntegrationScoreReading[]
   /** The hosts integrations run in when the report was made: each one's kind, pool and cost in MB against its pool's budget, and the last start refused and host put to sleep for room. */
@@ -422,6 +439,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     processes: groupProcesses(facts.processes),
     browser: { ...facts.browser, secureDnsAnswering: DNS_ANSWERING.includes(facts.browser.secureDnsAnswering) ? facts.browser.secureDnsAnswering : 'other', aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
+    tunnels: facts.tunnels.map(({ id, on, state, connections, strikes }) => ({ id, on, state, connections, strikes })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),
     models: facts.models.map(modelReadingStated),

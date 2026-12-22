@@ -65,8 +65,6 @@ export const NO_ANSWER_WORDS = 'no answer'
  */
 export const OTHER_NAMES_GROUP = '*'
 export const BROWSER_TUNNEL_GROUP = 'browser'
-/** The ids of the two tunnels Orivon ships, which the whole-browser tunnel's path finds by the default tunnel's kind. */
-const BUILT_IN_TUNNEL_ID = { nym: 'builtin:nym', socks5: 'builtin:socks5' } as const
 
 const chipWords = (chip: { readonly pre?: string | undefined, readonly text: string, readonly post?: string | undefined }): string =>
   [chip.pre, chip.text, chip.post].filter((part) => part !== undefined).join(' ')
@@ -154,15 +152,14 @@ export const NO_TUNNEL_WORDS = 'no tunnel until you send a site through one'
 /**
  * The path of a site that has no tunnel of its own, as the browser's tunnel setting makes it. A tab or a site goes through a tunnel only once the person sends it through one,
  * and everything goes through the default tunnel only while the whole browser is sent through a tunnel, so with that off the path ends in no tunnel, whichever row is marked Default.
- * With it on, the default tunnel carries it: the installed tunnel only while the setting names it, else Nym or the person's proxy. A tunnel that is failing does not carry it.
+ * With it on, the default tunnel carries it, and no other: while the default has no row, or its row is off, nothing does. A tunnel that is failing does not carry it.
  */
 function browserTunnelPath (snapshot: Snapshot, rows: readonly IntegrationRow[]): RequestPath {
   const cause: PathCause = { glyph: 'request', pre: 'You open', text: 'any site' }
   const facts = snapshot.browserTunnel
   if (facts?.everywhere !== true) return pathOf([causeChip(cause, true), missChip(NO_TUNNEL_WORDS)], cause, NO_TUNNEL_WORDS)
-  const builtIn = facts.kind === 'integration' ? undefined : BUILT_IN_TUNNEL_ID[facts.kind]
-  const carrier = builtIn === undefined ? rows.find((row) => !row.builtIn && row.state === 'on') : rows.find((row) => row.id === builtIn)
-  if (carrier === undefined || carrier.turnedOff !== undefined) return pathOf([causeChip(cause, true), missChip(NO_TUNNEL_ON_WORDS)], cause, NO_TUNNEL_ON_WORDS)
+  const carrier = rows.find((row) => row.id === facts.row)
+  if (carrier === undefined || carrier.state === 'off' || carrier.turnedOff !== undefined) return pathOf([causeChip(cause, true), missChip(NO_TUNNEL_ON_WORDS)], cause, NO_TUNNEL_ON_WORDS)
   if (carrier.health.status === 'failing') {
     const why = `${carrier.name} is failing`
     return pathOf([causeChip(cause, true), stepChip(carrier, 'step', false), missChip(why)], cause, why)
