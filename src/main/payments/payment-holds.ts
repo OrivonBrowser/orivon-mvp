@@ -1,8 +1,6 @@
 // Which transactions of a payment still hold the paying address, as the nonce ledger knows them: what the panel words and what a Dismiss may let go. Pure.
-import { ALLOWANCE_SENT_SUFFIX } from './executors/executor.js'
 import type { PendingStep } from './executors/executor.js'
 import type { HoldNote } from './executors/nonce-ledger.js'
-import { isThorchainState } from './executors/thorchain-state.js'
 import type { StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 
@@ -38,17 +36,8 @@ export function letGoOf (payment: StoredPayment, holds: HoldsRead | undefined): 
 /** The nonce an active payment's sent leg waits behind after the person let go of its address. Undefined for a payment that was not let go. */
 export const letGoBehind = (payment: StoredPayment, holds: HoldsRead | undefined): number | undefined => letGoOf(payment, holds)?.letGo
 
-/**
- * The earlier transaction of a leg that no block may show yet: the one the runner kept on the record (`pending`), or the allowance of a THORChain deposit that ended
- * with the deposit unsent and the allowance in the network's hands, which the ended leg's own state names.
- */
-export function earlierStep (stored: StoredLeg): PendingStep | undefined {
-  if (stored.pending !== undefined) return stored.pending
-  const { held } = stored
-  if (held === undefined || held.phase !== 'failed' || held.chainId === undefined || !isThorchainState(held) || held.failure?.endsWith(ALLOWANCE_SENT_SUFFIX) !== true) return undefined
-  const approval = held.swap.approval
-  return approval === undefined ? undefined : { chainId: held.chainId, from: held.from, nonce: approval.nonce, txid: approval.txid, sentAt: held.broadcastAt ?? held.signedAt }
-}
+/** The earlier transaction of a leg that no block may show yet: the one the runner kept on the record. */
+export const earlierStep = (stored: StoredLeg): PendingStep | undefined => stored.pending
 
 /** The earlier transactions of the legs of a payment that ended which no block has shown and which still hold their address: one the person let go holds nothing. */
 export function heldSteps (payment: StoredPayment, holds: HoldsRead | undefined): readonly PendingStep[] {

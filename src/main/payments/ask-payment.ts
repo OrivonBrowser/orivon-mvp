@@ -7,9 +7,8 @@
 //   - Pay is no signature: each leg's sheet is its own, asked by the runner with the facts of its bytes. The tab is held for the payment
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
-import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, LIGHTNING, NATIVE_SYMBOL } from '../../payments/assets.js'
 import { changesOnPrepare } from '../../payments/facilitator.js'
-import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'

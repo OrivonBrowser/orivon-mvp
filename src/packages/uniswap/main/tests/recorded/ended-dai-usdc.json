@@ -1,0 +1,96 @@
+{
+ "version": 1,
+ "payments": [
+  {
+   "id": "c1a42fed7154f0ec",
+   "payer": "https://shop.eth",
+   "unit": {
+    "symbol": "USD",
+    "decimals": 2
+   },
+   "amount": "1500.00",
+   "waived": [],
+   "createdAt": 1800000000000,
+   "legs": [
+    {
+     "leg": {
+      "from": {
+       "code": "ETH_0_1",
+       "asset": "DAI"
+      },
+      "to": {
+       "code": "ETH_0_1",
+       "asset": "USDC"
+      },
+      "mechanism": "swap",
+      "input": "1508505000000000000000",
+      "output": "1500000000",
+      "fee": {
+       "asset": {
+        "code": "ETH_0_1",
+        "asset": "ETH"
+       },
+       "amount": "12600000000000000"
+      },
+      "rate": "up to 0.5% above the quote",
+      "expiresAt": 1800000240000,
+      "duration": {
+       "expected": 120,
+       "worst": 3600
+      },
+      "custody": "none",
+      "ifItFails": "Nothing leaves your wallet until you confirm each signature. A swap that cannot be filled within the limit reverts and costs only the network fee; the allowance Permit2 gives the router ends with the quote; what remains of the token's allowance to Permit2 stays until it is spent or revoked.",
+      "target": "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af",
+      "facilitator": "builtin:uniswap",
+      "provider": "orivon://uniswap",
+      "score": "not-rated",
+      "inputs": {
+       "custody": "none",
+       "timelockBlocks": null,
+       "whoCanStop": [
+        "nobody"
+       ]
+      }
+     },
+     "destination": "0x2222222222222222222222222222222222222222",
+     "prepared": {
+      "input": "1508505000000000000000",
+      "output": "1500000000",
+      "fee": {
+       "asset": {
+        "code": "ETH_0_1",
+        "asset": "ETH"
+       },
+       "amount": "12600000000000000"
+      },
+      "target": "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af"
+     },
+     "state": "failed",
+     "since": 1800000000000,
+     "sent": "allowance",
+     "held": {
+      "executor": "uniswap",
+      "phase": "failed",
+      "network": "ethereum",
+      "payer": "https://shop.eth",
+      "chainId": 1,
+      "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+      "nonce": 7,
+      "signedHex": "02f902710107843b9aca008506fc23ac0082fde89466a9893cc07d91d95644aedd05d03f95e1dba8af80b902043593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000006b49d2f00000000000000000000000000000000000000000000000000000000000000001010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000010000000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000000059682f00000000000000000000000000000000000000000000000051c6b6591914a2800000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000002ba0b86991c6218b36c1d19d4a2e9eb0ce3606eb480001f46b175474e89094c44da98b954eedeac495271d0f000000000000000000000000000000000000000000c001a05e0c8cb178bb1337f44008deb3d59f78d123ef83a8869b0afe128149c48249e8a02b306c53c49bb70a133d89af223695554e8ef0bf339f88a2683a3cf29c9187f1",
+      "txid": "0x334f64e72dc5a0a981b91c812131ceca9120a89e6d50b43e2c29815de90266ec",
+      "expected": {
+       "kind": "token",
+       "to": "0x2222222222222222222222222222222222222222",
+       "amount": "1500000000",
+       "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+      },
+      "signedAt": 1800000000000,
+      "broadcastAt": 1800000000000,
+      "failure": "the token did not move to the payee"
+     },
+     "stop": "network-failed"
+    }
+   ]
+  }
+ ]
+}

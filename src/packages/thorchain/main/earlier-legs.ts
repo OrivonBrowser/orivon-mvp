@@ -1,6 +1,6 @@
 // A THORChain swap an earlier version ran in core, read into what a leg of this package keeps. The earlier record holds all of it
 // (`held.swap`), so no other file of the profile is read. A leg this cannot read stays as it is written and is tried at the next start.
-import { ALLOWANCE_SENT_FAILURE } from '../../../main/payments/executors/executor.js'
+import { ALLOWANCE_SENT_FAILURE, ALLOWANCE_SENT_SUFFIX } from '../../../main/payments/executors/executor.js'
 import type { PaymentCarry } from '../../../main/shipped-bundle/packet.js'
 import { THORCHAIN_ADDRESS, SWAP_DECLARATION_ID } from '../integration/declaration.js'
 import { readKeep, writeKeep } from '../integration/keep.js'
@@ -62,6 +62,14 @@ function carried (leg: Json, held: Json): Json | 'wait' {
   return { ...leg, held: { ...next, sendBy: signedAt + DEPOSIT_VALID_MS } }
 }
 
+/** The allowance of a deposit that ended unsent with the allowance in the network's hands, kept on the leg so that its number stays held until a block has it. */
+function pendingAllowance (leg: Json, held: Json, swap: Json | undefined): Json {
+  const approval = object(swap?.['approval'])
+  const failure = held['failure']
+  if (leg['pending'] !== undefined || approval === undefined || held['chainId'] === undefined || typeof failure !== 'string' || !failure.endsWith(ALLOWANCE_SENT_SUFFIX)) return {}
+  return { sent: 'allowance', pending: { chainId: held['chainId'], from: held['from'], nonce: approval['nonce'], txid: approval['txid'], sentAt: held['broadcastAt'] ?? held['signedAt'] } }
+}
+
 function carry (leg: Record<string, unknown>): Record<string, unknown> | 'wait' {
   const quoted = object(leg['leg'])
   if (quoted === undefined || quoted['facilitator'] !== EARLIER_PAYMENT_ID) return leg
@@ -76,8 +84,8 @@ function carry (leg: Record<string, unknown>): Record<string, unknown> | 'wait' 
   if (held['executor'] !== EARLIER_EXECUTOR_ID) return leg
   // A leg that ended has nothing left to read.
   if (leg['state'] === 'done' || leg['state'] === 'failed' || leg['state'] === 'refunded') {
-    const { swap: _swap, ...rest } = held
-    return { ...renamed, held: { ...rest, executor: EXECUTOR } }
+    const { swap, ...rest } = held
+    return { ...renamed, ...pendingAllowance(leg, held, object(swap)), held: { ...rest, executor: EXECUTOR } }
   }
   return carried(renamed, held)
 }

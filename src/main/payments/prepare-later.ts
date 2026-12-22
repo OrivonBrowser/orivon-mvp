@@ -5,8 +5,6 @@ import { checkQuotedLeg } from '../../payments/check-quote.js'
 import { DEFAULT_LIMITS } from '../../payments/compose.js'
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
 import { changesOnPrepare, PayeeRefused } from '../../payments/facilitator.js'
-import { ThorchainRefusal } from '../../payments/facilitators/thorchain.js'
-import { UniswapRefusal } from '../../payments/facilitators/uniswap.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import { judgeRoute } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
@@ -33,11 +31,6 @@ function routeOf (payment: StoredPayment, index: number, leg: Leg): Route | unde
   const paymentType = first === undefined ? undefined : paymentTypeOf(first.from)
   return paymentType === undefined ? undefined : { id: payment.id, paymentType, legs, score: 'not-rated', expiresAt: 0, duration: { expected: 0, worst: 0 } }
 }
-
-/** A facilitator's definite refusal of the payee. THORChain's `unchecked` (the chain could not be read) is the service failing and stays retryable. */
-const refusedPayee = (error: unknown): boolean =>
-  error instanceof PayeeRefused ||
-  (error instanceof ThorchainRefusal && error.reason === 'destination') || (error instanceof UniswapRefusal && (error.reason === 'destination' || error.reason === 'lost-funds'))
 
 const broken = (deps: PrepareDeps, payment: StoredPayment, index: number, leg: Leg): boolean => {
   const route = routeOf(payment, index, leg)
@@ -73,7 +66,7 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
     prepared = await facilitator.prepare(leg, { destination: stored.destination, ...(stored.refund === undefined ? {} : { refund: { kind: 'address' as const, address: stored.refund } }) }, signal)
   } catch (error) {
     // A refusal of the payee is the facilitator's answer to the address itself: another look cannot change it, so it ends the leg rather than being retried as a service that did not answer.
-    return refusedPayee(error) ? stop('check-failed') : stop('quote-unavailable', true)
+    return error instanceof PayeeRefused ? stop('check-failed') : stop('quote-unavailable', true)
   }
   // A price that moved, or a facilitator that answers low, never lowers what the payee is paid: the last leg owes the output the person
   // confirmed and any other the input the next leg was quoted to take in, and a leg that falls short ends here with the earlier legs' funds in the wallet.

@@ -94,9 +94,6 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ACCOUNT_0_1.accountOperateMany': 'free',
   'ACCOUNT_0_1.accountCipher': 'free',
   // Browser-only: the browser's payments ask a facilitator, and no integration can use it, so these only keep the table whole.
-  'FACILITATOR_0_1.quote': 'free',
-  'FACILITATOR_0_1.prepare': 'writes',
-  'FACILITATOR_0_1.status': 'free',
   'FACILITATOR_0_2.quote': 'free',
   'FACILITATOR_0_2.check': 'writes',
   'FACILITATOR_0_2.prepare': 'writes',
@@ -323,7 +320,6 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'ETH_0_1.plan': 'Can send data out through the wallet (store data in transactions you confirm)',
   'ETH_0_1.series': 'Can send data out through Ethereum (a series of transactions you confirm)',
   'ETHFS_0_1.write': 'Can send data out through Ethereum (store files with EthFS)',
-  'FACILITATOR_0_1.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
   'FACILITATOR_0_2.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
   'GNOSIS_NET_0_1.broadcast': 'Can send data out through Gnosis (broadcast)',
   'SEPOLIA_NET_0_1.broadcast': 'Can send data out through Sepolia (broadcast)',

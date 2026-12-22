@@ -15,7 +15,6 @@ import { passwordsSource } from './passwords.js'
 import { paymentsSource } from './payments.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
-import { uniswapSource } from './uniswap.js'
 
 /** What a source may read when it describes its rows. */
 export interface BuiltinEnv {
@@ -43,7 +42,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   cryptoSource,
   passwordsSource,
   paymentsSource,
-  uniswapSource,
   aiAgentSource
 ]
 
