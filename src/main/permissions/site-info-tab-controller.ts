@@ -76,7 +76,7 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
       browserOnly: true,
       tunnelKind: shown(routes, routes.defaultKind()),
       everywhere: routes.hub.isEverywhere(),
-      ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {})
+      ...(ctx.privateTunnel !== null ? { tunnelHeld: 'nym' as const } : {})
     }
   }
 
@@ -113,7 +113,7 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
       tunnelKind: shownVia ?? named(defaultKind),
       everywhere,
       tunnel,
-      ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}),
+      ...(ctx.privateTunnel !== null ? { tunnelHeld: 'nym' as const } : {}),
       ...(route === 'off' ? {} : { route }),
       ...(shownVia === 'nym' ? { nym: routes.nym.state() } : {})
     }
@@ -161,7 +161,7 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
   function mayChoose (routes: Routes, kind: SiteTunnelKind | null): boolean {
     if (routes.hub.unreadable()) return false
     // A window held to Nym keeps every switch where it is (the tab refuses any other choice too).
-    if (ctx.privateTunnel === 'nym' && kind !== 'nym') return false
+    if (ctx.privateTunnel !== null && kind !== ctx.privateTunnel) return false
     return kind === null || (routes.targetOf(kind) !== undefined && !(kind === 'nym' && nymSwitchedOff(routes)))
   }
 
@@ -187,7 +187,7 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
   async function setSiteAlways (tabId: string, on: boolean, shownOrigin: string): Promise<boolean> {
     const routes = ctx.routes
     // Entries are made from the website's own panel and the tab's: not while the settings cannot be read, and not in a window held to Nym.
-    if (routes === undefined || routes.hub.unreadable() || ctx.privateTunnel === 'nym') return false
+    if (routes === undefined || routes.hub.unreadable() || ctx.privateTunnel !== null) return false
     const now = actingOn(routes, tabId)
     if (now?.origin === undefined || shownOrigin !== now.origin) return false
     // Already as asked: nothing to do, and nothing wrong.

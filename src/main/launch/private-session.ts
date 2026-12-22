@@ -54,7 +54,7 @@ export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tu
     // What the packages keep for the person (`./package-preferences.ts`): a private window reads the profile's choices there, as it reads the settings.
     if (preferenceFiles !== undefined) copyPackagePreferences(from, dir, preferenceFiles)
     copyPublicSeed(home, dir)
-    if (tunnel === 'nym') forceSettingsFile(join(dir, 'settings.json'), heldSettings(tunnel))
+    if (tunnel !== undefined) forceSettingsFile(join(dir, 'settings.json'), heldSettings(tunnel))
   } catch (error) {
     removePrivateDir(dir, tmp)
     throw error

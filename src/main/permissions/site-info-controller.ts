@@ -222,7 +222,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const uses = usesFor(info.origin)
     const wallet = await walletRowsFor(info.origin, formatOriginForDisplay(info.origin), uses)
     // The wallet and the limits read a row for every group; the page draws the rows that say the same thing as one.
-    return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, ctx.privateTunnel !== null), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel !== null ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
   /** How many tabs, in every window, have the person's proxy as their choice. */
@@ -242,7 +242,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     // Only a web origin has an entry: nothing of the shell's own (`orivon://`) ever gets one, whatever the loader says it is.
     if (routes === undefined || originFromUrl(origin) !== origin || (!ownsItsSession(origin) && !canTunnel(origin))) return false
     // A window held to Nym keeps every switch where it is (the store refuses it too).
-    if (ctx.privateTunnel === 'nym' && kind !== 'nym') return false
+    if (ctx.privateTunnel !== null && kind !== ctx.privateTunnel) return false
     if (kind !== null && (routes.routeSwitch.blockedFor(origin, kind) !== undefined || (kind === 'nym' && nymSwitchedOff(routes)))) return false
     try {
       await routes.routeSwitch.choose(origin, kind)
@@ -272,7 +272,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const temporary = isTemporaryRouteSession(session)
     if (!temporary && sessionKind === info.tunnel.via) return info
     const tunnel: SiteTunnel = { ...info.tunnel, via: sessionKind, following: false, fixed: temporary ? 'temporary' : 'opened', notices: {} }
-    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
+    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, ctx.privateTunnel !== null), ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
   }
 
   const budgets = siteUseBudgets(ctx)
@@ -385,13 +385,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     },
 
     setProxyAddress (text) {
-      if (ctx.routes === undefined || ctx.privateTunnel === 'nym') return 'refused'
+      if (ctx.routes === undefined || ctx.privateTunnel !== null) return 'refused'
       const address = text.trim()
       return address.length > 300 || parseProxyAddress(address) === undefined ? 'invalid' : proxySetup.save(address)
     },
 
     async testTunnel (kind) {
-      return ctx.routes === undefined || ctx.privateTunnel === 'nym' ? null : await proxySetup.test(kind)
+      return ctx.routes === undefined || ctx.privateTunnel !== null ? null : await proxySetup.test(kind)
     },
 
     tabInfoFor: tabs.tabInfoFor,

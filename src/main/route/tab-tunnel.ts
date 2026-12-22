@@ -34,11 +34,10 @@ export function choiceUnderHold (choice: TabTunnelChoice | undefined, held: Tunn
 
 /**
  * Whether a link from a tab with `choice` may open in a private window. A private window is a session of its own that can be held
- * to Nym or to no tunnel, so a tab on any other tunnel (the proxy, an installed tunnel) offers none rather than open the link
- * outside its tunnel.
+ * to any tunnel but the person's own address, so a tab on that offers none rather than open the link outside it.
  */
 export function offersPrivateWindow (choice: TabTunnelChoice | undefined): boolean {
-  return choice === undefined || choice === 'direct' || choice === 'nym'
+  return choice !== 'socks5'
 }
 
 /**

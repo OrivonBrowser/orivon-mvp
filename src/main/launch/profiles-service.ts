@@ -2,10 +2,12 @@
 // list, changes to them, and starting a browser for one. Starting one is
 // handing it to another process (./peer-spawn.ts), so what this holds is the
 // data and the request, never a second browser inside this one.
+import { defaultTunnelOfBuild } from '../route/tunnel-keys.js'
 import { copyPrivateExtensions, hasPrivateExtensions } from './private-extensions.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
 import { copyPrivatePicture, hasPrivatePicture } from './private-picture.js'
 import { removePrivateDir, createPrivateDir } from './private-session.js'
+import { holdsTunnel, tunnelNameOf, tunnelToOpen } from './private-tunnel.js'
 import { join } from 'node:path'
 import { flagsFor, urlsFromArgv, DEFAULT_PROFILE_ID } from './launch-context.js'
 import type { PrivateTunnel } from './launch-context.js'
@@ -32,6 +34,14 @@ export interface ProfileLook {
   readonly shown: boolean
 }
 
+/** What opening a private window with a tunnel needs from the browser: its default tunnel, and a way to tell the person why no window opened. */
+export interface PrivateTunnelSeam {
+  readonly defaultKind: () => string
+  readonly say: (message: string) => void
+}
+
+const NO_TUNNEL_SEAM: PrivateTunnelSeam = { defaultKind: defaultTunnelOfBuild, say: (message) => { console.warn(`[private] ${message}`) } }
+
 export class ProfilesService {
   private readonly listeners = new Set<() => void>()
   private watcher: ProfilesWatcher | undefined
@@ -40,7 +50,7 @@ export class ProfilesService {
    * `kiosk`: this process is a kiosk, which starts no other browser: a second one would have the chrome the kiosk hides. `preferenceFiles` answers the files the packages' listings name as
    * preferences, which a private session starts with a copy of (`./package-preferences.ts`); asked for each private session, so the answer is the one of the build that is running.
    */
-  constructor (private readonly runtime: Runtime, private readonly spawn: typeof spawnPeer = spawnPeer, private readonly kiosk: boolean, private readonly preferenceFiles: () => readonly string[]) {}
+  constructor (private readonly runtime: Runtime, private readonly spawn: typeof spawnPeer = spawnPeer, private readonly kiosk: boolean, private readonly preferenceFiles: () => readonly string[], private readonly tunnels: PrivateTunnelSeam = NO_TUNNEL_SEAM) {}
 
   get isPrivate (): boolean {
     return this.runtime.isPrivate
@@ -57,7 +67,7 @@ export class ProfilesService {
 
   /** How this process's profile shows in the chrome. */
   look (): ProfileLook {
-    if (this.runtime.isPrivate) return { name: this.tunnel === 'nym' ? 'Private with Nym' : 'Private', color: 'purple', isPrivate: true, ...(this.tunnel === null ? {} : { tunnel: this.tunnel }), shown: true }
+    if (this.runtime.isPrivate) return { name: this.tunnel === null ? 'Private' : `Private with ${this.tunnelChoiceName() ?? 'a tunnel'}`, color: 'purple', isPrivate: true, ...(this.tunnel === null ? {} : { tunnel: this.tunnel }), shown: true }
     const own = this.runtime.profiles.read(this.runtime.profileId)
     return { name: own?.name ?? 'Profile', color: own?.color ?? 'blue', isPrivate: false, shown: this.runtime.profiles.list().length > 1 }
   }
@@ -109,9 +119,23 @@ export class ProfilesService {
     return this.startPrivate(url, this.tunnel ?? undefined)
   }
 
-  /** Starts a private session that goes through Nym only: its settings begin with the tunnel on and fixed, and its process knows it from its first instant. */
-  openPrivateNym (url?: string | readonly string[]): boolean {
-    return this.startPrivate(url, 'nym')
+  /**
+   * Starts a private session that goes through one tunnel only: `asked`, else the default tunnel, or the first installed one when the default is the person's own address. Its settings
+   * begin with the tunnel on and fixed, and its process knows it from its first instant. From a session held to a tunnel it is that tunnel, whatever was asked.
+   */
+  openPrivateTunnel (url?: string | readonly string[], asked?: string): boolean {
+    const wanted = this.tunnel ?? tunnelToOpen(this.runtime.dir, asked ?? this.tunnels.defaultKind())
+    if (wanted === null) {
+      this.tunnels.say('No tunnel is installed, so no private window was opened.')
+      return false
+    }
+    return this.startPrivate(url, wanted)
+  }
+
+  /** What "Private window with <tunnel>" would call the tunnel it opens, or null when there is none to name. */
+  tunnelChoiceName (): string | null {
+    const wanted = this.tunnel ?? tunnelToOpen(this.runtime.dir, this.tunnels.defaultKind())
+    return wanted === null ? null : tunnelNameOf(this.runtime.dir, wanted)
   }
 
   /** The identity seed file a private session started from here may open its integrations' sealed bytes with: this profile's, or the one this private session was itself lent, or none. */
@@ -127,6 +151,11 @@ export class ProfilesService {
       const made = createPrivateDir(this.runtime.dir, this.runtime.launch.home, undefined, tunnel, this.preferenceFiles())
       dir = made
       copyPrivateIntegrations(this.runtime.dir, made)
+      if (tunnel !== undefined && !holdsTunnel(made, tunnel)) {
+        removePrivateDir(made)
+        this.tunnels.say(`The tunnel ${tunnelNameOf(this.runtime.dir, tunnel) ?? `"${tunnel}"`} is not installed here, or is switched off or not allowed in private windows, so no private window was opened.`)
+        return false
+      }
       const address = url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url)
       const start = (): void => {
         const identity = this.identityToLend()

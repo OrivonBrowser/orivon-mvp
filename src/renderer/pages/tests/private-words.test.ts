@@ -10,12 +10,12 @@ describe('what the Private page says', () => {
     expect(words.another).toBe('Open another private window')
   })
 
-  it('says a window with Nym sends every page and Orivon\'s own requests through it, keeps nothing, and offers another like it', () => {
-    const words = privateWords('nym')
+  it('says a window held to a tunnel sends every page and Orivon\'s own requests through it, keeps nothing, and offers another like it', () => {
+    const words = privateWords('Nym')
     expect(words.title).toBe('You are in a private window with Nym')
     expect(words.lead).toContain('Every page and everything Orivon sends for itself goes through Nym')
     expect(words.lead).toContain('deleted when you close its last window')
-    expect(words.hidesNot[0]).toContain('Nym\'s gateways')
+    expect(words.hidesNot[0]).toContain('see this computer\'s address')
     expect(words.another).toBe('Open another private window with Nym')
   })
 

@@ -27,7 +27,7 @@ export interface EarlierSettings {
   readonly set: (key: EarlierKey, value: boolean) => void
   /** Whether the settings file has been read: before that every setting reads as its default, so the switch is not carried. */
   readonly loaded: () => boolean
-  /** Whether this process is held to the value of a setting for its whole life, as a private window held to Nym is held to Orivon's servers. A process that holds nothing leaves it out. */
+  /** Whether this process is held to the value of a setting for its whole life, as a private window held to a tunnel is held to Orivon's servers. A process that holds nothing leaves it out. */
   readonly held?: (key: EarlierKey) => boolean
   /** Tells `listener` the key of each setting that changes from now on, whichever it is. */
   readonly onChange: (listener: (key: string) => void) => void

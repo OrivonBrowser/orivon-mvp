@@ -17,8 +17,8 @@ export function createCluster (): ChromeModule {
     profileChip.textContent = profile.name
     if (profile.tunnel === undefined) delete profileChip.dataset['tunnel']
     else profileChip.dataset['tunnel'] = profile.tunnel
-    profileChip.title = profile.tunnel === 'nym'
-      ? 'A private window that goes through Nym only: what it keeps, and what it does not'
+    profileChip.title = profile.tunnel !== undefined
+      ? `${profile.name}: a window that goes through that tunnel only. What it keeps, and what it does not`
       : profile.isPrivate ? 'A private window: what it keeps, and what it does not' : `Profile: ${profile.name}`
   }
 

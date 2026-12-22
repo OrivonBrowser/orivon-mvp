@@ -30,7 +30,7 @@ function world (extra: Partial<SubsystemContext> = {}) {
   const standards: StandardsService = createStandardsService()
   standards.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
   const broker: Broker = createBroker(baseDeps({ standards: standards.view }))
-  const ctx = { broker, standards, ...extra } as unknown as SubsystemContext
+  const ctx = { broker, standards, privateTunnel: null, ...extra } as unknown as SubsystemContext
   return { broker, standards, controller: createSiteInfoController(ctx, NO_TRUST) }
 }
 
