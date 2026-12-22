@@ -32,13 +32,13 @@ import { createLapses } from './runner-lapse.js'
 import { createFileNotes } from './runner-files.js'
 import { pendingPayments, problemsOf } from './runner-problems.js'
 import { afterMs, fireAt } from './deadline-timer.js'
-import { createSwapWatch, keepsLeg, logOutlasted, recordAfterEnd, refusalLine, refusedAs, roomFor } from './runner-watch.js'
+import { createKeptWatch, keepsLeg, logOutlasted, recordAfterEnd, refusalLine, refusedAs, roomFor } from './runner-watch.js'
 import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
 export type { ConfirmedPayment, PaymentPlan } from './confirmed-payment.js'
 export type { Problem } from './runner-problems.js'
-export type { BeginResult, PaymentRunner, RunnerDeps, SwapsFile } from './runner-types.js'
+export type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 const MAX_TRIES = 5
 
@@ -55,7 +55,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const parked = new Map<string, ParkReason>()
   /** The payments whose current leg waits for an earlier payment from its address to go through, with the transaction that holds the address when the ledger said. */
   const addressWaits = new Map<string, string | undefined>()
-  /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
+  /** The Account a parked step waits for, by payment id, when the leg's key names one. */
   const refundAccounts = new Map<string, string>()
   /** Why a payment parked for its network fee waits, and what ends a parked payment at its site's deadline, by payment id. */
   const feeWaits = new Map<string, FeeWait>()
@@ -80,7 +80,6 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const siteHolds = createSiteHolds(deps.holds, log, changed, deps.now, deps.after)
   const find = (id: string): StoredPayment | undefined => payments.find((payment) => payment.id === id)
   const files = createFileNotes(deps, store, inert, changed)
-  const swapGone = (id: string): Move => files.swapKept(id) ? 'poll' : park(id, 'swap-not-found')
   const lapses = createLapses(deps, { find, parked, drivers, lapsed: (payment, at) => { end(payment, at, 'wait-lapsed'); settle(find(payment.id) as StoredPayment) } })
   /** The executor of a facilitator, answering as a step of payment `paymentId`: the lines it writes to the log name the payment. */
   const executorFor = (facilitatorId: string, paymentId: string): LegExecutor | undefined => { const executor = deps.executorFor(facilitatorId); return executor === undefined ? undefined : forPayment(executor, paymentId) }
@@ -127,8 +126,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'parked'
   }
 
-  /** Forgets what a payment was parked for: the park itself, the Account, swap copy and network fee it waited on, and the deadline that would have ended it. */
-  const unpark = (id: string): void => { parked.delete(id); refundAccounts.delete(id); files.swapInCopy.delete(id); feeWaits.delete(id); away.forget(id); lapses.disarm(id) }
+  /** Forgets what a payment was parked for: the park itself, the Account and network fee it waited on, and the deadline that would have ended it. */
+  const unpark = (id: string): void => { parked.delete(id); refundAccounts.delete(id); feeWaits.delete(id); away.forget(id); lapses.disarm(id) }
 
   function remove (id: string): void {
     payments = payments.filter((payment) => payment.id !== id)
@@ -312,12 +311,11 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     } catch (error) {
       if (signal.aborted) return 'parked'
       if (error instanceof LegError && error.kind === 'refused') { log(refusalLine(payment.id, error)); executor.release?.(held); return end(payment, at, 'check-failed') }
-      return error instanceof LegError && error.code === 'swap-not-found' ? swapGone(payment.id) : 'poll'
+      return 'poll'
     }
     // A leg whose deposit is in a block moves on only by the word of its integration's page.
     if (next.depositMined !== undefined && next.phase === held.phase) away.waits(payment.id, stored.leg.facilitator)
     else away.forget(payment.id)
-    files.swapInCopy.delete(payment.id)
     // Dismissed while the node was asked: what the step saw is let go again, and nothing of it is kept or sent. A step that found its send shown, or its refund due, says so in the log. A dismissed payment is not let go of its address after the step: the Dismiss came first.
     if (find(payment.id) === undefined) { executor.release?.(next, true); logOutlasted(payment.id, next, log); return 'parked' }
     giveUps.afterStep(payment, next)
@@ -336,7 +334,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'next'
   }
 
-  const refund = createRefunds({ executorFor, away, payerOf: (payment) => payerOf(payment).payer, park, commit, restore, withLeg, move, swapGone, refundAccounts, swapInCopy: files.swapInCopy, log })
+  const refund = createRefunds({ executorFor, away, payerOf: (payment) => payerOf(payment).payer, park, commit, restore, withLeg, move, refundAccounts, log })
 
   async function stepLeg (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
     const stored = payment.legs[at] as StoredLeg
@@ -376,7 +374,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     drivers.set(id, running)
   }
 
-  const watching = createSwapWatch({
+  const watching = createKeptWatch({
     executorFor,
     now: deps.now,
     after: deps.after ?? afterMs,
@@ -445,7 +443,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, accounts: refundAccounts, away: away.sites, waiting: addressWaits, heldBy: siteHolds.heldBy, requests: siteHolds.requests, letGoArmed: siteHolds.armed, feeWaits, now: deps.now(), ...deps.holds === undefined ? {} : { holds: deps.holds }, ...files.view(payments) }),
+    view: () => paymentsViewOf(payments, { parked, accounts: refundAccounts, away: away.sites, waiting: addressWaits, heldBy: siteHolds.heldBy, requests: siteHolds.requests, letGoArmed: siteHolds.armed, feeWaits, now: deps.now(), ...deps.holds === undefined ? {} : { holds: deps.holds }, ...files.view() }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)
@@ -456,7 +454,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     letGo: (id) => siteHolds.press(id, payments),
     dismiss,
     setAside: files.setAside,
-    problems: () => problemsOf({ payments, parked, slow, ...files.problems(payments) }),
+    problems: () => problemsOf({ payments, parked, slow, ...files.problems() }),
     pending: () => pendingPayments(payments, deps.heldSends?.() ?? new Set<string>()),
     onChange: (listener) => {
       listeners.add(listener)

@@ -409,7 +409,7 @@ update stay while the plan for it cannot be made (the site did not answer), and 
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
 
-**The payments stores keep what they cannot read.** The Boltz swaps file (`payments/swap-store.ts`), the file of payments in progress
+**The payments stores keep what they cannot read.** The file of payments in progress
 (`payments/in-progress-model.ts`, `in-progress-store.ts`) and the payment rules file (`payments/payment-rules-store.ts`) read their lists with
 `scanKept` and write them with `composeKept` ([`kept-list.ts`](kept-list.ts)): a record this build cannot read, a repeat of a readable id, and the keys of
 the file it does not know stay in the file as it was written, in its place, through every save. No count drops one. A write that would pass the size the file

@@ -51,11 +51,10 @@ export function step (state: RunState, event: RunEvent): RunState {
 export const canStep = (state: RunState, event: RunEvent): boolean => NEXT[state][event] !== undefined
 
 /**
- * The only way out of `failed`: a leg that failed because its lockup was not on the chain, and whose swap is kept and watched, goes on to its refund when a block
- * shows the coins, or ends paid when the chain shows the service claimed them; a Bitcoin send given up as one that may still arrive goes on confirming when a node shows it.
- * No other `failed` leg takes these moves, and `step` still refuses every one from `failed`.
+ * The only way out of `failed`: a Bitcoin send given up as one that may still arrive goes on confirming when a node shows it. No other `failed` leg takes these moves,
+ * and `step` still refuses every one from `failed`.
  */
-const FROM_WATCHED: Readonly<Partial<Record<RunEvent, RunState>>> = { 'refund-due': 'refund-pending', finished: 'done', seen: 'confirming' }
+const FROM_WATCHED: Readonly<Partial<Record<RunEvent, RunState>>> = { finished: 'done', seen: 'confirming' }
 
 export function stepWatched (event: RunEvent): RunState {
   const next = FROM_WATCHED[event]
@@ -63,9 +62,9 @@ export function stepWatched (event: RunEvent): RunState {
   return next
 }
 
-/** The event a watched leg takes for the phase its executor read the chain into; anything else leaves it as it is. */
+/** The event a kept leg takes for the phase its executor read the chain into; anything else leaves it as it is. */
 export function eventForWatchedPhase (phase: string): RunEvent | undefined {
-  return phase === 'refund-pending' ? 'refund-due' : phase === 'done' ? 'finished' : phase === 'confirming' ? 'seen' : undefined
+  return phase === 'done' ? 'finished' : phase === 'confirming' ? 'seen' : undefined
 }
 
 /** The events an executor's phase stands for, from the state the leg is in. `signed` is not a state: it is `broadcast` with the bytes held. */

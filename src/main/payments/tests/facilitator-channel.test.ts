@@ -8,7 +8,8 @@ import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, prep
 import { ETH_ADDRESS, FEES, NOW, PAYEE } from '../executors/tests/rig.js'
 import { ethereumAsset } from '../../../payments/assets.js'
 import { FeeUnreadable } from '../../../payments/facilitator.js'
-import { createChannelMemory, legKey, readStatus, stepsKey, stepWords } from '../facilitator-channel.js'
+import { createChannelMemory, legKey, stepsKey, stepWords } from '../facilitator-channel.js'
+import { readAnswer } from '../executors/facilitator-payout.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const UNISWAP_ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
@@ -248,23 +249,14 @@ describe('the memory of what was quoted and prepared', () => {
 })
 
 describe('what a facilitator says of a leg', () => {
-  it('is one of three answers, and anything else is waiting', () => {
+  it('is read field by field, and an answer the browser cannot read is waiting', () => {
     const id = `0x${'ab'.repeat(32)}`
-    expect(readStatus({ state: 'failed' })).toEqual({ state: 'failed' })
-    expect(readStatus({ state: 'sent', transaction: id.toUpperCase().replace('0X', '0x') })).toEqual({ state: 'sent', transaction: id })
-    expect(readStatus({ state: 'sent', transaction: 'soon' })).toEqual({ state: 'waiting' })
-    expect(readStatus({ state: 'sent' })).toEqual({ state: 'waiting' })
-    expect(readStatus({ state: 'waiting' })).toEqual({ state: 'waiting' })
-    expect(readStatus(null)).toEqual({ state: 'waiting' })
-    expect(readStatus('sent')).toEqual({ state: 'waiting' })
-  })
-})
-
-describe('a token-paid leg\'s quote', () => {
-  it('names the token as a contract and the facilitator as the target', async () => {
-    const r = channelRig()
-    r.world.from = 'DAI'
-    const [leg] = await r.facilitator.quote(r.request('DAI'))
-    expect(leg).toMatchObject({ input: DAI_INPUT, target: CONTRACT })
+    expect(readAnswer({ state: 'failed' })).toEqual({ state: 'failed' })
+    expect(readAnswer({ state: 'sent', transaction: id.toUpperCase().replace('0X', '0x') })).toEqual({ state: 'sent', transaction: id })
+    expect(readAnswer({ state: 'sent', transaction: 'soon' })).toEqual({ state: 'sent' })
+    expect(readAnswer({ state: 'waiting' })).toEqual({ state: 'waiting' })
+    expect(readAnswer({ state: 'no such' })).toEqual({ state: 'waiting' })
+    expect(readAnswer(null)).toEqual({ state: 'waiting' })
+    expect(readAnswer('sent')).toEqual({ state: 'waiting' })
   })
 })

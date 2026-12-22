@@ -57,7 +57,7 @@ export interface DevPayments {
   readonly problems: () => readonly Problem[]
   readonly askAgain: (id: string) => boolean
   readonly dismiss: (id: string) => boolean
-  /** Sets a file the runner names (`payments-file`, `swaps-file`) aside, as the person's second press does. */
+  /** Sets the file the runner names (`payments-file`) aside, as the person's second press does. */
   readonly setAside: (id: string) => boolean
   readonly resume: () => void
   /** How each payment begun in this run ended. */

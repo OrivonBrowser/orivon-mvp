@@ -6,7 +6,8 @@ import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
 import { PayeeRefused } from '../../../payments/facilitator.js'
 import type { Facilitator, LegKey } from '../../../payments/facilitator.js'
 import type { Leg, LegRequest } from '../../../payments/types.js'
-import { createChannelFacilitator, createChannelMemory, readNextStep, readStatus } from '../facilitator-channel.js'
+import { createChannelFacilitator, createChannelMemory, readNextStep } from '../facilitator-channel.js'
+import { readAnswer } from '../executors/facilitator-payout.js'
 import type { ChannelFacilitatorDeps } from '../facilitator-channel.js'
 import { createChannelFacilitators } from '../channel-facilitators.js'
 import { ROW } from '../executors/tests/channel-rig.js'
@@ -177,12 +178,11 @@ describe('the status and the later step a facilitator answers', () => {
   const id = 'ab'.repeat(32)
 
   it('reads a return, a step that is due, an amount delivered and the proof of an invoice', () => {
-    expect(readStatus({ state: 'returned' })).toEqual({ state: 'returned' })
-    expect(readStatus({ state: 'step', words: 'Take your coins back' })).toEqual({ state: 'step', words: 'Take your coins back' })
-    expect(readStatus({ state: 'sent', proof: id.toUpperCase() })).toEqual({ state: 'sent', proof: id })
-    expect(readStatus({ state: 'sent', transaction: id, delivered: '12' })).toEqual({ state: 'sent', transaction: id, delivered: '12' })
-    expect(readStatus({ state: 'sent', delivered: '12' })).toEqual({ state: 'waiting' })
-    expect(readStatus({ state: 'waiting', words: 'a\nb' })).toEqual({ state: 'waiting' })
+    expect(readAnswer({ state: 'returned' })).toEqual({ state: 'returned' })
+    expect(readAnswer({ state: 'step', words: 'Take your coins back' })).toEqual({ state: 'step', words: 'Take your coins back' })
+    expect(readAnswer({ state: 'sent', proof: id.toUpperCase() })).toEqual({ state: 'sent', proof: id })
+    expect(readAnswer({ state: 'sent', transaction: id, delivered: '12' })).toEqual({ state: 'sent', transaction: id, delivered: 12n })
+    expect(readAnswer({ state: 'waiting', words: 'a\nb' })).toEqual({ state: 'waiting' })
   })
 
   it('reads a spend for the person to sign and nothing else', () => {

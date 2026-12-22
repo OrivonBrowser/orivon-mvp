@@ -171,11 +171,9 @@ export function keptWords (what: string, count: number): string {
 /**
  * How to bring a copy back under the name of its file: the file that stands there now holds what this version made since the copy, so it is renamed first and both are kept,
  * never written over, to a name no file there has yet (a second pass must not replace the first). `name` is the file's name, `since` what the file there now holds. `shown` is the
- * name the person sees the file under, when that is not `name`. `listed` is for a file whose copies are listed, named on the payment they concern and read for the refund keys they
- * used (the swaps file): its new name then starts as a copy's does, and the words say the file is listed. The file of payments in progress has no such listing, so its words promise none.
+ * name the person sees the file under, when that is not `name`.
  */
-export const putBackWords = (name: string, since: string, options: { readonly shown?: string, readonly listed?: boolean } = {}): string => {
-  const { shown = name, listed = false } = options
-  const aName = listed ? `a name that starts with ${name}.unreadable- and that no file there has yet` : 'a name that no file there has yet'
-  return `rename the ${name} that is there now (it holds ${since}) to ${aName} (such as ${name}.unreadable-mine-2) first, so both are kept${listed ? ' and listed' : ''}, then put the copy back as ${shown} while Orivon is closed, in a version of Orivon that reads it`
+export const putBackWords = (name: string, since: string, options: { readonly shown?: string } = {}): string => {
+  const { shown = name } = options
+  return `rename the ${name} that is there now (it holds ${since}) to a name that no file there has yet (such as ${name}.unreadable-mine-2) first, so both are kept, then put the copy back as ${shown} while Orivon is closed, in a version of Orivon that reads it`
 }
