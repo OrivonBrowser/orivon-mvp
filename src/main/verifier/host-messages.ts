@@ -116,7 +116,7 @@ function isLightClientState (value: unknown): value is LightClientState {
     case 'off': return true
     case 'starting': return true
     case 'syncing': return typeof value['since'] === 'number'
-    case 'synced': return typeof value['block'] === 'number' && typeof value['at'] === 'number' && isLead(value['clockLeadMs']) && (value['clockLeadBroad'] === undefined || value['clockLeadBroad'] === true)
+    case 'synced': return typeof value['block'] === 'number' && typeof value['at'] === 'number' && (value['olderHeadMinutes'] === undefined || isCount(value['olderHeadMinutes'])) && isLead(value['clockLeadMs']) && (value['clockLeadBroad'] === undefined || value['clockLeadBroad'] === true)
     case 'failed': return typeof value['reason'] === 'string' && (value['retryAt'] === undefined || typeof value['retryAt'] === 'number') && (value['bootstrapMissing'] === undefined || value['bootstrapMissing'] === true) && (value['ownServersFailed'] === undefined || value['ownServersFailed'] === true) && (value['code'] === undefined || (LIGHT_CLIENT_FAILURES as readonly unknown[]).includes(value['code'])) && isLead(value['clockLeadMs'])
     default: return false
   }

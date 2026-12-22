@@ -53,6 +53,11 @@ describe('lightClientView', () => {
     }
   })
 
+  it('says names are read from an older block while only a backup beacon server answers, however old the block', () => {
+    const view = lightClientView(facts({ lightClient: { state: 'synced', block: 26_047_527, at: NOW - 12 * 60_000, olderHeadMinutes: 12 } }), NOW)
+    expect(view).toMatchObject({ state: 'synced', summary: expect.stringContaining('names are read from a block 12 minutes old') as unknown })
+  })
+
   it('stops saying synced once its newest block is old, whatever it last reported', () => {
     const view = lightClientView(facts({ lightClient: { state: 'synced', block: 26_047_527, at: NOW - 12 * 60_000 } }), NOW)
     expect(view).toMatchObject({ state: 'syncing', summary: 'Behind the chain: the newest block it has verified, 26,047,527, was produced 12 minutes ago.' })

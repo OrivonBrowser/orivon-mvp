@@ -151,16 +151,41 @@ export function setHeliosClockLead (ms: number): void {
   lead = Number.isFinite(ms) ? Math.max(-MAX_BROAD_LEAD_MS, Math.min(Math.round(ms), MAX_BROAD_LEAD_MS)) : 0
 }
 
+/** A moment of the chain's time Helios is told it still is, until `until`, both in ms since the epoch (`older-head.ts`). */
+export interface ClockHold {
+  readonly at: number
+  readonly until: number
+}
+
+let hold: ClockHold | undefined
+
+/** Holds Helios's clock, and only Helios's, at `at`; `undefined` lets it go. It never tells a time later than the true one, and lets itself go at `until`. */
+export function holdHeliosClock (next: ClockHold | undefined): void {
+  hold = next
+}
+
+/** The time Helios is told when this computer's clock reads `real`. */
+function heliosTime (real: number): number {
+  const chain = real + lead
+  return hold !== undefined && chain < hold.until ? Math.min(chain, hold.at) : chain
+}
+
+/** Whether Helios is being told a time earlier than the chain's. */
+export function heliosClockHeld (): boolean {
+  return heliosTime(trueNow()) !== correctedNow()
+}
+
 /** This computer's time with the lead added where one is known: what IPNS records are judged by. */
 export function correctedNow (): number {
   return trueNow() + lead
 }
 
 /**
- * Makes `Date.now()` answer with the lead added when Helios asks, and the true time
- * to every other caller of this process (certificates, cache lifetimes, retry
- * times). Helios is told apart by its own frame in the stack; with no lead set
- * the stack is never read, so a computer with a right clock pays nothing.
+ * Makes `Date.now()` answer with the lead added, or the held time, when Helios asks,
+ * and the true time to every other caller of this process (certificates, cache
+ * lifetimes, retry times). Helios is told apart by its own frame in the stack;
+ * with no lead and no hold the stack is never read, so a computer with a right
+ * clock pays nothing.
  * Safe to call again: it wraps `Date.now` once, and again if something replaced it.
  */
 export function installHeliosClock (): void {
@@ -169,7 +194,8 @@ export function installHeliosClock (): void {
   original = before
   wrapper = function now (): number {
     const real = before.call(Date)
-    if (lead === 0) return real
+    const told = heliosTime(real)
+    if (told === real) return real
     const limit = Error.stackTraceLimit
     let stack: string
     try {
@@ -178,7 +204,7 @@ export function installHeliosClock (): void {
     } finally {
       Error.stackTraceLimit = limit
     }
-    return HELIOS_FRAME.test(stack) ? real + lead : real
+    return HELIOS_FRAME.test(stack) ? told : real
   }
   Date.now = wrapper
 }
@@ -209,5 +235,6 @@ export function resetHeliosClock (): void {
   wrapper = undefined
   original = undefined
   lead = 0
+  hold = undefined
   seenWall = 0
 }

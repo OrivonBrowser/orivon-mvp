@@ -1,7 +1,8 @@
 # `src/protocols/verifier-host/light-client/`: proving a `.eth` name
 
 **What lives here.** `light-client.ts` (Helios, behind one EIP-1193 provider), `helios-errors.ts`,
-`beacon-failover.ts` (the same for the beacon servers: what counts as an answer, and how long one may be silent), `rpc-failover.ts` (asking execution RPCs in turn per request, hedging a slow one, giving up on one that hangs, asking one that failed last, and keeping why each one failed), `server-reads.ts` (a provider that sends `eth_getLogs` and `eth_getTransactionByHash` to the same servers through that failover, for the history Helios cannot prove), `server-tally.ts` (how often each server answered, refused, stayed silent or could not be found, by its place in the list, which a bug report states), `clock.ts` (a computer whose clock
+`beacon-failover.ts` (the same for the beacon servers: what counts as an answer, and how long one may be silent), `rpc-failover.ts` (asking execution RPCs in turn per request, hedging a slow one, giving up on one that hangs, asking one that failed last, and keeping why each one failed), `server-reads.ts` (a provider that sends `eth_getLogs` and `eth_getTransactionByHash` to the same servers through that failover, for the history Helios cannot prove), `server-tally.ts` (how often each server answered, refused, stayed silent or could not be found, by its place in the list, which a bug report states), `older-head.ts` (the newest block while only a fallback beacon server answers),
+`clock.ts` (a computer whose clock
 is behind or ahead of the chain), and five files about the servers' addresses: `lane-names.ts` (the names Helios is given and the
 words it says back), `lane-fetch.ts` (which fetch carries a request to which server), `endpoint-mask.ts` (an address shown masked)
 and `chain-check.ts` (a server that is not Ethereum mainnet), and `server-address.ts` (what an address the person types may be, and why one is
@@ -29,6 +30,8 @@ execution RPCs tried in turn, or one RPC's short proof window fails the name.
 **`serverReads` is the light client's own servers asked for what it cannot prove**: logs and transactions older than the 8,191 blocks Helios proves, through the lane's own failover and egress, `eth_getLogs` and `eth_getTransactionByHash` only; what it returns proves nothing ([`DESIGN.md`](DESIGN.md)).
 
 **A beacon request that fails is asked of a second server, and none is hedged** (`beacon-failover.ts`; the rules are in [`DESIGN.md`](DESIGN.md)).
+
+**While only a fallback beacon server answers, a block up to 15 minutes old is read** (`older-head.ts`): Helios alone is told it is the time that block was signed.
 
 **A slow execution server is hedged after 1 s, one that hangs is given up on after 10 s, and one that failed is asked last** (`rpc-failover.ts`; the pass, the cooldowns and the numbers are in [`DESIGN.md`](DESIGN.md)).
 

@@ -13,7 +13,7 @@ describe('ethNamesFacts', () => {
 
   it('states each thing as a number, a flag or a word, under these names only', () => {
     expect(eth).toEqual({
-      lightClient: { state: 'failed', failure: 'clock-behind', failedStarts: 2, msToFirstSync: null },
+      lightClient: { state: 'failed', failure: 'clock-behind', failedStarts: 2, msToFirstSync: null, olderHeadMinutes: null },
       checkpoint: { source: 'release', ageHours: 25, problem: null, fetchProblem: null },
       clock: { measured: true, secondsBehind: 31 },
       ownServers: { execution: false, consensus: false },
@@ -28,7 +28,7 @@ describe('ethNamesFacts', () => {
   it('carries no site name, server address or path, whatever it is given', () => {
     const secret = 'https://mine.secret-site.eth/home/ann/key-abc123'
     const hostile = {
-      lightClient: { state: secret, failure: secret, failedStarts: secret, msToFirstSync: secret },
+      lightClient: { state: secret, failure: secret, failedStarts: secret, msToFirstSync: secret, olderHeadMinutes: secret },
       checkpoint: { source: secret, ageSeconds: secret, problem: secret, fetchProblem: secret, url: secret },
       clockLeadMs: secret,
       ownServers: { execution: secret, consensus: secret },
@@ -44,6 +44,12 @@ describe('ethNamesFacts', () => {
     const text = `${JSON.stringify(out)}\n${ethNamesWords(out).join('\n')}`
     expect(text).not.toMatch(/secret|mine|ann|abc123|https/)
     expect(out.ipfsNode.reason).toBe('files-missing')
+  })
+
+  it('says how old the block names are read from is, while a backup beacon server is followed', () => {
+    const older = ethNamesFacts({ ...FACTS.ethNames, lightClient: { ...FACTS.ethNames.lightClient, olderHeadMinutes: 7 } }, DNS)
+    expect(older.lightClient.olderHeadMinutes).toBe(7)
+    expect(ethNamesWords(older)).toContain('Reading names from a block 7 minutes old, through a backup beacon server.')
   })
 
   it('says nothing of a server the person set', () => {

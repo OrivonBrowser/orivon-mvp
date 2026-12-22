@@ -40,6 +40,7 @@ export class EthReport {
   private startedAt: number | undefined
   private msToFirstSync: number | undefined
   private clockLeadMs: number | undefined
+  private olderHeadMinutes: number | undefined
   /** Servers of host processes gone, and of the checkpoint requests main makes itself. */
   private past: ServerCounts[] = []
   /** The counts of the host that runs now, replaced by each message. */
@@ -56,6 +57,7 @@ export class EthReport {
       this.failedStarts++
       this.failure = state.code ?? 'other'
     }
+    if (state.state === 'synced') this.olderHeadMinutes = state.olderHeadMinutes
     if (state.state === 'synced' && this.startedAt !== undefined) this.msToFirstSync ??= Math.round(this.now() - this.startedAt)
     if ((state.state === 'synced' || state.state === 'failed') && state.clockLeadMs !== undefined) this.clockLeadMs = state.clockLeadMs
   }
@@ -85,7 +87,8 @@ export class EthReport {
         state: now.switchedOff ? 'switched-off' : now.hostDown ? 'down' : now.hostAsleep ? 'asleep' : now.lightClient,
         failure: this.failure,
         failedStarts: this.failedStarts,
-        msToFirstSync: this.msToFirstSync
+        msToFirstSync: this.msToFirstSync,
+        olderHeadMinutes: this.olderHeadMinutes
       },
       checkpoint: {
         source: 'source' in checkpoint ? checkpoint.source : undefined,

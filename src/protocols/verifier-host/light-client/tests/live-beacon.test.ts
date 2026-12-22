@@ -91,4 +91,17 @@ describe.skipIf(!LIVE)('the light client with its first beacon server failing, l
     console.log(`[beacon live] older updates: head ${String(before)}, ${String(during)} during, ${String(after)} after; ${String(refused)} requests refused`)
     expect(after).toBeGreaterThan(during)
   }, 240_000)
+
+  it('syncs and follows the chain when the first server says nothing at all, from a block minutes old', async () => {
+    const client = await start(async (_url, init) => await new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => { reject(init.signal?.reason) }, { once: true }) }))
+    await until(client, 'synced', 120_000)
+    const status = client.status()
+    const before = await head(client)
+    console.log(`[beacon live] first silent: ${JSON.stringify(status)}`)
+    await wait(8 * 60_000)
+    expect(client.status().state).toBe('synced')
+    const after = await head(client)
+    console.log(`[beacon live] first silent: head ${String(before)} then ${String(after)}; ${JSON.stringify(client.status())}`)
+    expect(after).toBeGreaterThan(before)
+  }, 15 * 60_000)
 })

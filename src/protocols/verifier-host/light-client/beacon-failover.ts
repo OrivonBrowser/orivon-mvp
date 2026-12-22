@@ -8,6 +8,8 @@
 // when it has failed or has gone silent, before its headers or part way through its body.
 
 import type { WebFetch } from '../egress.js'
+import { correctedNow } from './clock.js'
+import { FINALITY_FRESH_MS, MAX_HEAD_AGE_MS, finalityTimes } from './older-head.js'
 import { failover } from './rpc-failover.js'
 import type { Answered, CoolingNote } from './rpc-failover.js'
 
@@ -20,25 +22,13 @@ const PATIENCE = 3
 /** How long a server that went silent is asked after the others. */
 const SILENT_ASIDE_MS = 60_000
 
-/** When mainnet's slot 0 began, in seconds. */
-const GENESIS_SECONDS = 1_606_824_023
-const SLOT_SECONDS = 12
-
-/** How old a finality update may be before another server is asked: a few slots, inside the 60 s past which Helios refuses its own head. */
-export const FINALITY_FRESH_SECONDS = 48
-
-/** What is said of a finality update older than that. */
+/** What is said of a finality update older than `FINALITY_FRESH_MS`. */
 export const OLD_FINALITY = 'answered an old finality update'
 
-/** The slot a finality update was signed in; `undefined` for any other answer. */
-function finalitySlot (text: string): number | undefined {
-  try {
-    const { data } = JSON.parse(text) as { data?: { signature_slot?: unknown, finality_branch?: unknown } }
-    const slot = Number(data?.finality_branch === undefined ? undefined : data.signature_slot)
-    return Number.isSafeInteger(slot) ? slot : undefined
-  } catch {
-    return undefined
-  }
+/** How old the block a finality update was signed for is, in ms by the chain's time: this computer's clock and the lead known for it. */
+const signedAge = (text: string): number | undefined => {
+  const times = finalityTimes(text)
+  return times === undefined ? undefined : correctedNow() - times.signedAt
 }
 
 /** A success whose body is JSON, and, with `recent`, not an old finality update. A status, or a code, and never anything the server wrote. */
@@ -49,15 +39,15 @@ function beaconProblem (response: Response, text: string, recent: boolean): stri
   } catch {
     return 'answered something that is not JSON'
   }
-  const slot = recent ? finalitySlot(text) : undefined
-  return slot !== undefined && Date.now() / 1000 - (GENESIS_SECONDS + slot * SLOT_SECONDS) > FINALITY_FRESH_SECONDS ? OLD_FINALITY : undefined
+  const age = recent ? signedAge(text) : undefined
+  return age !== undefined && age > FINALITY_FRESH_MS ? OLD_FINALITY : undefined
 }
 
 /** A success over an error, any error over a 404, and of two old finality updates the newer; otherwise the later. */
 function replaces (previous: Answered, next: Answered): boolean {
   const rank = ({ status }: Answered): number => status >= 200 && status < 300 ? 2 : status === 404 ? 0 : 1
   if (rank(next) !== rank(previous)) return rank(next) > rank(previous)
-  return (finalitySlot(next.text) ?? -1) >= (finalitySlot(previous.text) ?? -1)
+  return (finalityTimes(next.text)?.signedAt ?? -1) >= (finalityTimes(previous.text)?.signedAt ?? -1)
 }
 
 /**
@@ -65,15 +55,20 @@ function replaces (previous: Answered, next: Answered): boolean {
  * When all of them fail the best answer is returned, so Helios reports that error, or takes the newest of the old finality
  * updates. A 404 is returned only when no server answered anything else, since it says of a bootstrap that no server asked
  * holds it. `silenceMs` is how long a server may send nothing before it is given up on. `note` hears how each server's
- * request ended, `undefined` for a good answer.
+ * request ended, `undefined` for a good answer. `finality` hears a finality update before it is handed over, and whether
+ * the first server gave it; one young enough to be used (`older-head.ts`) earns no second pass.
  */
-export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}): WebFetch {
+export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}, finality?: (text: string, fromFirst: boolean) => Promise<void>): WebFetch {
   return failover(servers, fetch, {
     addressOf: (server, url) => `${server.replace(/\/$/, '')}${url.slice(name.length)}`,
     // A server with no other beside it is taken at its word, however old.
     problem: (response, text) => beaconProblem(response, text, servers.length > 1),
     silence: { asideMs: SILENT_ASIDE_MS },
     replaces,
+    settled: ({ status, text }) => status >= 200 && status < 300 && servers.length > 1 && (signedAge(text) ?? Number.POSITIVE_INFINITY) <= MAX_HEAD_AGE_MS,
+    served: async (server, url, { status, text }) => {
+      if (status >= 200 && status < 300 && url.endsWith('/finality_update')) await finality?.(text, server === servers[0])
+    },
     nobody: 'no beacon server answered'
   }, note, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)
 }

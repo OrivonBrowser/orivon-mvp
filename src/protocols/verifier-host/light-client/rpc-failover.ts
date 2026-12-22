@@ -47,6 +47,10 @@ export interface ServerKind {
   readonly silence?: { readonly asideMs: number }
   /** Whether `next` takes the place of `previous` as the answer returned when every endpoint fails; the later one always does when absent. */
   readonly replaces?: (previous: Answered, next: Answered) => boolean
+  /** Whether an answer that did not pass is still good enough that asking everybody again would gain nothing. */
+  readonly settled?: (answer: Answered) => boolean
+  /** Hears the answer about to be returned for `url`, and which endpoint gave it, before the caller does. */
+  readonly served?: (endpoint: string, url: string, answer: Answered) => Promise<void>
   /** The error when no endpoint answered and none said why. */
   readonly nobody: string
 }
@@ -192,6 +196,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     let running = 0
     let mayDiffer = false
     let last: { readonly answer: Response, readonly said: Answered } | undefined
+    const origins = new WeakMap<Response, { readonly endpoint: string, readonly said: Answered }>()
     let lastError: unknown
     let attemptTimeoutMs = timing.attemptTimeoutMs
     const failed = (reason: string): AttemptOutcome<Response> => ({ kind: 'failed', retryable: false, reason })
@@ -244,6 +249,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         // A constructed Response's url is empty, and Helios's HTTP client parses it: without this it stalls for good.
         Object.defineProperty(answer, 'url', { value: url })
         const said = { status: response.status, text }
+        origins.set(answer, { endpoint, said })
         if (last === undefined || (kind.replaces?.(last.said, said) ?? true)) last = { answer, said }
         const problem = kind.problem(response, text)
         const outcome: GatewayOutcome = problem === undefined ? { kind: 'ok', latencyMs: now() - askedAt } : badAnswer(response)
@@ -281,16 +287,21 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
 
     let result = await pass()
     // The one condition under which an endpoint is sent the same request again, safe because nothing asks this fetch for more than reads of the chain. A request that must be sent once would have to be ruled out here, and kept from the hedge.
-    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted
+    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !(last !== undefined && (kind.settled?.(last.said) ?? false))
     if (again) {
       await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
       callerSignal.throwIfAborted()
       attemptTimeoutMs = timing.againAttemptTimeoutMs ?? timing.attemptTimeoutMs
       result = await pass()
     }
-    if (result.kind === 'verified') return result.value
+    const handOver = async (answer: Response): Promise<Response> => {
+      const from = origins.get(answer)
+      if (from !== undefined) await kind.served?.(from.endpoint, url, from.said)
+      return answer
+    }
+    if (result.kind === 'verified') return await handOver(result.value)
     if (result.kind === 'fatal') throw result.error
-    if (last !== undefined) return last.answer
+    if (last !== undefined) return await handOver(last.answer)
     throw lastError instanceof Error ? lastError : new Error(kind.nobody)
   }
 }

@@ -40,7 +40,8 @@ availability, never trust.
 
 - **This covers the first server failing some requests, not being unreachable.** A refused or missing bootstrap, an error, a
   rate limit and a large body that stops part way are covered, the last because a finality update is small enough to still
-  arrive from the first server. With the first server unreachable, no `.eth` name loads (`open-questions.md` A253).
+  arrive from the first server. An unreachable first server is
+  [`ADR-0124`](ADR-0124-while-a-fallback-beacon-server-is-followed-a-block-up-to-15-minutes-old-is-accepted.md)'s.
 - The fallback learns the computer's address and when the light client runs, but only when the first server gives no answer.
 - On a network that lets a server's headers and first bytes through and then stops, the first start waits 5 s more.
 - A checkpoint fetch asks the fallback for the bootstrap of the root it takes when the first server gives none

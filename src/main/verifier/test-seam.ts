@@ -135,3 +135,11 @@ export function shippedCheckpointAgeDays (): number | undefined {
   const days = Number(process.env['ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS'])
   return Number.isFinite(days) && days >= 0 ? days : undefined
 }
+
+/** Test builds only: the execution servers, and the beacon servers (the first, then the fallbacks), the light client asks in place of Orivon's (comma-separated loopback origins); undefined in an ordinary build. */
+export function testLightClientServers (): { readonly executionRpcs: readonly string[], readonly beacons: readonly string[] } | undefined {
+  if (!SEAM_ENABLED) return undefined
+  const executionRpcs = list(process.env['ORIVON_TEST_ETH_RPCS'])
+  const beacons = list(process.env['ORIVON_TEST_LIGHT_BEACONS'])
+  return executionRpcs === undefined || beacons === undefined ? undefined : { executionRpcs, beacons }
+}
