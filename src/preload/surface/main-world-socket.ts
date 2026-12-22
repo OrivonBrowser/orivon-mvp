@@ -140,7 +140,6 @@ export function installOrivon (
       close: async () => { await callRevived(d.close()) }
     })
   }
-
   // Refuses extension code at every page-callable method below, over every built-in the decision path calls -- decision rule, what it catches and why: README.md's Design notes.
   const RealError = Error
   const nativeCaptureStackTrace = RealError.captureStackTrace
@@ -230,7 +229,6 @@ export function installOrivon (
     }
     return wrapped as unknown as F
   }
-
   // UNWRAPPED net.connect/net.connectSecure for ../routed/dial.ts (internal-net slot below). ADR-0071: an AbortSignal cannot cross the bridge, so the isolated side gets a function registering its cancel instead.
   async function dial (open: (rest: never, onAbandon?: (listener: () => void) => void) => Promise<Awaited<ReturnType<typeof bridge.netConnect>>>, opts: unknown): Promise<unknown> {
     const { signal, ...rest } = (typeof opts === 'object' && opts !== null ? opts : {}) as { signal?: unknown }
@@ -242,7 +240,6 @@ export function installOrivon (
   }
   const netConnectImpl = async (opts: { host: string, port: number, signal?: AbortSignal }): Promise<unknown> => await dial(bridge.netConnect, opts)
   const netConnectSecureImpl = async (opts: SecureConnectOptions): Promise<unknown> => await dial(bridge.netConnectSecure, opts)
-
   /** One blocking round trip over `bridge.fsSync`. It never throws, so the failure is built and thrown HERE, never via callRevived. */
   function syncCall (op: string, args: unknown[]): unknown {
     const r = bridge.fsSync(op, args)
@@ -477,13 +474,17 @@ export function installOrivon (
       listen: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListen(opts))) }),
       listenSecure: guarded(async (opts: SecureListenOptions) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListenSecure(opts))) }),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
+    }),
+    bare: Object.freeze({
+      versions: bridge.bareVersions === null ? null : Object.freeze({ bare: bridge.bareVersions.bare }),
+      run: guarded(async (entry: string, args?: readonly string[]) => { const { buildBareWorker } = streamsOrDenied(); return buildBareWorker(await callRevived(bridge.bareRun(entry, args))) }),
+      paths: guarded(async () => await callRevived(bridge.barePaths()))
     })
   }
   // Not on the child host's object: it never meets a page, so there is no call to attribute.
   if (attributeCallers) Object.defineProperty(api, Symbol.for('orivon.synchronous'), { value: Object.freeze({ fs: Object.freeze(synchronousFs) }) })
   // Not assignable: a page script could otherwise replace orivon.net.connect for every other script on the page.
   Object.defineProperty(target, 'orivon', { value: Object.freeze(api), writable: false, configurable: false, enumerable: true })
-
   // A private slot for the ../routed/ installers alone -- README.md's Design notes. `callerIsPage` is `guarded`'s own attribution, shared rather than copied a third time.
   try {
     Reflect.defineProperty(target, Symbol.for('orivon.internal-net'), {

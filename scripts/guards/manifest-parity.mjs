@@ -27,6 +27,7 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
+const BARE_CONTRACT_FILE = 'src/contracts/bare.ts'
 const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
 const NET_CONTRACT_FILE = 'src/contracts/manifest-net.ts'
 const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
@@ -114,7 +115,10 @@ export const PARITY_MAP = [
   // The gateways a name resolver declares are read by their own file, and held in their own contract file.
   { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE },
   // The rows an integration brings to "Load sites from" are read by their own file, and held in the protocols' contract file.
-  { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE }
+  { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE },
+  // The Bare worker contracts live in their own file for the same reason.
+  { interfaceName: 'BareCapability', loaderFile: 'src/loader/manifest/bare.ts', arrayName: 'BARE_CAPABILITY_KEYS', contractFile: BARE_CONTRACT_FILE },
+  { interfaceName: 'BareWorkerCapability', loaderFile: 'src/loader/manifest/bare.ts', arrayName: 'BARE_WORKER_CAPABILITY_KEYS', contractFile: BARE_CONTRACT_FILE }
 ]
 
 /**

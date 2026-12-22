@@ -42,6 +42,7 @@ import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
+import { createBareCapability } from './capabilities/bare.js'
 import { createFetchCapability } from './capabilities/fetch.js'
 import { createUseCapability } from './capabilities/use.js'
 import { MeterLedger } from './grants/meter-ledger.js'
@@ -169,6 +170,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // orivon.fetch's grant check, the count of reads open at once and the handle that ends a body (./capabilities/fetch.ts).
   const fetch = createFetchCapability({ handleTable, ledger, canonical, limits: LIMITS })
   const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, standardSwitch: deps.standardSwitch, now: deps.now, canonical: siteCanonical, meter })
+  const bare = createBareCapability({ handleTable, ledger, canonical, host: () => deps.bareHost?.() })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus mkdir/readdir/stat/rm/rename. Lifted to
@@ -412,6 +414,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     embed,
     secrets,
     trust,
+    bare,
     fetch,
     use,
     fs,

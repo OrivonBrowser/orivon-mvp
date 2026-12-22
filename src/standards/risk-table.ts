@@ -26,6 +26,8 @@ const SEVERAL_HOSTS = 16
 const ONE_HOST_ONE_PORT = 2
 const ONE_HOST_MANY_PORTS = 4
 const FEW_HOSTS = 4
+/** The top of the scale: a program that runs as the person, which nothing Orivon does limits. */
+const RUNS_AS_THE_PERSON = 10
 const MANY_NAMED_HOSTS = 6
 
 interface ConnectBreadth {
@@ -79,7 +81,8 @@ function connectRisk (patterns: readonly Pattern[]): number {
  * that is not public and for a list too long to weigh. The camera, the microphone, the clipboard, a screen share, the
  * app's own folder and a read of any public address with no cookies (`fetch`, the risk of `WEB_FETCH_0_1`'s read) stay
  * below broad: the risk is the colour of a row, and which grants are asked about again for a server's files is decided
- * apart (`../main/consent/broad-grants.ts`).
+ * apart (`../main/consent/broad-grants.ts`). A program started on the computer (`bare.worker`) is the one kind at the top of
+ * the scale, so no level softens it.
  */
 export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern[]): number {
   switch (kind) {
@@ -98,6 +101,8 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
     case 'id':
     case 'devices.hid':
       return BROAD_RISK
+    case 'bare.worker':
+      return RUNS_AS_THE_PERSON
     case 'media.camera':
     case 'media.microphone':
     case 'clipboard.read':

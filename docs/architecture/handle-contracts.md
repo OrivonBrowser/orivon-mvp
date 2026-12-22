@@ -1,8 +1,8 @@
 # Handle contracts specification
 
-> This document defines the five handle types named but not specified in
+> This document defines the handle types named but not specified in
 > `capability-api.md` section v0 surface: `TcpSocket`, `TcpServer`, `UdpSocket`, `FileHandle`,
-> `IdentityHandle`. It is a sibling of that document, not a section inside it, and the same
+> `IdentityHandle` and, provisionally, `BareWorker`. It is a sibling of that document, not a section inside it, and the same
 > care level applies (ADR-0002: the Electron shell is tied to one engine, this interface is not),
 > kept separate so the policy content in `capability-api.md` stays readable at its current
 > length.
@@ -581,6 +581,104 @@ interface IdentityHandle extends Handle {
   rule, an app could force a fresh connect on demand by closing and immediately
   re-requesting, which is exactly the prompt-fatigue outcome named identities exist to avoid.
 
+## BareWorker
+
+> **Provisional**, with the whole of `orivon.bare` (`capability-api.md` section `orivon.bare`): only the Node shim holds
+> one, and the handle goes away on the day the WebAssembly worker is the default. It is the one handle here that is an
+> operating-system process of the person's own computer, running outside every broker rule; the section Stopping below
+> is what keeps that process from outliving what authorised it.
+
+```ts
+interface BareWorker extends Handle {
+  readonly readable: ReadableStream<Uint8Array>   // the IPC connection, from the worker (file descriptor 3, its `Bare.IPC`)
+  readonly writable: WritableStream<Uint8Array>   // the IPC connection, to the worker
+  readonly stdin: WritableStream<Uint8Array>
+  readonly stdout: ReadableStream<Uint8Array>
+  readonly stderr: ReadableStream<Uint8Array>
+  kill(signal?: 'SIGTERM' | 'SIGKILL' | 'SIGINT' | 'SIGHUP'): Promise<boolean>
+  exit(): Promise<BareExit>
+}
+
+interface BareExit {
+  readonly code: number | null     // null when a signal ended the process
+  readonly signal: string | null   // null when it exited on its own
+}
+```
+
+- `orivon.bare.run()` resolves **after** the process has started and its five streams are connected, as a
+  `connect()` resolves after the handshake. There is no `spawn` event and no observable "starting" state.
+- **The IPC streams are raw bytes with no framing**: the page and the worker, and the protocol they speak, decide
+  where a message ends. The three stdio streams are the worker's `stdin`,
+  `stdout` and `stderr`, and carry no meaning of their own to Orivon.
+- **`exit()` is a method that returns a promise, never a field.** A handle that crosses into a Worker keeps only its
+  `closed` promise, so the code and signal must come from a call. It resolves with how the process ended, whatever ended
+  it, a stop Orivon made included, so that a worker stopped by a revoked grant still reports the signal that ended it. It
+  never rejects once `run` resolved.
+- **`closed` resolves when the process has exited and every stream has reached a terminal state, however the process
+  ended**: a crash or a non-zero code is not a failure of the handle, and `exit()` says which it was. It rejects
+  `revoked` when the grant is withdrawn and when the worker's key leaves the allow-list. A stream the app never reads
+  keeps `closed` pending, so an app that ignores `stdout` ends it with `stdout.cancel()` or `close()`.
+- **`kill(signal)` signals the worker process, not its descendants**, and resolves `true` when the signal was sent and
+  `false` once the process has exited; the default is `'SIGTERM'`. A platform with no such signal maps it to its nearest
+  (Windows ends the process for any of them). What stops the whole tree is the stop sequence below.
+
+### Close and half-close
+
+| action | `readable` | `writable` | `closed` |
+|---|---|---|---|
+| `writable.close()` | open | closed: the worker's end reads end of input | pending |
+| the worker closes its end of the IPC connection | ends (EOF, no error) | open | pending |
+| both of the above | closed | closed | pending until the process has exited |
+| the process exits | ends | closed, and a write afterwards rejects `closed` | resolves |
+| `worker.close()` | closed | closed | resolves once the process has exited (stop sequence) |
+| `writable.abort(e)` | errored | errored | rejects `reset`, the process stopped as `close()` stops it |
+| grant revoked, or the key leaves the list | errored | errored | rejects `revoked`, the process stopped by the stop sequence |
+
+Closing the writable side does **not** close the readable side, as `TcpSocket`'s: a worker that has read all the page
+will send may still be answering. **The worker exits on its own when its end of the IPC connection closes**, which is
+how a worker ordinarily ends and why `writable.close()` is the polite way to ask for it. `stdin` has the same half-close
+of its own: `stdin.close()` is end of input to the worker's standard input and ends nothing else.
+
+**Backpressure is the credit window of `TcpSocket`.** The relay has four ports: the IPC connection is one duplex port, as a
+TCP socket's, and `stdin`, `stdout` and `stderr` each have a port of their own. Each port is its own credit window, with
+the read window of section TcpSocket for the three readable streams and the write window of section Backpressure: write
+direction for the two writable ones. A stream the app stops reading stops being read from the pipe, and the worker
+blocks on its own write once the pipe's buffer is full, as a Node child process blocks on a `stdout` nobody drains.
+
+### Stopping
+
+Every end of a worker, whoever causes it, is the same sequence:
+
+1. **The IPC connection is closed from Orivon's side**, so a worker that listens for it can finish and exit on its own.
+2. **After `LIMITS.bareStopGraceMs` the process and every process descended from it are killed.** A worker that exited
+   in the grace time is not killed. The grace time is provisional and is there so that a database the worker holds can
+   finish a write; it never makes a stop wait longer.
+3. `exit()` resolves and, once every stream has ended, `closed` settles.
+
+The causes: the page calling `close()` or `kill()`; the handle being released, which is the page that started the
+worker navigating away or closing (nothing else can reach it, so no worker outlives the page that holds it, and none
+outlives the last page of its app); the grant being withdrawn; the worker's key leaving the allow-list at a fresh
+read of it; a tunnel or proxy route being switched on for the app; and Orivon quitting. No worker outlives Orivon.
+
+### Revocation
+
+A grant withdrawn, or a key gone from a fresh allow-list, errors every stream of the worker with `revoked` at once and
+rejects `closed` `revoked`, as any handle's, and then stops the process by the sequence above. **The process gets the
+grace time, though the app's streams do not: the one place revocation is not abrupt all the way down.** The app has no
+way left to reach the worker, so the grace time lets nothing past a withdrawn grant, and a worker killed in the middle
+of a database write is a corruption the person pays for.
+
+A **session teardown** (the page closing or navigating away) is the stop sequence and not a revocation: the streams
+end and `closed` resolves.
+
+### A worker can also die on its own
+
+A crash, the system's out-of-memory killer and a signal sent from outside end the process with no stop of Orivon's: every
+readable ends, every writable closes, `exit()` resolves with the code or the signal, and `closed` resolves. A worker
+that cannot be started never becomes a handle: `run` rejects `unavailable` (the pinned runtime, the platform, a tunnel
+or proxy route) or `invalid` (an entry that is not listed, a pack that is refused), and the process of a refused start
+does not exist.
+
 ## Revocation: the cascade
 
 - The broker maintains, per origin, a map from `grantId` to the set of live handle IDs it
@@ -602,6 +700,8 @@ interface IdentityHandle extends Handle {
   hostile or buggy app could keep a connection alive indefinitely simply by never finishing
   whatever it claims to be doing. The cost of immediate revocation is a discarded in-flight
   torrent piece, which is cheap to re-fetch from another peer.
+- **A `BareWorker` is the exception to "abruptly, all the way down"**: its streams error `revoked` at once, and its
+  process is then stopped by section BareWorker's stop sequence, with the grace time that section describes.
 - Revocation is **idempotent** and safe to call against an origin holding zero live handles.
 - **Exception:** `fs.userSelected` handles are not in any grant's set; see section FileHandle.
 
@@ -669,6 +769,10 @@ sockets exercised cleanly) with headroom:
 | per-socket write window (`LIMITS.writeWindowBytes`, section Backpressure: write direction) | 256 KiB |
 | `orivon.secrets.encrypt` plaintext (`LIMITS.secretBytes`, `ADR-0033`) | 64 KiB. **Provisional**, AI-chosen |
 | handshake of a `listenSecure` connection (`LIMITS.secureHandshakeMs`, `ADR-0120`) | 10 s, then the broker resets the connection. **Provisional**, AI-chosen |
+| files in a worker pack (`LIMITS.barePackMaxFiles`, `ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process`) | 20,000; a pack that lists more is refused `invalid`. **Provisional**, AI-chosen |
+| bytes in a worker pack (`LIMITS.barePackMaxBytes`) | 512 MiB in all; a pack that is larger is refused `invalid`. **Provisional**, AI-chosen |
+| a stopping worker's grace time (`LIMITS.bareStopGraceMs`, section BareWorker) | 3 s between the IPC connection closing and the process tree being killed. **Provisional**, AI-chosen |
+| workers one origin runs at once (`LIMITS.bareWorkers`, section BareWorker) | 8; a ninth start is refused `unavailable`, naming the limit gate, and not `limit`. **Provisional**, AI-chosen |
 
 Exceeding any of these yields `limit`.
 
@@ -743,7 +847,7 @@ in `.claude/skills/orivon-electron/references/` (`webtorrent-and-node-deps.md`, 
 ## Versioning
 
 The versioned surface, subject to `orivonApiVersion` major-bump-plus-ADR rules once it
-reaches 1, is: the `OrivonErrorCode` enum, the five handle interfaces in this document, and
+reaches 1, is: the `OrivonErrorCode` enum, the five handle interfaces in this document (`BareWorker` is provisional and outside it), and
 the close/half-close semantics table. `platformCode` string values are explicitly **not**
 part of the versioned surface; they may change as the underlying engine changes (Node errno
 today, another host's equivalents later) without that counting as a breaking change to this
@@ -776,6 +880,10 @@ Testable assertions build steps 2 (broker) and 3 (shim) should drive as TDD targ
 12. A peer reset rejects `closed` with `reset` and the real `platformCode`, not a clean resolve.
 13. One origin holding the in-flight cap does not stop a different origin from operating.
 14. Session teardown closes handles gracefully (FIN, writes flushed), unlike a revocation.
+15. Closing `writable` on a `BareWorker` ends the worker's IPC input and leaves `readable` open, and a worker that
+    exits on its own leaves `closed` resolved and `exit()` carrying its code.
+16. Revoking a `BareWorker`'s grant errors its streams `revoked` at once, and its process, descendants included, is gone
+    within `LIMITS.bareStopGraceMs` plus the time to kill it.
 
 ## Examples
 
@@ -945,6 +1053,7 @@ declare function publishToRelay(event: object): Promise<void>
   `orivon.net.*`, `orivon.fs.*` and `orivon.id.*` calls that acquire them.
 - `docs/architecture/capability-api.md`: the parent specification; section v0 surface names these
   five handle types, section Throughput records the backpressure question this document answers.
+- `src/contracts/bare.ts`: `BareWorker` and the rest of the provisional `orivon.bare` surface as TypeScript.
 - `docs/decisions/ADR-0008-handles-are-whatwg-streams.md`: why streams, not `EventEmitter`
   or raw `MessagePort`, and the alternatives rejected.
 - `docs/architecture/security-model.md`: T1, T10 (path confinement), T11/T11b (resource

@@ -45,6 +45,8 @@ export interface CapabilityGrantSummary {
    * or a named host the wildcard does not cover. Kept apart so a level that
    * drops the explanation (`./grant-level.ts`) can still say it. */
   readonly reach?: string
+  /** A warning no Web3 Score level softens (`./grant-level.ts`): a grant whose reach is the whole computer, not the breadth of a pattern. */
+  readonly keepsWarning?: true
 }
 
 /** The one glyph every warned row's `message` opens with (or, for a

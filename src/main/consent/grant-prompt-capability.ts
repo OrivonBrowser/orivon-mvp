@@ -8,6 +8,7 @@ import { cappedRows, describeConnectCapability, portsPhrase, WARNING_MARK } from
 import { describeEmbedGrant } from './grant-prompt-embed.js'
 import { describeDevicesGrant } from './grant-prompt-devices.js'
 import { describeMediaGrant } from './grant-prompt-media.js'
+import { BARE_WORKER_EXPLANATION, BARE_WORKER_ROW_SENTENCE } from './bare-worker-words.js'
 
 /**
  * ADR-0019's `web.context`. AT THE WARNING LEVEL A LISTEN/BIND GRANT CARRIES
@@ -169,6 +170,9 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)
+    case 'bare.worker':
+      // No score level softens it (`./grant-level.ts`): the program runs as the person, whoever the site is.
+      return { warning: true, message: `${WARNING_MARK}${BARE_WORKER_ROW_SENTENCE}`, explanation: BARE_WORKER_EXPLANATION, keepsWarning: true }
     case 'media.camera':
     case 'media.microphone':
     case 'media.screen':

@@ -12,6 +12,7 @@ import { loadChoices, loadOrderInUse, provingNodeRowOf, siteWorkersDropped, veri
 import { hasOwnPartition } from './app-session.js'
 import { addressAnswerersFor, addressProvedByFor, readsThroughNodeFor, unprovenAnswerFor } from '../permissions/address-answerers.js'
 import { createSiteInfoController } from '../permissions/site-info-controller.js'
+import { installedBareWorkerConsent } from '../consent/bare-worker-consent.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
@@ -93,7 +94,9 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     // The tunnel popover opened for a tab reads and sets the tab's own choice: the same call a test seam makes, so nothing else decides it.
     { choiceOf: (id) => { const record = tabs.record(id); const address = addressOfTab(tabs.getState(), id, openingAddressOf(tabs)); return record === undefined ? undefined : { choice: record.tunnelChoice, ...(address === undefined ? {} : { address }), ...(record.internalPage == null ? {} : { internal: true }) } }, set: (id, choice) => { tabs.setTunnelChoice(id, choice) } },
     // The Browser-wide panel moves the same three settings Settings does, and lists the tabs of every window that keep a choice of their own.
-    browserTunnels(services.settings, () => browserTunnelTabs(services.windows)))
+    browserTunnels(services.settings, () => browserTunnelTabs(services.windows)),
+    // The row of a Pear desktop app's program (`bare.worker`) is the consent's, read at the moment of use: the Bare worker subsystem installs it after the windows exist.
+    installedBareWorkerConsent)
 
   // The networks list is a panel inside this window rather than a second one -- ../networks/networks-panel.ts.
   // The card of an integration that does not work has a button into the Integrations page, at its Health view.

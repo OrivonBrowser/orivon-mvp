@@ -16,6 +16,7 @@ import type { CookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js
 import type { MirrorStatus } from '../route/proxy-mirror/mirror-status.js'
 import type { NameRelayStatus } from '../route/name-relay/relay-status.js'
 import type { StartupRecord } from '../startup/startup-marks.js'
+import type { BareWorkersReading } from '../bare/bare-report.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
@@ -273,6 +274,8 @@ export interface DiagnosticsFacts {
     readonly aiAgent: AgentReading
     /** The TLS listeners apps hold: port, scope, the certificate's subject and expiry, and the failed handshakes (`tlsListenerReadings`). */
     readonly tlsListeners: readonly TlsListenerReading[]
+    /** The Bare workers: which run (a listed key or a page on this computer, never an address), the runtime's pin state, the allow-list's state and the last refusals with their gate. */
+    readonly bareWorkers: BareWorkersReading
     readonly settings: Readonly<Record<string, string | boolean | number>>
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges

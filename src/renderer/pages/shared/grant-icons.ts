@@ -36,6 +36,12 @@ function monitorIcon (): SVGSVGElement {
   return el
 }
 
+function terminalIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(rect(3, 3, 18, 18, 2), path('m7 11 2-2-2-2', '2'), path('M11 13h4', '2'))
+  return el
+}
+
 function radioTowerIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.append(
@@ -213,6 +219,7 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   'integrations.list': databaseIcon,
   'install.id': fingerprintIcon,
   'devices.hid': usbIcon,
+  'bare.worker': terminalIcon,
   'media.camera': cameraIcon,
   'media.microphone': micIcon,
   'media.screen': screenShareIcon,
