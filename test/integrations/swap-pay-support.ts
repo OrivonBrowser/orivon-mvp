@@ -6,6 +6,10 @@ import type { Hex } from 'viem'
 import { expect } from 'vitest'
 import { waitConfirm } from '../support/confirm-support.js'
 import { BALANCE } from '../support/eth-rpc-fixture.js'
+import { ESPLORA_NAMES, startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraNames, WalletCoin } from '../support/esplora-fixture.js'
+import { serverIdentity } from '../support/integration-servers.js'
+import type { ServerIdentity } from '../support/integration-servers.js'
 import type { Reply, RpcCall } from '../support/eth-rpc-fixture.js'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -37,13 +41,25 @@ export function holdingTokens (call: RpcCall): Reply | undefined {
   return result === undefined ? undefined : { result }
 }
 
+/** The Bitcoin explorers under the node's own names, mining what is sent, with the identity a launch trusts them by. */
+export async function startExplorer (coins: readonly WalletCoin[]): Promise<{ identity: ServerIdentity, names: EsploraNames, close: () => Promise<void> }> {
+  const identity = serverIdentity([...ESPLORA_NAMES])
+  const names = await startEsploraNames({ coins, identity, mines: true })
+  return { identity, names, close: async () => { await names.close(); identity.close() } }
+}
+
 /** Installs what the fixture site offers, the question answered Add to browser. */
 export async function addSwapSite (app: ElectronApplication): Promise<void> {
   await app.evaluate((_, url) => { (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string) }, `${SWAP_ORIGIN}/`)
   const question = await waitQuestion(app, 90_000)
   await question.waitForSelector('.q:not(.arming)')
   await answerQuestion(app, 'Add to browser')
-  expect(await waitFor(async () => await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((each) => each.outcome === 'installed')), 90_000)).toBe(true)
+  let outcomes: Array<{ outcome: string }> = []
+  const installed = await waitFor(async () => {
+    outcomes = await app.evaluate(() => [...(globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes])
+    return outcomes.length > 0
+  }, 90_000)
+  expect(installed && outcomes[0]?.outcome === 'installed', `the site was not added: ${JSON.stringify(outcomes)}`).toBe(true)
 }
 
 /** The page asks to be paid `request`, the site allowed the first time, and the sheet once it is drawn. */
