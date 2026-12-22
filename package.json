@@ -66,7 +66,7 @@
     "@libp2p/crypto": "^5.1.23",
     "@mozilla/readability": "0.6.0",
     "@noble/hashes": "^2.4.0",
-    "@orivon/shim": "git+ssh://git@github.com/OrivonBrowser/orivon-shim.git#ae071936a1a7b60854b342c25c4e2d63158a8f60",
+    "@orivon/shim": "git+ssh://git@github.com/OrivonBrowser/orivon-shim.git#9d15c1bf7c20f8ec7e3cacd5b6380fb2a77a528e",
     "@playwright/test": "^1.62.1",
     "@sqlite.org/sqlite-wasm": "3.53.4-build1",
     "@swc/core": "^1.13.0",
