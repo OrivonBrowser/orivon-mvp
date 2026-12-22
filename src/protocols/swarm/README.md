@@ -112,11 +112,22 @@ finds a newer one and one, with a reason and no address, when it fails.
 spelling is a CIDv1 of codec swarm-manifest over keccak-256 ([`reference.ts`](reference.ts)), 61
 characters; the resolver refuses any other spelling so that one site has one origin.
 
-**The newest feed update is found over `/chunks`.** A node need not serve `/feeds`. The search
-starts at the highest index seen before (or an endpoint's `/feeds` answer, which is only a guess to
-verify), doubles forward until an index has no chunk, then halves the gap; the probes are bounded.
-The floor, the index after it and the `/feeds` guess are asked at once, so a feed with no new
-update costs one round trip.
+**The newest feed update is found over `/chunks`.** A node need not serve `/feeds`
+([`feed-search.ts`](feed-search.ts)). The highest index seen before, the floor, is asked together
+with the index after it, so a feed with no new update costs one round trip. When the index after the
+floor has an update, the doubling steps up to 255 past the floor are asked together (past them, the
+next seven), then the gap below the first step with none is closed three at a time. A request is
+cancelled as soon as another answer makes it pointless: an update makes every lower index so, and a
+missing one every higher. An endpoint's `/feeds` answer is one more index to ask, never waited for
+while there is an update in hand. The probes are bounded, and past half of them only one is asked at
+a time.
+Only a "not found" from every endpoint is an index with no update. An index with no answer is asked
+once more while it can still change the result, and dropped once a higher update makes it
+pointless; the search ends only at an update whose next index was answered "not found", and is
+`unavailable` otherwise. An update found above a missing index wins, since an old update can be gone
+from the network. Each update found is recorded as the new floor at once, so a search that is cut
+goes on from there; the look made beside a kept update records only the newest it finds, so that a
+cut look does not take the kept one away.
 Freshness is not provable: an endpoint can hide the newest update, and the persisted floor only
 stops a rollback.
 
