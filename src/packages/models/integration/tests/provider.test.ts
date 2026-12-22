@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest'
+import { ASK, context, fakePlan, fakeSecrets, model, read, rig } from './support.js'
+
+const call = async (r: ReturnType<typeof rig>, request: object = ASK, over: Parameters<typeof context>[0] = {}) => await read(r.provider.respond?.(context(over), request))
+const models = async (r: ReturnType<typeof rig>) => await r.provider.models?.(context()) as Array<{ id: string, known?: object }>
+const ran = (r: ReturnType<typeof rig>): string[] => r.engine.calls.map((each) => each.connection.id)
+
+describe('the list of models', () => {
+  it('lists every model of the connections that are on, once, with the maker\'s id where the engine knows it', async () => {
+    const r = rig()
+    await r.add({ models: [model('small')] })
+    await r.local()
+    const off = await r.add({ models: [model('secret')] })
+    r.store.change(off, { on: false })
+    const list = await models(r)
+    expect(list.map((each) => each.id)).toEqual(['small', 'large'])
+    expect(list[1]).toMatchObject({ known: { id: 'maker/large', name: 'Large' } })
+    expect(list[0]).not.toHaveProperty('known')
+  })
+
+  it('is unavailable with no connection, or only one whose key or sign-in is missing', async () => {
+    const plan = fakePlan()
+    const r = rig({ plan })
+    await expect(models(r)).rejects.toThrow()
+    const hosted = await r.add()
+    r.keys.remove(hosted)
+    plan.signedOut.add(await r.plan())
+    await expect(models(r)).rejects.toThrow()
+  })
+})
+
+describe('a call', () => {
+  it('is answered by the first connection in the person\'s order with its key read for that call, and counted', async () => {
+    const r = rig()
+    const first = await r.add()
+    await r.local()
+    const answer = await call(r)
+    expect(answer.items).toEqual([{ type: 'text', text: 'Hello' }])
+    expect(answer.final?.stopReason).toBe('end')
+    expect(ran(r)).toEqual([first])
+    expect(r.engine.calls[0]).toMatchObject({ apiKey: `sk-key-of-${first}`, caller: 'site-a', model: { id: 'small' } })
+    expect(r.usage.today(first)).toMatchObject({ calls: 1, inputTokens: 10, outputTokens: 4, outcomes: { end: 1 } })
+  })
+
+  it('gives a server of this computer a stand-in key', async () => {
+    const r = rig()
+    await r.local()
+    await call(r)
+    expect(r.engine.calls[0]?.apiKey).toBe('orivon-local')
+  })
+
+  it('runs the model named, else the one chosen while it is listed, else the first', async () => {
+    const r = rig()
+    const id = await r.add()
+    r.store.setChoice(id, { model: 'large', effort: 'high' })
+    await call(r)
+    await call(r, { ...ASK, model: 'small' })
+    r.store.setChoice(id, { model: 'gone' })
+    await call(r)
+    expect(r.engine.calls.map((each) => each.model.id)).toEqual(['large', 'small', 'small'])
+    expect(r.engine.calls[0]?.effort).toBe('high')
+    expect(r.engine.calls[1]).not.toHaveProperty('effort')
+  })
+
+  it('passes over a connection that does not list the model, and is unavailable when none does', async () => {
+    const r = rig()
+    await r.add({ models: [model('small')] })
+    const second = await r.local()
+    await call(r, { ...ASK, model: 'large' })
+    expect(ran(r)).toEqual([second])
+    const none = await call(r, { ...ASK, model: 'nope' })
+    expect(none.error).toBeDefined()
+    expect(none.error?.code).toBeUndefined()
+  })
+
+  it('moves to the next connection when one fails before its first item, and not after', async () => {
+    const r = rig()
+    const first = await r.add()
+    const second = await r.local()
+    r.engine.answers.set(first, 'connection')
+    expect((await call(r)).final?.stopReason).toBe('end')
+    expect(ran(r)).toEqual([first, second])
+    expect(r.health.stateOf(first)).toBe('failing')
+    expect(r.usage.today(first).outcomes).toEqual({ connection: 1 })
+    r.engine.calls.length = 0
+    r.engine.answers.set(first, 'fails-after-item')
+    const broken = await call(r)
+    expect(broken.error).toBeDefined()
+    expect(ran(r)).toEqual([first])
+  })
+
+  it('refuses a request that breaks the rules, or one the model cannot take, as invalid and asks nothing', async () => {
+    const r = rig()
+    await r.add()
+    expect((await call(r, { input: [] })).error?.code).toBe('invalid')
+    expect((await call(r, { input: [{ role: 'user', parts: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array([1]) }] }] })).error?.code).toBe('invalid')
+    expect(r.engine.calls).toEqual([])
+  })
+
+  it('ends cancelled when the router withdraws it', async () => {
+    const r = rig()
+    const id = await r.add()
+    const stop = new AbortController()
+    stop.abort()
+    r.engine.answers.set(id, 'connection')
+    const answer = await call(r, ASK, { signal: stop.signal })
+    expect(answer.final?.stopReason).toBe('cancelled')
+    expect(r.health.stateOf(id)).toBe('connected')
+  })
+
+  it('arms no timer for a call with no deadline', async () => {
+    const r = rig()
+    await r.add()
+    expect((await call(r, ASK, { deadlineAt: Number.POSITIVE_INFINITY })).final?.stopReason).toBe('end')
+  })
+})
+
+describe('who pays', () => {
+  const planned = async () => {
+    const r = rig({ plan: fakePlan() })
+    const plan = await r.plan()
+    const metered = await r.add()
+    return { r, plan, metered }
+  }
+
+  it('does not go from a plan that missed to a connection paid per request, and ends limit with no words about the service', async () => {
+    const { r, plan } = await planned()
+    r.engine.answers.set(plan, 'usage-limit')
+    const answer = await call(r)
+    expect(answer.error?.code).toBe('limit')
+    expect(answer.error?.message).not.toMatch(/plan.*spent|ChatGPT|api\./)
+    expect(ran(r)).toEqual([plan])
+  })
+
+  it('goes on to a connection paid per request when the person turned that on', async () => {
+    const { r, plan, metered } = await planned()
+    r.store.setPaid(true)
+    r.engine.answers.set(plan, 'usage-limit')
+    expect((await call(r)).final?.stopReason).toBe('end')
+    expect(ran(r)).toEqual([plan, metered])
+  })
+
+  it('still asks a connection that costs nothing, and only then ends limit', async () => {
+    const { r, plan } = await planned()
+    const local = await r.local()
+    r.engine.answers.set(plan, 'usage-limit')
+    expect((await call(r)).final?.stopReason).toBe('end')
+    expect(ran(r)).toEqual([plan, local])
+    r.engine.answers.set(local, 'connection')
+    expect((await call(r)).error?.code).toBe('limit')
+  })
+
+  it('leaves a spent plan alone until it is due, and still ends limit', async () => {
+    const { r, plan } = await planned()
+    r.engine.answers.set(plan, 'usage-limit')
+    await call(r)
+    r.engine.calls.length = 0
+    expect((await call(r)).error?.code).toBe('limit')
+    expect(ran(r)).toEqual([])
+    r.advance(11 * 60_000)
+    await call(r)
+    expect(ran(r)).toEqual([plan])
+  })
+
+  it('counts a plan that does not list the model as not tried: the answer is another connection\'s, or unavailable', async () => {
+    const { r, metered } = await planned()
+    await call(r, { ...ASK, model: 'large' })
+    expect(ran(r)).toEqual([metered])
+  })
+
+  it('asks a connection paid per request that comes first, whatever the switch', async () => {
+    const { r, metered } = await planned()
+    r.store.move(metered, 'up')
+    await call(r)
+    expect(ran(r)).toEqual([metered])
+  })
+})
+
+describe('where a key is', () => {
+  it('is kept sealed, opened for the call, and in memory only where nothing can be sealed', async () => {
+    const r = rig()
+    const id = await r.add()
+    expect([...r.kept.held.values()].join()).not.toContain(`sk-key-of-${id}`)
+    const open = rig({ secrets: fakeSecrets(false) })
+    const second = await open.add()
+    expect([...open.kept.held.keys()]).not.toContain(`key:${second}`)
+    await call(open)
+    expect(open.engine.calls[0]?.apiKey).toBe(`sk-key-of-${second}`)
+  })
+})

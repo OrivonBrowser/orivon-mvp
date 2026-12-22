@@ -1,0 +1,138 @@
+import { describe, expect, it, vi } from 'vitest'
+import { REFRESH_MS, RETRY_MS } from '../service.js'
+import { fakePlan, fakeSecrets, model, rig } from './support.js'
+
+const KEY = 'sk-service-key-0123456789'
+const HOSTED = { kind: 'openai', name: 'My service', key: KEY } as const
+const HOME = { kind: 'ollama', name: 'Home server' } as const
+
+describe('adding a connection', () => {
+  it('checks the service with its model list, then keeps the description and the sealed key', async () => {
+    const r = rig()
+    expect(await r.service.add(HOSTED)).toEqual({ ok: true })
+    expect(r.engine.listed).toEqual([{ key: KEY, baseUrl: 'https://api.openai.com/v1' }])
+    const [kept] = r.store.list()
+    expect(kept).toMatchObject({ kind: 'openai', billing: 'per-request', models: [expect.objectContaining({ id: 'small' }), expect.anything()] })
+    expect([...r.kept.held.values()].join()).not.toContain(KEY)
+    expect(await r.keys.get(kept?.id as string)).toBe(KEY)
+  })
+
+  it('asks a hosted service for a key and a server of this computer for none', async () => {
+    const r = rig()
+    expect(await r.service.add({ kind: 'openai', name: 'x' })).toMatchObject({ reason: 'no-key' })
+    expect(await r.service.add(HOME)).toEqual({ ok: true })
+    expect(r.store.list()).toEqual([expect.objectContaining({ billing: 'none' })])
+  })
+
+  it('refuses a plan\'s sign-in token for Anthropic before any request, a server that is not on this computer or a home network, and a sign-in kind', async () => {
+    const r = rig()
+    expect(await r.service.add({ kind: 'anthropic', name: 'x', key: 'sk-ant-oat01-abc' })).toMatchObject({ reason: 'bad-key' })
+    expect(await r.service.add({ kind: 'openai-compatible', name: 'x', key: KEY, baseUrl: 'https://api.example.test/v1' })).toMatchObject({ reason: 'not-local' })
+    expect(await r.service.add({ kind: 'chatgpt-plan', name: 'x' })).toMatchObject({ reason: 'invalid' })
+    expect(await r.service.add({ ...HOSTED, name: '  ' })).toMatchObject({ reason: 'invalid' })
+    expect(r.engine.listed).toEqual([])
+  })
+
+  it('keeps nothing when the service does not answer the check or the key cannot be kept', async () => {
+    const r = rig()
+    r.engine.listing = { ok: false, failure: 'auth' }
+    expect(await r.service.add(HOSTED)).toMatchObject({ reason: 'check-failed', words: r.engine.failureWords.auth })
+    const broken = rig({ secrets: { ...fakeSecrets(), encrypt: async () => { throw new Error('no keyring') } } })
+    expect(await broken.service.add(HOSTED)).toMatchObject({ reason: 'not-kept' })
+    expect([r.store.list(), broken.store.list()]).toEqual([[], []])
+  })
+})
+
+describe('removing a connection', () => {
+  it('takes the key, the description, the health and the usage with it, and revokes a plan first', async () => {
+    const plan = fakePlan()
+    const r = rig({ plan })
+    const id = await r.add()
+    r.health.failed(id, 'auth')
+    r.usage.record(id, 'end', { inputTokens: 1, outputTokens: 1 })
+    expect(await r.service.remove(id)).toEqual({ ok: true })
+    expect([...r.kept.held.keys()]).not.toContain(`key:${id}`)
+    expect(r.health.stateOf(id)).toBe('connected')
+    expect(r.usage.total(id).calls).toBe(0)
+    const planned = await r.plan()
+    await r.service.remove(planned)
+    expect(plan.revoked).toEqual([planned])
+    expect(await r.service.remove('model-ffffffffffff')).toMatchObject({ reason: 'unknown-connection' })
+  })
+})
+
+describe('the choice', () => {
+  it('keeps what the connection lists and the model takes, and refuses what it does not', async () => {
+    const r = rig()
+    const id = await r.add()
+    expect(await r.service.choose(id, { model: 'large', effort: 'high' })).toEqual({ ok: true })
+    expect(await r.service.choose(id, { model: 'nope' })).toMatchObject({ reason: 'unknown-model' })
+    expect(await r.service.choose(id, { model: 'small', effort: 'high' })).toMatchObject({ reason: 'no-effort' })
+    expect(r.store.get(id)).toMatchObject({ model: 'large', effort: 'high' })
+  })
+})
+
+describe('keeping the lists of models current', () => {
+  it('asks again only when a list is old, not soon after a failure, and keeps the old list then', async () => {
+    const r = rig()
+    const id = await r.add()
+    await r.service.refreshDue()
+    expect(r.engine.listed).toHaveLength(0)
+    r.advance(REFRESH_MS)
+    r.engine.listing = { ok: false, failure: 'connection' }
+    await r.service.refreshDue()
+    await r.service.refreshDue()
+    expect(r.engine.listed).toHaveLength(1)
+    expect(r.health.stateOf(id)).toBe('connected')
+    expect(r.store.get(id)?.models).toHaveLength(2)
+    r.advance(RETRY_MS)
+    r.engine.listing = { ok: true, models: [model('new')] }
+    await r.service.refreshDue()
+    expect(r.store.get(id)?.models.map((each) => each.id)).toEqual(['new'])
+  })
+
+  it('says a key the service now refuses, and does not call a spent plan answered because a list was read', async () => {
+    const r = rig()
+    const id = await r.add()
+    r.engine.listing = { ok: false, failure: 'auth' }
+    expect(await r.service.check(id)).toMatchObject({ reason: 'check-failed' })
+    expect(r.health.stateOf(id)).toBe('needs-sign-in')
+    r.health.failed(id, 'usage-limit')
+    r.engine.listing = { ok: true, models: [model('small')] }
+    await r.service.check(id)
+    expect(r.health.stateOf(id)).toBe('usage-limit')
+  })
+})
+
+describe('the plan\'s sign-in', () => {
+  it('shows the address, then makes one connection, and refuses the same account twice', async () => {
+    const r = rig({ plan: fakePlan() })
+    await r.service.signIn(undefined)
+    await vi.waitFor(() => { expect(r.service.signInState()).toEqual({ status: 'done' }) })
+    expect(r.store.list()).toEqual([expect.objectContaining({ kind: 'chatgpt-plan', billing: 'subscription' })])
+    await r.service.signIn(undefined)
+    await vi.waitFor(() => { expect(r.service.signInState()).toMatchObject({ status: 'failed' }) })
+    expect(r.store.list()).toHaveLength(1)
+  })
+
+  it('never replaces one account\'s sign-in with another\'s, and keeps nothing it could not keep', async () => {
+    const plan = fakePlan({ subjectOf: async () => 'someone else' })
+    const r = rig({ plan })
+    const id = await r.plan()
+    await r.service.signIn(id)
+    await vi.waitFor(() => { expect(r.service.signInState()).toMatchObject({ status: 'failed' }) })
+    const unkept = rig({ plan: fakePlan({ keep: async () => false }) })
+    await unkept.service.signIn(undefined)
+    await vi.waitFor(() => { expect(unkept.service.signInState()).toMatchObject({ status: 'failed' }) })
+    expect(unkept.store.list()).toEqual([])
+  })
+
+  it('answers with the address while it waits, and can be given up', async () => {
+    const r = rig({ plan: fakePlan({ signIn: async (_client, show, signal) => { show('https://auth.example/a'); await new Promise((resolve) => { signal.addEventListener('abort', resolve) }); return { ok: false, words: 'closed' } } }) })
+    await r.service.signIn(undefined)
+    expect(r.service.signInState()).toEqual({ status: 'waiting', url: 'https://auth.example/a' })
+    expect(await r.service.signIn(undefined)).toMatchObject({ reason: 'busy' })
+    r.service.cancelSignIn()
+    await vi.waitFor(() => { expect(r.service.signInState()).toEqual({ status: 'none' }) })
+  })
+})

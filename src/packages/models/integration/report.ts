@@ -27,9 +27,11 @@ export function factsOf (deps: ViewDeps & { readonly connections: readonly Model
     facts[`${prefix}calls`] = word(Object.entries(used.outcomes).map(([outcome, count]) => `${outcome}.${String(count)}`).join('_') || 'none')
     facts[`${prefix}tokens`] = `${String(used.inputTokens)}.${String(used.outputTokens)}`
     facts[`${prefix}choice`] = word(choiceStatusOf(connection.models, connection))
-    // The signed thinking kept for the connection, as conversations and turns: what tells a call that could carry it from one that could not.
-    const { conversations, turns } = deps.engine.thinkingHeld(connection.id)
-    if (turns > 0 && Object.keys(facts).length < MAX_FACTS) facts[`${prefix}thinking`] = `${String(conversations)}.${String(turns)}`
   })
+  // The signed thinking kept for a connection, as conversations and turns, after every connection's own facts: what tells a call that could carry it from one that could not.
+  for (const [at, connection] of deps.connections.entries()) {
+    const { conversations, turns } = deps.engine.thinkingHeld(connection.id)
+    if (turns > 0 && Object.keys(facts).length < MAX_FACTS) facts[`c${String(at + 1)}.thinking`] = `${String(conversations)}.${String(turns)}`
+  }
   return facts
 }
