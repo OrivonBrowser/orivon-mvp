@@ -24,6 +24,10 @@ const holds: Hold[] = []
  * A hold that fails counts as settled. One line says, for each hold pages waited for, how long. A hold asked for after `openWebContent` was called holds nothing.
  */
 export function holdWebContent (what: string, until: Promise<unknown>, boundMs: number): void {
+  if (opening) {
+    console.warn(`[startup] a hold asked for after web pages were let in holds nothing: ${what}`)
+    return
+  }
   const hold: Hold = { what, boundMs, done: false, settled: until.then(() => { hold.done = true }, () => { hold.done = true }) }
   holds.push(hold)
 }

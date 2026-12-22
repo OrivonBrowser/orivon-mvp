@@ -182,4 +182,14 @@ describe('web content gate: holds', () => {
     expect(log).not.toHaveBeenCalled()
     log.mockRestore()
   })
+
+  it('says which hold was asked for after web pages were let in, and holds nothing for it', async () => {
+    const { holdWebContent, isWebContentReady, openWebContent } = await load()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    openWebContent()
+    holdWebContent('a late one', new Promise<never>(() => {}), 10_000)
+    expect(isWebContentReady()).toBe(true)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('holds nothing: a late one'))
+    warn.mockRestore()
+  })
 })
