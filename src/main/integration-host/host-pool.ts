@@ -9,6 +9,7 @@ import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
+import { createStartHold } from './start-hold.js'
 import { HostSupervisor } from './host-process.js'
 import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
 import { hostLabel } from './host-label.js'
@@ -139,6 +140,8 @@ export interface HostPool {
    * Resolves when the document is up and holds its channel.
    */
   acquire: (principal: Principal, resolve: () => HostSpec | null, route?: TunnelKind, whyNone?: () => string | undefined) => Promise<AcquireResult>
+  /** Every `acquire` asked from now on waits for `until`, however long it takes, and is refused when it rejects; `what` names it in the log. */
+  holdStarts: (until: Promise<unknown>, what: string) => void
   /** Marks the host as just used, for the order hosts are put to sleep in. */
   touch: (principal: Principal, route?: TunnelKind) => void
   /**
@@ -252,6 +255,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   /** What a line of the log calls a host: its principal as `named` writes it, and the route when it is an instance on one. */
   const nameOf = (entry: Entry): string => entry.spec.route === undefined ? named(entry.spec.principal) : `${named(entry.spec.principal)} on ${entry.spec.route}`
   const { refuse, tellNotStarted, noSpec } = createRefusalLog(deps.log, named)
+  const startHold = createStartHold({ log: deps.log, now })
 
   const holdsView = (entry: Entry): boolean => entry.adapter !== undefined && !entry.adapter.exited
   const wantsToRun = (entry: Entry): boolean => entry.supervisor.processInfo() !== undefined || entry.supervisor.restarting
@@ -455,7 +459,9 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   }, MEMORY_CHECK_MS)
 
   return {
-    acquire: async (principal, resolve, route, whyNone) => await inTurn(async () => await acquireNow(principal, resolve, route, whyNone)),
+    // A hold is waited for outside the pool's turn, so a held start keeps no sleep, end or memory check waiting.
+    acquire: async (principal, resolve, route, whyNone) => await startHold.after(async () => await inTurn(async () => await acquireNow(principal, resolve, route, whyNone)), (why) => refuse(principal, 'unknown', why)),
+    holdStarts: startHold.hold,
     touch: (principal, route) => {
       const entry = entries.get(hostIdOf(principal, route))
       if (entry !== undefined) entry.lastUsed = now()

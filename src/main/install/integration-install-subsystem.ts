@@ -1,6 +1,6 @@
 // Publishes ctx.integrationInstall: the install of the integrations a site offers, closed over this process's one loader,
 // broker, standards and registry of integrations, with the site's files held in a store of their own. Puts back, at each
-// start, the standards the installed integrations define. Kept apart from the runner, which stays free of Electron, as
+// start and beside the first window, what the installed integrations had (`put-back-installed.ts`). Kept apart from the runner, which stays free of Electron, as
 // app-install-subsystem.ts is from app-install.ts.
 //
 // Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem (and librariesSubsystem, which sits above the loader).
@@ -21,8 +21,9 @@ import { createIntegrationInstall } from '../integrations/integration-install.js
 import { forgetPrincipalFiles } from '../integrations/principal-files.js'
 import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
-import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
-import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
+import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
+import { holdWebContent } from '../startup/web-ready.js'
+import { installedOrigins, putBackHeldForTest, putBackInstalled } from './put-back-installed.js'
 import { createTurns } from '../integrations/turns.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
 import { addedPackagesOf, addsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf } from '../preinstalled/listed.js'
@@ -49,7 +50,6 @@ import { createUpdateKept } from '../integrations/update-kept.js'
 import type { UpdateExtras } from '../integrations/integration-updates.js'
 import { publishUnpacked } from '../unpacked/registry-unpacked.js'
 import { createUnpackedInstall } from '../unpacked/unpacked-install.js'
-import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../newtab/widget-entries.js'
 import { publishIntegrationInstall, publishPreinstalledAdds } from '../registry.js'
 import type { Subsystem } from '../registry.js'
@@ -85,6 +85,11 @@ export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/prefe
 const FIRST_LOOK_MS = 60_000
 
 const CONNECTION_WAIT_MS = 3_000
+
+/** The longest web pages wait for the installed integrations to be put back; a host's start waits for it without a bound. Provisional. */
+export const PUT_BACK_WEB_WAIT_MS = 20_000
+
+const PUT_BACK_WHAT = 'the installed integrations to be put back'
 
 /** Told at the quit, so a pre-install try the quit ends is put back as it stood and is not one of the starts the browser cut short (`../preinstalled/launch.ts`). */
 const preinstallQuit = createQuitNotice()
@@ -205,20 +210,29 @@ export const integrationInstallSubsystem: Subsystem = {
     const unpacked = ctx.privateSession
       ? undefined
       : createUnpackedInstall({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, updates: updateExtras, remove: async (id) => await install.remove(id) })
-    // An update cut short by a crash leaves the files of one version beside the records of another: the records win, before anything reads the files.
-    for (const origin of new Set(integrations.grants.list().map((grant) => grant.origin))) {
-      await bundles.settle(origin).catch((error: unknown) => { say(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
+    // What the installed integrations had is put back beside the first window, which needs none of it: a turn of its own, so every install, removal, update and pass queues behind it.
+    // Whatever reads it before then waits: a host's start, web pages, the Settings pages that list integrations (`putBack`) and the first pass below.
+    const putting = turns(async () => {
+      await putBackHeldForTest()
+      await putBackInstalled({ integrations, bundles, standards, broker, hosts: () => ctx.integrationHost, say })
+    })
+    // A host started before its grants are back would run with none, so a start waits however long it takes, and is refused when putting them back failed.
+    ctx.integrationHost?.holdStarts(putting, PUT_BACK_WHAT)
+    holdWebContent(PUT_BACK_WHAT, putting, PUT_BACK_WEB_WAIT_MS)
+    const putBack = putting.catch((error: unknown) => {
+      console.error('[integrations] the installed integrations were not put back, so no host of one starts in this run:', error)
+      noteProblem({ area: 'integration', summary: 'The integrations you installed could not be restored at this start, so none of them runs until the next one.', code: 'put-back-failed', detail: failureDetail(error) ?? 'unknown failure' })
+    })
+    // The files no record names are removed once the window is up, in a turn of their own.
+    const prune = async (): Promise<void> => {
+      await putBack
+      if (installedOrigins(integrations).length === 0) return
+      await settledWithin(whenMarked('windowShown'), PACKETS_WINDOW_WAIT_MS)
+      await turns(async () => {
+        for (const origin of installedOrigins(integrations)) await bundles.prune(origin).catch((error: unknown) => { say(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
+      })
     }
-    await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
-    // A rule this version holds that the one an integration was installed under did not takes the use away before its grants are restored: the reason goes to the log and a report, the row and its data stay.
-    const rules = { integrations, standards: { view: standards.view, providers: standards.providers }, use: broker.use, refuseStarts: (principal: string, why: string) => { ctx.integrationHost?.refuseStarts(principal as Principal, why) },
-      // The host of an integration a group of which was not saved as taken, with its row on, or that could not be judged, is ended during the run; the hold of `refuseStarts` was taken first and keeps it from starting again.
-      endHost: (principal: string) => { ctx.integrationHost?.end(principal as Principal).catch((error: unknown) => { say(`[integrations] the host of ${principal} was not ended after a rule of this version was held to it: ${String(error)}`) }) } }
-    const { notRegistered } = recheckInstalledRules(rules)
-    // A standard installed or removed while Orivon runs changes what the rules read, so every integration is held to them again once the change settles.
-    recheckWhenStandardsChange({ ...rules, notRegistered, onChange: (listener) => standards.registry.onChange(listener), whenFree: (run) => { standards.registry.whenFree(run) } })
-    // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
-    await registerInstalledPrincipals({ integrations, broker, skip: notRegistered })
+    prune().catch((error: unknown) => { say(`[integrations] the earlier files of the integrations were not cleared: ${String(error)}`) })
     // The packages the build carries are added through the install every added integration takes, once the first window is shown (`firstPass` below): the window waits for none of it,
     // and web pages wait for the pass (`../startup/web-ready.ts`). One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below).
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
@@ -272,6 +286,8 @@ export const integrationInstallSubsystem: Subsystem = {
     const toAdd = !ctx.privateSession && anyMayBeTried(ctx.app.getPath('userData'), listed.packets)
     const addPackets = async (): Promise<readonly PreinstallResult[]> => {
       if (toAdd && !await settledWithin(whenMarked('windowShown'), PACKETS_WINDOW_WAIT_MS)) console.log(`[preinstalled] no window was shown within ${String(PACKETS_WINDOW_WAIT_MS)} ms: the packages this browser carries are added without one`)
+      // The pass, and what follows it, reads the registry and the standards as they are once what was installed is back.
+      await putBack
       markStartup('packetsStart')
       let results: readonly PreinstallResult[] = []
       try {
@@ -293,10 +309,11 @@ export const integrationInstallSubsystem: Subsystem = {
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
     const declarations = (await reading).declarations
     const firstPass = addPackets()
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, resolverRows, rowCarries: rowCarriesOf(), firstPass })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, resolverRows, rowCarries: rowCarriesOf(), firstPass, putBack })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
-    await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })
+    // Nothing is released when putting back failed: what the rows and records say is then in doubt.
+    putting.then(async () => { await install.releaseLeftovers() }, () => {}).catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })
     // The sites the integrations came from are looked at whether or not a tab of theirs is open: a name can move or change hands at any time.
     const { updates } = install
     if (updates !== undefined) {

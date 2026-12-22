@@ -36,7 +36,7 @@ vi.mock('../../browsing/score-provider-client.js', () => ({ netFetchJson: vi.fn(
 vi.mock('../../consent/ask-caller.js', () => ({ askCaller: vi.fn() }))
 vi.mock('../../integration-host/installed-host-spec.js', () => ({ addedLibraries: vi.fn() }))
 vi.mock('../../integration-host/node-hosting.js', () => ({ createNodeHosting: vi.fn(() => ({})) }))
-vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {} })) }))
+vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {}, prune: async () => {} })) }))
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
 vi.mock('../../preinstalled/listed.js', () => ({
   listedSites: () => built.listed,
@@ -48,7 +48,7 @@ vi.mock('../../preinstalled/listed.js', () => ({
 }))
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../preinstalled/carried-block.js', () => ({ completeCarried: vi.fn(() => []) }))
-vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
+vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored'); return [] }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedProvidersOf: vi.fn(() => ({ hub: 'the hub of the standards' })) }))
 vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierCodePartition: vi.fn(), verifierSiteId: vi.fn(), hostedSiteIds: { owed: vi.fn(() => []), settled: vi.fn(), onEnded: vi.fn(), released: vi.fn(), endOwn: vi.fn() }, verifierStore: vi.fn(), idleHost: vi.fn() }))
@@ -73,7 +73,7 @@ vi.mock('../../integrations/integration-install.js', () => ({
 
 const { integrationInstallSubsystem } = await import('../integration-install-subsystem.js')
 const { PENDING_RESOLVERS } = await import('../../verifier/pending-resolvers.js')
-const { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
+const { createSubsystemContext, publishBroker, publishIntegrationHost, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
 const { RELEASES_OWED_FILE } = await import('../../integrations/releases-owed.js')
 const { unpackedSlot } = await import('../../unpacked/registry-unpacked.js')
 const { startUpdateWatch } = await import('../update-watch.js')
@@ -105,6 +105,13 @@ function started (privateSession: boolean, installed: { rows?: unknown[], regist
   return { ctx, userData }
 }
 
+/** Runs the hook and waits for what it starts beside the window: the installed integrations put back, and what follows them in the same tick. */
+async function putBackWith (ctx: ReturnType<typeof createSubsystemContext>): Promise<void> {
+  await integrationInstallSubsystem.afterReady?.(ctx)
+  await ctx.integrationInstall?.putBack
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 describe('the integration install subsystem', () => {
   it('puts the standards back, writes no grant of its own at a start, and asks the install to release what sites are owed once it is published, and never before', async () => {
     const { ctx } = started(false)
@@ -114,7 +121,7 @@ describe('the integration install subsystem', () => {
       built.deps = deps
       return { releaseLeftovers: async () => { publishedAtRelease.push(ctx.integrationInstall !== undefined); built.calls.push('leftovers released'); return [] } }
     }) as never)
-    await integrationInstallSubsystem.afterReady?.(ctx)
+    await putBackWith(ctx)
     expect(built.calls).toEqual(['standards restored', 'leftovers released'])
     expect(publishedAtRelease).toEqual([true])
     // A standard installed or removed during the run has the rules read again: the start listens to the registry once.
@@ -123,12 +130,12 @@ describe('the integration install subsystem', () => {
 
   it.each([[true, false], [false, true]])('says the files of a site that were not settled with its address only outside a private session (private %s)', async (privateSession, named) => {
     const { createIntegrationBundles } = await import('../../integrations/integration-bundles.js')
-    vi.mocked(createIntegrationBundles).mockReturnValueOnce({ settle: async () => { throw new Error('https://site.example/files was unreachable') } } as never)
+    vi.mocked(createIntegrationBundles).mockReturnValueOnce({ settle: async () => { throw new Error('https://site.example/files was unreachable') }, prune: async () => {} } as never)
     const warned: string[] = []
     vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => { warned.push(parts.map(String).join(' ')) })
     try {
       const { ctx } = started(privateSession, { grants: [{ origin: 'https://site.example' }] })
-      await integrationInstallSubsystem.afterReady?.(ctx)
+      await putBackWith(ctx)
     } finally {
       vi.restoreAllMocks()
     }
@@ -156,7 +163,7 @@ describe('the integration install subsystem', () => {
       { id: 'builtin:two', principal: 'builtin:two', origin: 'https://site.example', builtIn: true, declaration }
     ]
     const { ctx } = started(false, { rows, registerApp })
-    await integrationInstallSubsystem.afterReady?.(ctx)
+    await putBackWith(ctx)
     expect(registerApp).toHaveBeenCalledTimes(1)
     expect(registerApp).toHaveBeenCalledWith('https://site.example#one', expect.objectContaining({ id: 'one', version: '1.2.3', capabilities: declaration.capabilities }))
     expect(built.calls).toEqual(['standards restored', 'principal registered', 'leftovers released'])
@@ -481,5 +488,126 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(private_.ctx)
     expect(unpackedSlot.get(normal.ctx)?.folders()).toEqual([])
     expect(unpackedSlot.get(private_.ctx)).toBeUndefined()
+  })
+})
+
+// The first window needs nothing of what the installed integrations had, so the hook settles while that is still being put back, and what reads it waits.
+describe('the installed integrations are put back beside the first window', () => {
+  const site = 'https://site.example'
+  const declaration = { id: 'one', name: 'One', capabilities: { net: { https: { connect: ['a.example:443'] } } } }
+  const row = { id: `${site}#one`, principal: `${site}#one`, origin: site, builtIn: false, declaration }
+  const never = async (): Promise<never> => await new Promise<never>(() => {})
+  const settledSoon = async (promise: Promise<unknown>): Promise<boolean> => await Promise.race([promise.then(() => true), new Promise<boolean>((resolve) => { setTimeout(() => { resolve(false) }, 20) })])
+  // A put-back that never ends must not be awaited by the file's clean-up.
+  const forget = (ctx: ReturnType<typeof createSubsystemContext>): void => { startedContexts.splice(startedContexts.indexOf(ctx), 1) }
+  const hosts = () => {
+    const held: Array<{ until: Promise<unknown>, what: string }> = []
+    return { held, holdStarts: (until: Promise<unknown>, what: string) => { held.push({ until, what }) }, refuseStarts: vi.fn(), end: vi.fn(async () => {}) }
+  }
+
+  async function held (ctx: ReturnType<typeof createSubsystemContext>): Promise<void> {
+    const host = hosts()
+    publishIntegrationHost(ctx, host as never)
+    expect(await settledSoon(Promise.resolve(integrationInstallSubsystem.afterReady?.(ctx)))).toBe(true)
+    forget(ctx)
+    expect(ctx.integrationInstall).toBeDefined()
+    expect(host.held.map((each) => each.what)).toEqual(['the installed integrations to be put back'])
+    expect(await settledSoon(host.held[0]!.until)).toBe(false)
+    expect(await settledSoon(ctx.integrationInstall!.putBack!)).toBe(false)
+    expect(await settledSoon(ctx.integrationInstall!.firstPass!)).toBe(false)
+    expect(built.calls).not.toContain('leftovers released')
+  }
+
+  it('settles the hook while a site\'s files are never settled', async () => {
+    const { createIntegrationBundles } = await import('../../integrations/integration-bundles.js')
+    vi.mocked(createIntegrationBundles).mockReturnValueOnce({ settle: never, prune: async () => {} } as never)
+    await held(started(false, { grants: [{ origin: site }] }).ctx)
+  })
+
+  it('settles the hook while a standard is never restored', async () => {
+    const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
+    vi.mocked(restoreInstalledStandards).mockImplementationOnce(never)
+    await held(started(false).ctx)
+  })
+
+  it('settles the hook while a principal is never registered', async () => {
+    await held(started(false, { rows: [row], registerApp: never }).ctx)
+  })
+
+  it('has the namespaces of the resolvers not added closed before the hook ends', async () => {
+    const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
+    vi.mocked(restoreInstalledStandards).mockImplementationOnce(never)
+    const { ctx } = started(false)
+    const set = vi.spyOn(PENDING_RESOLVERS, 'set')
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    forget(ctx)
+    expect(set).toHaveBeenCalled()
+    set.mockRestore()
+  })
+
+  it('settles the sites up to eight at a time, then restores, then registers, and prunes only after that and the window', async () => {
+    let show: () => void = () => {}
+    built.shown = new Promise<void>((resolve) => { show = resolve })
+    let running = 0
+    let most = 0
+    const settle = vi.fn(async (origin: string, options: unknown) => {
+      expect(options).toEqual({ prune: false })
+      most = Math.max(most, ++running)
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      running -= 1
+      if (origin === 'https://3.example') throw new Error('gone')
+      built.calls.push('settled')
+    })
+    const prune = vi.fn(async () => { built.calls.push('pruned') })
+    const { createIntegrationBundles } = await import('../../integrations/integration-bundles.js')
+    vi.mocked(createIntegrationBundles).mockReturnValueOnce({ settle, prune } as never)
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const registerApp = vi.fn(async () => { built.calls.push('principal registered') })
+    const { ctx } = started(false, { rows: [row], registerApp, grants: Array.from({ length: 12 }, (_, i) => ({ origin: `https://${String(i)}.example` })) })
+    await putBackWith(ctx)
+    warned.mockRestore()
+    expect(most).toBe(8)
+    expect(settle).toHaveBeenCalledTimes(12)
+    expect(built.calls.filter((call) => call !== 'settled' && call !== 'leftovers released')).toEqual(['standards restored', 'principal registered'])
+    expect(built.calls.indexOf('standards restored')).toBeGreaterThan(built.calls.lastIndexOf('settled'))
+    show()
+    await vi.waitFor(() => { expect(prune).toHaveBeenCalledTimes(12) })
+  })
+
+  it('makes an install or a removal, and the first pass, wait for it', async () => {
+    let finish: () => void = () => {}
+    const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
+    vi.mocked(restoreInstalledStandards).mockImplementationOnce(async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } }))
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    vi.mocked(startPreinstalls).mockClear()
+    const { createIntegrationInstall } = await import('../../integrations/integration-install.js')
+    const { ctx } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const turns = vi.mocked(createIntegrationInstall).mock.lastCall![0].turns!
+    let ran = false
+    const queued = turns(async () => { ran = true })
+    expect(await settledSoon(queued)).toBe(false)
+    expect(startPreinstalls).not.toHaveBeenCalled()
+    finish()
+    await queued
+    await ctx.integrationInstall?.firstPass
+    expect(ran).toBe(true)
+    expect(startPreinstalls).toHaveBeenCalled()
+  })
+
+  it('rejects the hold on the hosts when putting back fails, releases nothing, and still answers what waits to read', async () => {
+    const { restoreInstalledStandards } = await import('../../integrations/restore-standards.js')
+    vi.mocked(restoreInstalledStandards).mockRejectedValueOnce(new Error('the registry threw'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { ctx } = started(false)
+    const host = hosts()
+    publishIntegrationHost(ctx, host as never)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    await expect(host.held[0]!.until).rejects.toThrow('the registry threw')
+    await ctx.integrationInstall?.putBack
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(built.calls).not.toContain('leftovers released')
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('were not put back'), expect.any(Error))
+    error.mockRestore()
   })
 })

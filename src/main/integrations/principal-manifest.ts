@@ -23,15 +23,18 @@ export interface PrincipalRegistry {
   readonly broker: Pick<Broker, 'registerApp'>
   /** Principals left unregistered for this run (`recheckInstalledRules`): each provides a code the browser holds no definition of. */
   readonly skip?: ReadonlySet<string>
+  /** Awaited after each registration, for a caller that must give the loop up between them. */
+  readonly between?: () => Promise<void>
 }
 
 /**
  * Registers each installed principal that declares capabilities from the declaration its row holds and the version its record holds, so that
  * its persisted grants come back here and nowhere else, checked against what the declaration lists. Browser rows hold no principal and are
- * left. A principal that cannot be registered is noted and left unregistered, which holds no grant.
+ * left. A principal that cannot be registered is noted and left unregistered, which holds no grant. Answers how many were registered.
  */
-export async function registerInstalledPrincipals ({ integrations, broker, skip }: PrincipalRegistry): Promise<void> {
+export async function registerInstalledPrincipals ({ integrations, broker, skip, between }: PrincipalRegistry): Promise<number> {
   const seen = new Set<string>()
+  let registered = 0
   for (const row of integrations.entries()) {
     if (row.builtIn || row.principal === undefined || row.declaration === undefined || seen.has(row.principal) || skip?.has(row.principal) === true) continue
     seen.add(row.principal)
@@ -39,8 +42,11 @@ export async function registerInstalledPrincipals ({ integrations, broker, skip 
     if (record === undefined || !declaresCapabilities(row.declaration)) continue
     try {
       await broker.registerApp(row.principal, principalManifest(row.declaration, record.version ?? '0.0.0'))
+      registered += 1
     } catch (error) {
       console.warn(`[integrations] ${row.principal} was not registered with the broker: ${String(error)}`)
     }
+    await between?.()
   }
+  return registered
 }
