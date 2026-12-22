@@ -43,6 +43,8 @@ export interface PreinstallRecord {
   readonly start: (origin: string) => boolean
   /** The browser itself ended a try that was started (a quit): the entry goes back to what stood before `start`, so that stop is not one of the `MAX_CUT_SHORT`. Nothing changes when the site's last entry is not a started one. False when the file could not be written. */
   readonly release: (origin: string) => boolean
+  /** Takes the site's entry out, for a try that found nothing a pre-install adds: the site is as if never tried. False when the file could not be written. */
+  readonly forget: (origin: string) => boolean
   /** Replaces the site's entry with the outcome of the try that was started; `counts` says whether the try is one of the `MAX_PREINSTALL_TRIES`. False when the file could not be written; the site stays started. */
   readonly finish: (origin: string, outcome: PreinstallOutcome, counts: boolean) => boolean
   /** Replaces the site's entry with `outcome` and every try spent, so it is not tried again. False when the file could not be written. */
@@ -107,6 +109,7 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
       const before = cutShortOf(origin) - 1
       return before < 0 || write(origin, before === 0 ? 'cancelled' : before === 1 ? 'started' : `started-${String(before)}`, triesOf(origin))
     },
+    forget: (origin) => entriesOf(origin).every((entry) => list.drop(entry)),
     finish: (origin, outcome, counts) => write(origin, outcome, triesOf(origin) + (counts ? 1 : 0)),
     giveUp: (origin, outcome) => write(origin, outcome, MAX_PREINSTALL_TRIES),
     reopen: (origin) => {

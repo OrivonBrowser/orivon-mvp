@@ -5,8 +5,8 @@ The programs an integration's declaration names (`capabilities.native`), started
 | File | What |
 |---|---|
 | `find-program.ts`, `executable-format.ts` | the file: looked for in the declared folders and the search path, judged at each start |
-| `refuse-while.ts` | what stops a start: a file, a folder or a registry key that is there |
-| `command-line.ts` | what a connect asks, held to the declared commands and slots |
+| `refuse-while.ts` | what stops a start: a file or a registry key that is there, or a folder with something in it |
+| `command-line.ts` | what a connect asks, held to the declared commands |
 | `child-env.ts`, `start-program.ts`, `process-kill.ts` | the environment, the start with no shell, the end of the whole process tree |
 | `native-connection.ts` | a running program's lines, input and end |
 | `native-door.ts` | what one host may do; the grant and the declaration are asked at each start and again when either moves |
@@ -19,4 +19,5 @@ The programs an integration's declaration names (`capabilities.native`), started
 - A program is judged by the file it leads to now, and started by that file's real path; nothing is remembered between starts, so a link moved since the last one is judged again.
 - On Windows Node reports no owner and no access list, so a file there is judged by its header alone.
 - A program that detaches a child into a group of its own escapes the end of the tree.
-- The working folder is a fresh private one, removed once the program is gone, and so are the files of `file` slots.
+- The working folder is a fresh, empty, private one, removed once the program is gone.
+- `{user}` in a `refuseWhile` entry is the person's account name, for the places macOS keeps one person's managed settings. With no usable name the start is refused.

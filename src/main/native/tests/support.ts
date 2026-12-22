@@ -40,12 +40,12 @@ export const programIn = (dir: string, more: Partial<NativeProgram> = {}): Nativ
   places: [dir],
   commands: {
     echo: ['-c', 'cat'],
-    show: ['-c', 'printf "%s\\n" "$1"; cat "$2"; printf "\\n%s|%s\\n" "$ORIVON_KEPT" "$ORIVON_DROPPED"', 'sh', '{word}', '{file}'],
+    show: ['-c', 'printf "%s\\n" "$1"; printf "%s|%s\\n" "$ORIVON_KEPT" "$ORIVON_DROPPED"', 'sh', 'a;b $(echo no) {word}'],
+    where: ['-c', 'pwd; ls -A | wc -l'],
     tree: ['-c', 'sleep 300 & echo $!; wait'],
     leave: ['-c', 'sleep 300 >/dev/null 2>&1 & echo $!'],
     fail: ['-c', 'echo bad 1>&2; exit 3']
   },
-  slots: { word: 'word', file: 'file' },
   env: ['ORIVON_KEPT'],
   ...more
 })

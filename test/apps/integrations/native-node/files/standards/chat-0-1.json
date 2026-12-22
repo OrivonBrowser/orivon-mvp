@@ -48,20 +48,6 @@
             "kind": "string",
             "maxLength": 4096
           }
-        },
-        {
-          "name": "word",
-          "type": {
-            "kind": "string",
-            "maxLength": 4096
-          }
-        },
-        {
-          "name": "file",
-          "type": {
-            "kind": "string",
-            "maxLength": 4096
-          }
         }
       ],
       "result": {
@@ -108,7 +94,7 @@
     }
   },
   "behaviour": {
-    "text": "say echoes through a program; ask fills a command's slots; start and stop hold one; when the browser refuses, each answers the words refused: and the code.",
+    "text": "say echoes through a program; ask runs one declared command; start and stop hold one; when the browser refuses, each answers the words refused: and the code.",
     "vectors": []
   }
 }

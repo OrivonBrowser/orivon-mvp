@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, readdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { forgetNativeReading, nativeReading } from '../report.js'
@@ -23,29 +23,36 @@ describe.skipIf(!posix)('a door to the declared programs', () => {
     await expect(door.send(id, 'three')).rejects.toMatchObject({ code: 'closed' })
   })
 
-  it('passes a word and a file as whole arguments, and only the listed environment', async () => {
+  it('passes each declared argument as written, with no shell between, and only the listed environment', async () => {
     const { door } = doorOf(fx)
-    const { id } = await door.connect({ program: 'fixture', command: 'show', slots: { word: 'a;b'.replace(';', ':'), file: 'line $(one)\nline two' } })
+    const { id } = await door.connect({ program: 'fixture', command: 'show' })
     const out = await readAll(door, id)
-    expect(out.lines).toEqual(['a:b', 'line $(one)', 'line two', 'kept|'])
+    expect(out.lines).toEqual(['a;b $(echo no) {word}', 'kept|'])
     expect(out.code).toBe(0)
+  })
+
+  it('starts in a private folder that is empty, and removes it once the program is gone', async () => {
+    const { door } = doorOf(fx)
+    const { id } = await door.connect({ program: 'fixture', command: 'where' })
+    const out = await readAll(door, id)
+    expect(out.lines[0]?.startsWith(join(realpathSync(fx.dir), 'work', 'run-')), out.lines[0]).toBe(true)
+    expect(Number(out.lines[1])).toBe(0)
     expect(readdirSync(fx.workRoot)).toEqual([])
   })
 
-  it('refuses what the declaration does not name, and a word that would be an option or more than one argument', async () => {
+  it('refuses what the declaration does not name, and takes no argument from the connect', async () => {
     const { door } = doorOf(fx)
     const ask = async (payload: unknown): Promise<unknown> => await door.connect(payload)
     for (const payload of [
+      null,
       { program: 'other', command: 'echo' },
       { program: 'fixture', command: 'nope' },
       { program: 'fixture', command: 'constructor' },
-      { program: 'fixture', command: 'echo', slots: { word: 'x' } },
-      { program: 'fixture', command: 'show', slots: { word: '-x', file: '' } },
-      { program: 'fixture', command: 'show', slots: { word: 'a b', file: '' } },
-      { program: 'fixture', command: 'show', slots: { word: 'ok' } },
-      { program: 'fixture', command: 'show', slots: { word: 'ok', file: 'f', extra: 'x' } }
+      { program: 'fixture' }
     ]) await expect(ask(payload), JSON.stringify(payload)).rejects.toMatchObject({ code: 'invalid' })
     expect(existsSync(fx.workRoot) ? readdirSync(fx.workRoot) : []).toEqual([])
+    const { id } = await door.connect({ program: 'fixture', command: 'show', slots: { word: 'x' }, args: ['-c', 'echo added'] })
+    expect((await readAll(door, id)).lines).toEqual(['a;b $(echo no) {word}', 'kept|'])
   })
 
   it('starts nothing without the grant, or while the integration does not run', async () => {

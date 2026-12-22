@@ -5,6 +5,7 @@
 // once more in the same run.
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { InstallRunResult, InstallRunner } from '../integrations/install-runner.js'
+import { runsPrograms } from '../integrations/declared-sockets.js'
 import { isPassingRefusal } from '../integrations/run-refusals.js'
 import { manifestOf } from '../shipped-bundle/listed-files.js'
 import type { Holds } from './holds.js'
@@ -20,7 +21,7 @@ const AREA = 'integration'
 
 export interface PreinstallResult {
   readonly origin: string
-  /** `skipped`: the site lists nothing but extensions and none are added now (`PreinstallDeps.withExtensions`); nothing was tried or written down. */
+  /** `skipped`: the site lists nothing a pre-install adds now (only programs to run, or extensions while `PreinstallDeps.withExtensions` is off); nothing was tried or written down. */
   readonly outcome: PreinstallOutcome | 'skipped'
 }
 
@@ -105,12 +106,15 @@ async function load ({ site, read }: ListedSite, origin: string): Promise<Loaded
   }
 }
 
-/** The ids of `site` to add from its checked `files`: all of them, or without the extensions its manifest declares when the extensions are not added. */
+/**
+ * The ids of `site` to add from its checked `files`. A declaration that runs a program on this computer is never among them: its grant is the
+ * severe one, and a pre-install answers the question with nobody there, so the person adds it. Without the extensions, those are left out too.
+ */
 function idsToAdd (deps: PreinstallDeps, site: PreinstalledSite, files: ReadonlyMap<string, Uint8Array>): readonly string[] {
-  if (deps.withExtensions !== false) return site.ids
   const read = manifestOf(files)
-  const extensions = new Set(read.ok ? (read.manifest.integrations ?? []).filter((declaration) => declaration.type === 'extension').map((declaration) => declaration.id) : [])
-  return site.ids.filter((id) => !extensions.has(id))
+  const left = (read.ok ? read.manifest.integrations ?? [] : []).filter((declaration) => runsPrograms(declaration) || (deps.withExtensions === false && declaration.type === 'extension'))
+  const ids = new Set(left.map((declaration) => declaration.id))
+  return site.ids.filter((id) => !ids.has(id))
 }
 
 /**
@@ -128,7 +132,7 @@ async function installWithOptional (runner: InstallRunner, origin: string, ids: 
   return second
 }
 
-async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number, ahead?: Loaded): Promise<PreinstallOutcome> {
+async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number, ahead?: Loaded): Promise<PreinstallOutcome | 'skipped'> {
   const { site } = listed
   const loaded = ahead ?? await load(listed, origin)
   // Only the last try of the count says whether the site is tried again at the next start all the same.
@@ -140,7 +144,10 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
   }
   const notices: string[] = []
   try {
-    const result = await installWithOptional(deps.runnerFor(site, origin, loaded.files, notices), origin, idsToAdd(deps, site, loaded.files), site.optional ?? [], notices)
+    const ids = idsToAdd(deps, site, loaded.files)
+    // Nothing a pre-install may add: asking for no ids would be asking for all of them.
+    if (ids.length === 0) return 'skipped'
+    const result = await installWithOptional(deps.runnerFor(site, origin, loaded.files, notices), origin, ids, site.optional ?? [], notices)
     for (const words of notices) noteRefused(origin, 'notice', words)
     if (result.outcome === 'installed') {
       try {
@@ -218,7 +225,7 @@ async function tryEach (deps: PreinstallDeps, again: boolean, results: Preinstal
       await settleInterrupted(deps, origin)
       continue
     }
-    // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
+    // With the extensions off, the files are read first: a site with nothing to add is neither tried nor written down, and what cannot be read is refused below as it is with them on.
     const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
     if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
       results.push({ origin, outcome: 'skipped' })
@@ -233,6 +240,11 @@ async function tryEach (deps: PreinstallDeps, again: boolean, results: Preinstal
     const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
     timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome}${(outcome === 'installed' || outcome === 'present') && deps.checkedByBuild?.(listed.site, origin) === true ? '; checked by the build' : ''})`)
     leave?.()
+    if (outcome === 'skipped') {
+      deps.record.forget(origin)
+      results.push({ origin, outcome })
+      continue
+    }
     // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
     if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
       deps.record.release(origin)

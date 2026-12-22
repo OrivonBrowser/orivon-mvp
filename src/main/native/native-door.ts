@@ -1,5 +1,5 @@
 // What one integration host may do with the programs its declaration names: start one, read its lines, write to it, end it. Everything is checked
-// here, in the browser's process: that the integration runs, that the declaration (read at each call) names the program, command and slots, that the
+// here, in the browser's process: that the integration runs, that the declaration (read at each call) names the program and command, that the
 // person granted `native.run` for it, that nothing the declaration says refuses it stands, and that the file passes the checks of `find-program.ts`.
 // Every program started here ends with the door, and with a grant or a declaration that no longer covers it (`recheck`).
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import type { NativeProgram, OrivonErrorCode } from '../../contracts/index.js'
 import { childEnvironment } from './child-env.js'
-import { fillArguments, readCommandLine } from './command-line.js'
+import { readCommandLine } from './command-line.js'
 import type { CommandLine } from './command-line.js'
 import { findProgram } from './find-program.js'
 import type { FinderDeps, ProgramRefusalCode } from './find-program.js'
@@ -27,7 +27,7 @@ export interface NativeDoorDeps {
   /** Whether the integration is on and may run here. */
   readonly runs: () => boolean
   readonly finder: FinderDeps
-  /** The folder each program gets a private one of, removed once it is gone. */
+  /** The folder each program gets a private, empty one of to work in, removed once it is gone. */
   readonly workRoot: string
   readonly log: (line: string) => void
 }
@@ -92,9 +92,8 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
     const clean = (): void => { rmSync(dir, { recursive: true, force: true }) }
     let connection: NativeConnectionHandle
     try {
-      const args = fillArguments(line, dir)
       const env = childEnvironment(deps.finder.env, deps.finder.platform, program.env)
-      const child = startProgram(found.program.real, args, { env, cwd: dir })
+      const child = startProgram(found.program.real, line.args, { env, cwd: dir })
       connection = connectionOf(child)
       await new Promise<void>((resolve, reject) => {
         child.once('spawn', () => { resolve() })

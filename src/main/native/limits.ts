@@ -1,6 +1,6 @@
 // The bounds of a program run for an integration. Provisional: a longer exchange measured with a real program would settle each.
 
-/** The longest line, either way, and the longest text a `file` slot takes, in bytes. A line past it ends the connection. */
+/** The longest line, either way, in bytes. A line past it ends the connection. */
 export const MAX_LINE_BYTES = 8 * 1024 * 1024
 /** The end of the program's error output that is kept, in characters. */
 export const ERRORS_KEPT_CHARS = 4096

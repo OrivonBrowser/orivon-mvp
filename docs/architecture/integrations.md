@@ -113,7 +113,7 @@ those skips the entry and is listed, as an unknown member of another type does. 
 browser carries, or a scheme an installed protocol integration claims. A declared keyword takes effect only while no other engine holds it: the person's own keywords are never replaced, and of
 two engines that declare one word the first in the person's order keeps it. The install question names the keyword. With no engine of the mode on, nothing is searched and the address bar says so.
 
-A `native` declaration holds 1 to 4 programs (`NativeProgram` in `manifest.ts`): `file` is a file name and never a path, each command is a whole command line, and only an argument that is exactly `{slot}` is filled, by a slot the program declares. The install question has one row, `Run <title>, a program on this computer`, at the top of the risk scale, saying that it runs as the person and that only a file of that name that is theirs is started. A program's name is the grant's pattern, so an update that describes a program in any other way asks again.
+A `native` declaration holds 1 to 4 programs (`NativeProgram` in `manifest.ts`): `file` is a file name and never a path, each command is a whole command line, a fixed list of arguments that a connect names and cannot add to. The install question has one row, `Run <title>, a program on this computer`, at the top of the risk scale, saying that it runs as the person and that only a file of that name that is theirs is started. A program's name is the grant's pattern, so an update that describes a program in any other way asks again.
 
 An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
 `capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
