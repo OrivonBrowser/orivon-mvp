@@ -154,16 +154,16 @@ describe('what the next version of a site would do to what is installed', () => 
 
   it('lists the grant to answer the browser\'s own calls as new when an update adds a code only the browser calls, and only then', async () => {
     const node = (...codes: string[]): Integration => ({ type: 'network-node', id: 'node', name: 'Node', entry: 'node.html', codes })
-    const widened = await updateOf(node('BTC_NET_0_1'), node('BTC_NET_0_1', 'BOLTZ_NET_0_1'), 'node.html')
-    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['BOLTZ_NET_0_1'] } })
+    const widened = await updateOf(node('BTC_NET_0_1'), node('BTC_NET_0_1', 'SEPOLIA_NET_0_1'), 'node.html')
+    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['SEPOLIA_NET_0_1'] } })
     expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['browser-calls'])
     expect(widened.asks).toBe(true)
-    const another = await updateOf(node('BOLTZ_NET_0_1'), node('BOLTZ_NET_0_1', 'THORNODE_NET_0_1'), 'node.html')
+    const another = await updateOf(node('SEPOLIA_NET_0_1'), node('SEPOLIA_NET_0_1', 'HOODI_NET_0_1'), 'node.html')
     expect(another.items[0]?.grants.map((grant) => grant.id)).toEqual(['browser-calls'])
-    const plain = await updateOf(node('BOLTZ_NET_0_1'), node('BOLTZ_NET_0_1', 'BTC_NET_0_1'), 'node.html')
+    const plain = await updateOf(node('SEPOLIA_NET_0_1'), node('SEPOLIA_NET_0_1', 'BTC_NET_0_1'), 'node.html')
     expect(plain.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['BTC_NET_0_1'] } })
     expect(plain.items[0]?.grants).toEqual([])
-    const narrowed = await updateOf(node('BOLTZ_NET_0_1', 'BTC_NET_0_1'), node('BTC_NET_0_1'), 'node.html')
+    const narrowed = await updateOf(node('SEPOLIA_NET_0_1', 'BTC_NET_0_1'), node('BTC_NET_0_1'), 'node.html')
     expect(narrowed.items[0]?.grants).toEqual([])
   })
 
