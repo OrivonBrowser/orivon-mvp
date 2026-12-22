@@ -4,8 +4,8 @@
 // A request that is not well formed, and one Boltz refuses with a status of its own, is a refusal (the asker reads `invalid`, and no other provider is asked); every other failure is thrown, which the browser
 // reads as the node being unable to answer, and for the making of a swap, which may have reached Boltz before the answer was lost, as a `timeout`: the payment follows what it was told and a swap is never made twice.
 import type { IntegrationImplementation, OrivonIntegrationHost } from '../../../contracts/index.js'
-import { BOLTZ_ENDPOINT, BoltzError, createBoltzClient } from '../../../payments/clients/boltz.js'
-import type { BoltzCall, BoltzClient, BoltzFetch, SubmarineRequest } from '../../../payments/clients/boltz.js'
+import { BOLTZ_ENDPOINT, BoltzError, createBoltzClient } from './client.js'
+import type { BoltzCall, BoltzClient, BoltzFetch, SubmarineRequest } from './client.js'
 
 export interface BoltzRowOptions {
   /** How a request leaves, the page's own `fetch` when none is given; the row makes every request one that follows no redirect. */

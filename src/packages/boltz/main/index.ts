@@ -12,3 +12,5 @@ export const BOLTZ_PACKET: PacketListing = {
   ids: [BOLTZ_DECLARATION_ID],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }
+
+export { BOLTZ_PAYMENT_CARRY } from './earlier-legs.js'
