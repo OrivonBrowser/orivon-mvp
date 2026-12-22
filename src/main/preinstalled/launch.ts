@@ -1,10 +1,7 @@
 // Where the pre-install and the launch part ways. The shell's first window waits for none of it: the packets' first pass begins when that window is shown, or after
-// `PACKETS_WINDOW_WAIT_MS` when none is, and web pages wait for it (`../startup/web-ready.ts`), never longer than `PACKETS_WEB_WAIT_MS`. A site a pass
+// `PACKETS_WINDOW_WAIT_MS` when none is, and web pages wait for it, up to a bound (`../integrations/bring-at-first-pass.ts`). A site a pass
 // left refused for a passing reason is tried again in the background, after the pass and the vendored sites, each time after one of `RETRY_WAITS_MS`; what is still refused
 // then is tried at the next start, since such a refusal never counts as a try. A quit (`QuitNotice`) ends the tries under way and begins none. No Electron.
-
-/** The longest web pages wait for the packets' first pass, in a start whose pass never ends; the pass goes on in the background. Provisional. */
-export const PACKETS_WEB_WAIT_MS = 20_000
 
 /** The longest the packets' first pass waits for the first window to be shown: a start that shows none still adds them. Provisional. */
 export const PACKETS_WINDOW_WAIT_MS = 5_000

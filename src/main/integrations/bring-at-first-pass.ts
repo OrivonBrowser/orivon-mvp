@@ -5,7 +5,6 @@
 // earlier rows, which rows that land later also take, are given. The provider, the load order and the earlier settings still wait for
 // the pass, however long: the provider for the reason above, and the other two after it because a setting yields to the order.
 // A browser that is quitting brings nothing and resumes nothing.
-import { PACKETS_WEB_WAIT_MS } from '../preinstalled/launch.js'
 import { holdWebContent, webContentReady } from '../startup/web-ready.js'
 import { isListedOrigin } from './listed-origins.js'
 import { migrateCarriedSettings } from './migrate-carried-settings.js'
@@ -47,6 +46,9 @@ export async function afterFirstPass (read: Promise<unknown>, firstPass: Promise
     console.error('[integrations] what an earlier version kept was not brought into the registry:', error)
   }
 }
+
+/** The longest web pages wait for the packages' first pass, in a start whose pass never ends; the pass goes on in the background. Provisional. */
+export const PACKETS_WEB_WAIT_MS = 20_000
 
 export interface AtFirstPass {
   /** The boot has read its stores. */

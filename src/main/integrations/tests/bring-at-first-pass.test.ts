@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PACKETS_WEB_WAIT_MS } from '../../preinstalled/launch.js'
-import { afterFirstPass } from '../bring-at-first-pass.js'
+import { PACKETS_WEB_WAIT_MS, afterFirstPass } from '../bring-at-first-pass.js'
 
 const later = (): { promise: Promise<void>, resolve: () => void } => {
   let resolve: () => void = () => {}
