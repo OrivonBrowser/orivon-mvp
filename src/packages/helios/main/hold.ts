@@ -1,4 +1,4 @@
-// The choice of servers a process is held to, told to the package's page. A private window held to Nym asks Orivon's servers for Ethereum and for Gnosis Chain whatever the person has typed, because an
+// The choice of servers a process is held to, told to the package's page. A private window held to a tunnel asks Orivon's servers for Ethereum and for Gnosis Chain whatever the person has typed, because an
 // address with a key in it would tie the window's lookups to their account; the browser's own settings refuse a change there, and the package keeps its servers on its own page, so the page is told
 // through the values its host is lent (`../../../main/integration-host/host-offer.ts`) and refuses a save and an own server in that window. Nothing is sealed: the text names chains. No Electron.
 import { integrationPrincipal } from '../../../broker/policy/principal.js'

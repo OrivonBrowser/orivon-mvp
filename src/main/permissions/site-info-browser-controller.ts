@@ -76,7 +76,7 @@ export function createBrowserTunnelController (parts: BrowserControllerParts): B
     setBrowserTunnel (kind) {
       const routes = ctx.routes
       // A window held to Nym keeps every setting where it is, whatever the popup asks (the store refuses it too).
-      if (routes === undefined || ctx.privateTunnel === 'nym' || routes.hub.unreadable()) return false
+      if (routes === undefined || ctx.privateTunnel !== null || routes.hub.unreadable()) return false
       if (kind === null) return browser.setEverywhere(false)
       if (builtInBlocked(routes)[kind] !== undefined || routes.targetOf(kind) === undefined) return false
       // The tunnel first: the routes then never see the whole browser switched on with the old one.
@@ -85,7 +85,7 @@ export function createBrowserTunnelController (parts: BrowserControllerParts): B
 
     setNodesTunnel (on) {
       const routes = ctx.routes
-      if (routes === undefined || ctx.privateTunnel === 'nym' || routes.hub.unreadable()) return false
+      if (routes === undefined || ctx.privateTunnel !== null || routes.hub.unreadable()) return false
       return browser.setNodes(on)
     }
   }

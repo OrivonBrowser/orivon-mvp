@@ -3,7 +3,7 @@
 // would win.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, safeStorage, session } from 'electron'
+import { app, dialog, safeStorage, session } from 'electron'
 import { BookmarkStore } from '../browsing/bookmarks.js'
 import { defaultBookmarks } from '../default-profile/default-profile.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
@@ -178,7 +178,7 @@ export interface ShellServices {
 
 export function createShellServices (userDataPath: string, runtime: Runtime, ctx: SubsystemContext, platform: NodeJS.Platform = process.platform): ShellServices {
   const shortcutStore = new ShortcutStore(join(userDataPath, 'shortcuts.json'), platform)
-  const settings = new SettingsStore(join(userDataPath, 'settings.json'), runtime.launch.kind === 'private' && runtime.launch.tunnel === 'nym' ? heldSettings(runtime.launch.tunnel) : undefined)
+  const settings = new SettingsStore(join(userDataPath, 'settings.json'), runtime.launch.kind === 'private' && runtime.launch.tunnel !== undefined ? heldSettings(runtime.launch.tunnel) : undefined)
   const zoomStore = new ZoomStore(join(userDataPath, 'zoom.json'))
   const internalPages = new InternalPageRegistry()
   const windows = new WindowRegistry()
@@ -230,7 +230,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     kiosk,
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
     passwordCode: createPasswordCode(() => ctx.standards?.router),
-    profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf),
+    profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf, { defaultKind: () => String(settings.get('network.route.kind')), say: (message) => { void dialog.showMessageBox({ type: 'warning', message }) } }),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate, seedsFile: join(currentDefaultProfileDir(), 'site-engines.json') }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,

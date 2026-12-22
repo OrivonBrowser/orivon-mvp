@@ -134,11 +134,12 @@ export const routeSubsystem: Subsystem = {
     // The requests made with no session start on the dead end the launch switch names; the computer's own setting is theirs until the controller points them.
     if (launched !== undefined) await releaseAppRequests(async () => { await app.setProxy({ mode: 'system' }) })
     const deadEndRule = (): string => `http://127.0.0.1:${String(deadEnd.port)}`
-    // A private window held to Nym starts with everything on it, whatever its settings file says: the sessions are stopped before the first request.
-    const heldToNym = ctx.privateTunnel === 'nym'
-    const savedKind = heldToNym ? 'nym' : readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.kind')
+    // A private window held to a tunnel starts with everything on it, whatever its settings file says: the sessions are stopped before the first request.
+    const held = ctx.privateTunnel
+    const heldToATunnel = held !== null
+    const savedKind = held !== null ? held : readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.kind')
     // A private window held to a tunnel can give no origin an `off` entry or another tunnel. A file written before each origin named its own took the tunnel that was the choice.
-    const store = new RouteStore(ctx.privateSession ? null : join(userData, 'routes.json'), { ...(heldToNym ? { onlyKind: 'nym' as const } : {}), legacyKind: savedKind })
+    const store = new RouteStore(ctx.privateSession ? null : join(userData, 'routes.json'), { ...(held === null ? {} : { onlyKind: held }), legacyKind: savedKind })
     // Before any session is made: the folder a session opens is moved first, and the choice is not guessed when the settings cannot be read.
     migrateRouteKinds(store, () => moveNymProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
     const isolationSecret = profileIsolationSecret(userData)
@@ -165,11 +166,11 @@ export const routeSubsystem: Subsystem = {
       onTunnelMoved: idleHost,
       savedProxy: readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.proxy'),
       // A settings file that cannot be used counts as the whole browser being on the tunnel (Settings says why).
-      savedEverywhere: heldToNym || everywhereBeforeReady(join(userData, 'settings.json')),
+      savedEverywhere: heldToATunnel || everywhereBeforeReady(join(userData, 'settings.json')),
       savedKind,
       // The nodes follow the tunnel from the first call of a node host that starts with the browser, as the person last said, not after the settings are followed.
       savedNodes: readSettingBeforeReady(join(userData, 'settings.json'), 'network.tunnel.nodes'),
-      nym: createNym(readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.privacy'), heldToNym || readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.enabled')),
+      nym: createNym(readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.privacy'), heldToATunnel || readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.enabled')),
       // Asked only when the list of tunnel settings cannot be read; the broker exists by then.
       installed: () => [...new Set([...(ctx.broker?.app.registeredOriginsSync() ?? []), ...(ctx.broker?.app.persistedAppsSync().map((installed) => installed.origin) ?? [])])],
       followRelay: (settings) => {
@@ -268,7 +269,7 @@ export const routeSubsystem: Subsystem = {
     const mirror = createProxyMirror({
       ...settingsReader(process.platform, process.env, startProxy, systemRead),
       ...(startProxy === undefined ? {} : { fallback: startProxy }),
-      held: heldToNym,
+      held: heldToATunnel,
       // The text of the script the system names is fetched direct by a session of its own; the system's session is made to read it again when the text changed.
       fetchScript: createPacFetch(() => session.fromPartition('orivon-pac-fetch')),
       reloadSystem: async () => { await systemProxySession().forceReloadProxyConfig() },
@@ -314,7 +315,7 @@ export const routeSubsystem: Subsystem = {
     }
     const relay = createRelaySwitch({
       environment: process.env,
-      heldToNym,
+      heldToNym: heldToATunnel,
       listen: async (onClosed) => await startRelayListener({
         // The system's answer for the URL a connection is for: never put a name the verifier serves to a script of the system's, and failing on the states `settingsMayRunCode` names (`system-proxy.ts`).
         systemAnswer: systemProxyFor,
@@ -406,7 +407,7 @@ export const routeSubsystem: Subsystem = {
     })
     setSiteRoutes({
       profileFor: routes.hub.profileFor,
-      ...(heldToNym ? { heldTo: 'nym' as const } : {}),
+      ...(held === null ? {} : { heldTo: held }),
       keepApart: (origin, profile) => { routes.store.keepApart(origin, profile) },
       sentLikeItsOwn: (partition, origin) => {
         const holder = partition === undefined ? session.defaultSession : session.fromPartition(partition)

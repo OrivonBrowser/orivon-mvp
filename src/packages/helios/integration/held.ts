@@ -1,4 +1,4 @@
-// Whether the browser holds the person's choice of servers for a chain, as a private window held to Nym holds them: such a window asks Orivon's servers only, through the tunnel, because an
+// Whether the browser holds the person's choice of servers for a chain, as a private window held to a tunnel holds them: such a window asks Orivon's servers only, through the tunnel, because an
 // address with a key in it would tie the window's lookups to the person's account. The browser says so through the values its host is lent (`../../../main/integration-host/host-offer.ts`):
 // one text naming the chains it holds, answered at `OFFER_VALUES` to the hidden page's own fetch. A host that is lent none answers 404, which is a choice nobody holds. Anything the hidden page
 // cannot read is read as held, since a key is never sent to a server on a guess. The hidden page keeps what it learned in the storage it shares with the package's own page (`keepHeld`), which reaches
@@ -14,7 +14,7 @@ export const HELD_VALUE = 'helios-held'
 export const HELD_KEY = 'helios.held'
 
 /** What the package's page says in place of saving, and above its forms, while the choice of servers is held. */
-export const HELD_WORDS = "This private window goes through Nym and asks Orivon's servers only: your own servers cannot be set here."
+export const HELD_WORDS = "This private window goes through one tunnel and asks Orivon's servers only: your own servers cannot be set here."
 
 /** How the page asks its own host: the page's `fetch` over a path of its own origin. */
 export type ValuesFetch = (path: string) => Promise<Pick<Response, 'status' | 'json'>>

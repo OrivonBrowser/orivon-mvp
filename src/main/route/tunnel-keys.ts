@@ -68,7 +68,12 @@ export function followRecordedTunnels (source: () => readonly TunnelKind[]): voi
 }
 
 export function tunnelKeyOf (principal: Principal): TunnelKind {
-  return earlierKeys.get(principal) ?? buildTunnels().find((tunnel) => tunnel.principal === principal)?.key ?? `t-${digest(principal)}`
+  return earlierKeys.get(principal) ?? ownKeyOf(principal)
+}
+
+/** The key of `principal` that needs nothing stored to be read back: what a process that holds no record of earlier keys calls it. */
+export function ownKeyOf (principal: Principal): TunnelKind {
+  return buildTunnels().find((tunnel) => tunnel.principal === principal)?.key ?? `t-${digest(principal)}`
 }
 
 /** The tunnel integration `key` stands for, when one is known by it. Undefined for the person's own address and for a key nobody answers to. */

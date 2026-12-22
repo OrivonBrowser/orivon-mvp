@@ -61,9 +61,12 @@ export function createThirdPartyTunnelSubsystem (): Subsystem {
     afterReady: (ctx) => {
       const { routes, integrations } = ctx
       if (routes === undefined) return
-      const tunnels = integrations === undefined || ctx.privateTunnel === 'nym'
+      const found = integrations === undefined
         ? NO_THIRD_PARTY_TUNNELS
         : thirdPartyTunnelsOf(integrations, ctx.integrationHost?.tunnels, (message) => { console.warn(`[third-party-tunnel] ${message}`) })
+      // A window held to a tunnel is offered that one and no other.
+      const held = ctx.privateTunnel
+      const tunnels = held === null ? found : { ...found, on: () => found.on().filter((tunnel) => tunnel.key === held) }
       stopCheck = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || tunnels.on().length > 0)
       followInstalledTunnels(() => integrations?.entries().flatMap((row) => row.type === 'tunnel' && row.principal !== undefined ? [row.principal] : []) ?? [])
       routes.followThirdPartyTunnels(tunnels)

@@ -41,7 +41,7 @@ export const MENU_LAYOUT: readonly MenuEntry[] = [
   'tab.new',
   'window.new',
   'window.newPrivate',
-  'window.newPrivateNym',
+  'window.newPrivateTunnel',
   'file.open',
   '-',
   'history.open',
@@ -142,11 +142,16 @@ export function menuItems (ctx: WindowContext, layout: readonly MenuEntry[] = ME
   const rows = new Map(ctx.services.shortcuts.rows().map((row) => [row.id, row]))
   // `hint` and `checked` are read only for a command that is offered: a reserved one has nothing to run yet, and
   // what it would ask of the window may not exist either.
+  // Named for the tunnel it opens, while there is one to name.
+  const labelOf = (id: CommandId): string | undefined => {
+    const name = id === 'window.newPrivateTunnel' ? ctx.services.profiles?.tunnelChoiceName() : null
+    return name === null || name === undefined ? undefined : `Private window with ${name}`
+  }
   const command = (id: CommandId, hint: () => string | null, checked: () => boolean | null): MenuItemView[] => {
     const row = rows.get(id)
     if (row === undefined || commandById(id)?.pending === true) return []
     const disabled = UNAVAILABLE[id]?.(ctx) === true
-    return [{ kind: 'command', id, label: commandById(id)?.label ?? row.label, keys: row.keys, hint: hint(), checked: checked(), ...(disabled ? { disabled: true as const } : {}) }]
+    return [{ kind: 'command', id, label: labelOf(id) ?? commandById(id)?.label ?? row.label, keys: row.keys, hint: hint(), checked: checked(), ...(disabled ? { disabled: true as const } : {}) }]
   }
   const build = (entries: readonly MenuEntry[]): MenuItemView[] => tidy(entries.flatMap((entry): MenuItemView[] => {
     if (entry === '-') return [{ kind: 'separator' }]
