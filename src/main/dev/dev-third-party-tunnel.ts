@@ -5,10 +5,10 @@
 // code already running in this process (Playwright's evaluate()), never from a renderer.
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { RouteService } from '../route/route-service.js'
-import type { TunnelFallback } from '../route/route-switch.js'
 import type { TunnelKind } from '../route/route-state.js'
+import { tunnelKeyOf } from '../route/tunnel-keys.js'
 import type { Profile } from '../route/site-partition.js'
-import { replaceActive } from '../../integrations/registry-edit.js'
+import { replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -19,8 +19,14 @@ export interface ThirdPartyTunnelSeam {
   activate: (principal: Principal) => { readonly ok: boolean, readonly reason?: string }
   /** Removes the installed integration of `principal` with its rows. */
   remove: (principal: Principal) => { readonly ok: boolean, readonly reason?: string }
-  /** The tunnel `origin` leaves through and the profile it lives in now, and the last fall back from a removed tunnel. */
-  facts: (origin: string) => { readonly kind: TunnelKind | null, readonly profile: Profile | null, readonly fallback: TunnelFallback | null }
+  /** The tunnel `origin` leaves through and the profile it lives in now. */
+  facts: (origin: string) => { readonly kind: TunnelKind | null, readonly profile: Profile | null }
+  /** The key of the installed tunnel of `principal`. */
+  keyOf: (principal: Principal) => TunnelKind
+  /** Sends `origin` through the tunnel `kind` (null: none), as its switch does. */
+  choose: (origin: string, kind: TunnelKind | null) => Promise<void>
+  /** Switches the installed tunnel of `principal` off. */
+  switchOff: (principal: Principal) => { readonly ok: boolean, readonly reason?: string }
 }
 
 declare global {
@@ -45,6 +51,14 @@ export function installThirdPartyTunnelSeam (integrations: Pick<IntegrationsServ
       const done = integrations.uninstall(row.id)
       return done.ok ? { ok: true } : { ok: false, reason: done.reason }
     },
-    facts: (origin) => ({ kind: routes.hub.kindOf(origin) ?? null, profile: routes.hub.profileFor(origin) ?? null, fallback: routes.routeSwitch.fallback() ?? null })
+    facts: (origin) => ({ kind: routes.hub.kindOf(origin) ?? null, profile: routes.hub.profileFor(origin) ?? null }),
+    keyOf: (principal) => tunnelKeyOf(principal),
+    choose: async (origin, kind) => { await routes.routeSwitch.choose(origin, kind) },
+    switchOff: (principal) => {
+      const row = rowOf(principal)
+      if (row === undefined) return { ok: false, reason: 'unknown-entry' }
+      const done = integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off'))
+      return done.ok ? { ok: true } : { ok: false, reason: done.reason }
+    }
   }
 }

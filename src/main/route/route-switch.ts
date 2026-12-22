@@ -20,13 +20,10 @@ export interface RouteSwitchWorld {
   readonly dropServiceWorkers?: (partition: string | undefined, origin: string) => Promise<void>
 }
 
-/** The tunnel integration the person had chosen is gone, and what chose it goes through `builtIn` now. The words are the page's. */
+/** What a page reads of a tunnel that went and was replaced. Nothing replaces a tunnel: what chose one that is gone stops (`RouteService.unavailableTunnel`). */
 export interface TunnelFallback {
-  /** The name the person read for the integration. */
   readonly name: string
-  /** The built-in tunnel they go through now: a fall back is never to the third-party tunnel. */
   readonly builtIn: BuiltInTunnel
-  /** Set when the integration is still installed, so it was switched off or turned off by Orivon and not removed. */
   readonly stillInstalled?: true
 }
 
@@ -47,7 +44,7 @@ export interface TunnelRow {
 }
 
 export interface RouteSwitch {
-  /** Why `origin` cannot be sent through the tunnel `kind` now (it can always be turned off), or undefined when it can: the proxy has no address, no tunnel integration is active, a website is this computer, an app's files are not held here. */
+  /** Why `origin` cannot be sent through the tunnel `kind` now (it can always be turned off), or undefined when it can: the proxy has no address, the tunnel is not on, a website is this computer, an app's files are not held here. */
   blockedFor: (origin: string, kind: TunnelKind) => 'no-proxy' | 'no-integration' | 'local' | 'not-cached' | undefined
   /** The profile choosing `kind` (null: none) moves a website into when it has no storage there yet, so the person is told first; undefined when nothing moves for the first time, and for an app, which has no storage notice. */
   noticeFor: (origin: string, kind: TunnelKind | null) => Profile | undefined
@@ -63,14 +60,8 @@ export interface RouteSwitch {
   forget: (origin: string, tabStays?: boolean) => Promise<void>
   /** Every origin with a setting of its own or storage in a profile. */
   rows: () => TunnelRow[]
-  /** The last fall back from a removed tunnel integration that no active one has replaced since, for a page that opens later; undefined when there is none. */
+  /** Always undefined: no tunnel stands in for another. */
   fallback: () => TunnelFallback | undefined
-  /** Called at the moment what chose the third-party tunnel started going through the built-in one. Returns the removal. */
-  onFallback: (listener: (fallback: TunnelFallback) => void) => () => void
-  /** Records a fall back and tells the listeners. Called by the route service, which knows an integration was removed. */
-  noteFallback: (fallback: TunnelFallback) => void
-  /** Forgets the fall back: a tunnel integration is active again. */
-  clearFallback: () => void
   /** Clears what a website stored in the profiles, keeping its setting, and names anew the partition it kept files in under each. False for an origin that is not a website with storage there; throws, after clearing the rest, when a profile's partition could not be named anew, and that profile is still listed so the removal can be repeated. */
   removeSiteStorage: (origin: string) => Promise<boolean>
 }
@@ -78,8 +69,6 @@ export interface RouteSwitch {
 export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defaultKind' | 'store' | 'controller' | 'hub'>, world: RouteSwitchWorld): RouteSwitch {
   const { store } = routes
   const entryOf = (kind: TunnelKind | null): TunnelEntry | undefined => entryFor(kind ?? 'off', routes.hub.isEverywhere())
-  let fellBack: TunnelFallback | undefined
-  const listeners = new Set<(fallback: TunnelFallback) => void>()
   /** Gives a website `entry` (undefined: none), keeps the record of the storage it now has, and resolves once the sessions follow. */
   const setWebsiteEntry = async (origin: string, entry: TunnelEntry | undefined, keepWorkers = false): Promise<void> => {
     const before = profileOf(store.stateOf(origin))
@@ -109,16 +98,10 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
     }
   }
   return {
-    fallback: () => fellBack,
-    onFallback: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-    noteFallback: (fallback) => {
-      fellBack = fallback
-      for (const listener of [...listeners]) listener(fallback)
-    },
-    clearFallback: () => { fellBack = undefined },
+    fallback: () => undefined,
     // An app whose files are not held here has a first visit to pause; an origin not written to disk would be routed until the next start and then go direct.
     blockedFor: (origin, kind) => {
-      if (routes.targetOf(kind) === undefined) return kind === 'integration' ? 'no-integration' : 'no-proxy'
+      if (routes.targetOf(kind) === undefined) return kind === 'socks5' ? 'no-proxy' : 'no-integration'
       if (routes.hub.isApp(origin)) return world.isPinned(origin) && world.isPersistable(origin) ? undefined : 'not-cached'
       return canTunnel(origin) ? undefined : 'local'
     },

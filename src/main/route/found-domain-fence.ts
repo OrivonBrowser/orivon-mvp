@@ -34,13 +34,13 @@ export const FENCED_LOADS_LOGGED_PER_MINUTE = 5
 /**
  * Why a request for a name under `record` is cancelled in a session that sends as `via`, or undefined when the session may send it. A domain found for the proxy is the
  * session's only when it goes through the SOCKS5 tunnel (the record's address is the proxy's now: a changed address forgets the record); one found for a tunnel integration
- * only when it goes through the tunnel integration, and the one that is active is the record's. Every session that is stopped or follows the computer is neither.
+ * only when it goes through the tunnel that integration supplies (`supplier`, the integration of the session's tunnel). Every session that is stopped or follows the computer is neither.
  */
-export function foundRefusal (record: FoundDomain | undefined, via: SessionRoute, activePrincipal: string | undefined): FoundRefusal | undefined {
+export function foundRefusal (record: FoundDomain | undefined, via: SessionRoute, supplier: string | undefined): FoundRefusal | undefined {
   if (record === undefined) return undefined
   if (record.state === 'off') return 'found-off'
   if (record.carrier.kind === 'socks5') return via === 'socks5' ? undefined : 'found-proxy'
-  return via === 'integration' && activePrincipal === record.carrier.principal ? undefined : 'found-tunnel'
+  return via !== undefined && via !== 'held' && supplier === record.carrier.principal ? undefined : 'found-tunnel'
 }
 
 /** What the fence reads of the record of found domains; the record is not there before its subsystem has started, and then nothing is found. */
@@ -53,8 +53,8 @@ export interface FenceRecord {
 export interface FoundDomainJudgeOptions<Target extends object> {
   readonly found: () => FenceRecord | undefined
   readonly viaOf: (target: Target) => SessionRoute
-  /** The principal of the tunnel integration that is active now. */
-  readonly principal: () => string | undefined
+  /** The integration that supplies the tunnel `via`, read at each use. */
+  readonly principal: (via: TunnelKind) => string | undefined
   /** Whether what `viaOf` says of the session may not be what it has: a change of its proxy is under way, or the last one outlasted the wait for it (`proxySetInFlight`, `proxySetOverran`). Nothing changes when left out. */
   readonly changing?: (target: Target) => boolean
   /** Resolves when no change of the session's proxy is under way, and rejects when one still is after the time allowed (`proxySettled`). Nothing to wait for when left out. */
@@ -99,8 +99,8 @@ export interface FoundNameJudgeOptions {
   readonly found: () => FenceRecord | undefined
   /** The tunnel the route of `key` goes through now, or undefined when it has none (`RouteHub.kindOf`, read for the app a call is made for). */
   readonly kindOf: (key: string) => TunnelKind | undefined
-  /** The principal of the tunnel integration that is active now. */
-  readonly principal: () => string | undefined
+  /** The integration that supplies the tunnel `via`, read at each use. */
+  readonly principal: (via: TunnelKind) => string | undefined
   /** Where the line for a refused name goes; main's log by default, which `orivon://report` reads. */
   readonly log?: (line: string) => void
   /** Testing only. */
@@ -122,7 +122,7 @@ const ROUTE_WHY: Readonly<Record<FoundRefusal, string>> = {
 /**
  * The judgement of `foundRefusal` for the ways out of an app that are not a session's requests: its third-party reach and the route the broker hands its names to. A name under a
  * found domain is looked up by the carrier alone, so it is refused unless the route `key` leaves by now is that carrier (an app on no route is none), and on every route while the
- * domain is switched off. It asks nothing while no domain is found. The route and the active tunnel integration are read at every call, so a change is followed at once.
+ * domain is switched off. It asks nothing while no domain is found. The route and the integration of its tunnel are read at every call, so a change is followed at once.
  */
 export function createFoundNameJudge (options: FoundNameJudgeOptions): FoundNameJudge {
   const log = options.log ?? ((line: string) => { console.warn(line) })
@@ -131,7 +131,8 @@ export function createFoundNameJudge (options: FoundNameJudgeOptions): FoundName
     const record = options.found()
     if (record === undefined || record.list().length === 0) return undefined
     const found = record.foundFor(host)
-    const refusal = foundRefusal(found, options.kindOf(key), options.principal())
+    const via = options.kindOf(key)
+    const refusal = foundRefusal(found, via, via === undefined ? undefined : options.principal(via))
     return found === undefined || refusal === undefined ? undefined : { record: found, refusal }
   }
   return {
@@ -169,7 +170,10 @@ export function createFoundDomainJudge<Target extends object> (options: FoundDom
     return SCHEMES.includes(parsed.protocol.slice(0, -1)) ? record.foundFor(parsed.hostname) : undefined
   }
   /** Why `record` is refused in `target` by the route the controller records for it: right only while the session's proxy is not changing. */
-  const refusalNow = (target: Target, record: FoundDomain): FoundRefusal | undefined => foundRefusal(record, options.viaOf(target), options.principal())
+  const refusalNow = (target: Target, record: FoundDomain): FoundRefusal | undefined => {
+    const via = options.viaOf(target)
+    return foundRefusal(record, via, via === undefined || via === 'held' ? undefined : options.principal(via))
+  }
   /** The same once the session's proxy has stopped changing; a session whose route is still not known when the waits are over, or whose wait ran out, is on no carrier. */
   const refusalAfterChange = async (target: Target, record: FoundDomain): Promise<FoundRefusal | undefined> => {
     for (let waits = 0; waits < MOST_WAITS && changing(target); waits += 1) {
@@ -179,7 +183,7 @@ export function createFoundDomainJudge<Target extends object> (options: FoundDom
         break
       }
     }
-    return changing(target) ? foundRefusal(record, undefined, options.principal()) : refusalNow(target, record)
+    return changing(target) ? foundRefusal(record, undefined, undefined) : refusalNow(target, record)
   }
   const cancelled = (request: FoundRequest, record: FoundDomain, refusal: FoundRefusal): true => {
     if (request.resourceType === 'mainFrame') {

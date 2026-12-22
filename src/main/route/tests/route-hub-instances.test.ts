@@ -71,16 +71,16 @@ describe('an instance on a tunnel\'s route', () => {
   })
 
   it('leaves directly only for the tunnel integration that is the tunnel, matched by its exact principal', () => {
-    const { hub } = setup({ activeTunnelPrincipal: (kind) => kind === 'integration' ? NODE : undefined })
+    const { hub } = setup({ tunnelPrincipal: (kind) => kind === 'integration' ? NODE : undefined })
     expect(hub.routeVia('integration')(NODE)).toBeUndefined()
     expect(hub.routeVia('integration')(SIBLING)).toBeDefined()
     expect(hub.routeVia('nym')(NODE)).toBeDefined()
   })
 
-  it('goes by the built-in tunnel that carries the third-party tunnel while none is active', () => {
-    const { hub, built } = setup({ activeTunnelPrincipal: () => undefined, thirdPartyPending: () => false })
-    hub.routeVia('integration')(NODE)
-    expect(built.at(-1)?.target).toEqual(PROXY)
+  it('refuses on a tunnel that is gone, and goes by no other', async () => {
+    const { hub, built } = setup({ targetOf: (kind) => kind === 'integration' ? undefined : PROXY })
+    await expect(hub.routeVia('integration')(NODE)?.provider.connect('x.test', 443, new AbortController().signal)).rejects.toMatchObject({ code: 'unreachable' })
+    expect(built).toEqual([])
   })
 })
 
