@@ -12,7 +12,7 @@ const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 
 
 const rowOver = (ask: (call: NodeCall) => Promise<unknown>): AskRow => createRowAsker({ asker: { ask }, tunnel: undefined, allowLoopback: false, budgetMs: () => 45_000, log: () => {} })(ENTRY)
 
-const ask = async (row: AskRow): Promise<unknown> => await row('site.fixturens', new AbortController().signal)
+const ask = async (row: AskRow): Promise<unknown> => await row('site.fixturens', new AbortController().signal, undefined, undefined)
 
 describe('the failure of a name resolver', () => {
   it('says when to ask again while the resolver cannot answer', async () => {
