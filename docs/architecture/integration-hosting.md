@@ -485,7 +485,7 @@ declaration that names a socket kind), and a refusal leaves no row, no record an
 **How it starts.** The host of a component is a document of the browser's own, `/.orivon-integration/component.html`, that runs no
 script of the site. When it starts, the browser reads the module and every file of the output folder once, checks each against its
 leaf in the pin and the module against the declared hash, and serves exactly those bytes for that run: a file changed on disk
-afterwards never runs, and one changed before it is refused. The document's preload provides each function of each declared code and
+afterwards never runs, and one changed before it is refused. The document's preload (`integration-component-host.ts`; a page host's, `integration-host.ts`, does not carry the component Worker's runtime) provides each function of each declared code and
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
 `blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 

@@ -106,7 +106,7 @@ const PAGE_BUFFER_SOURCE = normalizePath(resolve(root, 'src/preload/page-buffer.
  * more layer of function scope around the whole chunk defuses this for any such name, not just
  * `Buffer`.
  */
-export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host', 'integration-host'])): Plugin {
+export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host', 'integration-host', 'integration-component-host'])): Plugin {
   return {
     name: 'orivon:wrap-sandboxed-preload-body',
     // Only the preloads that bundle shim code or run in a hidden host need it; every other
@@ -297,6 +297,7 @@ export default defineConfig({
           embed: resolve(root, 'src/preload/embed.ts'),
           'child-host': resolve(root, 'src/preload/child-host.ts'),
           'integration-host': resolve(root, 'src/preload/integration-host.ts'),
+          'integration-component-host': resolve(root, 'src/preload/integration-component-host.ts'),
           'integration-panel': resolve(root, 'src/preload/integration-panel.ts'),
           'integration-gui': resolve(root, 'src/preload/integration-gui.ts'),
           'agent-panel': resolve(root, 'src/preload/agent-panel.ts'),

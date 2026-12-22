@@ -121,7 +121,6 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // Every part says its lines through one sink, which writes the principals in them as the pool does: the lines of a private session carry no site.
       const warn = labelledSink((message: string) => { console.warn(message) }, ctx.privateSession)
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
-      const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => unknown> = []
       let functionsOf: FunctionsOf = () => []
       let onTheFlySpec: (principal: Principal) => HostSpec | null = () => null
@@ -201,7 +200,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 source: spec.source,
                 entryUrl: spec.entryUrl,
                 ...(spec.provides === undefined ? {} : { provides: spec.provides }),
-                preload,
+                preload: join(import.meta.dirname, spec.component === undefined ? '../preload/integration-host.js' : '../preload/integration-component-host.js'),
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession),
                 egress: spec.egress,
