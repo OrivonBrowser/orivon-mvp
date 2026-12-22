@@ -11,3 +11,5 @@ export const THORCHAIN_PACKET: PacketListing = {
   ids: [THORNODE_DECLARATION_ID],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }
+
+export { THORCHAIN_PAYMENT_CARRY } from './earlier-legs.js'

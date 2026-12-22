@@ -2,7 +2,7 @@
 // the two operators the node declares, reached under their real names over https: a quote that names the pair and the amount sends nothing of who pays, the destination reaches the first
 // operator only in the request that names it, the vaults come back only where both operators name them and a deposit's status in the
 // shapes the module declares, a request that is not well formed never leaves this computer, and a node that is down, or one operator
-// of the two that is, is `unavailable`. A site may ask for the code, with the question every code draws.
+// of the two that is, is `unavailable`. A site's ask for the code puts the usual question to the person first, and until they allow it the node is not asked.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/thorchain/e2e/e2e-thornode-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -137,18 +137,21 @@ it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answe
   expect(value(await ask('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: AMOUNT.toString() }))['expectedAmountOut']).toBe((out - fee).toString())
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('a site may ask for the code, with the question every code draws: the words are the module\'s own, the page is answered a handle and asking reaches no server', async () => {
+it('a site reaches the node only through the person: its ask for the code puts the usual question, and answered Not now the page is given nothing and the node is never asked', async () => {
   const before = mock.requests.length
   const { site, view } = await openSite(app, chrome, 'thornode-site')
   try {
     const asked = askUseTracked(site, view, [CODE])
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
+    // Nothing is learned from the page's side while the person decides.
+    expect(asked.settled()).toBe(false)
     const rows = await readRows(panel)
-    expect(rows.map((row) => row.words).join('\n')).toContain('Ask THORChain for the price of a swap')
-    expect(rows.map((row) => row.words).join('\n')).not.toContain('does not describe')
-    await answerQuestion(app, 'Allow on this site')
-    expect(await asked.outcome).toEqual({ handles: [expect.anything()] })
+    expect(rows.map((row) => row.tag)).toEqual([CODE, CODE])
+    expect(rows.every((row) => row.detail?.includes('\nWhat it learns: '))).toBe(true)
+    await answerQuestion(app, 'Not now')
+    const outcome = await asked.outcome
+    expect(JSON.stringify(outcome)).not.toContain('functions')
     expect(await questionGone(app)).toBe(true)
   } finally {
     await site.close()
