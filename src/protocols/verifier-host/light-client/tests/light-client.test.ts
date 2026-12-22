@@ -4,7 +4,7 @@ import { REFRESH_RETRY_MS, RETRY_GAP_MS, SYNC_WAIT_MS, startHeliosLightClient } 
 import { reloadSeconds } from '../../serve/error-pages.js'
 import type { LightClient } from '../../service.js'
 import { heliosClockLead, resetHeliosClock } from '../clock.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, serverBehindReason } from '../helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, serverBehindReason } from '../helios-errors.js'
 
 // startHeliosLightClient dynamically imports '@a16z/helios' (its own file
 // header explains why: the light client's own module-scope side effects,
@@ -520,6 +520,16 @@ describe('startHeliosLightClient -- a computer whose clock is ahead of the chain
     expect(createHeliosProvider).toHaveBeenCalledTimes(1)
     expect(client.status()).toMatchObject({ state: 'failed', reason: serverBehindReason(109) })
     expect(heliosClockLead()).toBe(0)
+  })
+
+  it.each([['agree the clock is right', serversAhead(0)], ['cannot be asked', (async () => { throw new Error('no route') }) as never]])('says no server gave a block, not how old one is, when Helios counts the age from 1970 and the servers %s', async (_, servers) => {
+    const helios = fakeHelios()
+    helios.behavior.head = () => { throw new Error(`Error: out of sync: ${String(Math.floor(Date.now() / 1000))} seconds behind`) }
+    vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+    const client = startHeliosLightClient(TWO_RPCS, servers, () => {})
+    await failed(client)
+
+    expect(client.status()).toMatchObject({ state: 'failed', reason: NO_BLOCK_REASON, code: 'no-block' })
   })
 
   it('does not start again at once more than one time when the lead was not enough', async () => {
