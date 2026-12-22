@@ -16,7 +16,7 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { letGoBehind } from './payment-holds.js'
-import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
+import { prepareLater, standsAsPrepared, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { FeeWait, ParkReason } from './payments-view.js'
 import { afterFailedStart, onlyAddressHeld, repeatsOf, tellsThePerson } from './runner-attempts.js'
@@ -197,9 +197,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if ((waiting.legs[at] as StoredLeg).sent !== undefined) return end(waiting, at, 'interrupted')
     if (at > 0) {
       // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
-      // A Lightning leg is never prepared twice (its swap and invoice are kept): its executor judges the kept swap.
-      const kept = (waiting.legs[at] as StoredLeg).leg
-      if (kept.expiresAt <= deps.now() && kept.mechanism !== 'lightning') {
+      // One whose quote ended, or whose steps the facilitator no longer holds, is prepared again: nothing of it is signed.
+      if (!standsAsPrepared(deps, waiting, at)) {
         const again = await prepareLater(deps, waiting, at, signal)
         if (!again.ok) {
           if (signal.aborted) return 'parked'

@@ -326,7 +326,8 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     serves: offered,
     quote: async (request, signal) => await quote(request, signal),
     prepare: async (leg, details, signal) => await prepare(leg, details, signal),
-    checkDestination: async (leg, destination, signal) => await checkDestination(leg, destination, signal)
+    checkDestination: async (leg, destination, signal) => await checkDestination(leg, destination, signal),
+    holds: (leg, destination) => deps.memory.steps(stepsKey(legKey(self.id, leg), destination)) !== undefined
   }
 }
 
