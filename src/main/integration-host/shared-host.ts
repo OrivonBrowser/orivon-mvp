@@ -4,17 +4,18 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
 import { HOST_CONSOLE_MESSAGE_LIMIT } from './host-console.js'
-import type { OpenedHost } from './host-process.js'
+import type { HostOpened, OpenedHost } from './host-process.js'
 import { shareGroup } from './share-group.js'
 import type { IsCarried, ShareSubject } from './share-group.js'
 import { createSharedHostHandler } from './shared-host-handler.js'
 import { SHARED_MEMBER_PATH, SHARED_TEXT_LIMIT } from './shared-wire.js'
 import type { PageAnswer, PageSays, SharedStart } from './shared-wire.js'
 
+// Both limits only end what is stuck: main's timer runs on while main itself stands still (8.9 s was measured on a busy computer), and fires before the answer that waited behind it is read.
 /** How long the page may take to answer that it started or ended a Worker. It runs no script of anybody's, so one that does not answer is stuck, and its process is ended. */
-export const PAGE_ANSWER_TIMEOUT_MS = 10_000
-/** How long a Worker may take to say it is up, after the page started it. */
-export const WORKER_UP_TIMEOUT_MS = 10_000
+export const PAGE_ANSWER_TIMEOUT_MS = 30_000
+/** How long a Worker may take to say it is up, after the page started it. The first start of a slow computer reads and checks the script's files meanwhile. */
+export const WORKER_UP_TIMEOUT_MS = 60_000
 /** A second death of one group within this long sets its members apart for the rest of the run. */
 export const DEATH_WINDOW_MS = 10 * 60_000
 const FAILED_EXIT_CODE = 1
@@ -168,12 +169,16 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
     const listeners: Array<(code: number) => void> = []
     let endedWith: number | undefined
     let started = false
+    let settleUp: (up: HostOpened) => void = () => {}
+    const up = new Promise<HostOpened>((resolve) => { settleUp = resolve })
     let upTimer: ReturnType<typeof setTimeout> | undefined
     const label = `[orivon][integration-host ${spec.declarationId}]`
-    const leave = (code: number): void => {
+    const leave = (code: number, reason: string): void => {
       if (endedWith !== undefined) return
       endedWith = code
       clearTimeout(upTimer)
+      // Nothing for a member that was up: it settled then.
+      settleUp({ ok: false, reason })
       page.members.delete(id)
       page.handler.remove(key)
       if (started && !page.over) {
@@ -191,17 +196,20 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
     }
     const failed = (reason: string): void => {
       deps.write('error', `${label} ${written(reason)}`)
-      leave(FAILED_EXIT_CODE)
+      leave(FAILED_EXIT_CODE, written(reason))
     }
     page.members.set(id, {
       started: () => { upTimer = setTimeout(() => { failed('its Worker never came up') }, WORKER_UP_TIMEOUT_MS) },
       lost: (code) => {
-        deps.write('error', `${label} its process ended (exit ${String(code)})`)
-        leave(code)
+        const reason = `its process ended (exit ${String(code)})`
+        deps.write('error', `${label} ${reason}`)
+        leave(code, reason)
       },
       says: (says) => {
-        if (says.kind === 'up') clearTimeout(upTimer)
-        else if (says.kind === 'failed') failed(`its Worker failed: ${says.reason}`)
+        if (says.kind === 'up') {
+          clearTimeout(upTimer)
+          settleUp({ ok: true })
+        } else if (says.kind === 'failed') failed(`its Worker failed: ${says.reason}`)
         else deps.write(says.level, `${label} ${written(says.message)}`)
       }
     })
@@ -214,7 +222,8 @@ export function createSharedHosts (deps: SharedHostsDeps): SharedHosts {
         owe(page, 'started', id)
         handle.start({ id, script: `${SHARED_MEMBER_PATH}${key}${spec.script}`, provides: spec.provides, ...(spec.packageName === undefined ? {} : { packageName: spec.packageName }) }, port)
       },
-      close: () => { leave(0) },
+      close: () => { leave(0, 'it was ended before its script had run') },
+      up,
       onGone: (listener) => {
         if (endedWith === undefined) { listeners.push(listener); return }
         listener(endedWith)
