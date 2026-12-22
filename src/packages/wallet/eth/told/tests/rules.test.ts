@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../../contracts/index.js'
+import { checkArgs } from '../../../../../standards/call-shape.js'
+import type { FunctionSpec } from '../../../../../standards/module-format.js'
+import cryptoRules from '../../../../../standards/official/crypto-rules-0-2.json' with { type: 'json' }
 import { createEthRules } from '../../provider.js'
 import { createEthTold } from '../rules.js'
 import { claimData, KEYS, nodeWith, PATH, setTextData, toldOf, transaction, UNKNOWN } from './world.js'
@@ -46,5 +49,12 @@ describe('the second reading among the Ethereum rules', () => {
     const context = contextOf(nodeWith().use)
     expect(await eth.codeId(context, 'BTC_0_1', `caip10:eip155:1:0x${'11'.repeat(20)}`)).toBeNull()
     expect(await eth.codeId(context, 'ETH_0_1', 'ens:someone.eth')).toBeNull()
+  })
+
+  it('is handed what the browser knows of a whole declared contract within the standard code\'s own limits', () => {
+    const read = cryptoRules.functions.read as unknown as FunctionSpec
+    const { told } = toldOf()
+    expect((told as { declared: Array<{ contract: string }> }).declared[0]!.contract.length).toBeGreaterThan(256)
+    expect(checkArgs(read, ['ETH_0_1', requestOf(payload), KEYS, null, told])).toMatchObject({ ok: true })
   })
 })
