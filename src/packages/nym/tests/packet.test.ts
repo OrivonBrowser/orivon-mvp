@@ -42,7 +42,7 @@ describe('the Nym packet', () => {
   })
 
   it('takes over the earlier built-in tunnel\'s key, its profile session and its level, and starts in use', () => {
-    expect(NYM_PACKET.carries).toEqual([{ tunnel: 'nym', session: 'tunnel-profile', to: 'nym' }, { setting: 'network.nym.privacy', to: 'nym' }])
+    expect(NYM_PACKET.carries).toEqual([{ tunnel: 'nym', session: 'tunnel-profile', to: 'nym' }, { setting: 'network.nym.privacy', to: 'nym' }, { keeps: 'network.nym.enabled' }])
     expect(NYM_PACKET.starts).toEqual({ nym: { active: true } })
     expect(NYM_PACKET.preferenceFiles).toEqual(['nym-privacy.json'])
     expect(PACKAGE_PREFERENCES_DIR).toBe('package-preferences')
