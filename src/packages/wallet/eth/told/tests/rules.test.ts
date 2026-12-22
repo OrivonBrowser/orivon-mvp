@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../../contracts/index.js'
 import { createEthRules } from '../../provider.js'
 import { createEthTold } from '../rules.js'
-import { claimData, KEYS, nodeWith, PATH, toldOf, transaction, UNKNOWN } from './world.js'
+import { claimData, KEYS, nodeWith, PATH, setTextData, toldOf, transaction, UNKNOWN } from './world.js'
 
 type Fn = (context: IntegrationCallContext, ...args: unknown[]) => Promise<any>
 
@@ -32,11 +32,13 @@ describe('the second reading among the Ethereum rules', () => {
 
   it('tells whether what a signed call sets is there, for the request it read', async () => {
     const eth = rules()
-    const context = contextOf(nodeWith().use)
-    expect(await eth.landed(context, 'ETH_0_1', requestOf(payload))).toBe('unread')
-    await eth.read(context, 'ETH_0_1', requestOf(payload), KEYS, {}, toldOf().told)
-    expect(await eth.landed(context, 'ETH_0_1', requestOf(payload))).toBe('pending')
-    expect(await eth.landed(context, 'BTC_0_1', requestOf(payload))).toBe('unread')
+    const context = contextOf(nodeWith({ text: 'https://old.example' }).use)
+    const request = requestOf(transaction(setTextData('alice', 'url', 'https://new.example')))
+    expect(await eth.landed(context, 'ETH_0_1', request)).toBe('unread')
+    await eth.read(context, 'ETH_0_1', request, KEYS, {}, toldOf().told)
+    expect(await eth.landed(context, 'ETH_0_1', request)).toBe('pending')
+    expect(await eth.landed(contextOf(nodeWith({ text: 'https://new.example' }).use), 'ETH_0_1', request)).toBe('landed')
+    expect(await eth.landed(context, 'BTC_0_1', request)).toBe('unread')
   })
 
   it('names no copy for another coin, or for a subject that is no contract', async () => {
