@@ -17,6 +17,7 @@ import { readRegistry } from './registry-runner.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
 import { refreshBundledExtensions, seedBundledExtensions } from './seed-bundled.js'
+import { armFirstPageHold, firstPageHold } from './first-page-hold-runner.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
@@ -208,6 +209,7 @@ export const extensionsSubsystem: Subsystem = {
 
     const install: InstallContext = { userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels }
     const preloadPath = join(import.meta.dirname, '../preload/web-store.js')
+    armFirstPageHold(session.defaultSession, userDataPath, currentDefaultProfileDir(), seeds)
 
     // Settles, and never rejects, with the store the API answers with once `afterWindow` has loaded the extensions and
     // started the store. Every call that installs, changes or reloads an extension waits for it.
@@ -223,11 +225,13 @@ export const extensionsSubsystem: Subsystem = {
           await seedBundledExtensions(install, currentDefaultProfileDir())
           markStartup('extensionsSeeded')
         }
+        firstPageHold.loadingEnded()
         // Started in every runtime: a store tab in a private window must never reach the native
         // `chrome.webstorePrivate`. In a private one installs are denied inside it.
         const started = await startWebStore(install, preloadPath)
         settle(ctx.privateSession ? refusingStore : started)
       } catch (error) {
+        firstPageHold.loadingEnded()
         settle(refusingStoreWith(START_FAILED_REASON))
         throw error
       }
