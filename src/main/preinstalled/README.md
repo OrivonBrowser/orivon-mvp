@@ -8,6 +8,7 @@ that the row is an added copy like any other: it follows the site's name to new 
 
 | File | Job |
 |---|---|
+| `carried-move.ts` | Moves a held copy to this build's files at the start, once for each build (DESIGN.md) |
 | `sites.ts` | `PreinstalledSite` (address, folder, ids, bundle hash, the publisher the build read) and `PREINSTALLED_SITES`, the vendored sites. Its `optional` (ids a packet may do without) is read from the compiled-in `PacketListing` only, by `run.ts` (DESIGN.md) |
 | `store.ts` | The packet store: where the build writes each site's files (`PACKETS_DIR`, `siteStore`), the name, hash, namespaces, look, declarations and `package` block the build carries for each (`EmbeddedPacket`), and `readPacketFolder`, which reads a folder by canonical path |
 | `snapshot.ts` | `checkSnapshot`: throws unless the files are the ones the site records (they hash to its bundle hash, every listed id is declared) and returns the files the browser serves, for [`../shipped-bundle/`](../shipped-bundle/)'s `filesFetch` to give the loader as the site would serve them. The build runs it and a run runs it again before an install |
@@ -26,21 +27,21 @@ that the row is an added copy like any other: it follows the site's name to new 
 | `pending-seed.ts` | Tells `PENDING_RESOLVERS` which listed resolvers the record does not say were added, before the name router is fed, so no namespace is open while the packets are being read (`seedPendingResolvers`, `registryOf`) |
 | `holds.ts` | `createHolds`: the sites each pass of the pre-install has in hand counted, so Try again on one of them is `busy` until the pass lets it go |
 | `run.ts` | Tries each site the record allows, in a normal profile only: reads its files, checks them, adds it (without its extensions when `withExtensions` is false: a site left with nothing to add is `skipped`), and reports each try that did not add it through diagnostics (no folder, or files that are not the ones the build hashed, are refused as `no-files` and `other-files`); the reason a host gave for not starting is in the log line, and each pass ends with one line naming each try's time and whether the build checked it, which says what held a start. `again` tries once more the sites whose last try was refused for a passing reason or cancelled |
-| `start.ts` | Builds the install runner from the install's own parts with the checked files, the answer and the recorded publisher changed (the icon is read from the files, as an Add reads it), marks the extension install as the first start's (`SiteCrx.preinstall` in `../extensions/install-site-runner.ts`: no question, pinned, and the copy an earlier start loaded in place taken over), starts no test host for a package the build carries when the caller asks (`testHosts`, `carriedByBuild`, DESIGN.md), and runs the pre-install; `retryPreinstalls` runs the rounds that try again |
+| `start.ts` | Builds the install runner from the install's own parts with the checked files, the answer and the recorded publisher changed, marks the extension install as the first start's (`SiteCrx.preinstall` in `../extensions/install-site-runner.ts`: no question, pinned, and the copy an earlier start loaded in place taken over), starts no test host for a package the build carries when the caller asks (`testHosts`, `carriedByBuild`, DESIGN.md), and runs the pre-install; `retryPreinstalls` runs the rounds that try again |
 | `first-pass-writes.ts` | Grouped writes (DESIGN.md) |
 | `over-files.ts` | The loader, bundles and icons of a runner reading one site from files in hand (`start.ts`, `served.ts`) |
 | `served.ts` | What a package the build carries offers to add, and its Add, read from the build's files for its site and not the network, so a package that holds nothing still offers it |
 | `rows-off.ts` | `ORIVON_TEST_ROWS_OFF` (test builds only): names the packages whose rows a start that adds their packets turns off, so a spec runs without that package answering; `orivon.<name>/<type>` turns off only that package's rows of that type, and `orivon.<name>/<type>:<row>` only its load row of that id, the rest of the package staying on |
 | `try-again.ts` | `createTryAgain`: the person's Try again on a resolver not added: finds the listed packet by its origin, refuses one that is not listed or that the record does not give up or refuse, answers `busy` while a try, or a pass of the pre-install that lists the packet, is under way, and otherwise reopens that packet and runs the pre-install of it with every check (`hostChecks: 'every'`), then tells the list again |
 
-**Tied to Electron?** None of these imports `electron`: they run under vitest. `start.ts` is called from
+**Tied to Electron?** No file here imports `electron`. `start.ts` is called from
 `../install/integration-install-subsystem.ts`, which is tied to Electron.
 
 **What it depends on.** [`../integrations/`](../integrations/) (the install runner, the bundle store, the grant and registry stores, the owed
 list), [`../shipped-bundle/`](../shipped-bundle/) (the files served as the site, and the hash of the files its manifest lists), [`../diagnostics/`](../diagnostics/) (`noteProblem`), [`../../loader/`](../../loader/), [`../../broker/policy/`](../../broker/policy/).
 
 **What it must never import.** The renderer, the preload, IPC or the install test hook. In the source of `src/main`, `src/preload`, `src/renderer`, `src/shared`, `src/broker`, `src/contracts` and `src/packages`, nothing outside this folder but the subsystem file named
-above may import it: `tests/no-reach.test.ts` fails when any other file there does, and it skips the `tests` folders and the `.test.ts` files, so tests (inside `src/` and outside it) and the build's bundle script read some of its
+above may import it: `tests/no-reach.test.ts` fails when any other file there does, and it skips the `tests` folders and the `.test.ts` files, so tests and the build's bundle script read some of its
 files. The files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install request, so no page, IPC message or test hook can take them. The same test fails when a file of the request
 path names them.
 

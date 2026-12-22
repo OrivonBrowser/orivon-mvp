@@ -35,3 +35,8 @@ every site be tried, a site whose rows are held answers `present`, and an unfini
 made during the pass can then be undone, since nothing records that the site had been added. The registry, the grants, the package names and
 the broker's files are not in the group: empty, several of them block every later write until the person moves them, and absent, what they
 held is not made again once the record says `installed`.
+
+**A held copy moves to the build's copy at the start.** A packet once added is never tried again, so without a move a newer browser meets the package an older one added. `carried-move.ts` takes the update an installed site takes, over the build's files and before the pass, with the update question answered as drawn. Each build's copy is considered once for each site (`preinstalled-moves.json`), so a later version from the site itself is not taken back; a site that holds nothing is written down as considered too, since what it is given later comes from these files. A version newer than the build's stays, as do a stopped integration and one added from another publisher, which the update would stop. Declarations the newer manifest adds beyond the ones held are not added: the update moves what is held.
+
+An active Crypto is asked, after the move, whether every connected site keeps its address (the check Replace uses), and the earlier files are moved back when one would not. A check that cannot be made (a locked Account) leaves the copy moved: the wallet holds an installed Crypto to the browser's own spelling of an address.
+

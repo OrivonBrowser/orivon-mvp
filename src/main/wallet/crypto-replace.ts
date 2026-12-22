@@ -52,6 +52,8 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
 }
 
 export interface CryptoReplace {
+  /** `CryptoReplaceDeps.changesAddressOf`, for a move of the Crypto's files that asks the person nothing. */
+  readonly addressProblem: CryptoReplaceDeps['changesAddressOf']
   /** Makes the Crypto of `ref` the one that answers its coin, asking first when it is an installed one. */
   readonly use: (ref: EntryRef, ask: Ask) => Promise<DomainReply>
   /** Asks about each coin the installed items could answer, once they are added and idle beside the one that answers now. */
@@ -83,6 +85,7 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
   }
 
   return {
+    addressProblem: deps.changesAddressOf,
     use,
     async offer (rows, ask) {
       for (const ref of rows) {
