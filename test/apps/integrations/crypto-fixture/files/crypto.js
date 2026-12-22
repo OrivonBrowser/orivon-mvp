@@ -2,11 +2,19 @@
 // does: the npub of an x-only key, the signing request of a `signEvent` call (the event as the canonical JSON the Account signs), the
 // facts the person reads of that request (`read`: a line of its own words), and the signed event built from the signature. It holds no key. `window.cryptoBehaviour(change)` makes it dishonest (or, with `chips`, makes `read` answer four danger chips), and `window.cryptoDefaults`
 // (written by `site.mjs`) is how it starts, so a spec can have an install refuse it or watch the browser refuse what it answers.
+//
+// Asked with an `about` (as the one provider of the crypto codes asks), it answers the calls of the code by their kind: the public key itself, a private message as a cipher call, the signing
+// request with its words, a risk with each reading, and `bad-signature` for a signature that is not the Account's. Asked without one, it answers as the wallet asks today.
+// More ways to lie, for the specs that hold the browser to what a Crypto may not do: `wrongReading` words a note as something it is not, `foreignWords` explains a call under the name of a
+// score provider that gave it none, `latePrepareMs` and `lateFinishMs` make it answer late. `testCoin` is a door of its own (`page`), whose requests walk into the browser's limits.
+// `window.fixturePage` (handed in by a spec) answers the pages of `window.nostr` as the browser's own Crypto of the code does.
 const COIN = 'NOSTR_0_1'
 const SCHEME = 'secp256k1-schnorr'
 const EVENT_TYPE = 'nostr-event'
+const CIPHER_TYPE = 'nip44-v2'
+const DOOR = 'testCoin'
 
-const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, chips: false, ...(window.cryptoDefaults ?? {}) } }
+const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, pageCalls: 0, readPayloads: [], behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, chips: false, wrongReading: false, foreignWords: false, latePrepareMs: 0, lateFinishMs: 0, ...(window.cryptoDefaults ?? {}) } }
 window.cryptoState = () => state
 window.cryptoBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
 
@@ -77,6 +85,129 @@ function eventOf (value) {
 const DANGERS = [1, 2, 3, 4].map((number) => ({ kind: 'danger', text: `Test Nostr warns ${String(number)}` }))
 
 const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+const pause = async (ms) => { if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms)) }
+
+// BIP-340 verification on BigInt: slow and not constant-time, which a fixture that holds no key does not need.
+const P = 2n ** 256n - 2n ** 32n - 977n
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
+const G = [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n]
+const mod = (value, by = P) => ((value % by) + by) % by
+const power = (base, exponent) => { let result = 1n; for (let b = mod(base), e = exponent; e > 0n; e >>= 1n) { if (e & 1n) result = mod(result * b); b = mod(b * b) } return result }
+function add (p, q) {
+  if (p === null) return q
+  if (q === null) return p
+  if (p[0] === q[0] && mod(p[1] + q[1]) === 0n) return null
+  const slope = p[0] === q[0] ? mod(3n * p[0] * p[0] * power(2n * p[1], P - 2n)) : mod((q[1] - p[1]) * power(q[0] - p[0], P - 2n))
+  const x = mod(slope * slope - p[0] - q[0])
+  return [x, mod(slope * (p[0] - x) - p[1])]
+}
+function multiply (scalar, point) {
+  let result = null
+  for (let k = scalar, base = point; k > 0n; k >>= 1n) { if (k & 1n) result = add(result, base); base = add(base, base) }
+  return result
+}
+const integer = (bytes) => BigInt(`0x${hex(bytes) || '0'}`)
+
+/** Whether `signature` is the BIP-340 signature of `message` (32 bytes) by the x-only key `publicKey`. */
+async function verifies (publicKey, message, signature) {
+  const x = integer(publicKey)
+  const r = integer(signature.slice(0, 32))
+  const s = integer(signature.slice(32))
+  if (x >= P || r >= P || s >= N) return false
+  const squared = mod(x * x * x + 7n)
+  const y = power(squared, (P + 1n) / 4n)
+  if (mod(y * y) !== squared) return false
+  const tag = await sha256(new TextEncoder().encode('BIP0340/challenge'))
+  const e = integer(await sha256(Uint8Array.of(...tag, ...tag, ...signature.slice(0, 32), ...publicKey, ...message))) % N
+  const point = add(multiply(s, G), multiply(mod(N - e, N), [x, y % 2n === 0n ? y : P - y]))
+  return point !== null && point[1] % 2n === 0n && point[0] === r
+}
+
+const bytesOfHex = (text) => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16))
+const base64 = (bytes) => btoa(String.fromCharCode(...bytes))
+const bytesOfBase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
+const utf8 = new TextDecoder()
+
+/** A private message's call as a cipher the Account works: the request beside it is what the person is shown, and its bytes stand for the direction, the peer and the text. */
+function cipherOf (call, from) {
+  const [peer, message] = call.args
+  if (call.args.length !== 2 || typeof peer !== 'string' || !/^[0-9a-f]{64}$/.test(peer) || typeof message !== 'string' || message.length === 0 || message.length > 100_000) return refused('bad-arguments')
+  const direction = call.name === 'nip44Encrypt' ? 'encrypt' : 'decrypt'
+  let payload
+  try { payload = direction === 'encrypt' ? new TextEncoder().encode(message) : bytesOfBase64(message) } catch { return refused('bad-arguments') }
+  return {
+    ok: true,
+    kind: 'cipher',
+    cipher: { direction, path: from.path, peer: bytesOfHex(peer), payload },
+    request: { scheme: CIPHER_TYPE, path: from.path, payloadType: CIPHER_TYPE, payload: new TextEncoder().encode(JSON.stringify({ direction, peer })), context: {} },
+    asks: direction === 'encrypt' ? 'encrypt a private message' : 'read a private message',
+    confirm: direction === 'encrypt' ? 'Encrypt' : 'Read'
+  }
+}
+
+const answer = (value) => ({ ok: true, kind: 'answer', value: JSON.stringify(value) })
+
+// The door `testCoin`: a request is a method name and one value. `connect` asks to see the public key and answers it; `sign` asks to sign a note with that text and answers the event;
+// `walk` makes that many reads of the public key one after another before it answers, so a request of more steps than the browser takes can be asked; `spin` never answers;
+// `forbidden` asks for a code this Crypto does not declare; `wait` sleeps that many milliseconds before its next step, so the page can leave meanwhile.
+const PUBLIC_KEY_ROW = { code: COIN, group: 'public-key' }
+const SIGN_ROW = { code: COIN, group: 'sign' }
+
+const callStep = (kept, fn, args) => ({ do: 'call', target: JSON.stringify({ code: COIN, fn, args: JSON.stringify(args) }), state: JSON.stringify(kept) })
+const askStep = (kept, rows) => ({ do: 'ask', rows: JSON.stringify(rows), state: JSON.stringify(kept) })
+const failStep = (code, message) => ({ do: 'fail', error: JSON.stringify({ code, message }) })
+const answerStep = (value) => ({ do: 'answer', value: JSON.stringify(value) })
+
+/** One step of the request `event` begins or continues. `kept` holds the method, its value and how many steps were made. */
+async function doorStep (event, held) {
+  if (event.kind === 'tick' || event.kind === 'watch') return { do: 'events', value: '[]' }
+  let kept
+  if (event.kind === 'request') {
+    const [method, value] = event.args
+    kept = { method: String(method), value: value ?? null, step: 0, holds: event.holds }
+  } else {
+    if (event.kind === 'failed') return event.code === 'denied' ? failStep('denied', 'The request was declined.') : failStep('unavailable', 'Test coin cannot answer now.')
+    kept = held
+    if (event.kind === 'done' && kept.asked) { kept.asked = false; kept.holds = event.value } else kept.result = event.value
+  }
+  const holds = (row) => kept.holds.some(([code, group]) => code === row.code && group === row.group)
+  const need = (rows) => {
+    const missing = rows.filter((row) => !holds(row))
+    if (missing.length === 0) return null
+    if (kept.refused) return failStep('denied', 'The request was declined.')
+    kept.asked = true
+    kept.refused = true
+    return askStep(kept, missing)
+  }
+  if (kept.method === 'forbidden') return askStep(kept, [{ code: 'ETH_0_1', group: 'sign' }])
+  if (kept.method !== 'connect' && kept.method !== 'sign' && kept.method !== 'walk' && kept.method !== 'spin' && kept.method !== 'wait') return failStep('invalid', 'Test coin does not know that request.')
+  const asked = need(kept.method === 'sign' ? [PUBLIC_KEY_ROW, SIGN_ROW] : [PUBLIC_KEY_ROW])
+  if (asked !== null) return asked
+  if (kept.method === 'wait') await pause(Number(kept.value))
+  if (kept.method === 'sign') {
+    if (kept.step === 0) {
+      kept.step = 1
+      return callStep(kept, 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: String(kept.value) }])
+    }
+    return answerStep(kept.result)
+  }
+  const wanted = kept.method === 'walk' ? Number(kept.value) : kept.method === 'spin' ? Infinity : 1
+  if (kept.step < wanted) {
+    kept.step += 1
+    return callStep(kept, 'getPublicKey', [])
+  }
+  return answerStep({ key: kept.result?.hex ?? null, steps: kept.step })
+}
+
+async function page (context, coin, door, event, held) {
+  if (coin !== COIN) return failStep('internal', 'Internal error')
+  if (door === DOOR) {
+    state.pageCalls += 1
+    return await doorStep(JSON.parse(event), held === null ? null : JSON.parse(held))
+  }
+  const own = window.fixturePage?.nostr
+  return own === undefined ? failStep('internal', 'Internal error') : await own(context, coin, door, event, held)
+}
 
 window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
   addressFromKey: (_context, coin, publicKey) => {
@@ -87,10 +218,18 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     return npubOf(state.behaviour.wrongAddress ? Uint8Array.from(x, (byte) => byte ^ 1) : x)
   },
 
-  prepare: (_context, coin, operation, from) => {
+  page,
+
+  prepare: async (_context, coin, operation, from, _keys = null, about = null) => {
     state.calls.prepare += 1
+    await pause(state.behaviour.latePrepareMs)
     if (coin !== COIN) return refused('unsupported-operation')
     const call = JSON.parse(operation)
+    if (about !== null && call.name === 'getPublicKey') {
+      const key = keyOfNpub(from.address)
+      return call.args.length !== 0 || key === null ? refused('bad-arguments') : answer({ hex: hex(key), npub: from.address })
+    }
+    if (about !== null && (call.name === 'nip44Encrypt' || call.name === 'nip44Decrypt')) return cipherOf(call, from)
     if (call.name !== 'signEvent') return refused('unsupported-operation')
     const event = call.args.length === 1 ? eventOf(call.args[0]) : null
     const key = keyOfNpub(from.address)
@@ -104,35 +243,44 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
         payload: new TextEncoder().encode(JSON.stringify(event)),
         context: {}
       },
-      carry: JSON.stringify({ pubkey: hex(key), event })
+      carry: JSON.stringify({ pubkey: hex(key), event }),
+      ...(about === null ? {} : { kind: 'sign', asks: 'sign a note', confirm: 'Sign' })
     }
     return state.behaviour.extraField ? { ...reply, facts: [{ label: 'Pay', value: '0' }] } : reply
   },
 
-  read: (_context, coin, request) => {
+  read: (_context, coin, request, _keys = null, about = null) => {
     state.calls.read += 1
-    if (coin !== COIN || request.payloadType !== EVENT_TYPE) return refused('unsupported-operation')
+    if (coin !== COIN || (request.payloadType !== EVENT_TYPE && request.payloadType !== CIPHER_TYPE)) return refused('unsupported-operation')
     if (state.behaviour.noFacts) return refused('unavailable')
-    let event
-    try { event = JSON.parse(new TextDecoder().decode(request.payload)) } catch { return refused('bad-arguments') }
-    return {
-      ok: true,
-      facts: {
-        headline: `Test Nostr reads a note of kind ${String(event.kind)}`,
-        rows: [{ label: 'Note', value: String(event.content).slice(0, 200) }],
-        chips: state.behaviour.chips ? DANGERS : []
-      }
-    }
+    state.readPayloads.push(hex(request.payload))
+    let body
+    try { body = JSON.parse(utf8.decode(request.payload)) } catch { return refused('bad-arguments') }
+    const facts = request.payloadType === CIPHER_TYPE
+      ? { headline: `Test Nostr reads a private message to ${String(body.peer).slice(0, 8)}`, rows: [], chips: [] }
+      : state.behaviour.wrongReading
+        ? { headline: 'Test Nostr reads a log in to a site, which costs nothing', rows: [{ label: 'Note', value: 'Log in' }], chips: [] }
+        : { headline: `Test Nostr reads a note of kind ${String(body.kind)}`, rows: [{ label: 'Note', value: String(body.content).slice(0, 200) }], chips: state.behaviour.chips ? DANGERS : [] }
+    if (about === null) return { ok: true, facts }
+    const explained = { by: 'Fixture Score', signature: 'note(string)', sentence: [{ text: 'Publishes a harmless note.' }], params: [], more: 0, movesValue: false, grantsPower: false }
+    return { ok: true, facts, risk: state.behaviour.wrongReading ? 1 : 4, ...(state.behaviour.foreignWords ? { explained } : {}) }
   },
 
   finish: async (_context, coin, operation, carry, signature, keys) => {
     state.calls.finish += 1
-    if (coin !== COIN || JSON.parse(operation).name !== 'signEvent') return refused('unsupported-operation')
+    await pause(state.behaviour.lateFinishMs)
+    const call = JSON.parse(operation)
+    if (coin !== COIN) return refused('unsupported-operation')
+    if (call.name === 'nip44Encrypt' || call.name === 'nip44Decrypt') {
+      return { ok: true, result: JSON.stringify(call.name === 'nip44Encrypt' ? base64(signature) : utf8.decode(signature)) }
+    }
+    if (call.name !== 'signEvent') return refused('unsupported-operation')
     const kept = carry === null ? null : JSON.parse(carry)
     if (kept === null || signature.length !== 64) return refused('failed')
     state.lastKeys = keys.length
     const { pubkey, event } = kept
-    const id = hex(await sha256(new TextEncoder().encode(JSON.stringify([0, pubkey, event.created_at, event.kind, event.tags, event.content]))))
-    return { ok: true, result: JSON.stringify({ id, pubkey, createdAt: event.created_at, kind: event.kind, tags: event.tags, content: event.content, sig: hex(signature) }) }
+    const idBytes = await sha256(new TextEncoder().encode(JSON.stringify([0, pubkey, event.created_at, event.kind, event.tags, event.content])))
+    if (!await verifies(bytesOfHex(pubkey), idBytes, signature)) return refused('bad-signature')
+    return { ok: true, result: JSON.stringify({ id: hex(idBytes), pubkey, createdAt: event.created_at, kind: event.kind, tags: event.tags, content: event.content, sig: hex(signature) }) }
   }
 })
