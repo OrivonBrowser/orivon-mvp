@@ -154,11 +154,17 @@ export const storePlan = (): Script => step('Planning to keep the site.', 'p1', 
   steps: [{ code: 'IPFS_0_2', function: 'importBegin', why: STORE_WHY }, { code: 'IPFS_0_2', function: 'importChunk', why: STORE_WHY }, { code: 'IPFS_0_2', function: 'importEnd', why: STORE_WHY }]
 })
 
+/** The calls that publish a folder to Swarm, named as a plan lists them. */
+export const PUBLISH_PLAN = ['uploadBegin', 'uploadChunk', 'upload'].map((fn) => ({ code: 'SWARM_0_4', function: fn, why: SWARM_WHY }))
+
+/** The call that publishes the built folder to Swarm: the agent's own tool makes the archive in its page and sends it, so the model writes no byte of it. */
+export const publishStep = (folder = `${FOLDER}/dist`): Script => step('Uploading it to Swarm.', 's1', 'publish_folder', { folder })
+
 /** The plan that covers publishing the folder and pointing the name at it. */
 export const publishPlan = (): Script => step('Planning to publish the site.', 'p2', 'plan', {
   steps: [
     { code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY },
-    { code: 'SWARM_0_2', function: 'upload', why: SWARM_WHY },
+    ...PUBLISH_PLAN,
     { code: 'NAMES_0_2', function: 'setRecord', why: NAME_WHY }
   ]
 })
@@ -175,7 +181,7 @@ export const keepAndPreview = (kept: Kept): Script[] => [
 export const publishSteps = (kept: Kept): Script[] => [
   publishPlan(),
   step('Announcing it.', 'i1', 'IPFS_0_2__provide', { cid: kept.cid }),
-  step('Uploading it to Swarm.', 's1', 'SWARM_0_2__upload', { cid: kept.cid }),
+  publishStep(),
   step('Pointing the name.', 'x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }),
   finalStep('The site is published and the name points at it.')
 ]
