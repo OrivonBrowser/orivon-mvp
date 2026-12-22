@@ -158,7 +158,7 @@ describe('Gnosis Chain\'s light client in the packet', () => {
     }
   })
 
-  it('carries Ethereum's WebAssembly as the installed package ships it, listed in the manifest', () => {
+  it("carries Ethereum's WebAssembly as the installed package ships it, listed in the manifest", () => {
     const held = built.files.get(ETHEREUM_WASM_PATH) as Uint8Array
     expect((JSON.parse(textOf(built.files.get(MANIFEST_PATH))) as { assets: string[] }).assets).toContain(ETHEREUM_WASM_PATH.slice(1))
     expect(Buffer.from(held).equals(readFileSync(join(ROOT, 'node_modules/@a16z/helios/pkg/index_bg.wasm')))).toBe(true)
