@@ -172,7 +172,7 @@ async function filesDone (): Promise<object> {
   return done
 }
 
-/** The same files written by the page itself, 16 at a time: what the worker's own numbers are read against. */
+/** The same files written by the page itself, 4 at a time as the worker's thread pool has it: what the worker's own numbers are read against. */
 async function pageFiles (count: number): Promise<object> {
   const from = performance.now()
   await fs.mkdir('by-page', { recursive: true })
@@ -183,7 +183,7 @@ async function pageFiles (count: number): Promise<object> {
       await fs.writeFile(`by-page/${String(at)}.txt`, `file ${String(at)}`)
     }
   }
-  await Promise.all(Array.from({ length: 16 }, writer))
+  await Promise.all(Array.from({ length: 4 }, writer))
   return { ms: performance.now() - from }
 }
 

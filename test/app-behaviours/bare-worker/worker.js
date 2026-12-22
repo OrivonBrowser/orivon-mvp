@@ -55,7 +55,7 @@ const modes = {
           await fs.promises.writeFile('many/' + at + '.txt', 'file ' + at)
         }
       }
-      await Promise.all(Array.from({ length: 16 }, writer))
+      await Promise.all(Array.from({ length: 4 }, writer))
       say({ written: fs.readdirSync('many').length, ms: Date.now() - started })
     })
     say({ ready: true })
@@ -73,13 +73,17 @@ const modes = {
       stream.connect(socket, side === 'server' ? 2 : 1, other, '127.0.0.1')
       const failed = (error) => say({ error: error.message, code: error.code })
       stream.on('error', failed)
+      // One buffer of the pattern, so that neither side spends the transfer in a loop of the engine's own over every byte.
+      const known = Buffer.alloc(65536 + 251)
+      for (let i = 0; i < known.length; i++) known[i] = i % 251
+      const at = (offset, length) => known.subarray(offset % 251, (offset % 251) + length)
       if (side === 'server') {
         let received = 0
         let bad = 0
         let started = 0
         stream.on('data', (data) => {
           if (started === 0) started = Date.now()
-          for (let i = 0; i < data.length; i++) if (data[i] !== (received + i) % 251) bad++
+          if (data.length > 65536 || !data.equals(at(received, data.length))) bad++
           received += data.length
           if (received >= size) say({ received, bad, ms: Date.now() - started })
         })
@@ -88,8 +92,7 @@ const modes = {
         let sent = 0
         const chunk = () => {
           while (sent < size) {
-            const piece = Buffer.alloc(Math.min(65536, size - sent))
-            for (let i = 0; i < piece.length; i++) piece[i] = (sent + i) % 251
+            const piece = at(sent, Math.min(65536, size - sent))
             sent += piece.length
             if (!stream.write(piece)) return stream.once('drain', chunk)
           }

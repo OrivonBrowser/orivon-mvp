@@ -135,8 +135,19 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
       own.set(name, (own.get(name) ?? 0) + (profile.timeDeltas?.[at] ?? 0))
     })
     const total = [...own.values()].reduce((sum, time) => sum + time, 0)
-    const top = [...own].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, time]) => `${(100 * time / total).toFixed(0)}% ${name}`)
-    return { result, where: top.join(' | ') }
+    const top = (times: Map<string, number>, of: number, most: number): string => [...times].sort((a, b) => b[1] - a[1]).slice(0, most).map(([name, time]) => `${(100 * time / of).toFixed(0)}% ${name}`).join(' | ')
+    // The longest stretch the thread never went idle in, and what ran in it.
+    let busy = { time: 0, own: new Map<string, number>() }
+    let run = { time: 0, own: new Map<string, number>() }
+    profile.samples?.forEach((id, at) => {
+      const name = names.get(id) as string
+      if (name === '(idle)') { run = { time: 0, own: new Map() }; return }
+      const delta = profile.timeDeltas?.[at] ?? 0
+      run.time += delta
+      run.own.set(name, (run.own.get(name) ?? 0) + delta)
+      if (run.time > busy.time) busy = run
+    })
+    return { result, where: `${top(own, total, 10)}\nlongest busy stretch ${(busy.time / 1000).toFixed(0)} ms: ${top(busy.own, busy.time, 8)}` }
   }
 
   beforeAll(async () => {
@@ -250,6 +261,12 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
       console.log(`${label}, the page thread: ${where}`)
     }
     await felt('idle, 5 s', async () => { await view.waitForTimeout(5_000); return '' })
+
+    // The first start in a document also prepares the program on this thread; it is measured apart from the transfer.
+    view = await navigateToFixture(app, `${ORIGIN}/`, TITLE)
+    await waitForPageGlobal(view, 'bareE2e')
+    await felt('the first start in a page', async () => `${(await call<Round>(view, 'round')).first.toFixed(0)} ms to the first answer`)
+    await felt('a later start', async () => `${(await call<Round>(view, 'round')).first.toFixed(0)} ms to the first answer`)
 
     // Both workers in the measured tab, which stays the visible one: a hidden tab draws no frames to count.
     await felt('udx 20 MB, both workers in this tab', async () => {
