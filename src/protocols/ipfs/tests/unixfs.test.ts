@@ -6,6 +6,7 @@ import { GatewayPool } from '../../gateways/gateways.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import type { IpfsLimits } from '../limits.js'
 import { openPath } from '../unixfs.js'
+import { NO_BLOCK_MEMORY } from '../../gateways/cache.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
 import { fixedSize } from 'ipfs-unixfs-importer/chunker'
 import { balanced } from 'ipfs-unixfs-importer/layout'
@@ -196,8 +197,27 @@ describe('a root that is itself a file', async () => {
     expect(new TextDecoder().decode(Buffer.concat(parts))).toBe('doct')
   })
 
-  it('leaves the type unset for a root that is not HTML', async () => {
-    expect((await open(await raw('%PDF-1.7 not a page'))).contentType).toBeUndefined()
+  it('leaves the type unset for a root that is nothing the browser shows', async () => {
+    expect((await open(await raw('just words'))).contentType).toBeUndefined()
+  })
+
+  it('is typed as what its first bytes show, on a range far from them too, reading them once per root', async () => {
+    const content = 'GIF89a' + 'x'.repeat(2000)
+    const many = await buildDag({ picture: content }, { wrapWithDirectory: false, chunker: fixedSize({ chunkSize: 100 }) })
+    const gw = fakeGateways(many.blocks)
+    // With no memory, every block asked for is a fetch, so the count is what was read.
+    const s = new BlockSource(gw.fetch, new GatewayPool(['https://a.gateway'], 4), DEFAULT_LIMITS, NO_BLOCK_MEMORY)
+    const rootType = {}
+    const read = async (range: { start: number, end: number }): Promise<string | undefined> => {
+      const file = await openPath(s, many.root, '/', range, signal, () => {}, rootType)
+      for await (const _ of file.body) { void _ }
+      return file.contentType
+    }
+    expect(await read({ start: 1500, end: 1599 })).toBe('image/gif')
+    const first = gw.requests.length
+    expect(await read({ start: 1500, end: 1599 })).toBe('image/gif')
+    // The second read asks for the root and the one leaf it covers: the leaves holding the signature are not asked again.
+    expect(gw.requests.length - first).toBe(2)
   })
 
   it('never sniffs a file below the root, nor the index.html a directory root serves', async () => {
