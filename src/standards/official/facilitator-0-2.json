@@ -1228,7 +1228,7 @@
             "ifItFails": "Nothing moves.",
             "contracts": [],
             "steps": 1,
-            "shape": "transfer"
+            "shape": "loan"
           },
           {
             "destination": "0x0000000000000000000000000000000000000001"
