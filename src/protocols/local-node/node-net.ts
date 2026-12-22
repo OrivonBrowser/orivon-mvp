@@ -4,6 +4,7 @@
 // and the reasons are in README.md.
 
 import { randomUUID } from 'node:crypto'
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import type { BindScope, Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../contracts/index.js'
 import type { Bind, Dial, DialedSocket, Listen } from '../../broker/broker-contracts.js'
@@ -27,6 +28,18 @@ export interface NodeNetDeps {
   readonly listen: Listen
   readonly bind: Bind
   readonly lookup: (hostname: string) => Promise<readonly LookupAddress[]>
+}
+
+/** How long one address of a name is tried before the next, by every connection of this process that leaves the choice to Node. */
+export const CONNECT_ATTEMPT_MS = 2_500
+
+/**
+ * Node's own 250 ms gives up on each address of a slow line in turn, and a name with an address this computer cannot
+ * reach at all then fails as a whole: the DNS-over-HTTPS endpoints did, on a line 600 ms away. The process's `fetch`
+ * takes this default, so entry.ts sets it before anything connects.
+ */
+export function waitForSlowConnects (): void {
+  setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_ATTEMPT_MS)
 }
 
 /** The adapters a node runs on, with the system resolver for names. */
