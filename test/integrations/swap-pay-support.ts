@@ -1,5 +1,7 @@
 // What the specs of a payment facilitator with every shape share: a chain where the paying address holds Ether and USDC, the install of the site as a
 // person does it, the page's ask to be paid in any asset, the facilitator's row on the sheet and the sheet of each signature after it.
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { decodeFunctionData, encodeFunctionResult, parseAbi } from 'viem'
 import type { Hex } from 'viem'
@@ -13,6 +15,8 @@ import type { ServerIdentity } from '../support/integration-servers.js'
 import type { Reply, RpcCall } from '../support/eth-rpc-fixture.js'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { mainOutput } from '../support/launch-electron.mjs'
+import { profileOf } from '../web3/app-update-support.js'
 import { armButton, click } from './pay-support.js'
 import { rowsOf, settledSheet } from './pay-sheet-support.js'
 import type { AppServer } from './use-support.js'
@@ -89,7 +93,7 @@ export async function payBy (sheet: Page, route: string): Promise<void> {
 /** The sheet of the next signature: the pay sheet draws it in the same window once the facilitator has answered, so wait until the routes are gone. */
 export async function nextSignature (app: ElectronApplication, timeoutMs = 60_000): Promise<Page> {
   let found: Page | undefined
-  expect(await waitFor(async () => {
+  if (!await waitFor(async () => {
     try {
       const page = await waitConfirm(app, true, 3_000)
       if ((await page.locator('.cs-route').count()) !== 0) return false
@@ -98,7 +102,13 @@ export async function nextSignature (app: ElectronApplication, timeoutMs = 60_00
     } catch {
       return false
     }
-  }, timeoutMs), 'a sheet asks for the signature').toBe(true)
+  }, timeoutMs)) {
+    const sheets = await Promise.all(app.windows().filter((page) => page.url().includes('overlay=confirm-sheet') && !page.isClosed()).map(async (page) => (await page.evaluate(() => document.body.innerText).catch(String)).replace(/\s+/g, ' ').slice(0, 900)))
+    const dir = join(profileOf(app), 'payments')
+    const saved = existsSync(dir) ? readdirSync(dir).map((name) => `${name}: ${readFileSync(join(dir, name), 'utf8').slice(0, 900)}`) : []
+    const lines = mainOutput(app).split('\n').filter((line) => /\[pay|payments\]|strike|facilitator|testswap/i.test(line)).slice(-20)
+    throw new Error(`no sheet asks for the signature: ${JSON.stringify({ sheets, saved, lines })}`)
+  }
   await (found as Page).waitForSelector('.cs:not(.arming)')
   return found as Page
 }

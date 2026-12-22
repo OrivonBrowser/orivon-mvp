@@ -237,7 +237,7 @@ it('[app:pay-third-party-facilitator-every-shape] asks a signature for a token a
     await refuseSignature(token.sheet, token.site, token.view)
 
     // A Bitcoin deposit with a memo, paid out in Ether: one Bitcoin signature of exactly what the quote took in.
-    const deposit = await pay('pays-by-deposit', { amount: { value: '0.01', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: ETH_TO }] }, 'BTC -> ETH (Test Swap)')
+    const deposit = await pay('pays-by-deposit', { amount: { value: '0.01', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: ETH_TO }] }, 'BTC (Bitcoin) -> ETH (Test Swap)')
     const read = JSON.stringify(await readConfirm(deposit.sheet))
     expect(read).toContain('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq')
     expect(read).toContain(`=:ETH.ETH:${ETH_TO.slice(2, 12)}`)

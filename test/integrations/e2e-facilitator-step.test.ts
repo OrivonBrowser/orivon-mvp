@@ -69,7 +69,7 @@ async function pay (id: string): Promise<Locked> {
     const { site, view } = await newPaySite(run.app, run.chrome, servers, id)
     const invoice = validInvoice({ hash: sha256(new Uint8Array(32).fill(0x21)), amountSats: 100_000, timestamp: Math.floor(Date.now() / 1000), expirySeconds: 86_400 })
     const sheet = await askToPay(run.app, site, view, { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT, lightning: invoice }] })
-    await payBy(sheet, 'BTC -> Lightning (Test Swap)')
+    await payBy(sheet, 'BTC (Bitcoin) -> BTC (Test Swap)')
     await pressConfirm(sheet)
 
     let refundKey: string | undefined
