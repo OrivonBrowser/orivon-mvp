@@ -14,7 +14,7 @@ const WINDOW = 16
 /**
  * Leaves fetched ahead of the one being read, across the whole file: 4 MB, eight intermediate chunks' leaves. The node
  * answers each read with at most 64 chunks in flight, so more reads at once keep its peers busier; measured with its
- * 250 peers, 1024 loaded an 8.9 MB file in 10 to 13 s, 512 in 14, and 256 in 20, with the node's thread near full at 1024.
+ * 100 peers, 1024 loaded an 8.9 MB file in 13 to 18 s, 512 in 14 to 27, and 256 in 25 to 28.
  */
 export const AHEAD = 1024
 
