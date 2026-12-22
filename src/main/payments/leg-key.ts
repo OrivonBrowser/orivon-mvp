@@ -16,7 +16,7 @@ export const LEG_PUBLIC_KEY = /^0[23][0-9a-f]{64}$/
 
 export interface LegKeyDeps {
   readonly portsFor: PortsFor
-  /** The name of the main Bitcoin Account, kept with the key so that a later step can say which Account to make main. */
+  /** The name of the main Account, kept with the key so that a later step can say which Account to make main. */
   readonly accountName?: () => Promise<string | undefined>
   /** A random index; `randomInt` when left out. */
   readonly index?: () => number
