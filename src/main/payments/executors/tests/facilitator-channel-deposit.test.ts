@@ -143,6 +143,47 @@ describe('a Bitcoin deposit of an installed facilitator', () => {
     expect((await failure(d.executor.start(d.input, r.signal))).reason).toMatch(/time to send/)
   })
 
+  it('takes a signature that came after the quote was all but over, or over, while the deposit may still be sent', async () => {
+    for (const signing of [105_000, 130_000]) {
+      const r = channelRig()
+      const sign = r.ports.sign.bitcoin
+      r.ports.sign.bitcoin = async (psbt, payer, signal) => { r.world.now += signing; return await sign(psbt, payer, signal) }
+      const d = deposit(r, { deposit: { sendBy: NOW + 1_800_000 } })
+      expect(await d.executor.start(d.input, r.signal), String(signing)).toMatchObject({ phase: 'signed', sendBy: NOW + 1_800_000 })
+    }
+  })
+
+  it('holds a deposit that names no time to its quote, before the signature and after it', async () => {
+    const r = channelRig()
+    const sign = r.ports.sign.bitcoin
+    r.ports.sign.bitcoin = async (psbt, payer, signal) => { r.world.now += 105_000; return await sign(psbt, payer, signal) }
+    const d = deposit(r)
+    expect((await failure(d.executor.start(d.input, r.signal))).reason).toMatch(/quote has ended/)
+    expect((await failure(d.executor.start(d.input, r.signal))).reason).toMatch(/quote has ended/)
+    expect(r.btc.world.signs).toBe(1)
+  })
+
+  it('takes no signature of a payment that was cancelled while the Account was signing', async () => {
+    const r = channelRig()
+    const stop = new AbortController()
+    const sign = r.ports.sign.bitcoin
+    r.ports.sign.bitcoin = async (psbt, payer, signal) => { const raw = await sign(psbt, payer, signal); stop.abort(); return raw }
+    const d = deposit(r, { deposit: { sendBy: NOW + 1_800_000 } })
+    expect((await failure(d.executor.start(d.input, stop.signal))).reason).toMatch(/cancelled/)
+  })
+
+  it('goes by the deposit kept with the leg when its steps are no longer at hand, and only when that says until when it may be sent', async () => {
+    const r = channelRig()
+    const forgotten = r.executor({ stepsOf: () => undefined })
+    const timed = deposit(r, { deposit: { sendBy: NOW + 1_800_000 } })
+    r.world.now = NOW + 600_000
+    const state = await forgotten.start(timed.input, r.signal)
+    expect(state).toMatchObject({ phase: 'signed', expected: { kind: 'ether', to: PAYEE } })
+    expect(state.signedHex).toContain(bytesToHex(dataScriptOf(new TextEncoder().encode(MEMO))))
+    r.world.now = NOW
+    expect((await failure(forgotten.start(deposit(r).input, r.signal))).reason).toMatch(/no longer at hand/)
+  })
+
   it('asks the Account for the key of the leg before the deposit, and signs nothing when it gives another', async () => {
     const r = channelRig()
     r.ports.btc.legKey = async () => new Uint8Array(33).fill(4)

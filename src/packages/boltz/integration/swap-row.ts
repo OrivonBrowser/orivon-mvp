@@ -17,8 +17,8 @@ import { SwapRefused, verifySwap } from './lock-tree.js'
 export const BITCOIN = { standard: 'BTC_0_1', asset: 'BTC' } as const
 export const LIGHTNING = { standard: 'LN_0_1', asset: 'BTC' } as const
 
-/** How long a quoted fee is shown as current. */
-export const QUOTE_LIFETIME_MS = 120_000
+/** How long a quoted fee is shown as current: an Account may take minutes to be asked and to sign. */
+export const QUOTE_LIFETIME_MS = 300_000
 /** The time the lockup is expected to take to confirm (three blocks, *provisional*): an invoice that lapses before this has passed would be paid after it died. */
 export const LOCKUP_CONFIRMATION_SECONDS = 1800
 /** The blocks between the chain's tip and the height the coins can be refunded from. A window, not Boltz's promise: *provisional*; the upper end is the sample configuration's 1008-block Taproot swap timeout plus a day, and the live service's range would settle it. */
