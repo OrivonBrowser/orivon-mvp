@@ -3,17 +3,14 @@
 // allowed the download address is one that reaches nothing; then one session fetches, and the others read its file.
 // Tied to Electron through the sessions it is handed. macOS checks spelling itself, with no language to reload.
 
+import type { Session } from 'electron'
+
 /** Where Chromium fetches dictionaries from unless it is told another place. */
 export const DICTIONARY_HOST = 'https://redirector.gvt1.com/edgedl/chrome/dict/'
 /** Fails at once, with nothing sent. The address is Chromium's one for all sessions. */
 export const HELD_ADDRESS = 'file:///orivon-holds-the-dictionary/'
 
-export interface DictionarySession {
-  getSpellCheckerLanguages: () => string[]
-  setSpellCheckerLanguages: (languages: string[]) => void
-  setSpellCheckerDictionaryDownloadURL: (url: string) => void
-  once: (event: 'spellcheck-dictionary-initialized' | 'spellcheck-dictionary-download-failure', listener: () => void) => unknown
-}
+export type DictionarySession = Pick<Session, 'getSpellCheckerLanguages' | 'setSpellCheckerLanguages' | 'setSpellCheckerDictionaryDownloadURL' | 'once'>
 
 /** Makes a session look for its dictionaries again. A session with no language has none to look for and keeps none. */
 function reload (session: DictionarySession): void {

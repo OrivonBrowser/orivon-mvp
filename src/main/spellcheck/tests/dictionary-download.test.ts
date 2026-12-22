@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DICTIONARY_HOST, DictionaryDownload, HELD_ADDRESS } from '../dictionary-download.js'
+import { DICTIONARY_HOST, DictionaryDownload, HELD_ADDRESS, type DictionarySession } from '../dictionary-download.js'
 import { DictionaryMoment, QUIET_MS, type WatchedTab } from '../dictionary-moment.js'
 
 function session (languages: string[] = ['en-US']) {
@@ -13,7 +13,7 @@ function session (languages: string[] = ['en-US']) {
     setSpellCheckerLanguages: (next: string[]) => { state.languages = next; if (next.length > 0) state.looked++ },
     setSpellCheckerDictionaryDownloadURL: (url: string) => { state.url = url },
     once: (event: string, listener: () => void) => events.once(event, listener)
-  }
+  } as unknown as DictionarySession & { events: EventEmitter, state: typeof state }
 }
 
 describe('DictionaryDownload', () => {
