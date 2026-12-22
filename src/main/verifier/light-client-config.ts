@@ -12,7 +12,7 @@ export interface LightClientConfigDeps {
   readonly switchedOff: boolean
   /** The renewal of the checkpoint under way, if one: the choice is made after it ends. */
   readonly renewing: Promise<void> | undefined
-  readonly renewal: { readonly chooseForStart: () => CheckpointChoice, readonly problem: () => FetchProblem | undefined, readonly retryAt?: () => number }
+  readonly renewal: { readonly chooseForStart: () => CheckpointChoice, readonly problem: () => FetchProblem | undefined, readonly clockLeadMs: () => number | undefined, readonly retryAt?: () => number }
   readonly servers: EthServers
 }
 
@@ -25,9 +25,9 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
   await deps.renewing
   const choice = deps.renewal.chooseForStart()
   if (!choice.ok) {
-    // A checkpoint is fetched again later, but a clock behind the release does not set itself right.
-    const retryAt = choice.problem === 'clock-behind' ? undefined : deps.renewal.retryAt?.()
-    return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus)}`, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
+    // A checkpoint is fetched again later, but a clock further off than is made up for does not set itself right.
+    const retryAt = deps.renewal.problem() === 'clock-off' ? undefined : deps.renewal.retryAt?.()
+    return { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, deps.renewal.problem(), servers.own.consensus, deps.renewal.clockLeadMs())}`, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
   }
   return {
     lightClient: {

@@ -308,3 +308,27 @@ describe('the servers the person named', () => {
     expect(checkpointProblem({ ok: false, problem: 'too-old', source: 'this-install', ageSeconds: 20 * 86_400, skippedUnserved: true }, undefined, true)).toMatch(/^a newer checkpoint has no bootstrap on your beacon server/)
   })
 })
+
+describe('a checkpoint judged with the clock off', () => {
+  const hour = 3_600_000
+
+  it('says how far the clock is off and whose time judged the checkpoint', () => {
+    expect(lightClientView(facts({ checkpointClockLeadMs: hour }), NOW).checkpoint).toBe("Checkpoint 3 hours old, last verified on this computer. This computer's clock is about 60 minutes behind the beacon servers'; Orivon judged the checkpoint by their time.")
+    expect(lightClientView(facts({ checkpointClockLeadMs: -5 * hour }), NOW).checkpoint).toContain("about 5 hours ahead of the beacon servers'")
+    expect(lightClientView(facts({}), NOW).checkpoint).not.toContain('clock')
+  })
+
+  it('says in plain words that the clock is too far off, and how far, instead of naming the dates', () => {
+    const checkpoint = { ok: false, problem: 'too-old', source: 'release', ageSeconds: 30 * 86_400 } as const
+    const view = lightClientView(facts({ checkpoint, checkpointFetchProblem: 'clock-off', checkpointClockLeadMs: -15 * 24 * hour }), NOW)
+    expect(view.checkpoint).toContain("could not be fetched from the beacon servers: this computer's clock is about 15 days ahead of the beacon servers', more than Orivon makes up for; set it in the system's date and time settings")
+    expect(view.checkpoint).not.toContain('judged the checkpoint')
+    expect(view.summary).toContain('15 days ahead')
+  })
+
+  it('says it too when the checkpoints at hand are all dated after the clock', () => {
+    const view = lightClientView(facts({ checkpoint: { ok: false, problem: 'clock-behind' }, checkpointFetchProblem: 'clock-off', checkpointClockLeadMs: 30 * hour }), NOW)
+    expect(view.checkpoint).toContain("about 30 hours behind the beacon servers'")
+    expect(view.summary).toContain('30 hours behind')
+  })
+})

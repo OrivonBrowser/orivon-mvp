@@ -7,7 +7,7 @@ import type { CheckpointChoice } from '../checkpoint.js'
 const ROOT = `0x${'a'.repeat(64)}`
 const ok: CheckpointChoice = { ok: true, checkpoint: { root: ROOT, timestamp: 0 }, source: 'release', ageSeconds: 3600 }
 const orivon = effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })
-const renewal = (choice: CheckpointChoice, problem?: 'no-bootstrap') => ({ chooseForStart: () => choice, problem: () => problem })
+const renewal = (choice: CheckpointChoice, problem?: 'no-bootstrap') => ({ chooseForStart: () => choice, problem: () => problem, clockLeadMs: () => undefined })
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -44,7 +44,7 @@ describe('lightClientConfig', () => {
     let renewed = false
     const renewing = Promise.resolve().then(() => { renewed = true })
     let choseAfter = false
-    await lightClientConfig({ switchedOff: false, renewing, renewal: { chooseForStart: () => { choseAfter = renewed; return ok }, problem: () => undefined }, servers: orivon })
+    await lightClientConfig({ switchedOff: false, renewing, renewal: { chooseForStart: () => { choseAfter = renewed; return ok }, problem: () => undefined, clockLeadMs: () => undefined }, servers: orivon })
     expect(choseAfter).toBe(true)
   })
 
@@ -70,10 +70,10 @@ describe('lightClientConfig', () => {
     expect(log).not.toHaveBeenCalled()
   })
 
-  it('says when a checkpoint may be had later, and nothing of the kind for a clock behind the release or a client switched off', async () => {
-    const later = (problem: 'clock-behind' | 'too-old') => ({ chooseForStart: () => ({ ok: false as const, problem }), problem: () => undefined, retryAt: () => 1234 })
-    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later('too-old') as never, servers: orivon })).lightClientOffRetryAt).toBe(1234)
-    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later('clock-behind') as never, servers: orivon })).lightClientOffRetryAt).toBeUndefined()
-    expect((await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: later('too-old') as never, servers: orivon })).lightClientOffRetryAt).toBeUndefined()
+  it('says when a checkpoint may be had later, and nothing of the kind for a clock too far off or a client switched off', async () => {
+    const later = (problem?: 'clock-off') => ({ chooseForStart: () => ({ ok: false as const, problem: 'clock-behind' as const }), problem: () => problem, clockLeadMs: () => undefined, retryAt: () => 1234 })
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later(), servers: orivon })).lightClientOffRetryAt).toBe(1234)
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later('clock-off'), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
+    expect((await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: later(), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
   })
 })

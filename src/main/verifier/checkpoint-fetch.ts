@@ -2,12 +2,18 @@
 // limit, or when the beacon server found the one in use unusable: the finalized head is asked of at least two independent
 // beacon servers, and the checkpoint is the block at the newest finalized epoch's first slot that the light client's own
 // consensus server can bootstrap from, used only if every server answers and they agree exactly (ADR-0092, ADR-0098).
+// Its date is judged by the servers' time when their `Date` headers agree that this computer's clock is off (ADR-0092).
 // No `electron` import: the request, the clock and the servers come in.
 
+import { clockLead, MAX_LEAD_MS } from '../../protocols/verifier-host/light-client/clock.js'
+import type { ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
 import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 
-export type FetchProblem = 'unreachable' | 'malformed' | 'not-finalized' | 'disagree' | 'future' | 'too-old' | 'too-few-servers' | 'no-bootstrap'
+export type FetchProblem = 'unreachable' | 'malformed' | 'not-finalized' | 'disagree' | 'future' | 'too-old' | 'clock-off' | 'too-few-servers' | 'no-bootstrap'
+
+/** A GET of a beacon server's answer; `heard` is told the server's `Date` and when the request left and the answer came. */
+export type BeaconGet = (url: string, heard?: (reading: ClockReading) => void) => Promise<unknown>
 
 export interface FetchedCheckpoint {
   readonly root: string
@@ -20,7 +26,8 @@ export interface FetchedCheckpoint {
 
 export type FetchOutcome =
   | { readonly ok: true, readonly checkpoint: FetchedCheckpoint }
-  | { readonly ok: false, readonly problem: FetchProblem }
+  /** `leadMs`, with `clock-off`: how far this computer's clock is behind the servers', negative when ahead. */
+  | { readonly ok: false, readonly problem: FetchProblem, readonly leadMs?: number }
 
 /** A server answered, but with a body that is not JSON or is too large to be a header. */
 export class MalformedAnswer extends Error {}
@@ -68,6 +75,18 @@ function firstProblem (answers: readonly Answer[]): FetchProblem | undefined {
   return undefined
 }
 
+/**
+ * How far the clock is off when the servers agree on a distance past `MAX_LEAD_MS`, which `clockLead` will not call a lead:
+ * the same agreement, asked about their readings moved back to near this clock. Such a distance is only reported, never
+ * judged by, so that servers cannot move the age limit by more than the cap.
+ */
+function leadPastCap (readings: readonly ClockReading[], asked: number): number | undefined {
+  const offsets = readings.map((r) => r.serverMs - (r.sentAt + r.receivedAt) / 2).sort((a, b) => a - b)
+  const rough = Math.round(offsets[Math.floor(offsets.length / 2)] ?? 0)
+  const rest = clockLead(readings.map((r) => ({ ...r, serverMs: r.serverMs - rough })), asked)
+  return rest !== undefined && Math.abs(rough + rest) > MAX_LEAD_MS ? rough + rest : undefined
+}
+
 type RootAnswer = { readonly kind: 'root', readonly root: string } | { readonly kind: 'none' } | { readonly kind: 'malformed' } | { readonly kind: 'not-finalized' } | { readonly kind: 'unreachable' }
 
 /** The block root a server names at a slot: `none` when it has no block there, which is its answer and not a failure. */
@@ -102,6 +121,8 @@ export interface FetchOptions {
   /** Roots the consensus server was found to have no bootstrap for: none is taken, the walk goes on past it. */
   readonly unserved?: ReadonlySet<string>
   readonly deadlineMs?: number
+  /** Told how far the clock is behind the servers' (negative when ahead) each time their headers agree on it. */
+  readonly onLead?: (leadMs: number) => void
 }
 
 /**
@@ -115,9 +136,10 @@ export interface FetchOptions {
  * others vouch for the root only, so requiring a bootstrap of them would refuse roots that serve the light client. One
  * server unreachable, or any two that differ, is a failure, and so is an attempt that outlasts `ATTEMPT_DEADLINE_MS`.
  * `get` rejects when a server cannot be reached or answers with an error status, with `NotFoundAnswer` on a 404, and with
- * `MalformedAnswer` when what came back is not JSON.
+ * `MalformedAnswer` when what came back is not JSON. The finalized-header answers also say what time the servers have: when
+ * `clockLead` takes a lead from them, the header's age is judged by their time, and by this computer's otherwise.
  */
-export async function fetchAgreedCheckpoint (get: (url: string) => Promise<unknown>, servers: readonly string[], consensusRpc: string, nowSeconds: number, options: FetchOptions = {}): Promise<FetchOutcome> {
+export async function fetchAgreedCheckpoint (get: BeaconGet, servers: readonly string[], consensusRpc: string, nowSeconds: number, options: FetchOptions = {}): Promise<FetchOutcome> {
   const distinct = [...new Set(servers)]
   if (distinct.length < 2) return { ok: false, problem: 'too-few-servers' }
   let expired = false
@@ -126,16 +148,18 @@ export async function fetchAgreedCheckpoint (get: (url: string) => Promise<unkno
     timer = setTimeout(() => { expired = true; resolve({ ok: false, problem: 'unreachable' }) }, options.deadlineMs ?? ATTEMPT_DEADLINE_MS)
   })
   try {
-    return await Promise.race([walk(get, distinct, consensusRpc, nowSeconds, options.unserved ?? new Set(), () => expired), deadline])
+    return await Promise.race([walk(get, distinct, consensusRpc, nowSeconds, options, () => expired), deadline])
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function walk (get: (url: string) => Promise<unknown>, distinct: readonly string[], consensusRpc: string, nowSeconds: number, unserved: ReadonlySet<string>, expired: () => boolean): Promise<FetchOutcome> {
+async function walk (get: BeaconGet, distinct: readonly string[], consensusRpc: string, localNowSeconds: number, options: FetchOptions, expired: () => boolean): Promise<FetchOutcome> {
+  const unserved = options.unserved ?? new Set<string>()
+  const readings: ClockReading[] = []
   const settled = await Promise.all(distinct.map(async (server): Promise<Answer | 'unreachable'> => {
     try {
-      return readFinalizedHeader(await get(`${server}${FINALIZED_HEADER_PATH}`))
+      return readFinalizedHeader(await get(`${server}${FINALIZED_HEADER_PATH}`, (reading) => readings.push(reading)))
     } catch (error) {
       return error instanceof MalformedAnswer ? 'malformed' : 'unreachable'
     }
@@ -148,8 +172,16 @@ async function walk (get: (url: string) => Promise<unknown>, distinct: readonly 
   if (first === undefined || !answers.every((a) => typeof a !== 'string' && a.root === first.root && a.slot === first.slot)) return { ok: false, problem: 'disagree' }
   const flags = (answers as Array<Exclude<Answer, string>>).map((a) => a.finalized)
   if (flags.includes(false) && !flags.includes(true)) return { ok: false, problem: 'not-finalized' }
-  if (slotTimestamp(first.slot) > nowSeconds + FUTURE_TOLERANCE_SECONDS) return { ok: false, problem: 'future' }
-  if (nowSeconds - slotTimestamp(first.slot) > MAX_CHECKPOINT_AGE_SECONDS) return { ok: false, problem: 'too-old' }
+  const leadMs = clockLead(readings, distinct.length)
+  if (leadMs !== undefined) options.onLead?.(leadMs)
+  const nowSeconds = localNowSeconds + Math.round((leadMs ?? 0) / 1000)
+  // A date the clock cannot explain is the servers' answer; one that a clock past the cap explains is reported as that.
+  const refusedByDate = (problem: 'future' | 'too-old'): FetchOutcome => {
+    const pastCap = leadMs === undefined ? leadPastCap(readings, distinct.length) : undefined
+    return pastCap === undefined ? { ok: false, problem } : { ok: false, problem: 'clock-off', leadMs: pastCap }
+  }
+  if (slotTimestamp(first.slot) > nowSeconds + FUTURE_TOLERANCE_SECONDS) return refusedByDate('future')
+  if (nowSeconds - slotTimestamp(first.slot) > MAX_CHECKPOINT_AGE_SECONDS) return refusedByDate('too-old')
   const ordered = [consensusRpc, ...distinct.filter((server) => server !== consensusRpc)]
   const newestEpochStart = first.slot - first.slot % SLOTS_PER_EPOCH
   for (let back = 0; back < MAX_EPOCHS_BACK && !expired(); back++) {
@@ -167,7 +199,7 @@ async function walk (get: (url: string) => Promise<unknown>, distinct: readonly 
     }
     if (!others.every((a) => a.kind === 'root' && a.root === chosen.root)) return { ok: false, problem: 'disagree' }
     const timestamp = slotTimestamp(slot)
-    if (nowSeconds - timestamp > MAX_CHECKPOINT_AGE_SECONDS) return { ok: false, problem: 'too-old' }
+    if (nowSeconds - timestamp > MAX_CHECKPOINT_AGE_SECONDS) return refusedByDate('too-old')
     return { ok: true, checkpoint: { root: chosen.root, slot, timestamp, servers: ordered } }
   }
   return { ok: false, problem: 'no-bootstrap' }
@@ -196,17 +228,22 @@ export class CheckpointFetcher {
 
   /** Whether `renew` would reach the servers now. */
   mayAttempt (): boolean {
-    return this.inFlight === undefined && this.deps.now() >= this.retryAt
+    return this.inFlight === undefined && !this.waiting()
   }
 
   /** The end of the wait after a failure, in epoch ms; 0 with none. */
   nextAttemptAt (): number {
-    return this.retryAt
+    return this.waiting() ? this.retryAt : 0
   }
 
   /** Whether an attempt is in flight. */
   get busy (): boolean {
     return this.inFlight !== undefined
+  }
+
+  /** With `clock-off` as the last failure, how far the servers said the clock is behind theirs. */
+  lastLeadMs (): number | undefined {
+    return this.last?.ok === false ? this.last.leadMs : undefined
   }
 
   /** Why the last attempt failed, until one succeeds. */
@@ -222,10 +259,16 @@ export class CheckpointFetcher {
     this.last = undefined
   }
 
+  /** Within the wait after a failure. A wait longer than any there is means the clock was set back, and ends it. */
+  private waiting (): boolean {
+    const left = this.retryAt - this.deps.now()
+    return left > 0 && left <= MAX_BACKOFF_MS
+  }
+
   /** The attempt in flight, or a new one; within the wait after a failure, that failure again. */
   async renew (): Promise<FetchOutcome> {
     if (this.inFlight !== undefined) return await this.inFlight
-    if (this.last?.ok === false && this.deps.now() < this.retryAt) return this.last
+    if (this.last?.ok === false && this.waiting()) return this.last
     const { generation } = this
     const attempt = this.deps.run().catch((): FetchOutcome => ({ ok: false, problem: 'unreachable' }))
     this.inFlight = attempt
