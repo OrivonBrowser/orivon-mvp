@@ -373,10 +373,10 @@ describe('a payment of coins beside a send that may still be mined', () => {
 
 describe('a held send whose fate the Crypto tells', () => {
   const A = sent([1], 60_000n)
-  /** What the port of the browser makes of the look of a Crypto. */
+  /** What the port of the browser makes of the look of a Crypto, which says nothing of what took the coins when it is asked only whether a node shows the send. */
   const told = (looked: Answer<Looked>): World => {
     const graces = createGraces(() => NOW, () => NOW)
-    const port = createCryptoPort({ send: async () => 'unsent', money: () => ({ by: { id: 'c', name: 'Some Crypto' }, look: async () => looked, place: async () => answer(null) }), graces })
+    const port = createCryptoPort({ send: async () => 'unsent', money: () => ({ by: { id: 'c', name: 'Some Crypto' }, look: async (_id, _raw, _move, shownOnly) => shownOnly === true ? answer({ state: 'none', proven: false }) : looked, place: async () => answer(null) }), graces })
     return holding([A], [A], port.fate)
   }
 
