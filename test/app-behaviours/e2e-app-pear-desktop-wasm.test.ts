@@ -24,7 +24,7 @@ import { spawn } from 'node:child_process'
 import { networkInterfaces, tmpdir } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
@@ -80,8 +80,11 @@ interface NativePeer {
 function startPeer (project: string, farProject: string | undefined): NativePeer {
   const script = fileURLToPath(new URL('./pear-desktop-wasm/peer.mjs', import.meta.url))
   const [command = 'node', ...words] = FAR ?? ['node', script]
-  const args = [...words, FAR === undefined ? project : (farProject as string), String(NETWORK_MS * 5), ...(DHT === undefined ? [] : [DHT])]
-  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+  const args = [...words, FAR === undefined ? resolve(project) : (farProject as string), String(NETWORK_MS * 5), ...(DHT === undefined ? [] : [DHT])]
+  // A folder of its own: the worker keeps its store in the one it runs in.
+  const cwd = mkdtempSync(join(tmpdir(), 'orivon-peer-'))
+  const child = spawn(command, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+  child.once('exit', () => { rmSync(cwd, { recursive: true, force: true }) })
   const events: PeerEvent[] = []
   createInterface({ input: child.stdout }).on('line', (line) => { events.push(JSON.parse(line) as PeerEvent) })
   createInterface({ input: child.stderr }).on('line', (line) => { events.push({ type: 'stderr', text: line }) })
