@@ -1,6 +1,6 @@
 // main-world-socket.ts's own extension-code refusal (that file's README.md
 // Design notes): the decision rule tested directly over synthetic frames,
-// a drift check against the real installOrivon source, and an integration
+// a drift check against the real attribution installer's source, and an integration
 // pass through installOrivon itself using real V8 stack frames built with
 // `node:vm` (a page-like `https:` frame, a `chrome-extension:` one, an
 // eval from each, and the tamper paths) -- as close to "code whose frames
@@ -11,16 +11,15 @@ import vm from 'node:vm'
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { installStreamBuilders } from '../main-world-streams.js'
-import { LIMITS, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { installSurfaceAttribution } from '../main-world-attribution.js'
+import { LIMITS, fakeBridge, fakeSocketBridgeResult, installOrivon, installerSource } from './main-world-socket.test-helpers.js'
 
 // test:changed reads src/preload/
 
 // ---------------------------------------------------------------------
-// A verbatim copy of installOrivon's own hasSource/callerIsRefused -- see
+// A verbatim copy of the attribution installer's own hasSource/callerIsRefused -- see
 // 'declares no drift from installOrivon's own copy' below, which extracts
-// the real ones from installOrivon.toString() and asserts textual equality
+// the real ones from installSurfaceAttribution.toString() and asserts textual equality
 // against these two. Never call installOrivon's own copies directly: they
 // are private to its closure (main-world-socket.ts's own header explains
 // why -- executeInMainWorld serialises that function alone).
@@ -78,8 +77,8 @@ function ignoringIndentation (text: string): string {
 }
 
 describe('callerIsRefused (pure decision rule)', () => {
-  it('declares no drift from installOrivon\'s own copy', () => {
-    const source = installOrivon.toString()
+  it('declares no drift from the attribution installer\'s own copy', () => {
+    const source = installSurfaceAttribution.toString()
     expect(ignoringIndentation(extractFunctionSource(source, 'hasSource'))).toBe(ignoringIndentation(hasSource.toString()))
     expect(ignoringIndentation(extractFunctionSource(source, 'callerIsRefused'))).toBe(ignoringIndentation(callerIsRefused.toString()))
   })
@@ -177,7 +176,7 @@ const asExtensionFrame = frameNamed('chrome-extension://abcdefghijklmnopabcdefgh
 describe('installOrivon: real caller attribution', () => {
   it('a page-frame caller succeeds', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const orivon = target.orivon as { app: { manifest: () => Promise<unknown> } }
     await expect(asPageFrame(async () => await orivon.app.manifest())).resolves.toEqual({ orivonApiVersion: 0 })
   })
@@ -187,26 +186,26 @@ describe('installOrivon: real caller attribution', () => {
     vi.stubGlobal('window', { location: { protocol: 'file:' } })
     try {
       const local: Record<string, unknown> = {}
-      installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, local)
+      installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, local)
       await expect(asFileFrame(async () => await (local.orivon as { app: { manifest: () => Promise<unknown> } }).app.manifest())).resolves.toEqual({ orivonApiVersion: 0 })
     } finally {
       vi.unstubAllGlobals()
     }
     const web: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, web)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, web)
     await expect(asFileFrame(async () => await (web.orivon as { app: { manifest: () => Promise<unknown> } }).app.manifest())).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 
   it('an extension-frame caller is refused with the denied shape', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const orivon = target.orivon as { app: { manifest: () => Promise<unknown> } }
     await expect(asExtensionFrame(async () => await orivon.app.manifest())).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 
   it('an extension-frame caller is refused through orivon.site too, which is the very object orivon.app is', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const orivon = target.orivon as { site: { grants: () => Promise<unknown>, manifest: () => Promise<unknown> } }
     await expect(asExtensionFrame(async () => await orivon.site.grants())).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
     await expect(asPageFrame(async () => await orivon.site.manifest())).resolves.toEqual({ orivonApiVersion: 0 })
@@ -214,14 +213,14 @@ describe('installOrivon: real caller attribution', () => {
 
   it('a caller with no attributable frame at all is refused (a plain Vitest test-file frame)', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const orivon = target.orivon as { app: { manifest: () => Promise<unknown> } }
     await expect(orivon.app.manifest()).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 
   it('with attributeCallers false, a caller with no page frame is answered: the child host\'s own install, which never enters a main world', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target, false)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target, false)
     const orivon = target.orivon as { app: { manifest: () => Promise<unknown> } }
     await expect(orivon.app.manifest()).resolves.toEqual({ orivonApiVersion: 0 })
   })
@@ -233,12 +232,12 @@ describe('installOrivon: real caller attribution', () => {
     const switchedOff = sources.filter((name) => /installOrivon\([\s\S]*?,\s*target,\s*false\)/.test(read(name)))
     expect(switchedOff).toEqual(['child-host.ts'])
     // The serialised main-world call hands installOrivon its bridge and limits and nothing else.
-    expect(read('surface/orivon.ts')).toMatch(/func: installOrivon,\s*args: \[bridge, limits\] \}\)/)
+    expect(read('surface/orivon.ts')).toMatch(/func: installOrivon,\s*args: \[bridge, limits\]/)
   })
 
   it('fs.readFileSync (the one synchronous method) throws synchronously on refusal, never a rejection', () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult(), undefined, () => ({ id: '', ok: true, result: new Uint8Array() })), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult(), undefined, () => ({ id: '', ok: true, result: new Uint8Array() })), LIMITS, target)
     const orivon = target.orivon as { fs: { readFileSync: (path: string) => Uint8Array } }
     expect(() => { orivon.fs.readFileSync('/a') }).toThrow(expect.objectContaining({ name: 'OrivonError', code: 'denied' }))
   })
@@ -246,14 +245,14 @@ describe('installOrivon: real caller attribution', () => {
   it('fs.readFileSync succeeds for a page-frame caller', () => {
     const target: Record<string, unknown> = {}
     const bytes = new Uint8Array([1, 2, 3])
-    installWithStreams(fakeBridge(fakeSocketBridgeResult(), undefined, () => ({ id: '', ok: true, result: bytes })), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult(), undefined, () => ({ id: '', ok: true, result: bytes })), LIMITS, target)
     const orivon = target.orivon as { fs: { readFileSync: (path: string) => Uint8Array } }
     expect(asPageFrame(() => orivon.fs.readFileSync('/a'))).toBe(bytes)
   })
 
   it('a deferred bound call (setTimeout(orivon.x.bind(...))) is refused: the timer fires with no caller frame at all', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const orivon = target.orivon as { app: { manifest: () => Promise<unknown> } }
     const bound = orivon.app.manifest.bind(orivon.app)
     const result = await new Promise((resolve, reject) => { setTimeout(() => { bound().then(resolve, reject) }, 0) })
@@ -266,7 +265,7 @@ describe('installOrivon: real caller attribution', () => {
   // timer so no extension frame is left on the stack.
   it('string-compiled code with a forged sourceURL, run by a timer, is refused at any eval depth', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const scope = globalThis as { orivonForgeProbe?: unknown }
     scope.orivonForgeProbe = target.orivon
     try {
@@ -286,7 +285,7 @@ describe('installOrivon: real caller attribution', () => {
 
   it('internal callers reach the unwrapped implementation directly, never refused: net.connect via the internal-net slot', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const internalNet = (target as Record<symbol, { connect: (opts: unknown) => Promise<unknown> } | undefined>)[Symbol.for('orivon.internal-net')]
     expect(internalNet).toBeDefined()
     // No frame at all -- a plain Vitest call -- and still succeeds: this is
@@ -300,7 +299,7 @@ describe('installOrivon: real caller attribution', () => {
   // of the decision logic.
   it('internal-net also carries callerIsPage, installOrivon\'s own attribution, usable by the routed installers', async () => {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const internalNet = (target as Record<symbol, { callerIsPage?: (exclude: (...args: never[]) => unknown) => boolean } | undefined>)[Symbol.for('orivon.internal-net')]
     expect(typeof internalNet?.callerIsPage).toBe('function')
     function exclude (): boolean { return internalNet!.callerIsPage!(exclude) }
@@ -342,10 +341,8 @@ describe('installOrivon: real caller attribution', () => {
       // own header).
       const script = new vm.Script(`
         ${FAKE_BRIDGE_SRC}
-        const installOrivon = ${installOrivon.toString()}
-        const installStreamBuilders = ${installStreamBuilders.toString()}
+        const installOrivon = ${installerSource()}
         const target = {}
-        installStreamBuilders(target)
         installOrivon(fakeBridge(), ${JSON.stringify(LIMITS)}, target)
         // orivon:locked-global -- this Error is the throwaway vm realm's own, simulating a tampering extension under test, never a real page's global
         Object.defineProperty(Error, 'prepareStackTrace', { value: undefined, writable: false, configurable: false })
@@ -370,10 +367,8 @@ describe('installOrivon: real caller attribution', () => {
       const context = vm.createContext({})
       const script = new vm.Script(`
         ${FAKE_BRIDGE_SRC}
-        const installOrivon = ${installOrivon.toString()}
-        const installStreamBuilders = ${installStreamBuilders.toString()}
+        const installOrivon = ${installerSource()}
         const target = {}
-        installStreamBuilders(target)
         installOrivon(fakeBridge(), ${JSON.stringify(LIMITS)}, target)
         // orivon:locked-global -- this Error is the throwaway vm realm's own, simulating a tampering extension under test, never a real page's global
         Object.defineProperty(Error, 'stackTraceLimit', { value: 1, writable: false, configurable: false })
@@ -400,10 +395,8 @@ describe('installOrivon: real caller attribution', () => {
       // getFileName() lie and report a page URL instead.
       const script = new vm.Script(`
         ${FAKE_BRIDGE_SRC}
-        const installOrivon = ${installOrivon.toString()}
-        const installStreamBuilders = ${installStreamBuilders.toString()}
+        const installOrivon = ${installerSource()}
         const target = {}
-        installStreamBuilders(target)
         installOrivon(fakeBridge(), ${JSON.stringify(LIMITS)}, target)
         const holder = {}
         const savedPrepare = Error.prepareStackTrace
@@ -435,10 +428,8 @@ describe('installOrivon: real caller attribution', () => {
       const context = vm.createContext({})
       const script = new vm.Script(`
         ${FAKE_BRIDGE_SRC}
-        const installOrivon = ${installOrivon.toString()}
-        const installStreamBuilders = ${installStreamBuilders.toString()}
+        const installOrivon = ${installerSource()}
         const target = {}
-        installStreamBuilders(target)
         installOrivon(fakeBridge(), ${JSON.stringify(LIMITS)}, target)
         // orivon:locked-global -- this vm realm's own prototypes, simulating a MAIN-world extension patching shared intrinsics after install, never the real process's own. Array.prototype.some is left native: forcing it would trip the fail-closed empty-frame path and mask the real bypass, which lives entirely in the CONTAINS/STARTS-WITH string checks below.
         String.prototype.indexOf = function () { return -1 }
@@ -495,10 +486,8 @@ describe('installOrivon: real caller attribution', () => {
       const context = vm.createContext({})
       new vm.Script(`
         ${FAKE_BRIDGE_SRC}
-        const installOrivon = ${installOrivon.toString()}
-        const installStreamBuilders = ${installStreamBuilders.toString()}
+        const installOrivon = ${installerSource()}
         globalThis.target = {}
-        installStreamBuilders(globalThis.target)
         installOrivon(fakeBridge(), ${JSON.stringify(LIMITS)}, globalThis.target)
       `, { filename: 'https://orivon-test.example/install.js' }).runInContext(context)
       // orivon:locked-global -- the throwaway vm realm's own built-ins, simulating a MAIN-world extension script that runs after install, never the real process's own

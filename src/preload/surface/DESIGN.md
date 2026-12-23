@@ -13,15 +13,10 @@ other function. The list is a convenience for the page's own wait, not a grant o
 says, so a page that changed the list, or the budget, would only lose its own transport-level `timeout`. A stream, a long poll, a dial, a file and a grant keep the bound they have.
 `tests/use.test.ts` keeps `useCall` above `USE_LIMITS.maxCallMs`, so the broker's own `timeout` always reaches the page first.
 
-**[`main-world-fetch.ts`](main-world-fetch.ts)'s `installFetchBuilder` is a fourth one-shot slot builder, on the stream builders' terms.**
-It leaves `makeFetch` at `target[Symbol.for('orivon.fetch')]` (non-enumerable, configurable), and `installOrivon` reads that own value without a
-getter, deletes it and calls it in the same synchronous preload turn, so no script gets a turn while the slot exists. `exposeOrivon()` runs the
-three builders before `installOrivon`. A slot that is missing, is not a function or throws leaves the install standing and makes `orivon.fetch`
-reject `unavailable` before it reaches the bridge, which is also what the child host gets, since it installs no builder. A Worker never reaches this file: its client
-(`worker/orivon-client.ts` of `@orivon/shim`) rejects `unavailable` itself and sends nothing, as `orivon.pay` answers `unavailable` from a forked child. A page with no capability
-surface at all (`exposeFallback`) rejects `denied`. When a
-non-configurable property already sits at the slot's key, `installFetchBuilder` throws and `exposeOrivon` falls back to its fail-closed surface.
-The builder cannot import, so the stream it puts in a `Response` comes from `creditedReadable`, which `installOrivon` hands it from the stream builders.
+**`orivon.fetch` is built from the shared slot like the rest, and is the one member a surface may lack.** `installOrivon` makes it from
+`makeFetch`; the child host does not install that builder, so its `orivon.fetch` rejects `unavailable` before it reaches the bridge. A Worker
+never reaches this file: its client (`worker/orivon-client.ts` of `@orivon/shim`) rejects `unavailable` itself and sends nothing, as
+`orivon.pay` answers `unavailable` from a forked child. A page with no capability surface at all (`exposeFallback`) rejects `denied`.
 
 **The `Response` is built in the main world, from plain data.** `contextBridge` copies a `Response` as a dead object with no body, and the body's
 `MessagePort` must never leave the isolated world (T17), so `fetch.ts` answers the head as data and the read half of the port as closures, and
@@ -40,7 +35,7 @@ getter, `Headers.prototype.append`, `AbortSignal`'s `aborted` getter (which is a
 
 **A body the page dropped unread is collected, and the read is given up, because the isolated world reaches its stream weakly once the window is full.**
 The isolated world keeps the two callbacks `fetch.ts` hands it (data and end) for as long as the body's port is open, and through them the whole stream: a registry watching the stream
-would never see it collected, and the browser, which stops sending at the window, would hold the read's place until the page left. So `linkBody` gives the isolated world two
+would never see it collected, and the browser, which stops sending at the window, would hold the read's place until the page left. So `linkBody` ([`main-world-fetch-body.ts`](main-world-fetch-body.ts)) gives the isolated world two
 forwarders that reach the stream through a `cell`: strongly while the bytes sent and not yet credited back are fewer than the window (a page reading, or about to read, and a pending
 read that nothing else keeps alive), through a `WeakRef` alone once they reach it. A `FinalizationRegistry` entry on the object the stream's own pull and cancel keep alive then runs
 `giveUp`, which cancels the read and takes the abort listener off the page's signal. The listener reaches the stream through the same cell. The strong half cannot be dropped: a
@@ -58,10 +53,6 @@ holds none.
 which is before the answer crosses `contextBridge` and the main world builds the stream, so the first chunks and the end can arrive in between.
 They are held and replayed in order, and the port is closed once the read has ended.
 
-**The alternative to the stream-builders slot** is to keep the three builders inline and move `buildFile`, `buildWebContext` and
-`buildDirectory` out of `installOrivon` instead, which frees about 65 lines. It is the plan only if `test/capabilities/e2e-stream-builders-slot.test.ts`
-ever finds the slot readable.
-
 **Inline code counts as the page's own, and no frame is dropped for being named after the document.** V8 names an inline `<script>` the parser read after the document's address
 without its fragment, and an inline handler attribute after the address the document was opened at, fragment included (measured on Electron 44). On that engine a content script's own
 inline `<script>` did not run in the main world, but it can set a handler attribute and click it, and the filter then sees a frame no different from the site's own inline
@@ -69,12 +60,6 @@ code. Dropping every frame so named would protect little: code still reaches the
 an `await`), through inline code of another document of the same origin (an iframe, a popup) and through an address the page moved to and back from with `history.replaceState`. It would
 also break every caller that is inline alone: a single-file dApp, an `ethereum.on` listener written inline. So the filter stays one rule, a loaded script's address or an extension's, and
 the route is an accepted risk (T52, `ADR-TBD-a-site-that-holds-a-code-grant-is-served-no-script-policy`).
-
-**[`main-world-udp.ts`](main-world-udp.ts)'s `installUdpSockets` is a one-shot slot builder too, and the stream builders are who takes it.** It runs
-just before `installStreamBuilders` in the three places that install one (`orivon.ts`, `../child-host.ts` and `../integration-host.ts`), leaves its
-builder at `Symbol.for('orivon.internal-udp')`, and `installStreamBuilders` reads that own value and deletes it in the same synchronous turn, so a
-page, a child and an integration have one UDP socket and nobody else sees the slot. Without the builder `udpBind` rejects `denied` before the
-browser is asked for a socket.
 
 **A UDP socket's writes and reads cross the bridge in batches.** Each crossing of `contextBridge` copies its arguments one
 by one, and a message to the broker follows, so `gatherSends` packs what the page writes in one go and `unpackInto` takes
@@ -89,3 +74,13 @@ is reported the instant the broker makes it, and `droppedOutbound` counts every 
 so a full `refusals` queue drops a new refusal rather than growing without bound (A87);
 `droppedInbound`/`droppedOutbound` are getters, not values copied once, because they move for
 the socket's whole life and `Object.freeze` prevents redefining them, not reading them live.
+
+**A known remaining route: page code that itself evaluates a string an
+extension supplies.** If a page exposes an eval gadget of its own -- a function that runs a
+string an extension handed it, scheduled by a `setTimeout` the extension controls so the call
+has no extension frame on its stack at the moment it runs -- that string executes as the page's
+own code, correctly attributed, and `window.orivon` allows it. This is not a gap in the filter:
+the code really is running as the page by the time it calls `window.orivon`, the same as any
+other case where an extension changes what a page's own script does (ADR-0045's Consequences).
+It is stated here because the sourceURL rule above closes a nearby, easily-confused route
+(extension code claiming to BE the page) and this one is easy to mistake for the same thing.

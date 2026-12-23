@@ -1,6 +1,6 @@
-// The slot the page's stream builders pass through is never visible to an extension's MAIN-world script
+// The slot the installers of `window.orivon` share is never visible to an extension's MAIN-world script
 // (src/preload/surface/README.md's Design notes): test/apps/extensions/orivon-caller/main-world.js reads
-// Symbol.for('orivon.stream-builders'), and the UDP builder's beside it, at document_start, once the document is parsed and once it has loaded, on an
+// Symbol.for('orivon.surface-builders') at document_start, once the document is parsed and once it has loaded, on an
 // ordinary tab of a real, sandboxed Electron where the extension is loaded. It also reads typeof window.orivon, so an
 // absent slot cannot be an install that never ran.
 //

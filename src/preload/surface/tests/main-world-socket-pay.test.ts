@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PAY_LIMITS } from '../../../contracts/index.js'
 import type { PaymentReceipt, PaymentRequest } from '../../../contracts/index.js'
 import type { MainWorldPayBridge } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // `orivon.pay`'s installOrivon wiring: the request is copied out of what the page built before anything crosses, and the handle
 // that comes back is frozen, reads one receipt and cannot leave an unhandled rejection behind.
@@ -27,7 +27,7 @@ function handle (over: Partial<MainWorldPayBridge> = {}): MainWorldPayBridge {
 
 function install (bridge: ReturnType<typeof fakeBridge>): OrivonPaySurface {
   const target: Record<string, unknown> = {}
-  installWithStreams(bridge, LIMITS, target)
+  installOrivon(bridge, LIMITS, target)
   return asPage(target.orivon) as unknown as OrivonPaySurface
 }
 

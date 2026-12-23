@@ -27,7 +27,7 @@ export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unk
  * CONTROL_CHANNEL descriptor with its separately-delivered PORT_CHANNEL
  * port (socketBridge.waitForPort handles either arrival order), then wraps
  * that port in a SocketPort (../ports/socket.ts) -- the whole per-socket state
- * machine main-world-socket.ts needs, plus the three control-channel
+ * machine main-world-sockets.ts needs, plus the three control-channel
  * operations (close/setNoDelay/setKeepAlive) net.connect itself doesn't
  * expose.
  */

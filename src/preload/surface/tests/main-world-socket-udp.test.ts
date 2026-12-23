@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MainWorldDatagram } from '../main-world-bridges.js'
 import type { SendRefusal } from '../../../contracts/handles.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 /** What a page writes and reads in one turn is told as it ends. */
 const turn = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -18,7 +18,7 @@ describe('installOrivon -- net.udpBind', () => {
     udp: ReturnType<typeof fakeUdpBridgeResult>
   } {
     const target: Record<string, unknown> = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult(), udp), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult(), udp), LIMITS, target)
     return { orivon: asPage(target.orivon) as never, udp }
   }
 

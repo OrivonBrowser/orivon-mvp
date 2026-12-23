@@ -1,19 +1,16 @@
 import { getEventListeners } from 'node:events'
 import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
-import { installFetchBuilder } from '../main-world-fetch.js'
-import { installOrivon } from '../main-world-socket.js'
-import { installStreamBuilders } from '../main-world-streams.js'
+import { CHILD_SURFACE_BUILDERS } from '../main-world-install.js'
+import { installOrivon as installLast } from '../main-world-socket.js'
 import type { MainWorldFetchBridge, MainWorldFetchHead } from '../main-world-bridges.js'
 import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
 import { fakeRead, pageWith, plant, text } from './main-world-fetch.test-helpers.js'
 import type { Open, PageFetch, PageResponse } from './main-world-fetch.test-helpers.js'
 
-// `orivon.fetch` as a page calls it (main-world-fetch.ts, installed by installOrivon from the slot installFetchBuilder leaves): what it
+// `orivon.fetch` as a page calls it (main-world-fetch.ts, over main-world-fetch-body.ts): what it
 // accepts, what it sends over the bridge, the Response it builds and how an abort ends it. The isolated half (./fetch.ts) is held by
 // fetch.test.ts, and both together through exposeOrivon by orivon-fetch.test.ts.
-
-const FETCH_SLOT = Symbol.for('orivon.fetch')
 
 describe('orivon.fetch -- the Response a page gets', () => {
   it('is a real Response with the answer\'s status line and headers, and its body reads as a fetch body does', async () => {
@@ -431,46 +428,15 @@ describe('orivon.fetch -- what a page that changed the platform before the call 
   })
 })
 
-describe('the fetch builder installFetchBuilder leaves', () => {
-  it('leaves one function on the target, not enumerable, and nothing else', () => {
-    const target: Record<PropertyKey, unknown> = {}
-    installFetchBuilder(target)
-
-    const descriptor = Object.getOwnPropertyDescriptor(target, FETCH_SLOT)
-    expect(typeof descriptor?.value).toBe('function')
-    expect(descriptor?.enumerable).toBe(false)
-    expect(Reflect.ownKeys(target)).toEqual([FETCH_SLOT])
-  })
-
-  it('throws when a non-configurable property already sits in the slot, so installOrivon never takes a planted value', () => {
-    const target: Record<PropertyKey, unknown> = {}
-    Reflect.defineProperty(target, FETCH_SLOT, { value: () => ({}), configurable: false })
-    expect(() => installFetchBuilder(target)).toThrow('the fetch slot is taken')
-  })
-
-  it('is taken off the target by installOrivon in the same turn, so no script that runs later can read it', () => {
-    const { target } = pageWith(async () => fakeRead().bridge)
-    expect(Reflect.ownKeys(target).filter((key) => typeof key === 'symbol' && key.description === 'orivon.fetch')).toEqual([])
-  })
-
-  it('refuses unavailable, without reaching the bridge, where no builder was left (the child host, a failed install)', async () => {
+describe('the fetch builder', () => {
+  it('refuses unavailable, without reaching the bridge, where no builder was left (the child host)', async () => {
     const target: Record<PropertyKey, unknown> = {}
     const open = vi.fn<Open>(async () => fakeRead().bridge)
-    installStreamBuilders(target)
-    installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), fetchOpen: open }, LIMITS, target)
+    for (const install of CHILD_SURFACE_BUILDERS) install(LIMITS, target)
+    installLast({ ...fakeBridge(fakeSocketBridgeResult()), fetchOpen: open }, LIMITS, target)
 
     await expect((asPage(target.orivon) as { fetch: PageFetch }).fetch('x.example')).rejects.toMatchObject({ name: 'OrivonError', code: 'unavailable' })
     expect(open).not.toHaveBeenCalled()
-  })
-
-  it('declares no free identifier: it runs in a context that holds the platform\'s globals and nothing of this module\'s', () => {
-    const sandbox = vm.createContext({ Response, Headers, AbortSignal, EventTarget })
-    const install = vm.runInContext(`(${installFetchBuilder.toString()})`, sandbox) as typeof installFetchBuilder
-    const target: Record<PropertyKey, unknown> = {}
-
-    install(target)
-
-    expect(typeof Reflect.getOwnPropertyDescriptor(target, FETCH_SLOT)?.value).toBe('function')
   })
 
   it('saves the platform\'s own Response, Headers and AbortSignal members at install, so a page that replaces them afterwards changes nothing', async () => {

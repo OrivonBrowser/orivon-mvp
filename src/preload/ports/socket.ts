@@ -119,7 +119,7 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
   const closed = new Promise<void>((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject })
   // Handled on THIS reference only, so an app that never touches `closed`
   // itself doesn't produce a Node/V8 unhandled-rejection warning on every
-  // abrupt close. main-world-socket.ts derives a fresh promise off this
+  // abrupt close. main-world-sockets.ts derives a fresh promise off this
   // one for the page, so a real rejection is still observable there.
   closed.catch(() => {})
 

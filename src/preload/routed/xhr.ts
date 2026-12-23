@@ -332,7 +332,7 @@ export function installXhrRoute (
       previous?.abort()
       // Attribution runs SYNCHRONOUSLY, at open() -- the point this class
       // itself decides routed vs. native -- exactly like ../surface/
-      // main-world-socket.ts's `guarded`.
+      // main-world-attribution.ts's `guarded`.
       if (!async || !core.routes(parsed) || !callerIsPage!(routedOpen)) {
         goNative(this, s, false).open(s.method, parsed.href, async, user, password)
         return

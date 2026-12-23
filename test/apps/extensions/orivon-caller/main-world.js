@@ -123,13 +123,11 @@
   }
 
   if (location.pathname === '/orivon-fixture/stream-slot') {
-    // Reads the slot the page's stream builders pass through (src/preload/surface/README.md's Design notes) at
+    // Reads the slot the installers of window.orivon share (src/preload/surface/README.md's Design notes) at
     // document_start and again once the document is parsed and loaded. Both must find nothing: the slot lives only
     // inside the preload's one synchronous turn. 'orivon' says whether window.orivon was installed by then, so an
     // answer of 'undefined' for the slot cannot mean that nothing ran.
-    // The UDP builder's slot, which the stream builders empty, is read with it: the first of the two that is there is told.
-    const slots = [Symbol.for('orivon.stream-builders'), Symbol.for('orivon.internal-udp')]
-    const seen = () => slots.map((slot) => typeof globalThis[slot]).find((type) => type !== 'undefined') ?? 'undefined'
+    const seen = () => typeof globalThis[Symbol.for('orivon.surface-builders')]
     report('stream-slot', seen())
     report('stream-slot-orivon', typeof window.orivon)
     document.addEventListener('DOMContentLoaded', () => { report('stream-slot-parsed', seen()) })

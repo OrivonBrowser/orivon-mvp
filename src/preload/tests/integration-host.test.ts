@@ -4,9 +4,10 @@ import { componentLaunchArgument } from '../../main/integration-host/component-l
 import { installHostNet } from '../integration-host-net-world.js'
 import { installHostSecrets } from '../integration-host-secrets-world.js'
 import { installHostApi } from '../integration-host-world.js'
-import { installCodeStreamBuilder } from '../surface/main-world-code-stream.js'
-import { installStreamBuilders } from '../surface/main-world-streams.js'
-import { installUdpSockets } from '../surface/main-world-udp.js'
+import { installSurfaceCodeStream } from '../surface/main-world-code-stream.js'
+import { installSurfaceErrors } from '../surface/main-world-errors.js'
+import { installSurfaceSockets } from '../surface/main-world-sockets.js'
+import { installSurfaceUdp } from '../surface/main-world-udp.js'
 
 const electron = vi.hoisted(() => ({
   installed: [] as Array<{ func: unknown, args: unknown[] }>,
@@ -54,7 +55,7 @@ afterEach(() => {
 describe('the integration host preload checks the document before it exposes anything', () => {
   it('stands orivonIntegration in the main world and reports ready in the declared entry\'s main frame', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}` })
-    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
+    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installSurfaceErrors), String(installHostSecrets), String(installSurfaceCodeStream), String(installHostApi)])
     expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
     expect(electron.listeners.has(INTEGRATION_HOST_PORT_CHANNEL)).toBe(true)
   })
@@ -93,7 +94,7 @@ describe('the integration host preload checks the document before it exposes any
     electron.listeners.get(INTEGRATION_HOST_PORT_CHANNEL)?.({ ports: [second] })
     expect(second.close).toHaveBeenCalledOnce()
     // The main world is handed closures over the isolated world's state, never the port.
-    const [bridge] = electron.installed[2]?.args as [Record<string, unknown>]
+    const [bridge] = electron.installed[3]?.args as [Record<string, unknown>]
     expect(Object.keys(bridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'onForget', 'progress', 'provide', 'report', 'rowFetch', 'use'])
     expect(Object.values(bridge).every((member) => typeof member === 'function')).toBe(true)
   })
@@ -118,11 +119,11 @@ describe('the host of an AI agent', () => {
 
   it('is handed the plan and mode members in its bridge, and a host that was not launched as an agent\'s is not', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, agent: true })
-    const [agentBridge] = electron.installed[2]?.args as [Record<string, unknown>]
+    const [agentBridge] = electron.installed[3]?.args as [Record<string, unknown>]
     expect(Object.keys(agentBridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'mode', 'onForget', 'plan', 'progress', 'provide', 'report', 'rowFetch', 'use'])
     electron.installed.length = 0
     await load({ href: ENTRY, mainFrame: true, argument: declared })
-    const [plain] = electron.installed[2]?.args as [Record<string, unknown>]
+    const [plain] = electron.installed[3]?.args as [Record<string, unknown>]
     expect(Object.keys(plain)).not.toContain('plan')
     expect(Object.keys(plain)).not.toContain('mode')
   })
@@ -138,11 +139,11 @@ describe('the host of an AI agent', () => {
 describe('an integration host that reaches the network', () => {
   const declared = `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}`
 
-  it('is given the UDP and the stream builders, then the network, then the surface with its secrets and code-stream builder just before it, and is ready only after them all', async () => {
+  it('is given the error helpers, the socket and the UDP builders, then the network, then the surface with its secrets and code-stream builder just before it, and is ready only after them all', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
 
     const funcs = electron.installed.map((script) => String(script.func))
-    expect(funcs.slice(0, 6)).toEqual([String(installUdpSockets), String(installStreamBuilders), String(installHostNet), String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
+    expect(funcs.slice(0, 7)).toEqual([String(installSurfaceErrors), String(installSurfaceSockets), String(installSurfaceUdp), String(installHostNet), String(installHostSecrets), String(installSurfaceCodeStream), String(installHostApi)])
     expect(funcs.length).toBeGreaterThan(6)
     expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
   })
@@ -150,7 +151,7 @@ describe('an integration host that reaches the network', () => {
   it('hands the main world closures only, never a port or the ipc object', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
 
-    const [bridge] = electron.installed[2]?.args as [Record<string, unknown>]
+    const [bridge] = electron.installed[3]?.args as [Record<string, unknown>]
     expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netListen', 'netListenSecure', 'netLookup', 'netUdpBind', 'routerClose', 'routerOpen'])
     for (const member of Object.values(bridge)) expect(typeof member).toBe('function')
   })
@@ -172,7 +173,7 @@ describe('an integration host that reaches the network', () => {
   it('has neither the network nor the routed fetch when it was not launched with the argument', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared })
 
-    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
+    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installSurfaceErrors), String(installHostSecrets), String(installSurfaceCodeStream), String(installHostApi)])
   })
 })
 
@@ -225,8 +226,8 @@ describe('the host of a tunnel integration', () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, net: true, tunnel: true })
 
     const funcs = electron.installed.map((script) => String(script.func))
-    expect(funcs.slice(0, 6)).toEqual([String(installUdpSockets), String(installStreamBuilders), String(installHostNet), String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
-    const [bridge] = electron.installed[2]?.args as [Record<string, unknown>]
+    expect(funcs.slice(0, 7)).toEqual([String(installSurfaceErrors), String(installSurfaceSockets), String(installSurfaceUdp), String(installHostNet), String(installHostSecrets), String(installSurfaceCodeStream), String(installHostApi)])
+    const [bridge] = electron.installed[3]?.args as [Record<string, unknown>]
     expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netListen', 'netListenSecure', 'netLookup', 'netUdpBind', 'routerClose', 'routerOpen', 'tunnel'])
     // An entry whose kinds hold no udp: the bridge names no datagrams at all.
     expect(Object.keys(bridge['tunnel'] as object).sort()).toEqual(['provide'])
@@ -239,14 +240,14 @@ describe('the host of a tunnel integration', () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, tunnel: true })
 
     expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(false)
-    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
+    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installSurfaceErrors), String(installHostSecrets), String(installSurfaceCodeStream), String(installHostApi)])
   })
 
   it('does not listen for stream ports in a host that reaches the network and is no tunnel', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
 
     expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(false)
-    const [bridge] = electron.installed[2]?.args as [Record<string, unknown>]
+    const [bridge] = electron.installed[3]?.args as [Record<string, unknown>]
     expect('tunnel' in bridge).toBe(false)
   })
 
