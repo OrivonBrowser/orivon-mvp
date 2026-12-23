@@ -122,7 +122,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     const refused = refusedArguments(found.moduleCode, fn, args)
     if (refused !== null) throw fail('invalid', `${fn}: ${refused}`)
-    if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
+    if (!internal && registry.isBrowserOnly(code, found.group, parsePrincipal(principal)?.kind === 'integration')) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
     // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
     // An integration's call that serves a request is metered by the chain's root as well, or one site looping lookups through a
@@ -373,7 +373,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const module = registry.lookup(code)
     if (module === null) return false
     return registry.groupsFor(code).some((group) => {
-      if (!internal && registry.isBrowserOnly(code, group)) return false
+      if (!internal && registry.isBrowserOnly(code, group, parsePrincipal(caller)?.kind === 'integration')) return false
       const table = tableFor(code, module.code, group, internal ? undefined : caller)
       return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
