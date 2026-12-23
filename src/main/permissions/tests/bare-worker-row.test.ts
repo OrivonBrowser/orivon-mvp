@@ -8,7 +8,7 @@ vi.mock('../../consent/grant-prompt-render.js', () => ({
   describeCapabilityGrant: () => ({ warning: true, message: '⚠ Run a program on your computer with everything you can do on it', keepsWarning: true })
 }))
 const { withBareWorkerRow } = await import('../bare-worker-row.js')
-const { BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE } = await import('../../consent/bare-worker-words.js')
+const { BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE, BARE_WORKER_UNSURE_NOTE } = await import('../../consent/bare-worker-words.js')
 
 const ORIGIN = 'https://k51listed.ipns.orivon'
 const declares = manifestWith({ bare: { worker: { pack: 'worker/', entries: ['main.js'] } } } as never)
@@ -27,6 +27,11 @@ describe('withBareWorkerRow', () => {
   it('shows it off, and able to be turned on again, once the person turned it off', () => {
     const [row] = withBareWorkerRow([], ORIGIN, declares, [], switches(false))
     expect(row).toMatchObject({ capability: 'bare.worker', on: false, canTurnOn: true, note: BARE_WORKER_OFF_NOTE })
+  })
+
+  it('says it could not tell, and never that the person turned it off, when the record of that was lost', () => {
+    const [row] = withBareWorkerRow([], ORIGIN, declares, [], { ...switches(false), listedState: () => ({ on: false, unsure: true }) })
+    expect(row).toMatchObject({ on: false, canTurnOn: true, note: BARE_WORKER_UNSURE_NOTE })
   })
 
   it('shows a loopback page\'s session grant as held, with no note', () => {

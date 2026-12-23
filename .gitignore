@@ -32,6 +32,7 @@ resources/bare-runtime/*
 !resources/bare-runtime/bare-runtime.json
 !resources/bare-runtime/README.md
 !resources/bare-runtime/LICENSE
+!resources/bare-runtime/linked/
 *.AppImage
 *.deb
 

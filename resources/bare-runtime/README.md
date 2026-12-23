@@ -8,6 +8,7 @@ native add-ons are the app's, the program that runs them is Orivon's, checked be
 |---|---|
 | `bare-runtime.json` | The pin: the runtime's version, the npm tarball it comes from and that tarball's sha512, and one entry per system with the file's name inside the tarball, its size and its sha256 |
 | `LICENSE` | Apache-2.0, the licence of Bare and of the `bare-sidecar` package that carries it, committed and pinned by `bare-runtime.json`; every package ships it beside the program, and the third-party notices file repeats it |
+| `linked/` | The licence texts of the libraries linked into the program, one file each, named by `linked` in the pin |
 | `<platform>-<arch>/bare` (`bare.exe` on Windows) | The program for one system, fetched by [`scripts/build/fetch-bare-runtime.mjs`](../../scripts/build/fetch-bare-runtime.mjs), which git ignores |
 
 **Why this pin differs from a local node's** ([`ipfs-node`](../ipfs-node/), `swarm-node`). A node is one WebAssembly
@@ -21,10 +22,13 @@ its resources folder. `ORIVON_BARE_RUNTIME_TARBALL` names a local copy of the ta
 the network. Nothing names a folder for the program itself: a file elsewhere is not the one Orivon starts.
 
 **Licences.** The program is Bare (Apache-2.0), built by Holepunch. It statically links the JavaScript engine V8
-(BSD-3-Clause) and libuv (MIT) and holds the Apache-2.0 JavaScript modules of Bare's own libraries. The text kept here
-and shipped is Bare's; the notices of the libraries linked into it come from the upstream project and are not itemised
-here. Whether a distributed copy must carry them is *provisional* until read by someone qualified.
+(BSD-3-Clause), the libraries V8 is built from, and libuv (MIT), and holds the Apache-2.0 JavaScript modules of Bare's own
+libraries. `linked` in the pin names each linked library, the version or source revision it is at, and the file under
+`linked/` that holds its licence text, taken from the library's own source at that revision; every build's third-party
+notices repeat them. Which libraries are named is read from V8's own build at that version, not from Holepunch: *provisional*
+until someone qualified reads the list.
 
 **Updating the pin.** Take the new tarball's integrity from `npm view bare-sidecar@<version> dist.integrity`, the six
 files' sizes and hashes from the unpacked tarball (`npm pack bare-sidecar@<version>`), the runtime's version from its
-`versions.json`, and the licence from its `LICENSE`.
+`versions.json`, and the licence from its `LICENSE`. The program says which V8 and libuv it holds (`Bare.versions`): take
+their licence texts at those tags, and the texts of the libraries V8's `DEPS` names at that tag, into `linked/`.
