@@ -189,7 +189,10 @@ it('offers Report this problem only for a failure that may be Orivon\'s, and ope
     await form.waitForSelector('#report-what')
     const id = form.url().replace('orivon://report/problem/', '')
     expect(id).toMatch(/^[0-9a-f]{16}$/)
-    expect(await form.inputValue('#report-crash')).toBe(id)
+    // The page fills the field once it has read the problems, which is after the form is drawn.
+    let chosen = ''
+    await waitFor(async () => { chosen = await form.inputValue('#report-crash'); return chosen !== '' })
+    expect(chosen).toBe(id)
   } finally {
     await closeElectron(app)
   }

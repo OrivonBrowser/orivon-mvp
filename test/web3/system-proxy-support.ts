@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { GATEWAY_SERVERS, ipfsGatewayEnv, NAME_SERVICE_SERVERS, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
+import { GATEWAY_HOSTS, GATEWAY_SERVERS, ipfsGatewayEnv, NAME_SERVICE_SERVERS, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import type { Rig } from './app-update-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -48,6 +48,9 @@ export function carryContent (proxy: Pick<LoggingProxy, 'tunnelTo'>, gateway: Aw
 const CONTENT_READS: ReadonlySet<string> = new Set([...GATEWAY_SERVERS, ...NAME_SERVICE_SERVERS].map((server) => `CONNECT ${server}`))
 /** Whether a line of a proxy's log is a read of a site's files: a tunnel to one of the servers the package that reads them names, which says which server and not which site. */
 export const readsContent = (line: string): boolean => CONTENT_READS.has(line)
+
+/** A line for the top of a proxy script that sends the servers a site's files are read from to the proxy at `port`, for a script whose answer for every other host carries nothing. */
+export const contentThrough = (port: number): string => `if (${JSON.stringify(GATEWAY_HOSTS)}.indexOf(host) >= 0) return "PROXY 127.0.0.1:${String(port)}";`
 
 /**
  * A proxy that logs what it is asked and refuses what it was not told to serve: a `CONNECT` is answered 502 unless
