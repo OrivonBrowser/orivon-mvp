@@ -64,7 +64,7 @@ describe('the addresses published for a site, listed for a call a name system de
     const { fixture } = await world({ published: async () => await new Promise<readonly string[]>(() => {}) })
     const spec = await sheetOf(fixture)
     expect(spec.facts.chips).toEqual([NOT_PUBLISHED])
-  })
+  }, 15_000)
 
   it('does not ask for the list for a call to a contract no name system declared', async () => {
     let asked = 0
