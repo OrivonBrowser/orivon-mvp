@@ -46,6 +46,12 @@ export function formatsOf (code: string): readonly string[] {
   return coinFile(code)?.formats ?? []
 }
 
+/** The invoices a payment of `asset` may be asked with: the coin they are asked in, the form they are written in, and whether the asset is paid by invoice alone. Undefined for an asset that takes none. */
+export function invoicesFor (asset: { readonly code: string, readonly asset: string }): { readonly coin: string, readonly form: string, readonly only: boolean } | undefined {
+  const file = COIN_FILES.find(({ code, invoices }) => invoices?.asset === asset.asset && (invoices.code === asset.code || code === asset.code))
+  return file?.invoices === undefined ? undefined : { coin: file.code, form: file.invoices.form, only: file.invoices.code === asset.code }
+}
+
 /** The keys a Crypto of `code` asks for, or undefined for a code with no file. */
 export function requiresOf (code: string): CoinRequires | undefined {
   return coinFile(code)?.requires

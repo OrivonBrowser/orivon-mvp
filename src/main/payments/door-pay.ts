@@ -5,9 +5,9 @@
 import { fail } from '../../broker/errors.js'
 import type { CompatTools } from '../../broker/transport/control-ctx.js'
 import type { StandardCode } from '../../contracts/index.js'
-import { BITCOIN_CODE, LIGHTNING } from '../../payments/assets.js'
 import { parseUnits } from '../../payments/units.js'
 import type { PaymentAsk } from '../../payments/types.js'
+import { invoicesFor } from '../../standards/coins/index.js'
 import type { PlainValue } from '../../wallet/crypto.js'
 import { invoiceAmountOf } from './link-answer.js'
 import { listedDecimalsOf } from './pay-offer.js'
@@ -32,15 +32,24 @@ export interface OrderedBy {
   readonly strike: (reason: string) => void
 }
 
-/** The code a door must name to be paid by an asset that is another code's coin: an invoice asks for the coin of its chain. Any other asset is its own code's. */
-const COIN_OF: Readonly<Record<string, string>> = { [LIGHTNING.code]: BITCOIN_CODE }
+/** The forms of invoice the browser reads the amount of, in thousandths of the coin's smallest whole part. */
+const INVOICE_FORMS: Readonly<Record<string, typeof invoiceAmountOf>> = { bolt11: invoiceAmountOf }
 
-/** Whether every invoice among the texts of a way asks exactly `units` of the coin's smallest whole part, and a payment by invoice is to one. */
-function invoicesAgree (code: string, ways: Readonly<Record<string, string>>, units: bigint): boolean {
-  if (Object.hasOwn(COIN_OF, code) && invoiceAmountOf(ways['to'] as string) === undefined) return false
+/** The form and the amount of a text that is an invoice; undefined for any other text. */
+function invoiceOf (text: string): { readonly form: string, readonly amount: bigint | null } | undefined {
+  for (const [form, amountOf] of Object.entries(INVOICE_FORMS)) {
+    const amount = amountOf(text)
+    if (amount !== undefined) return { form, amount }
+  }
+  return undefined
+}
+
+/** Whether every invoice among the texts of a way is one the way's coin is asked with, for exactly `units`, and a payment by invoice alone is to one. */
+function invoicesAgree (taken: ReturnType<typeof invoicesFor>, ways: Readonly<Record<string, string>>, units: bigint): boolean {
+  if (taken?.only === true && invoiceOf(ways['to'] as string) === undefined) return false
   return Object.values(ways).every((text) => {
-    const asked = invoiceAmountOf(text)
-    return asked === undefined || asked === units * 1000n
+    const invoice = invoiceOf(text)
+    return invoice === undefined || (invoice.form === taken?.form && invoice.amount === units * 1000n)
   })
 }
 
@@ -61,10 +70,13 @@ export function orderOf (value: PlainValue, codes: readonly string[]): { readonl
     // Whatever else the way carries is the sheet's to read (`pay-offer.ts`), held here to text of a bounded length.
     const { asset, amount, ...ways } = record(each) ?? {}
     const { code, asset: paid } = record(asset) ?? {}
-    if (!word(code) || paid !== symbol || !codes.includes(COIN_OF[code] ?? code) || typeof amount !== 'string' || !AMOUNT.test(amount)) return undefined
+    if (!word(code) || paid !== symbol) return undefined
+    // A payment by invoice is one of the coin the invoice is asked in, which is the one the door must name.
+    const taken = invoicesFor({ code, asset: symbol })
+    if (!codes.includes(taken?.coin ?? code) || typeof amount !== 'string' || !AMOUNT.test(amount)) return undefined
     if (!target(ways['to']) || Object.keys(ways).length > MAX_WAYS || !Object.values(ways).every(target)) return undefined
     const parsed = parseUnits(amount, decimals)
-    if (!parsed.ok || parsed.units !== (price ??= parsed.units) || !invoicesAgree(code, ways as Record<string, string>, parsed.units)) return undefined
+    if (!parsed.ok || parsed.units !== (price ??= parsed.units) || !invoicesAgree(taken, ways as Record<string, string>, parsed.units)) return undefined
     return { asset: { code, asset: symbol }, amount, ways: ways as { to: string } }
   })
   if (read.some((each) => each === undefined)) return undefined

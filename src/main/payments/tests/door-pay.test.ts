@@ -46,6 +46,8 @@ describe('the order a `pay` step builds', () => {
     expect(orderOf(order(), ['NOSTR_0_1'])).toBeUndefined()
     expect(orderOf(lightning('0.000021'), ['BTC_0_1'])).toBeDefined()
     expect(orderOf(lightning('0.000021'), ['NOSTR_0_1'])).toBeUndefined()
+    // The code an invoice is paid under is no coin of its own: an order cannot name it for another asset.
+    expect(orderOf(order({ accepts: [{ asset: { code: 'LN_0_1', asset: 'COIN' }, amount: '0.000021', to: invoice }] }), ['BTC_0_1'])).toBeUndefined()
   })
 
   it('states the amount of the invoice it carries', () => {
@@ -57,6 +59,8 @@ describe('the order a `pay` step builds', () => {
     const onChain = (beside: string) => order({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: { code: 'BTC_0_1', asset: 'BTC' }, amount: '0.000021', to: 'payee', lightning: beside }] })
     expect(orderOf(onChain(invoice), codes)).toBeDefined()
     expect(orderOf(onChain(other), codes), 'an invoice beside an address').toBeUndefined()
+    // The same number of another coin's smallest parts is another price.
+    expect(orderOf(order({ accepts: [{ ...accept, amount: '0.000021', lightning: invoice }] }), CODES), 'an invoice of another coin').toBeUndefined()
   })
 })
 
