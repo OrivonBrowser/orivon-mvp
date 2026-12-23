@@ -51,6 +51,16 @@ describe('createDatagramSink -- the happy path', () => {
     })
   })
 
+  it('hands on the datagram\'s own ttl', async () => {
+    const sendDatagram = vi.fn(async () => ({ sent: true as const }))
+    const { sink } = harness(sendDatagram)
+
+    sink.handleSend(sendMessage({ ttl: 3 }))
+    await settle()
+
+    expect(sendDatagram).toHaveBeenCalledWith(expect.objectContaining({ ttl: 3 }))
+  })
+
   it('acknowledges what it accepted so the renderer can release its window', async () => {
     const { sent, sink } = harness(async () => ({ sent: true }))
 

@@ -7,6 +7,14 @@ import { namesVerifierHost } from '../verifier-name-guard.js'
 /** Two ordinary sites the system's rules send to the proxy or past it by scheme alone. */
 export const BASE_CANARIES: readonly string[] = ['https://example.com/', 'http://example.com/']
 
+/** What stands for the answer of an address Chromium did not answer for. */
+export const UNANSWERED = 'unanswered'
+
+/** Whether an address goes another way in `now` than in `before`; one with no answer in either tells nothing. */
+export function otherWay (before: readonly string[], now: readonly string[]): boolean {
+  return before.some((answer, at) => answer !== UNANSWERED && now[at] !== undefined && now[at] !== UNANSWERED && answer !== now[at])
+}
+
 /** The most addresses made from the system's exceptions: the check costs a question to two sessions for each. */
 const MOST_FROM_EXCEPTIONS = 3
 const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]*$/

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { NotFoundAnswer } from '../checkpoint-fetch.js'
-import { beaconJson } from '../checkpoint-fetch-net.js'
+import { CutShort, NotFoundAnswer } from '../checkpoint-fetch.js'
+import { beaconJson, readCapped } from '../checkpoint-fetch-net.js'
 
 const sent = vi.hoisted(() => ({ own: [] as string[], local: [] as string[], status: 200 }))
 
@@ -50,6 +50,31 @@ describe('beaconJson: which fetch a request goes to', () => {
     await beaconJson(`https://beacon.example.com/key${FINALIZED}`)
     expect(sent.own).toHaveLength(2)
     expect(sent.local).toEqual([])
+  })
+})
+
+describe('an answer that stops part way', () => {
+  const body = (pieces: readonly string[], everyMs: number, ends: boolean): Response => new Response(new ReadableStream<Uint8Array>({
+    pull: async (controller) => {
+      const at = pieces.length - left.length
+      const next = left.shift()
+      if (next === undefined) return ends ? controller.close() : await new Promise(() => {})
+      if (at > 0) await new Promise((resolve) => setTimeout(resolve, everyMs))
+      controller.enqueue(new TextEncoder().encode(next))
+    }
+  }))
+  let left: string[] = []
+
+  it('is given up on after the silence, and is no server that cannot be reached', async () => {
+    left = ['{"da']
+    await expect(readCapped(body(['{"da'], 0, false), 100, undefined, 'a server', 50)).rejects.toThrow(CutShort)
+  })
+
+  it('is read to its end while it moves, and heard arriving', async () => {
+    left = ['a', 'b', 'c', 'd']
+    let heard = 0
+    expect(await readCapped(body(['a', 'b', 'c', 'd'], 60, true), 100, () => { heard += 1 }, 'a server', 150)).toBe('abcd')
+    expect(heard).toBe(4)
   })
 })
 

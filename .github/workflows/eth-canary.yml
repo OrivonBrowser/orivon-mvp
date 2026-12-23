@@ -86,7 +86,8 @@ jobs:
         include:
           - { os: ubuntu-latest, system: linux }
           - { os: windows-latest, system: windows }
-          - { os: macos-latest, system: macos }
+          # Intel: GitHub often has no Apple silicon machine for hours, and the packages are tried on both.
+          - { os: macos-15-intel, system: macos }
     defaults:
       run:
         shell: bash

@@ -576,7 +576,7 @@ export function macosProxy (): MacosProxy {
 
 export interface SystemProxyFact { readonly source: string, readonly mode: string, readonly state: string, readonly reason: string, readonly probe?: string }
 
-/** Opens `orivon://report` and reads the mirror's fact, the log lines it wrote and the whole preview text, once main has built the preview. The log is read from the report because the lines a launch prints first reach a test's capture of the output only by chance. */
+/** Opens `orivon://report` and reads the mirror's fact, the log lines it wrote and the whole preview text, once main has built the preview. The log is read from the report because the lines a launch prints first reach a test's capture of the output only by chance. A fact that says `starting` is a read still under way (a script that never answers is waited on for 35 s, and Chromium's answer moving starts another), so the page is loaded again until it has ended. */
 export async function reportedMirror (app: ElectronApplication, chrome: Page): Promise<{ fact: SystemProxyFact | undefined, lines: string[], text: string }> {
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
@@ -592,8 +592,9 @@ export async function reportedMirror (app: ElectronApplication, chrome: Page): P
       fact = shown.diagnostics?.browser?.systemProxy
       lines = (shown.log ?? []).filter((line) => line.includes('[route] system proxy:')).map((line) => line.slice(line.indexOf('[route]')))
     } catch { fact = undefined }
+    if (fact?.reason === 'starting') { await page.reload(); await page.waitForSelector('#report-what'); return false }
     return fact !== undefined
-  }, 15_000)
+  }, 60_000)
   return { fact, lines, text }
 }
 

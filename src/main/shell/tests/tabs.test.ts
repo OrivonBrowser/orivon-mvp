@@ -77,6 +77,7 @@ function makeFakeWebContents (): FakeWebContents {
   emitter.loadURL = vi.fn(async () => {})
   emitter.isDestroyed = vi.fn(() => destroyed)
   emitter.isLoading = vi.fn(() => false)
+  Object.assign(emitter, { isCurrentlyAudible: () => false, setAudioMuted: () => {} })
   emitter.getURL = vi.fn(() => '')
   emitter.getTitle = vi.fn(() => '')
   emitter.navigationHistory = makeFakeHistory()

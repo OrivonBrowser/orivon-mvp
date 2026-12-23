@@ -18,7 +18,7 @@
 // ever reaches the main world; only installOrivon's own compiled body does.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
+import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
 import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -78,7 +78,8 @@ export interface MainWorldWebContextBridge {
  */
 export interface MainWorldDirectoryBridge {
   readonly id: string
-  readdir: (path?: string) => Promise<readonly string[]>
+  readdir: (path?: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  rmdir: (path: string) => Promise<void>
   stat: (path?: string) => Promise<FileStat>
   mkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   rm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -87,6 +88,11 @@ export interface MainWorldDirectoryBridge {
   writeFile: (path: string, data: Uint8Array) => Promise<void>
   open: (path: string, flags: string) => Promise<MainWorldFileBridge>
   close: () => Promise<void>
+}
+
+/** The folder handle a page holds: the bridge's calls, with `readdir` taking `DirectoryHandle`'s own options. */
+export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir'> {
+  readdir: (path?: string, opts?: { kinds?: boolean }) => Promise<readonly string[] | readonly DirectoryEntry[]>
 }
 
 export interface OrivonLimits {
@@ -102,6 +108,7 @@ export interface MainWorldDatagram {
   readonly address: string
   readonly port: number
   readonly family: 'IPv4' | 'IPv6'
+  readonly ttl?: number
 }
 
 /**
@@ -212,7 +219,10 @@ export interface MainWorldBridge {
   // wrapping needed, exactly like fsReadFile/fsWriteFile above, so these
   // four are plain proxied closures too.
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
-  fsReaddir: (path: string) => Promise<readonly string[]>
+  fsReaddir: (path: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  fsRmdir: (path: string) => Promise<void>
+  fsUtimes: (path: string, atimeMs?: number, mtimeMs?: number) => Promise<void>
+  fsChmod: (path: string, mode: number) => Promise<void>
   fsStat: (path: string) => Promise<FileStat>
   fsRm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsRename: (from: string, to: string) => Promise<void>
@@ -251,6 +261,8 @@ export interface MainWorldBridge {
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  /** `net.localAddresses`, plain data as `netLookup`. */
+  netLocalAddresses: () => Promise<readonly LookupAddress[]>
 }
 
 /** The four `CallSite.prototype` methods `./main-world-socket.ts`'s `mapFrames` needs, saved once at install rather than read live (that file's README.md Design notes) -- moved here for the same Rule 2 reason as everything else in this file: an `interface` produces no JS. */

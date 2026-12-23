@@ -124,7 +124,7 @@ describe('isFromHost, for a question about the addresses of a name', () => {
 })
 
 describe('isFromHost, for what a bug report counts', () => {
-  const server = { role: 'execution', place: 1, answered: 2, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }
+  const server = { role: 'execution', place: 1, answered: 2, cut: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }
 
   it.each([
     { type: 'eth-servers', servers: [server] },

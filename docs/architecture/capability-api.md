@@ -131,7 +131,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
         "listen":  { "network": ["6881-6889"] }    // port ranges, split by who may reach them
                                                     // (ADR-0034): "local" (this device only) or
                                                     // "network" (the local network, and the
-                                                    // internet if forwarded); a "network" grant
+                                                    // internet if the router lets it in); a "network" grant
                                                     // also covers "local", so an app never needs
                                                     // both to get the wider reach
       },
@@ -323,12 +323,16 @@ orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket> 
                                           //   in the broker (ADR-0017) under the app's own
                                           //   Node TLS options; connect()'s handle plus the
                                           //   handshake; a SEPARATE grant (https.connect)
-orivon.net.listen({ port, scope })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
+orivon.net.listen({ port, scope, family })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
                                       //   scope: 'local' | 'network' (ADR-0034), default 'local'
-orivon.net.listenSecure({ port, scope, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
+orivon.net.listenSecure({ port, scope, family, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
                                       //   the broker (ADR-0120) under the app's own certificate and
                                       //   key; listen()'s grant, no capability of its own
-orivon.net.udpBind({ port, scope })  // => Promise<UdpSocket>   // same scope, same default
+orivon.net.udpBind({ port, scope, family })  // => Promise<UdpSocket>   // same scope, same default
+                                      //   family: 'ipv4' (default) | 'ipv6' | 'both'; a datagram
+                                      //   sent may carry ttl (1-255)
+orivon.net.localAddresses()          // => Promise<LookupAddress[]>  needs tcp.listen.network or
+                                      //   udp.bind.network; empty behind a proxy or tunnel
 
 // --- fs, rooted at the app's files directory ---
 orivon.fs.readFile(path)             // => Promise<Uint8Array>  byte-oriented, no encoding option (A12)
@@ -336,6 +340,12 @@ orivon.fs.writeFile(path, data)      // => Promise<void>
 orivon.fs.readFileSync(path)         // => Uint8Array  the one synchronous call (ADR-0016); genuinely blocks
 orivon.fs.open(path, flags)          // => Promise<FileHandle>
 orivon.fs.mkdir / readdir / stat / rm / rename
+                                      //   readdir(path, { kinds: true }) says what each entry is; readdir
+                                      //   and stat take '.' for the files folder itself
+orivon.fs.rmdir(path)                // => Promise<void>  an empty folder only
+orivon.fs.utimes(path, { atimeMs, mtimeMs })  // => Promise<void>  the app's own files only
+orivon.fs.chmod(path, mode)          // => Promise<void>  permission bits, the app's own files only;
+                                      //   stat answers them as `mode`
 orivon.fs.userSelected(opts)         // => OS file picker; user's choice IS the consent; needs a
                                       //   user activation, and some folders are refused
 

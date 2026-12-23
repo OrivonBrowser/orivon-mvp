@@ -22,6 +22,8 @@ export interface WireDatagram {
   readonly address: string
   readonly port: number
   readonly family: 'IPv4' | 'IPv6'
+  /** On a datagram going out: `Datagram.ttl`. */
+  readonly ttl?: number
 }
 
 export interface DatagramPortOptions {
@@ -249,7 +251,8 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
       }
       try {
         port.postMessage({
-          kind: 'send', handleId, data: datagram.data, address: datagram.address, port: datagram.port
+          kind: 'send', handleId, data: datagram.data, address: datagram.address, port: datagram.port,
+          ...(datagram.ttl === undefined ? {} : { ttl: datagram.ttl })
         })
       } catch {
         // Never posted, so no reply will ever settle it: it must hold no

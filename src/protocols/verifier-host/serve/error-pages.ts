@@ -82,6 +82,21 @@ export function renderProxyAsksPage (page: ErrorPage, shown: string): { status: 
   return { status: PAGES[page].status, html: document(title, '', `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p><a class="retry" id="sign-in-to-proxy" href="">Sign in to the proxy</a></p>`) }
 }
 
+/** What a page that may pass says instead on a network that lets no longer answer through: trying again changes nothing there. */
+export const CUT_SHORT_PAGE = {
+  title: 'This network cuts connections short',
+  lead: 'Short answers reach this computer, and longer ones stop part way. Some countries and internet providers do this to servers abroad. Orivon needs longer answers to check this site, so nothing from it is shown.',
+  way: 'A VPN or a tunnel that works on this network opens this site. Tunnels are set up in Settings under Tunnels.'
+} as const
+
+/** The page for a failure on such a network, or undefined for one that another network would not change. */
+export function renderCutShortPage (page: ErrorPage, shown: string, detail: string, reloadAfter?: number): { status: number, html: string } | undefined {
+  if (!MAY_PASS.has(page)) return undefined
+  const { title, lead, way } = CUT_SHORT_PAGE
+  const refresh = reloadAfter === undefined ? '' : `<meta http-equiv="refresh" content="${String(reloadAfter)}">`
+  return { status: PAGES[page].status, html: document(title, refresh, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p>${escapeHtml(way)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p><p><a class="retry" href="">Try again</a></p>`) }
+}
+
 export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer, reloadAfter?: number, siteFile = false): { status: number, html: string } {
   const { status, title, lead } = siteFile ? SITE_FILE_PAGE : PAGES[page]
   // A meta refresh is a navigation to this very address, which the policy above allows and which adds no history entry.

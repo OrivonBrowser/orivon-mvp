@@ -32,7 +32,8 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   so that the names it serves always go direct while every other name gets the script's own answer, and gives the sessions the
   wrapped copy under the same check. Chromium also reads `auto_proxy` when GNOME's or KDE's own settings give it no proxy to use
   (GNOME's manual mode with no server, KDE with no `kioslaverc` or no proxy type); a script there is left to the system, as the next paragraph says. Wherever the settings cannot be read or copied exactly, or the check disagrees, the sessions follow
-  the system and the next paragraph applies; KDE's reversed exceptions are one such case, and so are a script that cannot
+  the system and the next paragraph applies (but a manual proxy the check disagrees with, with no detection beside it, has
+  a name asked of the system, which opens unless a proxy would carry it); KDE's reversed exceptions are one such case, and so are a script that cannot
   be fetched (not at an `http:` or `https:` address, over a megabyte, not answering) and one that answers differently at every
   question, by the clock or at random. A name written with a dot at the end (`name.eth.`) is not found behind a copied proxy or script,
   and is refused behind any other. Where a script left to the system, automatic detection that finds one, or settings Orivon could not read or carry
@@ -109,7 +110,8 @@ servers for data. None of them is trusted to be right; each of them sees what it
   `.eth` address is typed or opened and stops about ten minutes after the last one. It also runs
   once, two minutes after launch, when its newest checkpoint is more than seven days old. It
   follows the chain through `ethereum-beacon-api.publicnode.com` (`lodestar-mainnet.chainsafe.io` for a request that one refuses, fails or stops part way. That covers
-  single requests only: with the first server blocked or down, no `.eth` name loads, `open-questions.md` A253) and four RPCs
+  single requests only: with the first server blocked or down, no `.eth` name loads, `open-questions.md` A253; and on a network that stops every
+  foreign connection after some 16 kB, as some countries do, none loads at all, and the page says that a VPN or a tunnel is the way) and four RPCs
   (`eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top`, `ethereum-json-rpc.stakely.io`), or through the
   servers you name in Settings > Web3. When the checkpoint it came with and the
   one it stored are both over 14 days old (or the beacon server answers 404 to the bootstrap of the one in use), it first asks `ethereum-beacon-api.publicnode.com`,

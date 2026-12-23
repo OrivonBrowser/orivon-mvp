@@ -54,13 +54,19 @@ threat and the cost (a self-signed LAN node needs a grant naming its address): T
 
 `listen`, `listenSecure` (one `openListener` serves both: they differ in which adapter opens the listener and in what a connection carries, its handshake) and `udpBind` take an optional `scope` (`ADR-0034`); omitted is `'local'`. A `'local'`
 call is authorised by a live `.local` grant, or by a live `.network` grant, since `network`
-covers `local`, and binds `127.0.0.1` only. A `'network'` call needs the `.network` grant and
+covers `local`, and binds loopback only. A `'network'` call needs the `.network` grant and
 binds every interface, and a `.local` grant never reaches it. When both grants are live and the
 scope is `'local'`, `net-bind-grant.ts` takes the first whose ports cover the port, `.local`
 first: the handle is tied to that grant, so revoking it closes the socket, and `port: 0` lands
-inside that grant's ranges alone, never the union. The interface is chosen by the adapter from
-`scope` (`../policy/bind-scope.ts`), and only `'network'` widens. The listener registry records
-both scopes, because `web.embed`'s local pattern is served from a loopback listener.
+inside that grant's ranges alone, never the union, less the ports another origin holds in either
+IP version (`held-ports.ts`: the system would let `::1` and `127.0.0.1` have two holders). The interface is chosen by the adapter from
+`scope` and `family` (`../policy/bind-scope.ts`), and only `'network'` widens; the app names no
+address. The listener registry records both scopes, because `web.embed`'s local pattern is served
+from a loopback listener, but not an IPv6-only listener: what loads from it loads from
+`127.0.0.1`, which such a listener does not hold.
+
+`net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
+and with nothing where such a bind would be refused (a route, a system proxy).
 
 A connection the listener accepts while the origin is at its socket allowance is destroyed, and the
 same pending read waits for the next one, so a full allowance never stops the listener from

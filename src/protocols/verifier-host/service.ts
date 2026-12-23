@@ -34,6 +34,8 @@ export interface LightClient {
   readonly ready?: () => Promise<void> | undefined
   /** Makes the next attempt to start now, if one is waiting; `atOnce` when the computer has come back online. */
   readonly retryNow?: (atOnce?: boolean) => void
+  /** Whether every beacon server's last long answer stopped part way, so that nothing starts the client on this network. */
+  readonly cutShort?: () => boolean
 }
 
 export interface HostDeps {
@@ -46,7 +48,9 @@ export interface HostDeps {
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
   readonly post: (message: FromHost) => void
   /** `route` a tunnel: the client that proves the names of the websites in that tunnel's profile, which reports nothing and has requests of its own. */
-  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: TunnelRoute, pace?: LightClientPace) => LightClient
+  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: TunnelRoute, pace?: LightClientPace, oneConnection?: WebFetch) => LightClient
+  /** A fetch whose every request has a connection of its own, straight from this computer: for a server that stops part way on a connection. Used only where neither a proxy nor the tunnel carries the light client. */
+  readonly oneConnection?: WebFetch
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
   /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only
@@ -129,7 +133,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
   let proxyAsks = config.proxyAsks === true
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, proxyAsks: () => proxyAsks }, consent, shell, deps.post)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, proxyAsks: () => proxyAsks, cutShort: () => lightClient?.cutShort?.() === true || (config.lightClient === undefined && config.lightClientOffCut === true) }, consent, shell, deps.post)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
