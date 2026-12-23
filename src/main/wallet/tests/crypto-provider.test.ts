@@ -120,7 +120,7 @@ describe('the one path', () => {
   })
 
   it('gives the keys a Crypto asks for and asks it again with all of them, twice at most', async () => {
-    const path = (index: number): string => `m/44'/60'/0'/0/${String(index)}`
+    const path = (index: number): string => `m/44'/60'/0'/1/${String(index)}`
     let rounds = 0
     const { crypto, sign, fixture } = await ready({ prepare: () => { rounds += 1; return { ok: true, kind: 'keys', keys: [{ scheme: 'secp256k1-ecdsa', path: path(rounds) }] } } })
     expect(await codeOf(sign())).toBe('unavailable')
@@ -129,6 +129,19 @@ describe('the one path', () => {
     expect(last.map((key) => key.path)).toEqual([path(1), path(2)])
     expect(crypto.struck).toHaveLength(1)
     expect(fixture.sheets).toEqual([])
+  })
+
+  it.each([
+    ['another site\'s, before the request', (path: string): Replaced => (args, own) => args[3] === null ? { ok: true, kind: 'keys', keys: [{ scheme: 'secp256k1-ecdsa', path }] } : own()],
+    ['one no site has yet, beside the request', (path: string): Replaced => also({ keys: [{ scheme: 'secp256k1-ecdsa', path }] })]
+  ])('tells the Crypto of a page\'s call no key of an address that is %s', async (_name, asking) => {
+    const path = 'm/44\'/60\'/0\'/0/7'
+    const { fixture, crypto, sign } = await ready({ prepare: asking(path) })
+    const keys = vi.spyOn(fixture.account, 'accountGetKey')
+    expect(await sign()).toBeInstanceOf(Uint8Array)
+    expect(keys.mock.calls.map((call) => call[1].path)).not.toContain(path)
+    expect(JSON.stringify(crypto.asked.map((each) => each.args.slice(2)))).not.toContain(`"path":"${path}","publicKey"`)
+    expect(crypto.struck).toEqual([])
   })
 
   it('never turns a call for an address into a signature', async () => {

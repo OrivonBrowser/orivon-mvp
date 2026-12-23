@@ -47,7 +47,7 @@ import type { InstalledCryptos } from './installed-cryptos.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface WalletProvidersDeps extends SessionDeps, OnePathDeps {
-  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
+  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes' | 'sources'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction' | 'series'>
   readonly flow: SignFlowDeps
   /** Where a site's own transaction takes its nonce among the payments of its address; the door the payments provide when left out. */

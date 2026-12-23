@@ -6,6 +6,8 @@ import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
+import { indexOnTemplate, parseTemplate } from '../../wallet/key-list.js'
+import type { PathTemplate } from '../../wallet/key-list.js'
 import { providerNameShown } from '../../trust/provider-name.js'
 import type { AnsweredKey, CryptoOperation, PlainValue, SigningSource } from '../../wallet/crypto.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -91,6 +93,27 @@ async function aboutOf (deps: WalletProvidersDeps, call: Call, principal: string
     ...(own.length === 0 ? {} : { own: [...own] }),
     ...(lists.length === 0 ? {} : { lists: lists.map(({ id, label, format }) => ({ id: id.slice(0, 128), label: label.slice(0, 128), ...(format === undefined ? {} : { format }) })) }),
     ...(parties.names === undefined ? {} : { names: parties.names.slice(0, 64).map((name) => name.slice(0, 256)) })
+  }
+}
+
+/**
+ * `session` as a Crypto reads keys of it in a call that is not the browser's own: a path an address list gives at another index than the caller's is another site's address, or one no site
+ * has yet, and its key is left out, as one the Account gives none for.
+ */
+function withOthersLeftOut (deps: WalletProvidersDeps, call: Call, session: Session): Session {
+  if (call.parties.internal === true) return session
+  const { path: own, index } = session.address
+  let templates: Promise<readonly PathTemplate[]> | undefined
+  const templatesOf = async (): Promise<readonly PathTemplate[]> => (await deps.service.sources()).lists.flatMap((list) => {
+    const template = list.code === call.code && list.kind === 'derivation' ? parseTemplate(list.pathTemplate) : null
+    return template === null ? [] : [template]
+  })
+  return {
+    ...session,
+    readKey: async (scheme, path) => {
+      if (path !== own && (await (templates ??= templatesOf())).some((template) => (indexOnTemplate(template, path) ?? index) !== index)) return null
+      return await session.readKey(scheme, path)
+    }
   }
 }
 
@@ -254,7 +277,7 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
   const early = await answeredWithoutKey(deps, call, operation)
   if (early !== undefined) return early.value
   // A plan of storage pays from the site's address, not from that of the integration asking for it.
-  const session = await openSession(deps, crypto, code, context, call.section === 'addresses' ? 'address' : 'key', call.group === 'plan' ? { forSite: true } : {})
+  const session = withOthersLeftOut(deps, call, await openSession(deps, crypto, code, context, call.section === 'addresses' ? 'address' : 'key', call.group === 'plan' ? { forSite: true } : {}))
   const about = await aboutOf(deps, call, session.principal, true)
   mustBeWanted(context)
   // A site's own transaction takes its nonce among the payments of its address before the Crypto prepares it.

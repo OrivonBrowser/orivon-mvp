@@ -134,6 +134,12 @@ export function pathForIndex (template: PathTemplate, index: number): string | n
   return ['m', ...parts].join('/')
 }
 
+/** The index at which a template gives `path`, or null when it gives it at none. */
+export function indexOnTemplate (template: PathTemplate, path: string): number | null {
+  const at = parsePath(path)?.[template.slot]?.index
+  return at !== undefined && pathForIndex(template, at) === path ? at : null
+}
+
 function segmentMatches (pattern: PatternSegment, segment: PathSegment): boolean {
   return pattern.hardened === segment.hardened && segment.index >= pattern.lo && segment.index <= pattern.hi
 }
