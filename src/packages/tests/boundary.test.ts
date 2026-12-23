@@ -51,7 +51,6 @@ const LISTING = 'listing.js'
  * (`test/support`), or moves beside the package it is about, leaves it.
  */
 const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
-  'main/integrations/tests/name-call-world.ts',
   'main/integrations/tests/wallet-code-checks.test.ts',
   'main/payments/executors/tests/bitcoin-held.test.ts',
   'main/payments/executors/tests/bitcoin-unresolved.test.ts',
@@ -73,27 +72,16 @@ const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
   'main/payments/tests/runner-sent-leg.test.ts',
   'main/payments/tests/site-nonces-rig.ts',
   'main/wallet/tests/bitcoin-fresh-address.test.ts',
-  'main/wallet/tests/btc-crypto-fixture.test.ts',
-  'main/wallet/tests/btc-package-support.ts',
   'main/wallet/tests/carried-addresses.test.ts',
   'main/wallet/tests/code-providers-btc.test.ts',
-  'main/wallet/tests/code-providers-nostr.test.ts',
   'main/wallet/tests/code-providers-own-send.test.ts',
-  'main/wallet/tests/code-providers-setup.test.ts',
   'main/wallet/tests/crypto-address-check.test.ts',
   'main/wallet/tests/crypto-money.test.ts',
-  'main/wallet/tests/eth-crypto-fixture.test.ts',
-  'main/wallet/tests/eth-package-support.ts',
   'main/wallet/tests/installed-cryptos.test.ts',
   'main/wallet/tests/integration-crypto.test.ts',
-  'main/wallet/tests/nostr-crypto-fixture.test.ts',
-  'main/wallet/tests/nostr-package-facts.test.ts',
-  'main/wallet/tests/nostr-package-support.ts',
   'main/wallet/tests/sign-flow-answer.test.ts',
   'main/wallet/tests/sign-flow-request-fault.test.ts',
-  'main/wallet/tests/sign-series.test.ts',
   'main/wallet/tests/wallet-fixture.ts',
-  'wallet/tests/plain-data.test.ts'
 ]
 /** The folder of src/packages/ that is a library of the packages and no package: it holds the codecs several of them need, since none may import another. Core never imports it. */
 const LIBRARY = 'coin-lib'
