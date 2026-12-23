@@ -31,6 +31,8 @@ export { blockAges, nameOf, netemArgs, notApplied, rowRed, ruleset, table, verdi
 export { goneRules }
 
 const SPEC = 'src/packages/helios/e2e/e2e-eth-live.test.ts'
+/** The files that name the servers a load asks: the light client's, the names over DNS-over-HTTPS and the IPFS node's. */
+export const ASKED_FILES = ['src/packages/helios/integration/endpoints.ts', 'src/main/verifier/endpoints.ts', 'src/packages/ipfs/node/config.ts']
 /** How long a row waits for its page to be whole on a slowed line; the spec's own wait is 120 s. */
 const SLOW_WATCH_MS = 300_000
 /** Longest one row may take, the longest wait among it. */
@@ -281,7 +283,7 @@ async function runRow (row, out) {
     const block = row.block ?? {}
     const drop = [...new Set([...await addressesOf(block.drop ?? []), ...(block.ips ?? [])])]
     const reject = await addressesOf(block.reject ?? [])
-    const asked = ['src/main/verifier/endpoints.ts', 'src/packages/ipfs/node/config.ts'].map((file) => readFileSync(file, 'utf8'))
+    const asked = ASKED_FILES.map((file) => readFileSync(file, 'utf8'))
     const known = [...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST]
     setUp(resolver, row.ipv6 === true ? await dualStack(known, resolver) : undefined)
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver, webPortsOnly: block.webPortsOnly, proxy: row.proxy, cap: row.cap }) })
