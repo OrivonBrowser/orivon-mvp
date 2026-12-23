@@ -6,7 +6,7 @@ import type { ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, payerOf } from './asking-place.js'
 import { paysEntry } from './send-book.js'
 import type { SendBook, SendEntry } from './send-book.js'
-import type { SignJob } from './sign-flow.js'
+import type { Work } from './sign-flow.js'
 
 const OWN_SEND_MISS = 'wallet: a signature was asked for the wallet page\'s own send and the wallet holds no send of that payment that the bytes pay, so it was denied'
 
@@ -31,7 +31,7 @@ export function ownSendOf (deps: { readonly sends?: SendBook, readonly log?: (me
  * What an own send adds to the signature job: the caution chips, whether the send is still held (asked again just before the key is used), and for a name the
  * check that reads it again and what the sheet says meanwhile; its rows join the others by the caller.
  */
-export const sendChecks = (deps: { readonly sends?: SendBook }, send: SendEntry | undefined): Pick<SignJob, 'cautions' | 'recheck' | 'rechecking' | 'stillHeld'> =>
+export const sendChecks = (deps: { readonly sends?: SendBook }, send: SendEntry | undefined): Pick<Work<unknown>, 'recheck' | 'rechecking' | 'stillHeld'> & { readonly cautions?: readonly string[] } =>
   send === undefined
     ? {}
     : { cautions: send.cautions, stillHeld: () => deps.sends?.holds(send) === true, ...(send.kind === 'name' ? { recheck: send.recheck, ...(send.reading === undefined ? {} : { rechecking: send.reading }) } : {}) }

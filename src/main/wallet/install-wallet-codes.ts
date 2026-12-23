@@ -44,7 +44,6 @@ import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
 import { seriesGrantPorts, watchSeriesGrant } from './series-grant.js'
 import { providerIdOf } from '../integrations/detail-facts.js'
-import { createWalletDecoder } from './wallet-decode.js'
 import { seatAccountDoor } from './account-door-seat.js'
 import { createAccountSpecificSeat } from './account-specific-wiring.js'
 import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.js'
@@ -125,7 +124,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   publishWallet({ connect: createWalletConnect({ ...connecting, readOnlyNetworks, accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
   const { scoreOf, scoreSubject } = createOperationScore({ scores: deps.scores })
   const flow: SignFlowDeps = {
-    decode: createWalletDecoder((code) => standards.view.lookup(code)),
     scoreOf,
     scoreSubject,
     places: deps.places,

@@ -41,7 +41,6 @@ import type { SeriesStore } from '../series-store.js'
 import type { SiteNonces } from '../site-nonces.js'
 import type { SignFlowDeps } from '../sign-flow.js'
 import { createTriageStore } from '../triage-store.js'
-import { createWalletDecoder } from '../wallet-decode.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { sleepOrAbort } from '../../../protocols/resolution/timing.js'
@@ -188,7 +187,6 @@ export async function walletFixture (options: FixtureOptions = {}) {
   /** The Accounts the flow counted a lie against, by the id of their registry row. */
   const struck: Array<{ entryId: string, reason: string }> = []
   const flow: SignFlowDeps = {
-    decode: createWalletDecoder((code) => registry.asView().lookup(code)),
     scoreOf: async (target): Promise<OperationMix> => {
       const id = caip10For(target)
       scored.push(id ?? '')

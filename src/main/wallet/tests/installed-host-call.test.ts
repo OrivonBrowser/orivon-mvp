@@ -61,7 +61,7 @@ describe('the time a call into an installed host is given', () => {
   it('ends a call made inside a site\'s call with that call, however long its host took to start', async () => {
     const { cryptos, sent } = walletOver(installed(CRYPTO, 'ETH_0_1', ORIGIN), COLD_START_MS)
     const serving = { depth: 1, deadlineAt: BEGAN + COLD_START_MS + 2_000, signal: new AbortController().signal } as unknown as ProviderContext
-    await cryptos.cryptoFor('ETH_0_1', { addressFromKey: async () => null }, serving)?.read(request)
+    await cryptos.clientFor('ETH_0_1', serving)?.read(request, [], {}, null)
     // The function's own time is ten seconds from the host being ready, the site's call has two: the call ends where the site's does, less the margin a nested call keeps.
     expect(sent).toHaveLength(1)
     expect(sent[0]?.deadlineAt).toBeLessThan(BEGAN + COLD_START_MS + 2_000)
@@ -71,7 +71,7 @@ describe('the time a call into an installed host is given', () => {
   it('refuses a call made inside a site\'s call whose time the host\'s start used up, and asks the host nothing', async () => {
     const { cryptos, sent } = walletOver(installed(CRYPTO, 'ETH_0_1', ORIGIN), COLD_START_MS)
     const serving = { depth: 1, deadlineAt: BEGAN + COLD_START_MS, signal: new AbortController().signal } as unknown as ProviderContext
-    expect(await cryptos.cryptoFor('ETH_0_1', { addressFromKey: async () => null }, serving)?.read(request)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await cryptos.clientFor('ETH_0_1', serving)?.read(request, [], {}, null)).toBeNull()
     expect(sent).toEqual([])
   })
 })
