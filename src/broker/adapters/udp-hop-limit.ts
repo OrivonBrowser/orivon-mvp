@@ -40,12 +40,17 @@ interface Job {
  * The socket's sends, in the order they were asked for. `send` hands one
  * datagram to the system and never rejects. With nothing limited waiting or
  * running, it is called at once, as many at a time as the caller likes.
+ *
+ * On Windows the runtime's `setTTL` on an IPv6 socket sets `IPV6_HOPLIMIT`,
+ * which leaves the limit packets are sent with alone, and reports success: a
+ * datagram asking for its own is refused there rather than sent with another.
  */
 export function createHopLimitedSend (
   socket: Pick<DgramSocket, 'setTTL'>,
   family: 'ipv4' | 'ipv6',
   send: (datagram: Datagram) => Promise<SendOutcome>,
-  usual: () => number = () => usualHopLimit(family)
+  usual: () => number = () => usualHopLimit(family),
+  platform: NodeJS.Platform = process.platform
 ): (datagram: Datagram) => Promise<SendOutcome> {
   const waiting: Job[] = []
   let running = 0
@@ -90,6 +95,7 @@ export function createHopLimitedSend (
   return async (datagram) => {
     const { ttl } = datagram
     if (ttl !== undefined && !(Number.isInteger(ttl) && ttl >= 1 && ttl <= MAX_HOP_LIMIT)) return { sent: false, code: 'invalid' }
+    if (ttl !== undefined && family === 'ipv6' && platform === 'win32') return { sent: false, code: 'invalid', platformCode: 'ENOTSUP' }
     return await new Promise<SendOutcome>((resolve) => {
       const run = async (): Promise<void> => {
         try {

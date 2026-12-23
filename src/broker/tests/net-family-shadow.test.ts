@@ -89,6 +89,23 @@ describe("an ipv6 bind on a port another program holds on 127.0.0.1", () => {
     }
   })
 
+  // A page asks for `localhost` over IPv6 first, so the holder of ::1 would answer in the frame of the site that holds 127.0.0.1.
+  it('a port one origin listens on over IPv6 is taken for every other, in each version', async () => {
+    const broker = await granted()
+    const tls = generateTlsFixture()
+    const six = await broker.net.listen(OTHER, { port: 0, family: 'ipv6' })
+    const port = six.localPort
+    for (const family of ['ipv4', 'ipv6', 'both'] as const) await expect(broker.net.listen(APP, { port, family })).rejects.toMatchObject(TAKEN)
+    await expect(broker.net.listen(APP, { port, scope: 'network' })).rejects.toMatchObject(TAKEN)
+    await expect(broker.net.listenSecure(APP, { port, cert: tls.leafCert, key: tls.leafKey })).rejects.toMatchObject(TAKEN)
+    expect(broker.web.holdsListenerSync(APP, port)).toBe(false)
+
+    await six.close()
+    const four = await broker.net.listen(APP, { port })
+    closers.push(async () => { await four.close() })
+    expect(four.localPort).toBe(port)
+  })
+
   it('the same for a udp socket of this origin, and of no other', async () => {
     const broker = await granted()
     const four = await broker.net.udpBind(APP, { port: 0 })

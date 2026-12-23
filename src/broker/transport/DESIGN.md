@@ -10,10 +10,15 @@ does not fail every listing and read behind it. Removing a tree is not priced: a
 
 **A picked folder's calls have a line of their own.** A call keeps its turn until it settles, also after its caller
 stopped waiting, so reads on a network drive that no longer answers never give theirs back: such a drive stops its own
-line, the picked folders', and that stays. It never stops the app's own files.
+line, the picked folders', and that stays. The app's own files keep theirs. What waits is counted in bytes over both,
+so an app that has 512 MiB of writes waiting for such a drive is refused a write to its own files until they give up.
 
 **What waits is bounded in number and in bytes**, because a waiting write keeps its bytes in the browser's process, and
 a call whose caller has stopped waiting leaves the line at once.
+
+**A file open that waited longer than its page lived is refused.** An origin's handles are closed once, when its last
+page goes, and nothing would close one opened after that. Every other paced call still runs, so what a page wrote just
+before it closed is kept.
 
 **The synchronous channel draws on the path budget without waiting**, because the renderer is blocked until it is
 answered and waiting would block the main thread too. It may spend into debt past what the waiting calls owe, so a

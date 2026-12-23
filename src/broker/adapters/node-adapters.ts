@@ -13,6 +13,7 @@ import type { CloseReason } from '../handles/handle-contracts.js'
 import type { Dial, DialedSocket, Listen } from '../broker-contracts.js'
 import type { PortRange } from '../policy/bind.js'
 import { bindFamilies, withoutZone } from './family-bind.js'
+import type { OwnsIpv4 } from './family-bind.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
 import { fail, isOrivonErrorLike } from '../errors.js'
@@ -271,7 +272,7 @@ export async function bindTcpServer (
   scope: BindScope,
   serverOptions: ServerOpts = {},
   family: IpFamily = 'ipv4',
-  ownsIpv4?: (port: number) => boolean
+  ownsIpv4?: OwnsIpv4
 ): Promise<{ readonly servers: readonly Server[], readonly address: Pick<AddressInfo, 'address' | 'port'> }> {
   const { sockets, address, port } = await bindFamilies<Server>({
     ranges,
@@ -279,6 +280,8 @@ export async function bindTcpServer (
     scope,
     signal,
     ownsIpv4,
+    // Elsewhere the runtime listens with an address reuse that lets 127.0.0.1 be taken beside 0.0.0.0.
+    anyKeepsLoopback: process.platform === 'linux',
     open: async (at, chosen) => {
       const server = createServer(serverOptions)
       await listenOne(server, chosen, at)

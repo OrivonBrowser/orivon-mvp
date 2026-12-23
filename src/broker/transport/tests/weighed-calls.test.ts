@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BYTES_PER_TOKEN, ENTRIES_PER_TOKEN, createWeighedLane, extraTokens, isWeighedMethod } from '../weighed-calls.js'
+import { BYTES_PER_TOKEN, ENTRIES_PER_TOKEN, MAX_PRICE_WAIT_MS, createWeighedLane, extraTokens, isWeighedMethod } from '../weighed-calls.js'
 import { createControlLimiter } from '../control-limiter.js'
 
 const APP = 'https://app.example'
@@ -168,6 +168,19 @@ describe('the lane of weighed calls', () => {
     await refused
     await first.done
     expect(work).not.toHaveBeenCalled()
+  })
+
+  it('keeps no call waiting past the longest price when the clock is set back', async () => {
+    const into = lane(1)
+    const first = listings(into, 1, ENTRIES_PER_TOKEN)
+    await vi.advanceTimersByTimeAsync(1)
+    await first.done
+    vi.setSystemTime(Date.now() - 3_600_000)
+    const work = vi.fn(async () => [])
+    const second = into.run(APP, call(), work)
+    await vi.advanceTimersByTimeAsync(MAX_PRICE_WAIT_MS)
+    expect(work).toHaveBeenCalled()
+    await second
   })
 
   it('charges a synchronous call\'s size to the path budget, which the next calls pay', () => {
