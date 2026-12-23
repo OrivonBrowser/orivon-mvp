@@ -73,7 +73,7 @@ from (the frame, the Plan card).
 beside `agent.plan`, only in the host of an AI agent (a request from any other host is refused `denied` and counts against it),
 and takes no argument that matters: nothing in `agent` sets a mode. The contract says in the browser's words what each mode
 means and that the mode can change between two calls, so an agent reads it again at the start of each piece of work. The
-built-in agent does so before each request to its model (`src/builtin-agent/modes.ts`): it tells the model its mode in the
+built-in agent does so before each request to its model (`src/packages/agent/integration/modes.ts`): it tells the model its mode in the
 instructions and on each tool whose calls ask, by the same rule the gate answers a call with
 ([`src/standards/agent-modes.ts`](../../src/standards/agent-modes.ts)), so the words and the questions cannot disagree; the
 tools it offers do not change with the mode. After Go ahead on a Plan card, the plan tool's answer tells the model the plan

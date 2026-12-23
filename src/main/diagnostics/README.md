@@ -36,11 +36,11 @@ files, passwords or browsing: a report is built from the facts passed to it, nev
 
 **What a utility process prints is main's log.** A host forked with Electron's default output would print past main, to the app's own
 stderr, which a packaged Windows app has nowhere to show, and no report could hold it. `hostForker` forks the
-verifier host, each local node's host, the Nym tunnel's host and the decoder host with `stdio: 'pipe'` and `HostLog` writes each line to main's
+verifier host and the decoder host with `stdio: 'pipe'` and `HostLog` writes each line to main's
 console as it arrives, through the same `scrub`, ring, file and redaction as any line of main's;
 a terminal shows it once. A host's stdout is written at `log` and its stderr at `warn`, so a `console.error` of a host
-reads as a `WARN` line; a line that does not begin with the host's own tag (`[verifier]`, `[ipfs-node]`, `[swarm-node]`,
-`[nym-tunnel]`) gets it put in front, and an indented line stays under the line before it. A line is not cut before the scrub: a
+reads as a `WARN` line; a line that does not begin with the host's own tag (`[verifier]`,
+`[decoder-host]`) gets it put in front, and an indented line stays under the line before it. A line is not cut before the scrub: a
 key main has noted can straddle the length the ring keeps, so the scrub sees the whole line and `logLines` cuts after it (only a
 line that never ends is written in pieces, at four times that length, so memory does not grow). A last line with no newline is
 written when its stream ends, not when the process exits: Electron ends the streams itself and output can still be in the pipe at
@@ -48,13 +48,10 @@ written when its stream ends, not when the process exits: Electron ends the stre
 always read to its end: a host whose pipe nobody empties stops. A host's lines tell no more than main's: the light client's are
 cleaned in the host of the servers the person typed, the scrub covers any key main has noted, the home folder becomes `~` in a
 report, and the rest are counts, durations, sizes, the host names of Orivon's own gateways, or the text of an unexpected failure,
-which can name a site or a file, as the report says of any line (main's name origins and host names too). The Nym tunnel's host is
-the one that also runs code that prints what it likes, and is treated apart (below). A private session's log, with them, goes with
+which can name a site or a file, as the report says of any line (main's name origins and host names too). A private session's log, with them, goes with
 its directory.
 
 **A host's lines are collapsed and capped for the log's sake**: a repeated line is counted, and a host keeps 60 lines a minute ([`DESIGN.md`](DESIGN.md) says how, and why 60 is provisional).
-
-**The Nym tunnel's host writes only its own lines to the log**, so a library's lines that could name where an app connects never reach it: [`DESIGN.md`](DESIGN.md) says how.
 
 **A failure that is not a crash is a note, and what else it said is a log line.** A node that does not start, a site's files
 that could not be checked or a page that could not be saved shows the person words and leaves no crash record, so a report

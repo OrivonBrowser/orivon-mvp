@@ -14,13 +14,6 @@ This holds why the code here has the shape it has, and is read only when changin
 
 **The main process's stalls are read from a timer's lateness, not from `monitorEventLoopDelay`.** `main-stalls.ts` runs a 500 ms timer and reads how late each run is. A `monitorEventLoopDelay` histogram holds percentiles over a window: it cannot say how many stalls passed 1 s or 5 s, nor when each one was, and both are what the report's counts and the one log line per stall of 2 s or more need. The price is that a stall reads up to one interval short. The clock is `performance.now()`, which does not move with the wall clock; a delay of ten minutes or more is the computer asleep and is not counted. A stall line is limited to six a minute so a main process that keeps stalling cannot push the log's 1000 lines out; the counts still hold every stall. The six is *provisional*; a real log would settle it.
 
-**The Nym tunnel's host writes only its own lines to the log.** The WebAssembly library the host runs passes its own strings to
-`console.error` and `console.warn`, and they can name where a Nym-routed app connects, which is what Nym exists to hide. Every line
-the host's own code writes begins with `[nym-tunnel]`, its unhandled-rejection handler included; `HostLog`'s `onlyTagged` counts
-the others and leaves them out, and one line a minute says how many came "from the Nym library". What Node prints itself when the
-host crashes carries no tag and is left out as well: the supervisor reports the exit and its code. This is a `HostLog` option, not
-Nym code here, so another host that runs a library can ask for it.
-
 **A host's lines are collapsed and capped for the log's sake.** A line a host prints again and again, such as the light client's
 refresh failure at every retry, is written once; the identical lines after it (same stream, same text, a stack counting as one) are
 counted, and one line says "the line above repeated N times" when a different line comes, when the minute ends or when the app
@@ -32,7 +25,7 @@ the lines nearest a failure are in the log even when a flood came before them. I
 loops, so a few minutes of main's own lines are not pushed out by one host. An entry (a stack) is never cut. `hostForker` has
 `HostLog.flush()` run on `will-quit`, from a listener placed ahead of this folder's own, which writes the log file out and ends the
 run: what a host held back is then in the file, not lost with the process. A host whose switch (`ORIVON_VERIFIER_LOG`,
-`ORIVON_IPFS_NODE_LOG`, `ORIVON_SWARM_NODE_LOG`, `ORIVON_NYM_TUNNEL_LOG`, `ORIVON_DECODER_HOST_LOG`, each `=1`) is on is neither collapsed, capped nor
+`ORIVON_DECODER_HOST_LOG`, each `=1`) is on is neither collapsed, capped nor
 filtered: a developer running from a terminal sees everything the host prints. The 60 is *provisional*. A host writes mainly one
 line per site mounted, one per file of 256 KiB or more and one per failure, so only a failure flood reaches 60 a minute.
 A source run of the Swarm end-to-end spec (six sites mounted, one large file read, 13 s) made the verifier host write 6 lines, 4 within

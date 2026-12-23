@@ -1,7 +1,7 @@
 # `src/packages/`: the code of the packages that come with the browser
 
 **What lives here.** One folder for each built-in package, holding that package's own code and nothing of core's. A package is one offering origin under one reverse-DNS name (`orivon.ipfs`),
-and its names under `orivon.` are the browser's alone. Core organises integrations (grouping, naming, the package page, the `orvint://` link) and holds none of what a package serves: a service is added here, never in `src/main/`. The services still in core, each planned to leave, are named at the end of this page.
+and its names under `orivon.` are the browser's alone. Core organises integrations (grouping, naming, the package page, the `orvint://` link) and holds none of what a package serves: a service is added here, never in `src/main/`. What core still holds of a payment is named at the end of this page.
 
 | Folder | What it is |
 |---|---|
@@ -13,13 +13,16 @@ and its names under `orivon.` are the browser's alone. Core organises integratio
 | `nodes/` | The network nodes package, a packet: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of the site `nodes.orivon.eth`: the first with a hidden page, the second a Worker |
 | `thorchain/` | The THORChain package, a packet: the THORNode node (`THORNODE_NET_0_1`), one declaration of the site `thorchain.orivon.eth` with a hidden page, added to a profile at its first start from the files the build carries |
 | `boltz/` | The Boltz package, a packet: the Boltz node (`BOLTZ_NET_0_1`), one declaration with a hidden page, added to a profile at its first start from the files the build carries |
+| `uniswap/` | The Uniswap package, a packet: the Uniswap V3 swaps as a `payment` integration |
+| `models/` | The AI models package, a packet: the person's connections to AI models, which answer `LLM_0_1`, and their page |
+| `claude-code/` | The Claude Code package, a packet the person adds: their own Claude Code as a provider of `LLM_0_1` |
 | `search/` | The search package: the nine engines that come with the browser, as the declarations of a packet (`orivon.search`) added at a profile's first start |
 | `swarm/` | The Swarm package: the node's page and its reader, the `bzz://` protocol integration, and the page for storage and the person's own node |
 | `ethfs/` | The eth:// package: the integration's page and its packet, the `orivon.ethfs` package the browser adds at the first start |
 | `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
 | `wallet/` | The wallet package, a packet: the Account that keeps recovery phrases in its own storage and signs in its own page, the Cryptos of Ethereum, Bitcoin and Nostr, the address lists and the `bitcoin:` link row |
 | `coin-lib/` | No package: the codecs of Bitcoin, Ethereum and Nostr, the key derivation and the payload signers, which several packages import. Core never does |
-| `nym/` | The start of the Nym package: the mixnet client run in the hidden page of a `tunnel` integration. No packet lists it yet |
+| `nym/` | The Nym package, a packet: the mixnet client run in the hidden page of a `tunnel` integration, and its page |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |
 | `agent/` | The AI agent package, a packet: one AI agent, its page, panel and build worker, and the move of what an earlier version's agent kept |
@@ -39,4 +42,4 @@ so the dependency runs from the package to core and never the other way.
 **What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package. Of `../payments/` a package imports only the library `tests/boundary.test.ts` names (the invoice decoder, amounts and types, fee bounds, the bounded fetch).
 **What core must never import.** Anything of a package but its two doors, and of `src/packages/` outside the packages, only `preinstalled.ts` and `featured-apps.ts`.
 
-**Not here.** What is core's in this build and planned to leave, as [`ADR-TBD`](../../docs/decisions/ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md) lists it: the AI (the model connections, Claude Code), the Nym tunnel, the payment facilitators and executors, and the chains' payload codecs and decoders of the Wallet System. The verifier host, the node library (`../protocols/local-node/`), the registry and the load walk are core's generic machinery and stay.
+**Not here.** Core keeps what a transfer is to the browser and the executors that sign and send a payment's legs, as [`ADR-TBD`](../../docs/decisions/ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md) lists them. The verifier host, the node library (`../protocols/local-node/`), the registry and the load walk are core's generic machinery.

@@ -66,8 +66,8 @@ rows (and the rows listed under it from another key), `views/path-strip.ts` draw
 `exclusivePath`. Additive groups have none: every row that is on is available, so nothing is decided. A group with nothing on ends in "no answer"; an AI agent
 that is chosen while the switch for AI agents is off ends in "AI agents are off", because the row is chosen and the request is still not answered.
 
-**The whole-browser tunnel's path reads two settings, and Default is one of them.** Default on a tunnel is `network.route.kind`, the value Settings sets: Make default writes it and main sends each row's state as the setting has it, so the row
-it names reads Default whichever page chose it, and an installed tunnel that is switched on without being named reads Make default. A request with no tunnel of its own
+**The whole-browser tunnel's path reads two settings, and no row is marked Default.** The default tunnel is `network.route.kind`, which Settings and the tunnel button's Browser-wide panel write; a tunnel's row has a switch and its place in
+the person's order. A request with no tunnel of its own
 goes through the default tunnel only while `network.tunnel.everywhere` is on, so `browserTunnelPath` reads both that and `network.route.kind` from `Snapshot.browserTunnel` (main sends them, and sends the list again when either changes) and draws
 no tunnel until the browser is sent through one. With it on, the carrier is the row the kind names (the switched-on installed tunnel only for `integration`), and a carrier that is failing ends the path in "<name> is failing" with its arrow unlit.
 
