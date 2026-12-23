@@ -67,8 +67,14 @@ export interface Told {
   readonly published?: readonly string[]
 }
 
+/** What a signed transaction is called on its chain, and what it spends, as the Crypto says of the answer it built. */
+export interface Sent {
+  readonly id: string
+  readonly spends?: readonly string[]
+}
+
 export type Finished =
-  | { readonly ok: true, readonly result: PlainValue }
+  | { readonly ok: true, readonly result: PlainValue, readonly sent?: Sent }
   | { readonly ok: false, readonly reason: CryptoRefusal }
 
 export interface CryptoClient {
@@ -104,7 +110,7 @@ export interface CryptoClientDeps {
   readonly strike: (reason: string) => void
 }
 
-export const MAX_KEY_ASKS = 64
+export const MAX_KEY_ASKS = 128
 const MAX_SPELLED = 1_024
 const MAX_MANY = 256
 const MAX_SUBJECTS = 4
@@ -152,7 +158,8 @@ function requestOf (value: unknown, payloadFits: (payloadType: string) => boolea
 const readsAs = (read: Uint8Array, encrypt: boolean, peer: Uint8Array, payload: Uint8Array): boolean =>
   read.length === 1 + peer.length + payload.length && read[0] === (encrypt ? ENCRYPT : DECRYPT) && peer.every((byte, at) => read[1 + at] === byte) && payload.every((byte, at) => read[1 + peer.length + at] === byte)
 
-function keyAsksOf (value: unknown): KeyAsk[] | undefined {
+/** Keys a call or an answer names: at most `MAX_KEY_ASKS`, each a scheme word and a path, or undefined for any other value. */
+export function keyAsksOf (value: unknown): KeyAsk[] | undefined {
   if (value === undefined) return []
   if (!list(value, MAX_KEY_ASKS)) return undefined
   const asks: KeyAsk[] = []
@@ -162,6 +169,15 @@ function keyAsksOf (value: unknown): KeyAsk[] | undefined {
     asks.push({ scheme: ask['scheme'], path: ask['path'] })
   }
   return asks
+}
+
+function sentOf (value: unknown): Sent | undefined {
+  const sent = record(value)
+  if (sent === undefined || !onlyKeys(sent, ['id', 'spends'])) return undefined
+  const { id, spends } = sent
+  if (!text(id, 256) || !ADDRESS.test(id)) return undefined
+  if (spends !== undefined && !(list(spends, 256) && spends.every((each) => text(each, 256) && ADDRESS.test(each)))) return undefined
+  return { id, ...optional('spends', spends === undefined ? undefined : [...spends as string[]]) }
 }
 
 function sentenceOf (value: unknown): ConfirmSentencePart[] | undefined {
@@ -378,7 +394,10 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
       }
       if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return struck('answered a field the result does not have')
       const result = text(reply['result'], MAX_RULES_TEXT) ? decodePlain(reply['result'], MAX_RULES_TEXT) : undefined
-      return result === undefined ? struck('answered a result that is not plain data') : { ok: true, result }
+      if (result === undefined) return struck('answered a result that is not plain data')
+      if (reply['sent'] === undefined) return { ok: true, result }
+      const named = sentOf(reply['sent'])
+      return named === undefined ? struck('named a send with a shape the standard does not allow') : { ok: true, result, sent: named }
     },
 
     async codeId (subject) {

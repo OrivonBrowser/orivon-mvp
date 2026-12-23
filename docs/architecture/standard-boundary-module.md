@@ -46,6 +46,7 @@ only when a second, independent integration implements it.
   "waitWords": "your Bitcoin node",   // completes the status line while a call is out: "Asking your Bitcoin node..."
   "description": "...",
   "browserOnly": true,              // optional flag
+  "openToIntegrations": true,       // optional flag, only beside browserOnly
   "coreAnswered": true,             // optional flag
   "keyedBy": { "arg": "namespace", "kind": "namespace" },   // optional
   "profiles": { "READONLY": ["read"] },                      // optional: profile -> groups it keeps
@@ -165,6 +166,7 @@ the stream ends with, whether before the first item or after; `equals` is for th
 | Flag | Meaning |
 |---|---|
 | `browserOnly` | Only internal principals (the wallet, the passwords store, payments) use it. A site's ask for it is treated exactly like an unknown code. At group level, the group is browser-only and the rest is not. An integration may provide it only when the browser itself calls it on that type: a network node may provide a browser-only module of kind `network-node`, under the grant `browser-calls` |
+| `openToIntegrations` | Only beside `browserOnly` on the module: an integration may use the code as it uses any other, on its own grant. A site's and an extension's ask is still treated as for an unknown code |
 | `coreAnswered` | The core answers it; no integration may provide it. At group level, the core answers that group and an integration providing the code implements only its other groups (for example the page-visible fetch group of `DATA_GATHERING_0_1`) |
 
 A module that is routed by an argument says so with `keyedBy` (`arg`, and a `kind` of `namespace` or
@@ -494,7 +496,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | the browser's own payments call it, and a site may ask for it with the usual question; amounts are whole satoshis |
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | the browser's own payments call it, and a site may ask for it with the usual question; amounts are strings in THORChain's eight decimals |
 | `PINNING_0_1` | network-node | `read` (read, risk 2): `name`, `states`; `keep` (write, risk 4): `keep`, `release`; `setup` (write, risk 6): `view`, `connect`, `forget` | `browserOnly`: only the browser asks it, to ask the pinning service the person chose to keep a folder, let it go, say what it holds and set the connection up; a publish asks it for nothing. The token is in no answer; a failure is told by a kind and never by the service's words |
-| `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
+| `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; `SEPOLIA_NET_0_1` is also `openToIntegrations`; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `NAMES_0_2` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_1`; `manage` (account, risk 8): `setRecord` | `keyedBy` the `name` argument, kind `namespace`. `setRecord(name, recordType, value)` is the `contenthash` record to an `ipfs://`, `ipns://` or `bzz://` address and nothing else; its answer is a status (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`) with the transaction, the value, the value before and the verified block. No shipped integration serves it: a resolver that answers sites holds no key (the ENS resolver reads only and answers `unavailable`), and the change is made by the record page of the ENS package, which answers no code. Its behaviour vectors are refusals only, so a conformance run never sends a transaction |

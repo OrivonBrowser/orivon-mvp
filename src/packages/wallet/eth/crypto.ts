@@ -2,7 +2,7 @@
 // typed data, or a transaction with its nonce, gas and fees filled in), and the Account's signature back into what the
 // site asked for. It never reads the facts of a request: those come from the decoder over the payload it hands back.
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { serializeTransaction } from 'viem'
+import { keccak256, serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import type { CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
 import type { SignRequest } from '../../../wallet/account.js'
@@ -207,7 +207,10 @@ async function prepareOperation (operation: CryptoOperation, from: SigningSource
   return { ok: true, request: signRequest(type, payload, from), carry: { payload, address: from.address } }
 }
 
-async function finishOperation (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<FinishResult> {
+/** The answer of `finish`; a signed transaction also says its hash, which is its name on the chain. */
+export type EthFinished = FinishResult & { readonly sent?: { readonly id: string } }
+
+async function finishOperation (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<EthFinished> {
   const type = Object.hasOwn(PAYLOAD_OF, operation.name) ? PAYLOAD_OF[operation.name] : undefined
   if (type === undefined) return refused('unsupported-operation')
   if (!isRecord(carry) || !(carry.payload instanceof Uint8Array) || typeof carry.address !== 'string') return refused('failed')
@@ -227,7 +230,8 @@ async function finishOperation (operation: CryptoOperation, carry: PlainValue | 
   const transaction: TransactionSerializable = read.type === 0
     ? { type: 'legacy', ...common, gasPrice: read.maxFeePerGas }
     : { type: 'eip1559', ...common, maxPriorityFeePerGas: read.maxPriorityFeePerGas, maxFeePerGas: read.maxFeePerGas }
-  return { ok: true, result: hexToBytes(serializeTransaction(transaction, parts).slice(2)) }
+  const raw = serializeTransaction(transaction, parts)
+  return { ok: true, result: hexToBytes(raw.slice(2)), sent: { id: keccak256(raw) } }
 }
 
 /** The Crypto of ETH_0_1. `net` is how it reads the chain, nonce, gas and fees; the wallet gives it the read-only profile of ETH_NET_0_1. */

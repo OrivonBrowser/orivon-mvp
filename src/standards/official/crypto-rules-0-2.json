@@ -163,7 +163,7 @@
                   }
                 }
               },
-              "maxItems": 64
+              "maxItems": 128
             }
           }
         },
@@ -355,7 +355,7 @@
                 }
               }
             },
-            "maxItems": 64
+            "maxItems": 128
           },
           "value": {
             "kind": "string",
@@ -535,7 +535,7 @@
                 }
               }
             },
-            "maxItems": 64
+            "maxItems": 128
           }
         },
         {
@@ -999,7 +999,7 @@
                 }
               }
             },
-            "maxItems": 64
+            "maxItems": 128
           }
         }
       ],
@@ -1142,7 +1142,7 @@
                 }
               }
             },
-            "maxItems": 64
+            "maxItems": 128
           }
         },
         {
@@ -1666,7 +1666,7 @@
                 }
               }
             },
-            "maxItems": 64
+            "maxItems": 128
           }
         },
         "optional": [
@@ -1769,7 +1769,7 @@
                 "format"
               ]
             },
-            "maxItems": 64
+            "maxItems": 128
           }
         },
         {
@@ -2160,7 +2160,7 @@
                   }
                 }
               },
-              "maxItems": 64
+              "maxItems": 128
             }
           }
         }
@@ -2192,7 +2192,7 @@
                 }
               }
             },
-            "maxItems": 64
+            "maxItems": 128
           },
           "operation": {
             "kind": "string",

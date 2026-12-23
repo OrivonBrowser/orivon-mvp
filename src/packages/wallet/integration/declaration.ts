@@ -68,6 +68,7 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   uses: [
     { code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' },
     { code: 'ETH_NET_0_1', optional: true, why: 'Sends a payment you confirmed, through your Ethereum nodes.' },
+    { code: 'SEPOLIA_NET_0_1', optional: true, why: 'Reads and sends payments of the Sepolia test network, through your Sepolia nodes.' },
     { code: 'ETH_PRICE_0_1', optional: true, why: 'Shows what your ether is worth in dollars.' }
   ]
 }

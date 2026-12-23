@@ -11,6 +11,7 @@ import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { conditionOf, MAX_PLAN_STEPS, MAX_STEP_CHECKS } from './asks.js'
 import type { Condition } from './asks.js'
 import { chainOf, createEthCrypto, limited, Refusal } from './crypto.js'
+import type { EthFinished } from './crypto.js'
 import { ethFacts, withDangers } from './facts.js'
 import { preparePlan, prepareSeries } from './many.js'
 import { createChainReader } from './net.js'
@@ -200,7 +201,8 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
       const finished = await crypto.finish(operation, carry === null ? undefined : decodePlain(carry, MAX_TEXT), signature)
       if (!finished.ok) return refused(finished.reason)
       const result = encodePlain(finished.result, MAX_TEXT)
-      return result === null ? refused('failed') : { ok: true, result }
+      const sent = (finished as EthFinished).sent
+      return result === null ? refused('failed') : { ok: true, result, ...(sent === undefined ? {} : { sent: { id: sent.id } }) }
     }
   }
 }

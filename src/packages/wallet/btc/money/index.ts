@@ -14,6 +14,8 @@ import { btcSend } from './send.js'
 import { BTC_ASSET } from './assets.js'
 
 const MAX_LIST = 256
+/** The keys a call may name, the standard's bound. */
+const MAX_KEYS = 128
 const OUTPOINT = /^[0-9a-f]{64}:\d{1,10}$/
 
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
@@ -21,7 +23,7 @@ const strings = (value: unknown): value is string[] => Array.isArray(value) && v
 
 function keysOf (value: unknown): readonly AnsweredKey[] | undefined {
   if (value === null || value === undefined) return []
-  if (!Array.isArray(value) || value.length > 64) return undefined
+  if (!Array.isArray(value) || value.length > MAX_KEYS) return undefined
   const keys: AnsweredKey[] = []
   for (const each of value as unknown[]) {
     const key = record(each)
@@ -40,7 +42,9 @@ export function createBtcMoney (): IntegrationImplementation {
     holdings: async (context: IntegrationCallContext, coin: unknown, sources: unknown, assets: unknown) => {
       if (coin !== BTC_CODE || !Array.isArray(sources) || sources.length > MAX_LIST || !strings(assets)) return []
       const addresses = sources.map((source) => record(source)?.['address'])
-      return strings(addresses) ? await btcHoldings(createBtcNode(context.use), addresses, assets) : []
+      // A source with no address to read is one that cannot be read.
+      if (!strings(addresses)) throw new Error('a source of a Bitcoin holding has no address')
+      return await btcHoldings(createBtcNode(context.use), addresses, assets)
     },
 
     cost: async (context: IntegrationCallContext, coin: unknown, moves: unknown) => coin !== BTC_CODE || !Array.isArray(moves) || moves.length > 64 ? BAD : await btcCost(createBtcNode(context.use), moves),

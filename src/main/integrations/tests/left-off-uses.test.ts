@@ -128,3 +128,17 @@ describe('the switches of a use a rule would leave off', () => {
     }
   })
 })
+
+describe('a Crypto that declares a test network closed to sites', () => {
+  const crypto = (code: string): Integration =>
+    withUses<Integration>({ type: 'crypto', id: 'eth', name: 'Eth', codes: [KEYS], entry: 'eth.js', hosting: 'worker' }, { code, optional: true })
+
+  it('is judged on it as on the network of Ethereum: its groups are planned, and the same rule leaves the same use off', () => {
+    const sepolia = plannedUses(crypto('SEPOLIA_NET_0_1'), standards)
+    const mainnet = plannedUses(crypto(SEND), standards)
+    expect(sepolia.map((use) => use.groups.map((group) => group.id))).toEqual([['read', 'broadcast']])
+    expect(judged(crypto('SEPOLIA_NET_0_1')).leftOff.map((use) => use.words.replace('SEPOLIA_NET_0_1', SEND))).toEqual(judged(crypto(SEND)).leftOff.map((use) => use.words))
+    expect(judged(crypto('SEPOLIA_NET_0_1')).refusals).toEqual(judged(crypto(SEND)).refusals)
+    expect(mainnet.map((use) => use.groups.map((group) => group.id))).toEqual([['read', 'broadcast']])
+  })
+})

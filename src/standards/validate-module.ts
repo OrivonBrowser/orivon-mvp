@@ -29,7 +29,7 @@ const MAX_FUNCTIONS = 64
 const MAX_ARGS = 8
 
 const TOP_REQUIRED = ['format', 'code', 'kind', 'title', 'waitWords', 'description', 'groups', 'functions', 'behaviour']
-const TOP_OPTIONAL = ['browserOnly', 'coreAnswered', 'keyedBy', 'profiles', 'decoder', 'nodeKind']
+const TOP_OPTIONAL = ['browserOnly', 'openToIntegrations', 'coreAnswered', 'keyedBy', 'profiles', 'decoder', 'nodeKind']
 
 /** Checks `input` (parsed JSON) as a module; every problem found is named, with its path. */
 export function validateModule (input: unknown): ModuleValidation {
@@ -45,6 +45,8 @@ export function validateModule (input: unknown): ModuleValidation {
   checkText(module.waitWords, 'waitWords', 80, errors)
   checkText(module.description, 'description', 400, errors)
   checkFlag(module.browserOnly, 'browserOnly', errors)
+  checkFlag(module.openToIntegrations, 'openToIntegrations', errors)
+  if (module.openToIntegrations !== undefined && module.browserOnly !== true) errors.push('openToIntegrations: only a browser-only module is closed to anyone')
   checkFlag(module.coreAnswered, 'coreAnswered', errors)
   checkNodeKind(module, errors)
 
