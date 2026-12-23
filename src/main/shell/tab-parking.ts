@@ -60,12 +60,11 @@ function hasOpener (contents: WebContents): boolean {
 /** An app's view, and a website's in the default session, is parked on about:blank for the tab's return; any other
  * view is closed: an internal page's, which is one per window and is opened again from the shell, not returned to; the
  * new-tab page's while it shows that page (`showedNewTab`: a view built for it that has since loaded a website is kept as
- * any website's is); a local file's; and a website's that holds a link to its opener. A website view already parked
- * under the key is closed, so a tab never keeps two. */
+ * any website's is); a local file's; and any view that holds a link to its opener, an app's included (./DESIGN.md). A view
+ * already parked under the key is closed, so a tab never keeps two. */
 export function retireView (record: TabRecord, view: WebContentsView, partition: string | undefined, showedNewTab: boolean): void {
   record.host.devtools?.closeFor(view.webContents)
-  const parksWebsite = !showedNewTab && !hasOpener(view.webContents)
-  const key = parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null, parksWebsite)
+  const key = hasOpener(view.webContents) ? undefined : parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null, !showedNewTab)
   if (key === undefined || partition === INTERNAL_PARTITION || view.webContents.isDestroyed()) {
     closeView(view)
     return
