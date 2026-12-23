@@ -9,10 +9,12 @@ import { pickSystemDirectories } from '../../broker/capabilities/user-selected.j
 import { pickerBlockReason } from '../../broker/policy/picker-blocklist.js'
 import { additionalProtectedRoots, privateSessionGuard } from '../../broker/transport/picker-guard-wiring.js'
 import { pickFolder } from '../shell/file-dialogs.js'
+import { askQuestion } from '../shell/question/ask-question.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { diskFs } from './folder-export-disk.js'
 import { answerFolderExport, createExportTally, exportFiles } from './folder-export-channel.js'
 import type { ExportCounts } from './folder-export-channel.js'
+import { hiddenQuestionSpec, SAVE_THEM } from './hidden-question.js'
 
 /** Why the picked folder may not be written into: the same rule `orivon.fs.userSelected` holds a picked folder to. */
 function blockedFolder (picked: string): string | null {
@@ -51,6 +53,12 @@ export function createFolderExporter (): FolderExporter {
         { ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) },
         url,
         async (request) => await exportFiles(request, {
+          confirmHidden: async (paths) => {
+            const tabId = window.window.isDestroyed() ? undefined : window.tabs.getState().activeTabId
+            if (tabId === undefined || tabId === null) return false
+            const answer = await askQuestion({ window, tabId }, hiddenQuestionSpec(paths))
+            return answer.clicked === true && answer.response === SAVE_THEM
+          },
           pick: async () => await pickFolder(window.window.isDestroyed() ? undefined : window.window, {
             title: 'Save the agent\'s files as a folder',
             buttonLabel: 'Save here',

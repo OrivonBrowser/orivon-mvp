@@ -68,7 +68,8 @@ export function onlyReads (group: Pick<PlannedGroup, 'section' | 'reach'>): bool
   return AGENT_FLOORS[group.section] === 'free' && (group.reach === 'free' || group.reach === 'sends')
 }
 
-const KEY_SECTIONS: ReadonlySet<Section> = new Set<Section>(['addresses', 'account', 'payments'])
+/** The sections whose groups reach the person's keys, addresses or payments. */
+export const KEY_SECTIONS: ReadonlySet<Section> = new Set<Section>(['addresses', 'account', 'payments'])
 
 function reachOfGroup (view: StandardRegistryView, code: StandardCode, groupId: string): UseReach {
   const module = view.lookup(code)

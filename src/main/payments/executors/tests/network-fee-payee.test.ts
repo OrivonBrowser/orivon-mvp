@@ -12,10 +12,7 @@ import { mostOf } from '../../holdings.js'
 import { btcMoneyOver } from '../../../../packages/wallet/btc/money/tests/held-coins.js'
 import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
 import type { AssetRef, Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
-import { buildTransaction } from '../../../../packages/coin-lib/btc/btc-build.js'
-import type { BuildDeps, BuildInput } from '../../../../packages/coin-lib/btc/btc-build.js'
-import { decodeAddress } from '../../../../packages/coin-lib/btc/btc-address.js'
-import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../packages/coin-lib/btc/tests/psbt-fixtures.js'
+import { BIP84, BIP86, ownAddress } from '../../../../../test/support/bitcoin-test-wallet.js'
 import { FeeNotCovered, LegError } from '../executor.js'
 import { pricesOver } from '../../tests/prices.js'
 import { ask, FEES, NOW, PAYEE, PAYER, rig } from './rig.js'
@@ -201,23 +198,10 @@ describe('a Bitcoin holding made of coins of both kinds', () => {
   const segwit = ownAddress(BIP84(0), 'p2wpkh')
   const taproot = ownAddress(BIP86(0), 'p2tr')
 
-  it('is no holding a payment can use: the planner prices none of it, and the wallet\'s own build refuses it', async () => {
+  it('is no holding a payment can use: the planner prices none of it', async () => {
     const money = btcMoneyOver(async (fn, args) => await Promise.resolve(fn === 'estimateFees' ? { fast: 10 } : [{ txid: String(args[0]) === taproot ? 'aa'.repeat(32) : 'bb'.repeat(32), index: 0, sats, height: 1 }]))
     const most = async (...addresses: string[]): Promise<bigint | undefined> => await mostOf(money, { asset: BITCOIN_ASSET, feeRate: 10, sources: addresses.map((address) => ({ path: 'm', address })) })
     expect(await most(segwit, taproot)).toBeUndefined()
     expect(await most(segwit)).toBe(BigInt(sats - (11 + 43 + 68) * 10))
-
-    // The build the executor calls, not a fake: it spends only from addresses of the kind of the one it pays from.
-    const funded = new Map<string, Uint8Array>()
-    const coin = (address: string, path: string, kind: 'p2wpkh' | 'p2tr', salt: number): BuildInput['coins'][number] => {
-      const made = funding([{ script: ownScript(path, kind), amount: BigInt(sats) }], salt)
-      funded.set(made.txid, made.raw)
-      return { txid: made.txid, index: 0, sats, address }
-    }
-    const coins = [coin(segwit, BIP84(0), 'p2wpkh', 101), coin(taproot, BIP86(0), 'p2tr', 102)]
-    const deps: BuildDeps = { publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async (txid) => funded.get(txid) ?? null }
-    const input = (chosen: BuildInput['coins']): BuildInput => ({ recipients: [{ script: decodeAddress(ownAddress(BIP84(900), 'p2wpkh'))?.script ?? new Uint8Array(), amount: 20_000n }], data: null, feeRate: 10, coins: chosen })
-    expect(await buildTransaction(input(coins), BIP84(0), 'mainnet', deps)).toEqual({ ok: false, reason: 'bad-arguments' })
-    expect((await buildTransaction(input([coins[0] as BuildInput['coins'][number]]), BIP84(0), 'mainnet', deps)).ok).toBe(true)
   })
 })

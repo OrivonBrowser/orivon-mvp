@@ -1,6 +1,6 @@
 // What the runner does with a leg whose beginning failed, and which records it keeps. Pure.
 import { ownSendRootOf } from '../wallet/own-send-origin.js'
-import { AddressHeldError, FeeNotCovered, LegError } from './executors/executor.js'
+import { AddressHeldError, FeeNotCovered, LegError, UnreadPaymentError } from './executors/executor.js'
 import type { SentStep } from './executors/executor.js'
 import type { StopReason, StoredPayment } from './in-progress-model.js'
 import type { FeeWait } from './payments-view.js'
@@ -19,6 +19,7 @@ export type AttemptEnd =
  */
 export function afterFailedStart (error: unknown, now: { readonly first: boolean, readonly sent: SentStep | undefined, readonly tries: number, readonly maxTries: number, readonly fee?: FeeStop, /** What a check that is no fee refused ended as: an earlier send from the address that may still be mined, or a failed check. */ readonly refusal?: StopReason }): AttemptEnd {
   const final = now.first || now.sent !== undefined
+  if (error instanceof UnreadPaymentError) return final ? { kind: 'end', reason: 'not-read', event: 'broke' } : { kind: 'park', reason: 'not-read' }
   if (error instanceof AddressHeldError) return final ? { kind: 'end', reason: 'address-held', event: 'broke' } : { kind: 'park', reason: 'address-held' }
   switch (error instanceof LegError ? error.kind : 'unavailable') {
     case 'declined': return { kind: 'end', reason: 'rejected', event: 'rejected' }

@@ -157,9 +157,10 @@ it('[tunnel-health] a tunnel whose connections are refused is failing after thre
       await attempt(endpoint, 'closed.relay.test', closed)
       check(`(4) a port nothing listens on is the code's refusal (${await rowHealth()})`, (await rowHealth()).startsWith('Failing: the tunnel\'s code refused a connection (unreachable)'))
 
-      // The log has a line for each refused connection, naming the tunnel and the kind of what was asked for, never the host.
+      // The log says each reason of a minute once, naming the tunnel and the kind of what was asked for, never the host. A minute that ends in between says a reason again, so the reasons are counted.
       const lines = mainOutput(running).split('\n').filter((line) => line.includes(`[integration-host] ${RELAY} tunnel connection to `))
-      check(`(5) one line for each of the eight refusals (${String(lines.length)})`, lines.length === 8)
+      const reasons = new Set(lines.map((line) => line.slice(line.indexOf('[integration-host]'))))
+      check(`(5) one line for each of the five reasons of the eight refusals (${String(reasons.size)} in ${String(lines.length)} lines)`, reasons.size === 5 && lines.length < 8)
       check('(5) a line says the kind of what the browser was asked for and the tunnel\'s reason', lines.some((line) => line.includes(`tunnel connection to a name failed (unreachable): ${LAN}`)) && lines.some((line) => line.includes(`failed (unreachable): ${SELF}`)))
       // The relay is an installed integration, not a folder loaded for testing, so no line holds a word the relay's code gave (the throw's message, the words it refused with): the pages show them, the log does not.
       check('(5) the throw is the code failing, with none of its words', lines.some((line) => line.endsWith(`failed (unreachable): ${THROWN}`)))

@@ -1,7 +1,7 @@
 // The runner's part of a step that is due from the person: the signature that takes coins back from a lock, or a later step a
 // facilitator's page wrote. What the executor hands back is written to disk before it is asked for anything more, so that a signature
 // is sent only once it is kept and is never asked for twice.
-import { LegError, RefundAccountError } from './executors/executor.js'
+import { LegError, RefundAccountError, UnreadPaymentError } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
 import type { StoredLeg, StoredPayment } from './in-progress-model.js'
 import { eventForPhase } from './leg-states.js'
@@ -55,6 +55,10 @@ export function createRefunds (context: RefundContext): (payment: StoredPayment,
       if (signed !== undefined && error instanceof LegError && error.kind === 'unavailable') return 'poll'
       // A step the executor refused is due still: what it said reaches the log, for a report to read, since the panel names only that a check failed.
       if (error instanceof LegError && error.kind === 'refused') log(`[payments] a refund that is due was not signed: ${error.reason}`)
+      if (error instanceof UnreadPaymentError) {
+        commit(context.withLeg(payment, at, { stopBy: error.crypto }))
+        return park(payment.id, 'not-read')
+      }
       // A wallet that could not be asked yet (a launch finds the Account still starting) is no answer of the person's: the step is tried again as a first signature is, and waits for the person's Ask again only when the tries are used.
       if (!(error instanceof LegError && error.kind !== 'unavailable') && tries < MAX_TRIES) return 'retry'
       // A step the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
@@ -62,7 +66,8 @@ export function createRefunds (context: RefundContext): (payment: StoredPayment,
     }
     const event = eventForPhase(stored.state, next.phase)
     if (event !== undefined) {
-      commit(context.move(payment, at, event, { held: next }))
+      if (event === 'broke') log(`[payments] payment ${payment.id}: a step failed: ${next.failure ?? 'no reason was given'}`)
+      commit(context.move(payment, at, event, { held: next, ...(event === 'broke' ? { stop: 'network-failed' as const } : {}) }))
       return 'next'
     }
     if (next.phase !== 'refund-pending' || (next.step === undefined && next.payTo === undefined)) return park(payment.id, 'waiting-refund')

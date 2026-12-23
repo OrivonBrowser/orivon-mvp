@@ -77,7 +77,7 @@ function actions (overrides: Partial<ShellActions> = {}): ShellActions {
     runCommand: vi.fn(),
     openMenu: vi.fn(),
     press: vi.fn(),
-    prewarmMenu: vi.fn(),
+    prewarm: vi.fn(),
     act: vi.fn(),
     beginTabDrag: vi.fn(),
     dragTab: vi.fn(),

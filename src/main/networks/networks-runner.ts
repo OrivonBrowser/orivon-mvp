@@ -5,7 +5,7 @@ import { app } from 'electron'
 import { setNetworkReader } from '../diagnostics/network-hook.js'
 import { setTunnelReader } from '../diagnostics/tunnel-hook.js'
 import { memoryInputOf, memoryOf } from '../diagnostics/process-memory.js'
-import { withBuiltInRows } from '../integrations/installed-icons.js'
+import { createRowIcons } from '../integrations/row-icons.js'
 import { isLocalNode, localNodes, useNode } from '../integrations/node-readers.js'
 import { onSystemProxyWord, systemProxyWordOf } from '../route/integration-system-proxy.js'
 import { nodesRunThroughTunnel } from '../verifier/node-route.js'
@@ -42,27 +42,9 @@ function readMetrics (): readonly ProcessMetric[] {
   }))
 }
 
-/** The icons the install vetted for the node rows, read again at each change of the registry; a change of them is told to the popup. */
-function createNodeIcons (ctx: SubsystemContext): { readonly of: (id: string) => string | undefined, readonly onChange: (listener: () => void) => () => void } {
-  let icons: ReadonlyMap<string, string> = new Map()
-  const listeners = new Set<() => void>()
-  const signature = (urls: ReadonlyMap<string, string>): string => JSON.stringify([...urls])
-  const read = (): void => {
-    const entries = ctx.integrations?.entries() ?? []
-    ctx.integrationInstall?.icons.urlsFor(withBuiltInRows(localNodes(entries), entries)).then((urls) => {
-      if (signature(urls) === signature(icons)) return
-      icons = urls
-      for (const listener of listeners) listener()
-    }).catch((error: unknown) => { console.warn(`[networks] the icons of the nodes were not read: ${String(error)}`) })
-  }
-  ctx.integrations?.onChange(read)
-  read()
-  return { of: (id) => icons.get(id), onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } }
-}
-
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
   const carried = carriedOriginsOf(ctx)
-  const icons = createNodeIcons(ctx)
+  const icons = ctx.integrations === undefined || ctx.integrationInstall === undefined ? undefined : createRowIcons(ctx.integrations, ctx.integrationInstall.icons, localNodes)
   const source = createNetworksSource({
     nodes: {
       list: () => ctx.integrations === undefined || ctx.integrationHealth === undefined ? [] : nodeRowsOf({
@@ -70,7 +52,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
         revocationOf: ctx.integrations.revocationOf,
         healthOf: (entry) => ctx.integrationHealth?.healthOf(entry) ?? { status: 'working' },
         summaryOf: (origin) => origin === undefined ? undefined : ctx.integrationInstall?.packageNames.of(origin)?.info?.summary,
-        iconOf: icons.of,
+        iconOf: (id) => icons?.of(id),
         processOf: (principal) => ctx.integrationHost?.processInfoOf(principal),
         atProxyOf: systemProxyWordOf,
         carried
@@ -79,7 +61,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
       // The switch moves rows of the installed list; the record of what was allowed is not written by it.
       unusable: () => (ctx.integrations?.blockedFiles() ?? []).some((file) => file !== GRANTS_FILE),
       onChange: (listener) => {
-        const stops = [ctx.integrations?.onChange(listener), ctx.integrationHealth?.onChange(listener), icons.onChange(listener), onSystemProxyWord(listener)]
+        const stops = [ctx.integrations?.onChange(listener), ctx.integrationHealth?.onChange(listener), icons?.onChange(listener), ctx.integrationInstall?.tunnelIcons?.onChange(listener), onSystemProxyWord(listener)]
         return () => { for (const stop of stops) stop?.() }
       }
     },

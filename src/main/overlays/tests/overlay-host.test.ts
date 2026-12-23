@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OVERLAY_EVENT_CHANNEL } from '../../channels.js'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_BAR, CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayCloseReason, OverlayDef, OverlayHandler } from '../overlay-types.js'
 
@@ -29,7 +30,7 @@ vi.mock('../overlay-view.js', () => ({
       id: view.id,
       attach: () => { view.log.push('attach') },
       detach: () => { view.log.push('detach') }, hide: () => { view.log.push('hide') },
-      setBounds: (bounds: unknown) => { view.bounds = bounds },
+      setBounds: drawsAtOnce(spec, (bounds) => { view.bounds = bounds }),
       focusWhenReady: (wanted: () => boolean) => { view.focusWanted = wanted },
       send: (channel: string, message: unknown) => { view.sent.push([channel, message]) },
       refreshBackground: () => { view.log.push('background') },
@@ -97,11 +98,10 @@ describe('createOverlayHost: laziness', () => {
     expect(attach).toHaveBeenCalledTimes(1)
   })
 
-  it('prewarm builds a warm overlay once, and nothing for a fresh one', () => {
+  it('prewarm builds an overlay\'s view once, and shows nothing', () => {
     const { host } = setup([def('w', { keep: 'warm' }), def('f')])
-    host.prewarm('w'); host.prewarm('w'); host.prewarm('f')
-    expect(views).toHaveLength(1)
-    expect(host.isOpen('w')).toBe(false)
+    for (const name of ['w', 'w', 'f', 'f']) host.prewarm(name)
+    expect([host.isOpen('w'), ...views.map((view) => view.log)]).toEqual([false, [], []])
   })
 
   it('ignores an unknown name', () => {

@@ -1226,6 +1226,23 @@
               "maxLength": 262144
             }
           }
+        },
+        {
+          "name": "told",
+          "type": {
+            "kind": "nullable",
+            "of": {
+              "kind": "array",
+              "items": {
+                "kind": "nullable",
+                "of": {
+                  "kind": "string",
+                  "maxLength": 1048576
+                }
+              },
+              "maxItems": 256
+            }
+          }
         }
       ],
       "result": {
@@ -2496,6 +2513,7 @@
       {
         "fn": "readMany",
         "args": [
+          5,
           5,
           5,
           5,

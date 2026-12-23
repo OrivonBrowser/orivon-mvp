@@ -211,7 +211,7 @@ const STOPPED = 'every site set to use it is stopped, not sent directly.'
 
 /** The card of an installed tunnel in use. One whose row is gone has a switch that cannot move: there is nothing to turn on. */
 export function tunnelCard (tunnel: TunnelDescription): NetworkCard {
-  const base = { id: tunnel.key, name: tunnel.name, on: tunnel.state !== 'off' && tunnel.state !== 'missing', disabled: tunnel.row === undefined, does: 'Carries the traffic of every site you set to use this tunnel.', metrics: [] } as const
+  const base = { id: tunnel.key, name: tunnel.name, on: tunnel.state !== 'off' && tunnel.state !== 'missing', disabled: tunnel.row === undefined, does: 'Carries the traffic of every site you set to use this tunnel.', metrics: [], ...(tunnel.iconUrl === undefined ? {} : { iconUrl: tunnel.iconUrl }) } as const
   const because = tunnel.reason === undefined ? '' : `${sentence(tunnel.reason)} `
   switch (tunnel.state) {
     case 'ready': return { ...base, status: 'Running', tone: 'ok', metrics: [{ label: 'Connections', value: String(tunnel.connections) }] }

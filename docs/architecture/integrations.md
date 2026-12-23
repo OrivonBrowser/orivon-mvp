@@ -184,8 +184,8 @@ The AI agent the browser brings is an installed agent like any other: the packag
 ([`src/packages/agent/`](../../src/packages/agent/README.md)). It is added with the uses that only read switched on, its page says to the bug report what it
 holds through `orivonIntegration.report`, and going back to it from another agent asks the same question as any change of agent.
 
-A row that runs files the browser ships is identified to the Web3 Score providers by those files, as an installed copy of the same bundle is:
-`integration:<bundle hash>#<declaration id>`, the hash the build pinned them under (`NewBuiltIn.hosted.bundleHash`). A release that ships
+An integration whose files the browser ships is identified to the Web3 Score providers by those files, as any installed copy of the same bundle
+is: `integration:<bundle hash>#<declaration id>`, the hash in its grant record. A release that ships
 new files is unjudged until a provider judges it, and a verdict on one release never covers the next. The build writes the identifier beside
 the browser's code (`out/main/shipped-integrations/<name>.json`, from `scripts/build/bundles/embed-bundle-plugin.ts`) so that a provider can read it. The
 revocation list names such a row as it names an installed one, by its declaration or its origin. A built-in with no code of its own (a

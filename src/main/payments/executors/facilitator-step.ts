@@ -10,7 +10,7 @@ import { settledAt } from '../../../standards/coins/index.js'
 import { holdsLegKey } from '../leg-key.js'
 import { codeOfLeg } from '../leg-names.js'
 import type { SendSigned } from './chain-port.js'
-import type { LegState, Payer } from './executor.js'
+import type { LegExecutor, LegState, Payer } from './executor.js'
 import { LegError, RefundAccountError, refuse } from './executor.js'
 import type { PaymentPorts, PortsFor } from './ports.js'
 
@@ -27,8 +27,8 @@ export interface LaterStepDeps {
   readonly send: SendSigned
   /** The page's `next`: the transaction that moves the leg on, paying `details.address`. */
   readonly next: (origin: string, transaction: string, keep: string, details: { readonly address: string, readonly feeRate: number }, signal: AbortSignal) => Promise<unknown>
-  /** What the leg has become since the step was asked for (the payee was paid, or the coins came back another way), judged as any payout is, or undefined while it goes on. */
-  readonly recheck?: (state: LegState, payer: Payer, signal: AbortSignal) => Promise<LegState | undefined>
+  /** What the leg has become since the step was asked for, judged as any payout is, or undefined while it goes on. `stepMined`: the person's step is in a block. */
+  readonly recheck?: (state: LegState, payer: Payer, signal: AbortSignal, stepMined?: boolean) => Promise<LegState | undefined>
   readonly freshAddressMs?: number
   readonly log?: (message: string) => void
 }
@@ -50,6 +50,18 @@ async function ask<T> (work: () => Promise<T>, what: string): Promise<T> {
     return await work()
   } catch (error) {
     throw error instanceof LegError ? error : new LegError('unavailable', what)
+  }
+}
+
+/**
+ * What `executor`'s `status` says now of a leg with a step due: it may have been paid after all, or the coins may have come back another way. A service that says it failed takes no step
+ * away from the person: that ends the leg only once their step is in a block, when nothing of theirs is still owed.
+ */
+export function judgedSince (executor: Pick<LegExecutor, 'advance'>): NonNullable<LaterStepDeps['recheck']> {
+  return async (state, _payer, signal, stepMined) => {
+    const { step: _step, ...unsigned }: LegState = state
+    const found = await executor.advance(unsigned, signal)
+    return found.phase === 'done' || found.phase === 'refunded' || (stepMined === true && found.phase === 'failed') ? found : undefined
   }
 }
 
@@ -111,7 +123,7 @@ export function createLaterStep (deps: LaterStepDeps): (state: LegState, payer: 
     // Bytes no node shows may have lost to another spend of the same coins. A mined step that was to pay out says nothing of what the payee got: the wallet signs only a spend to
     // the person's own address, so the leg ends by what the facilitator says and what is proved of it, as any payout does.
     if (mined || seen === null) {
-      const later = await deps.recheck?.(state, payer, signal).catch(() => undefined)
+      const later = await deps.recheck?.(state, payer, signal, mined).catch(() => undefined)
       if (later !== undefined) return later
     }
     return state

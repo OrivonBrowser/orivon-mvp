@@ -29,6 +29,8 @@ export interface TunnelViewSources {
   readonly conditionOf?: (principal: Principal) => HostedCondition | undefined
   /** The one tunnel a window is held to: no other installed one is offered beside it. */
   readonly held?: TunnelKind
+  /** The image read and vetted for a tunnel's row, when it has one. */
+  readonly iconOf?: (rowId: string) => string | undefined
   /** The name of the package whose page the tunnel of `row` opens, if it has one. */
   readonly pageOf?: (row: IntegrationEntry) => string | undefined
 }
@@ -49,6 +51,11 @@ function proxyView (routes: TunnelViewSources['routes']): TunnelView {
   return { key: SOCKS5_KEY, name: PROXY_NAME, connections: 0, ...(set ? { state: 'idle' } : { state: 'no-address', reason: PROXY_UNSET_REASON }) }
 }
 
+const iconPart = (sources: TunnelViewSources, rowId: string): { readonly iconUrl?: string } => {
+  const iconUrl = sources.iconOf?.(rowId)
+  return iconUrl === undefined ? {} : { iconUrl }
+}
+
 function installedView (row: IntegrationEntry & { readonly principal: Principal }, sources: TunnelViewSources): TunnelView {
   const condition = sources.conditionOf?.(row.principal)
   const site = integrationOf(row.principal)
@@ -56,6 +63,7 @@ function installedView (row: IntegrationEntry & { readonly principal: Principal 
   return {
     key: tunnelKeyOf(row.principal),
     name: row.name,
+    ...iconPart(sources, row.id),
     ...(site === undefined ? {} : { from: formatOriginForDisplay(site.origin) }),
     ...(page === undefined ? {} : { page }),
     ...(condition?.status === 'failing' ? { state: 'failing', reason: condition.reason } : { state: 'idle' }),
@@ -66,12 +74,12 @@ function installedView (row: IntegrationEntry & { readonly principal: Principal 
 const withPrincipal = (row: IntegrationEntry): row is IntegrationEntry & { readonly principal: Principal } => row.principal !== undefined
 
 /** A tunnel `key` that is not offered: switched off while the registry still has it, else missing. */
-function absentView (key: TunnelKind, entries: readonly IntegrationEntry[]): TunnelView {
+function absentView (key: TunnelKind, entries: readonly IntegrationEntry[], sources: TunnelViewSources): TunnelView {
   if (key === SOCKS5_KEY) return { key, name: PROXY_NAME, state: 'off', reason: goneReason(PROXY_NAME), connections: 0 }
   const row = entriesOf(entries, 'tunnel', BROWSER_SCOPE).find((each) => !each.builtIn && withPrincipal(each) && tunnelKeyOf(each.principal) === key)
   if (row !== undefined && withPrincipal(row)) {
     const site = integrationOf(row.principal)
-    return { key, name: row.name, ...(site === undefined ? {} : { from: formatOriginForDisplay(site.origin) }), state: 'off', reason: goneReason(row.name), connections: 0 }
+    return { key, name: row.name, ...iconPart(sources, row.id), ...(site === undefined ? {} : { from: formatOriginForDisplay(site.origin) }), state: 'off', reason: goneReason(row.name), connections: 0 }
   }
   const name = seen.get(key) ?? GONE_NAME
   return { key, name, state: 'missing', reason: goneReason(name), connections: 0 }
@@ -94,7 +102,7 @@ export function tunnelViews (sources: TunnelViewSources, chosen: ReadonlyArray<T
   for (const view of views) seen.set(view.key, view.name)
   for (const key of chosen) {
     if (key === null || key === undefined || key === 'direct' || views.some((view) => view.key === key)) continue
-    views.push(absentView(key, entries))
+    views.push(absentView(key, entries, sources))
   }
   return views
 }

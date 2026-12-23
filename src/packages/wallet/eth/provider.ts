@@ -21,6 +21,8 @@ import { createEthMoney } from './money/index.js'
 import { createEthPage } from './page/ethereum.js'
 import { addSteps, decodeSoFar, EMPTY, factsSoFar, MAX_SO_FAR } from './read-many.js'
 import { RISK_NUMBER, screenEth, subjectsOf } from './risk.js'
+import type { Risk } from './risk.js'
+import { levelOf } from './told/levels.js'
 
 /** The longest text a call or an answer carries: the standard's own bound. */
 const MAX_TEXT = 262_144
@@ -93,7 +95,17 @@ export interface ToldJob {
   readonly use: IntegrationCallContext['use']
 }
 
+/** One request of `readMany` with what the browser was told of it, and the risk its bytes alone give. */
+export interface ToldRiskJob {
+  readonly request: ToldJob['request']
+  readonly keys: unknown
+  readonly told: unknown
+  readonly base: number
+}
+
 export interface EthRulesDeps {
+  /** The risk of one request of several once what the browser was told of it counts; left out, the reading of the bytes stands. */
+  readonly toldRisk?: (job: ToldRiskJob) => number
   /** The reads of the chain, as `createChainReader` makes them; a test hands its own. */
   readonly reader?: ReturnType<typeof createChainReader>
   readonly sepolia?: ReturnType<typeof createChainReader>
@@ -105,6 +117,16 @@ export interface EthRulesDeps {
 function chainNamedBy ({ name, args }: CryptoOperation): number | undefined {
   const chainId = name === 'signTransaction' ? record(args[0])?.['chainId'] : undefined
   return typeof chainId === 'number' ? chainId : undefined
+}
+
+/** The value of one JSON text, or undefined for anything else. */
+function parsed (text: unknown): unknown {
+  if (typeof text !== 'string') return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
 }
 
 /** The functions of `CRYPTO_RULES_0_2` for ETH_0_1, as `OrivonIntegrationHost.provide` takes them. */
@@ -190,7 +212,7 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
       return deps.told !== undefined && record(told) !== undefined ? await deps.told({ request: asked, keys, about, told, reading, use: context.use }) : reading
     },
 
-    readMany: async (context: IntegrationCallContext, coin: unknown, requests: unknown, keys: unknown, about: unknown, soFar: unknown) => {
+    readMany: async (context: IntegrationCallContext, coin: unknown, requests: unknown, keys: unknown, about: unknown, soFar: unknown, told?: unknown) => {
       const list = Array.isArray(requests) && requests.length <= MAX_PLAN_STEPS ? (requests as unknown[]).map(requestOf) : []
       const [first] = list
       if (coin !== ETH_CODE || first === undefined || list.some((each) => each === undefined || each.payloadType !== 'eth-transaction' || each.scheme !== first.scheme || each.path !== first.path)) return refused('bad-arguments')
@@ -200,7 +222,12 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
       if (from === null) return refused('failed')
       if (before.from !== '' && before.from !== from) return refused('bad-arguments')
       const asking = record(about)
-      const state = addSteps({ ...before, from }, list.map((each) => (each as { readonly payload: Uint8Array }).payload), typeof asking?.['origin'] === 'string' ? asking['origin'] : undefined)
+      const toldOfStep = Array.isArray(told) ? told as unknown[] : []
+      const rated = (at: number, screened: Risk): Risk => {
+        const said = record(parsed(toldOfStep[at]))
+        return said === undefined || deps.toldRisk === undefined ? screened : levelOf(deps.toldRisk({ request: list[at] as ToldJob['request'], keys, told: said, base: RISK_NUMBER[screened] }))
+      }
+      const state = addSteps({ ...before, from }, list.map((each) => (each as { readonly payload: Uint8Array }).payload), typeof asking?.['origin'] === 'string' ? asking['origin'] : undefined, rated)
       if (state === null) return refused('bad-arguments')
       const carried = JSON.stringify(state)
       if (carried.length > MAX_SO_FAR) return refused('bad-arguments')

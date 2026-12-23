@@ -120,16 +120,20 @@ function checkTime (run: Pick<Run, 'deps' | 'leg' | 'signal'>): void {
 }
 
 /**
- * Signs one step at the sequence's turn of the ledger. A signature made after the quote ended is used for nothing. The steps ahead of a later one were sent, so a fee it cannot be signed at is waited
- * out, `LATER_STEP_TRIES` times and while the quote lasts, before the leg ends for it.
+ * Signs one step at the sequence's turn of the ledger. A signature made after the quote ended is used for nothing. The steps ahead of a later one were sent, so the leg cannot be begun again: a fee
+ * it cannot be signed at, and a read that goes unanswered before the Account is asked, are waited out, `LATER_STEP_TRIES` times and while the quote lasts, before the leg ends for it. A
+ * signature that was asked for is never asked for again.
  */
 async function signStep (run: Run, turn: Turn, step: PlannedStep): Promise<SignedTransaction & { readonly place: number }> {
   const inTime = (): void => { if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made') }
+  let asked = false
+  const signer: MoveSignerDeps = { ...run.signer, sign: async (...given) => { asked = true; return await run.signer.sign(...given) } }
   for (let tries = 0; ; tries += 1) {
     try {
-      return await signInLine(run.signer, { ...step, code: run.leg.from.code, source: run.source, payer: run.payer, inTime }, run.line, turn, run.signal)
+      return await signInLine(signer, { ...step, code: run.leg.from.code, source: run.source, payer: run.payer, inTime }, run.line, turn, run.signal)
     } catch (error) {
-      if (step.most === undefined || !isFeeRefusal(error) || tries === LATER_STEP_TRIES) throw error
+      const unread = !asked && error instanceof LegError && error.kind === 'unavailable'
+      if (step.most === undefined || !(isFeeRefusal(error) || unread) || tries === LATER_STEP_TRIES) throw error
       await (run.deps.sleep ?? wait)(POLL_MS * 2 ** tries, run.signal)
       if (run.signal.aborted || run.deps.now() >= run.leg.expiresAt - MIN_LEFT_MS) throw error
     }
@@ -381,8 +385,8 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
   const stepping = async (state: LegState, signal: AbortSignal, step: () => Promise<LegState>): Promise<LegState> =>
     state.network === 'bitcoin' ? await step() : await stepHeld({ nonces, now: deps.now, eth: lineReads(port, state) }, state, step, signal)
 
-  /** The step of a plain transfer: the chain alone says what became of it. */
-  const stepTransfer = async (state: LegState, signal: AbortSignal): Promise<LegState> => await stepping(state, signal, async () => tracked(await advanceTransfer(sender, state, signal), signal))
+  /** The step of a plain transfer: the chain alone says what became of it. Past its time the bytes are never sent, nor sent again. */
+  const stepTransfer = async (state: LegState, signal: AbortSignal): Promise<LegState> => await stepping(state, signal, async () => tracked(await advanceTransfer(sender, state, signal, tooLate(deps.now(), state.sendBy) ? { send: false } : {}), signal))
 
   /**
    * The step of a leg a facilitator carries on. The sender is shown it as a plain send of nothing, so that a transaction a block has is all it judges, and what the leg is for is judged here, from
@@ -425,7 +429,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
       if (state.move !== undefined) return await stepTransfer(state, signal)
       if (state.phase === 'refund-pending') {
         const found = settled(state, await payout(deps, claims, facilitator, state, state.depositMined?.block ?? 0, signal))
-        return found.phase === 'done' || found.phase === 'refunded' ? found : state
+        return found.phase === 'done' || found.phase === 'refunded' || found.phase === 'failed' ? found : state
       }
       return await stepping(state, signal, async () => await stepPaid(state, signal))
     },

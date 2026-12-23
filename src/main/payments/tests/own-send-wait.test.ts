@@ -27,7 +27,7 @@ payee: () => PAYEES,     isTab: (sender) => tabList.includes(sender as never),
     servedUnprotected: async () => false,
     showsWallet: () => true,
     personInput: () => true,
-    spendInput: () => () => {},
+    holdInput: () => () => () => {},
     sheet: {
       show: async () => {
         const completion = new Promise<PaymentEnd>((resolve) => { ends.push(resolve) })

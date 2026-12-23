@@ -4,6 +4,7 @@ import type { ShellState, TabState } from '../../main/shell/tabs.js'
 import { paintAddedMark, paintMark, paintShield, shieldLabel, web3Shield } from '../web3-shield.js'
 import type { ChromeContext, ChromeModule } from './context.js'
 import { hasSite, must } from './context.js'
+import { popupButton } from './popup-button.js'
 import { MISSING_NOTE } from './content-dot.js'
 
 function originOf (url: string): string | null {
@@ -130,7 +131,7 @@ export function createSiteBadges (): ChromeModule {
       web3MarkEl = must(document.querySelector<HTMLButtonElement>('#web3-mark'), '#web3-mark missing')
       web3AddedEl = must(document.querySelector<HTMLElement>('#web3-mark-added'), '#web3-mark-added missing')
       const markEl = web3MarkEl
-      markEl.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press(WEB3_SCORE_OVERLAY) })
+      popupButton(markEl, ctx.shell, () => WEB3_SCORE_OVERLAY)
       markEl.addEventListener('click', () => {
         if (shownScore === null) return
         const payload = { level: shownScore.level, unscored: shownScore.unscored, unprotected: shownScore.unprotected, ...(shownScore.look === undefined ? {} : { look: shownScore.look }) }
@@ -143,10 +144,8 @@ export function createSiteBadges (): ChromeModule {
       // the main page. Both act on the active tab's own url; a click while there is none, or on one of the
       // shell's own pages, is a no-op -- there is no origin for either page to describe. On the new tab the
       // shield opens the card that says what the score is instead.
-      scoreBtn.addEventListener('pointerdown', (event) => {
-        if (event.button === 0) ctx.shell.press(ctx.activeTab()?.isNewTab === true ? WEB3_SCORE_OVERLAY : 'web3')
-      })
-      permissionsBtn.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('main') })
+      popupButton(scoreBtn, ctx.shell, () => ctx.activeTab()?.isNewTab === true ? WEB3_SCORE_OVERLAY : 'web3')
+      popupButton(permissionsBtn, ctx.shell, () => 'main')
       scoreBtn.addEventListener('click', () => {
         const active = ctx.activeTab()
         if (active?.isNewTab === true) {

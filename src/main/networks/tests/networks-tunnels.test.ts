@@ -32,6 +32,7 @@ describe('the card of an installed tunnel', () => {
   it('says what state it is in, and that sites set to it are stopped while it cannot carry them', () => {
     expect(tunnelCard(tor({ state: 'ready', connections: 3 }))).toMatchObject({ id: 't-1', name: 'Tor', status: 'Running', tone: 'ok', on: true, metrics: [{ label: 'Connections', value: '3' }] })
     expect(tunnelCard(tor())).toMatchObject({ status: 'Asleep', tone: 'idle', on: true })
+    expect(tunnelCard(tor({ iconUrl: 'data:,x' }))).toMatchObject({ iconUrl: 'data:,x' })
     expect(tunnelCard(tor({ state: 'connecting' }))).toMatchObject({ status: 'Starting', tone: 'busy' })
     expect(tunnelCard(tor({ state: 'failing', reason: 'the tunnel\'s code failed' }))).toMatchObject({ status: 'Not running', tone: 'bad', note: expect.stringMatching(/^the tunnel's code failed\. /) as string })
     expect(tunnelCard(tor({ state: 'off' }))).toMatchObject({ status: 'Off', on: false, disabled: false, note: expect.stringContaining('not sent directly') as string })

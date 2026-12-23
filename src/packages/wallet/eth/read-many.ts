@@ -1,6 +1,6 @@
 // The reading of several transactions confirmed once, over their unsigned bytes: what they are together, the worst risk among them and whom to rate. The requests come in chunks, so
 // what has been read is carried from one call to the next as text (`soFar`), and every answer reads everything so far: the last is the reading of all. A batch is read as a storage
-// plan when it is storage and nothing else and carries no conditions, else as a series. Nothing a caller says reaches it but the bytes it is given.
+// plan when it is storage and nothing else and carries no conditions, else as a series. Of what a caller says, only the risk the caller rates a step at reaches the reading beside the bytes.
 import type { CryptoFacts } from '../../../wallet/crypto.js'
 import { parseCreateFile, parseChunkCreation, ETHFS_CHAINS, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../../coin-lib/eth/decoders/ethfs.js'
 import { clip, shortAddress } from '../../coin-lib/eth/eth-facts.js'
@@ -72,14 +72,14 @@ function stepKind (to: string, value: bigint, data: Uint8Array): { readonly kind
   return { kind: to.toLowerCase() === ETHFS_FACTORY.toLowerCase() && value === 0n && parseChunkCreation(data) !== null ? 'chunk' : 'other' }
 }
 
-/** `state` with `payloads` after it, or null when one is no readable transaction, the chains differ, the nonces do not rise by one, or there are more than a batch holds. */
-export function addSteps (state: SoFar, payloads: readonly Uint8Array[], origin: string | undefined): SoFar | null {
+/** `state` with `payloads` after it (`rated` gives each one's risk from the one its bytes give), or null when one is no readable transaction, the chains differ, the nonces do not rise by one, or there are more than a batch holds. */
+export function addSteps (state: SoFar, payloads: readonly Uint8Array[], origin: string | undefined, rated: (at: number, screened: Risk) => Risk = (_at, screened) => screened): SoFar | null {
   if (state.steps.length + payloads.length > MAX_PLAN_STEPS) return null
   const steps = [...state.steps]
   let { risk, subjects } = state
   const dangers = new Set(state.dangers)
   const warnings = new Set(state.warnings)
-  for (const payload of payloads) {
+  for (const [at, payload] of payloads.entries()) {
     const tx = payload[0] === ETH_PAYLOAD_TAGS['eth-transaction'] ? parseUnsignedTransaction(payload.subarray(1)) : null
     const reading = tx === null ? null : readEthPayload(payload)
     const screening = screenEth('eth-transaction', payload, origin)
@@ -96,7 +96,7 @@ export function addSteps (state: SoFar, payloads: readonly Uint8Array[], origin:
       to,
       ...(to === null ? { kind: 'other' } : stepKind(to, tx.value, tx.data))
     })
-    risk = worstRisk([risk, screening.risk])
+    risk = worstRisk([risk, rated(at, screening.risk)])
     for (const warning of screening.warnings) dangers.add(warning)
     for (const warning of reading.warnings) warnings.add(warning)
     const named = subjectsOf(screening)

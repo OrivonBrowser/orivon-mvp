@@ -25,6 +25,6 @@ export function overFiles (base: OverFilesBase, userData: string, origin: string
       }
     },
     bundles,
-    icons: createInstalledIcons(bundles, base.packageNames)
+    icons: createInstalledIcons(bundles)
   }
 }

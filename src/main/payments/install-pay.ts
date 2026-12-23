@@ -28,7 +28,7 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
     isTab: (sender) => shell.windows.findTab(sender as WebContents) !== null,
     showsWallet: (tab) => showsWalletPage((tab as WebContents)),
     personInput: (tab) => sitePopups.personInput(tab as WebContents),
-    spendInput: (tab) => sitePopups.spendInput(tab as WebContents),
+    holdInput: (tab) => sitePopups.holdInput(tab as WebContents),
     // `did-navigate` is a main frame's commit of another document (a reload too) and is not sent for a hash change or `pushState`.
     watchDocument: (tab, onChange) => {
       const contents = tab as WebContents

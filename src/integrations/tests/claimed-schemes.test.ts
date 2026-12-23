@@ -45,8 +45,8 @@ describe('claimedSchemes', () => {
 
   it('names the site that offered a row, and none for a row whose files the browser carries under a name no site can hold', () => {
     const declaration = protocolOf('shipnet', ['shipnet'])
-    const carried = seeded(builtIn('shipnet', 'protocol', 'shipnet', { hosted: { origin: 'https://carried.orivon.invalid', declaration, declarationHash: 'c'.repeat(64) } }))
     const offered = seeded(installed(declaration, 'shipnet'))
+    const carried = offered.map((row) => ({ ...row, origin: 'https://carried.orivon.invalid' }))
     expect(claimedSchemes(carried, none).map((claim) => claim.site)).toEqual([undefined])
     expect(claimedSchemes(offered, none).map((claim) => claim.site)).toEqual(['site.example'])
   })

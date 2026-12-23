@@ -3,6 +3,7 @@
 // labelled by the sheet as the agent's. Pure over the decoder it is handed.
 import type { ConfirmFacts, ConfirmSpec } from '../shell/confirm-sheet/confirm-spec.js'
 import { riskLevelOf } from '../consent/risk-scale.js'
+import { askerWords } from './asker-words.js'
 import { factsFromLine, UNREADABLE_FACTS } from '../wallet/confirm-facts.js'
 import { argumentLines } from '../../standards/call-words.js'
 import { payloadOfCall } from '../../standards/decoders/call-payloads.js'
@@ -34,6 +35,8 @@ export function factsOfCall (call: CallView, args: readonly unknown[], decode: F
 export interface AgentConfirmInput {
   /** The agent's name, as the registry holds it. */
   readonly agent: string
+  /** The site the agent came from; none for an agent no site offered. */
+  readonly site?: string
   readonly call: CallView
   readonly args: readonly unknown[]
   /** The reason the accepted plan gave for this call; empty when it gave none. */
@@ -41,10 +44,10 @@ export interface AgentConfirmInput {
   readonly decode: FactsDecoder
 }
 
-export function agentConfirmSpec ({ agent, call, args, why, decode }: AgentConfirmInput): ConfirmSpec {
+export function agentConfirmSpec ({ agent, site, call, args, why, decode }: AgentConfirmInput): ConfirmSpec {
   const { facts, readable } = factsOfCall(call, args, decode)
   return {
-    asker: { kind: 'internal', label: `AI agent: ${agent}` },
+    asker: { kind: 'internal', label: `AI agent: ${askerWords({ name: agent, ...(site === undefined ? {} : { site }) }, '')}` },
     verb: lowerFirst(call.groupWords),
     code: call.moduleCode,
     facts,

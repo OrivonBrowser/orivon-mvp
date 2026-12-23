@@ -119,6 +119,22 @@ describe('installOrivon -- net.udpBind', () => {
     await expect(reader.read()).rejects.toMatchObject({ code: 'timeout' })
   })
 
+  it('drops a datagram delivered after the stream is over, however it ended, and throws nothing', async () => {
+    const late: MainWorldDatagram = { data: new Uint8Array([1]), address: '10.0.0.9', port: 1234, family: 'IPv4' }
+    const ways: Array<(udp: ReturnType<typeof fakeUdpBridgeResult>, socket: Record<string, unknown>) => unknown> = [
+      (udp) => { udp.emitFatal('timeout') },
+      (udp) => { udp.emitEnd('revoked') },
+      (udp) => { udp.emitEnd() },
+      async (_udp, socket) => { await (socket.readable as ReadableStream<MainWorldDatagram>).cancel() }
+    ]
+    for (const [at, end] of ways.entries()) {
+      const { orivon, udp } = bindTarget()
+      const socket = await orivon.net.udpBind({ port: 6881 })
+      await end(udp, socket)
+      expect(() => { udp.emit(late); udp.emit(late) }, `way ${String(at)}`).not.toThrow()
+    }
+  })
+
   // A87: a refused send never rejects `writable` -- this is how the app
   // actually learns which of its own writes was refused and why.
   it('delivers a refused send on `refusals`, carrying its destination and code', async () => {

@@ -65,3 +65,15 @@ and any view, an app's too, that still has an opener (parked, it would hand the 
 the opener is for, and at an app's update it would stay alive on a blank page in the app's session). A returning parked view is left holding only the page it came back
 to (`tab-history.ts`'s `settleOuterHistory`): the pages before it are the tab's outer history, and
 the page the tab left for, which committed in the parked view, would otherwise load in its session.
+
+**[`frame-chrome-object.ts`](frame-chrome-object.ts): the frames of a page get `chrome.loadTimes`, `chrome.csi` and
+`chrome.app` from here.** Chromium gives them to every document and Electron's build does not. A tab's preload adds them to
+the top frame before the page's first script and does not run in a frame, so the main process runs the same constant script
+([`../../shared/chrome-object.ts`](../../shared/chrome-object.ts)) in each frame as its document commits. Turning the preload
+on in frames instead would run every preload module in every frame (A400). Known limit: a frame's first inline script can run
+ahead of the message.
+
+**[`leave-page-prompt.ts`](leave-page-prompt.ts): closing a tab never asks.** `closeTab()`
+closes the webContents without running `beforeunload` (A231). A navigation does: Electron settles an unload from the
+`will-prevent-unload` event and cannot be told later, so the page is kept, the question is asked in the panel, and Leave
+lets the next attempt through. A navigation the page started is repeated by the person.

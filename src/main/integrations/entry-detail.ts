@@ -285,7 +285,7 @@ function useWords (title: string | undefined, code: string, groups: readonly str
 
 function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, facts: DetailFacts): DetailUse[] {
   const declared = first.declaration?.uses ?? []
-  const rows = first.declaration === undefined || grant === undefined || facts.useGroups === undefined ? undefined : groupRowsOf(first.declaration, facts.useGroups.plan(first.declaration), grant.uses, first.builtIn, facts.useGroups.view)
+  const rows = first.declaration === undefined || grant === undefined || facts.useGroups === undefined ? undefined : groupRowsOf(first.declaration, facts.useGroups.plan(first.declaration), grant.uses, facts.useGroups.view)
   return usesFactsOf(first, all, grant, facts).map((fact): DetailUse => {
     const groups = grant?.uses.find((granted) => granted.code === fact.code)?.groups ?? []
     const listed = rows?.get(fact.code)

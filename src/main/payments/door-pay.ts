@@ -12,7 +12,7 @@ import type { PlainValue } from '../../wallet/crypto.js'
 import { invoiceAmountOf } from './link-answer.js'
 import { listedDecimalsOf } from './pay-offer.js'
 import type { PayOffer } from './pay-offer.js'
-import type { PayRequests } from './pay-request.js'
+import type { PayRequests, TakenInput } from './pay-request.js'
 
 const MAX_ACCEPTS = 8
 const WORD = /^[A-Za-z0-9_@.+$-]{1,64}$/
@@ -92,11 +92,13 @@ export function orderOf (value: PlainValue, codes: readonly string[]): { readonl
   }
 }
 
-export function createDoorPay (requests: Pick<PayRequests, 'beginInternal' | 'status'>): (origin: string, order: PlainValue, tools: CompatTools, by: OrderedBy) => Promise<PlainValue> {
-  return async (origin, order, tools, by) => {
+/** `click` is the person's press as it stood when the page's request arrived, since the Crypto that orders the payment may take longer to answer than a click lasts; absent, the press is read now. */
+export function createDoorPay (requests: Pick<PayRequests, 'beginInternal' | 'status'>): (origin: string, order: PlainValue, tools: CompatTools, by: OrderedBy, click?: TakenInput) => Promise<PlainValue> {
+  return async (origin, order, tools, by, click) => {
     const read = orderOf(order, by.codes)
     if (read === undefined) {
       by.strike('ordered a payment that is not one price for what each way pays')
+      click?.giveBack()
       throw fail('invalid', 'the order is not one the browser can pay')
     }
     const { id } = await requests.beginInternal({
@@ -104,6 +106,7 @@ export function createDoorPay (requests: Pick<PayRequests, 'beginInternal' | 'st
       sender: tools.caller.contents?.() ?? tools.caller.id,
       offer: { ...read.offer, amountBy: by.name },
       ask: read.ask,
+      ...(click === undefined ? {} : { input: click }),
       stillOn: () => tools.caller.stillOn(origin),
       grant: tools.payGrant,
       abandoned: tools.abandoned

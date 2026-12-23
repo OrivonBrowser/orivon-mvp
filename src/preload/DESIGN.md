@@ -33,3 +33,9 @@ that skipped it would take measurably less time and so tell its integration that
 forgets a call when its reply or its cancel is posted. The function the integration holds never throws and returns nothing whatever it is
 given (`integration-host-world.ts`'s `progressFor` passes strings and numbers on and nothing else). A call from outside the page, in the
 component seam, is given a function that does nothing: it serves no load.
+
+**[`webgpu-ask.ts`](webgpu-ask.ts) asks; it does not guard.** It is the question, not a boundary: Electron 44 reports no WebGPU request to the browser process, so this is the one place a request is seen (ADR-0106), and a page that changes its own globals (a `then` on `GPUAdapter.prototype` or `Object.prototype` takes the adapter as Chromium resolves it), a frame, a worker, a page shown in an embed (`<webview>`) and an extension's page all get the adapter unasked (*provisional*).
+
+**The one renderer file a preload imports as text**, [`web3-marks.css`](../renderer/pages/shared/web3-marks.css), is plain CSS with no `@import` and no `url()`, so that it stands alone in another document. Its test serves the import through Vite, and `../renderer/pages/shared/css-text.d.ts` types it.
+
+**[`chrome-object.ts`](chrome-object.ts) runs [`../shared/chrome-object.ts`](../shared/chrome-object.ts)**, the script the main process also runs in a page's frames (`src/main/shell/frame-chrome-object.ts`), because no preload runs in them. Nothing of the browser's crosses.

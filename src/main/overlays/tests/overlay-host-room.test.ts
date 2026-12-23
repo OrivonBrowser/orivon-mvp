@@ -1,6 +1,7 @@
 // The room an overlay's handler is told it may fill: the most height the window and the anchor leave its view, which the page's own height reports never change.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import type { OverlayDef, OverlayWindow } from '../overlay-types.js'
 
 interface FakeView { spec: OverlayViewSpec, bounds: { y: number, height: number } | null }
@@ -18,7 +19,7 @@ vi.mock('../overlay-view.js', () => ({
       detach: () => {},
       hide: () => {},
       reshow: () => {},
-      setBounds: (bounds: { y: number, height: number }) => { view.bounds = bounds },
+      setBounds: drawsAtOnce(spec, (bounds: { y: number, height: number }) => { view.bounds = bounds }),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},

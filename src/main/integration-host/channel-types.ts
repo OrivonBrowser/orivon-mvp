@@ -73,6 +73,8 @@ export interface ChannelDeps extends ChannelAgentDeps {
   readonly strike: (reason: string) => void
   /** Takes one of the requests the channel's document may make (`REQUEST_BUCKET`) and says whether one was left; absent, the channel has a bucket of its own. Channels that speak for one declaration are given the same, so they share its rate. */
   readonly takeToken?: () => boolean
+  /** The same for the report facts the document states, which draw on a bucket of their own (`REPORT_BUCKET`). */
+  readonly takeReportToken?: () => boolean
   /** Where a line about a call that failed goes, for the person who reads the log: one line for each, within the allowance of `createHostConsoleLimit`. Without it nothing is written. */
   readonly log?: HostLogSink
   /** The host is the one an install tests the integration with before anything of it is kept: what its functions refuse the install's vectors for is no failure, and is written as the install's check. */

@@ -1,10 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import { STRIKE_LIMIT, STRIKE_WINDOW_MS } from '../../../integrations/strikes.js'
 import { unpackedOrigin } from '../../../integrations/unpacked-origin.js'
-import { HOST_CONSOLE_LINES_PER_MINUTE } from '../host-console.js'
 import { createTunnelConditions, destinationKindOf } from '../tunnel-conditions.js'
 
 const TUNNEL = 'integration:https://tunnel.example#relay'
@@ -61,7 +60,7 @@ describe('a tunnel whose connections are refused', () => {
     const { conditions, open, lines } = rig()
     for (let i = 0; i < STRIKE_LIMIT; i += 1) { await open(TUNNEL, refusedBy('notFound', 'no such name')); await open(TUNNEL, refusedBy('reset', 'refused')) }
     expect(conditions.conditionOf(TUNNEL)).toBeUndefined()
-    expect(lines).toHaveLength(STRIKE_LIMIT * 2)
+    expect(lines, 'each of the two is still said').toHaveLength(2)
   })
 
   it('clears at the first connection that is carried, so one that works in between is never failing', async () => {
@@ -245,7 +244,7 @@ describe('a tunnel whose connections are refused', () => {
 })
 
 describe('the log of refused connections', () => {
-  it('has one line for each refusal, naming the tunnel and the kind of what was asked for, and never the host', async () => {
+  it('has one line for each kind of refusal, naming the tunnel and the kind of what was asked for, and never the host', async () => {
     const { lines, open } = rig()
     await open(FOLDER, refusedBy('unavailable', 'no'), 'secret.example')
     await open(FOLDER, refusedBy('unavailable', 'no'), '192.168.1.20')
@@ -311,19 +310,58 @@ describe('the log of refused connections', () => {
     expect(lines.join('\n')).not.toContain('the exit is full')
   })
 
-  it('writes twenty lines a minute and then says that it left the rest out, once', async () => {
-    const { lines, open, advance } = rig()
-    for (let i = 0; i < HOST_CONSOLE_LINES_PER_MINUTE + 10; i += 1) await open(TUNNEL, refusedBy('unavailable', 'no'))
-    expect(lines).toHaveLength(HOST_CONSOLE_LINES_PER_MINUTE + 1)
-    expect(lines[lines.length - 1]).toBe(`more lines about the connections of ${TUNNEL} are left out until the minute ends`)
-    advance(60_001)
-    await open(TUNNEL, refusedBy('unavailable', 'no'))
-    expect(lines).toHaveLength(HOST_CONSOLE_LINES_PER_MINUTE + 2)
+  it('writes a reason once a minute, and when the minute ends one line with how many more failed for each reason', async () => {
+    vi.useFakeTimers()
+    try {
+      const { lines, open } = rig()
+      for (let i = 0; i < 20; i += 1) await open(TUNNEL, refusedBy('timeout'), '93.184.216.34')
+      for (let i = 0; i < 3; i += 1) await open(TUNNEL, refusedBy('timeout'), 'secret.example')
+      expect(lines).toEqual([
+        `[integration-host] ${TUNNEL} tunnel connection to a public address failed (unreachable): the tunnel's code refused a connection (timeout)`,
+        `[integration-host] ${TUNNEL} tunnel connection to a name failed (unreachable): the tunnel's code refused a connection (timeout)`
+      ])
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(lines.slice(2)).toEqual([
+        `[integration-host] ${TUNNEL} tunnel connections that failed as well in that minute: 19 to a public address (unreachable): the tunnel's code refused a connection (timeout); 2 to a name (unreachable): the tunnel's code refused a connection (timeout)`
+      ])
+      await open(TUNNEL, refusedBy('timeout'), '93.184.216.34')
+      expect(lines, 'the next minute says the reason again').toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(lines, 'a minute with nothing more to say says nothing').toHaveLength(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('writes no more than five lines a minute however many reasons a folder\'s code words, and counts the rest under the browser\'s own', async () => {
+    vi.useFakeTimers()
+    try {
+      const { lines, open } = rig()
+      for (let i = 0; i < 12; i += 1) await open(FOLDER, refusedBy('unavailable', `peer ${String(i)} is full`))
+      expect(lines).toHaveLength(5)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(lines.slice(5)).toEqual([`[integration-host] ${FOLDER} tunnel connections that failed as well in that minute: 7 to a name (unreachable): the tunnel's code refused a connection (unavailable)`])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('writes no count for a tunnel that is gone', async () => {
+    vi.useFakeTimers()
+    try {
+      const { conditions, lines, open } = rig()
+      for (let i = 0; i < 3; i += 1) await open(TUNNEL, refusedBy('unavailable', 'no'))
+      conditions.forget(TUNNEL)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(lines).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('gives each tunnel a budget of its own', async () => {
     const { lines, open } = rig()
-    for (let i = 0; i < HOST_CONSOLE_LINES_PER_MINUTE + 5; i += 1) await open(TUNNEL, refusedBy('unavailable', 'no'))
+    for (let i = 0; i < 25; i += 1) await open(TUNNEL, refusedBy('unavailable', 'no'))
     const before = lines.length
     await open('integration:https://other.example#relay', refusedBy('unavailable', 'no'))
     expect(lines).toHaveLength(before + 1)

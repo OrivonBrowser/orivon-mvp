@@ -31,7 +31,7 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) 
 afterEach(() => { vi.useRealTimers() })
 
 /** What the wallet holds, over the door the payments give it: `door` is made from the `requests` the test hands over. */
-function wallet (requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>, unread = { pauseMs: 0, reads: 2 }, unpin: () => void = () => {}) {
+function wallet (requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait' | 'takeInput'>, unread = { pauseMs: 0, reads: 2 }, unpin: () => void = () => {}) {
   const clock = { now: NOW }
   const held: HeldLookup = { id: 'lookup-1', text: ACCOUNT, coinType: 60, account: ACCOUNT, proven: false, kind: 'typed', number: 1, expires: NOW + TEN_MINUTES }
   const pins = { released: 0 }
@@ -70,7 +70,7 @@ payee: () => PAYEES,       isTab: (sender) => sender === tab,
       servedUnprotected: async () => false,
       showsWallet: () => true,
       personInput: () => true,
-      spendInput: () => () => {},
+      holdInput: () => () => () => {},
       sheet: {
         show: async (input) => {
           sheet.input = input
@@ -140,7 +140,7 @@ payee: () => PAYEES,       isTab: (sender) => sender === tab,
       servedUnprotected: async () => false,
       showsWallet: () => true,
       personInput: () => true,
-      spendInput: () => () => {},
+      holdInput: () => () => () => {},
       sheet: { show: async (input) => { await new Promise<void>((resolve) => { input.signal.addEventListener('abort', () => { resolve() }, { once: true }) }); return { kind: 'closed' } } },
       notify: async () => {},
       privateSession: false,
@@ -165,10 +165,11 @@ describe('a send whose payment could not be read', () => {
   function unread (unpin?: () => void) {
     const state = { answer: { status: 'paying' } as { status: string, receipt?: { accepted: number, txid: string } }, unreadable: false }
     const requests = {
-      beginInternal: async () => await Promise.resolve({ id: 'pay_1' }),
+      takeInput: () => ({ fresh: true, giveBack: () => {} }),
+    beginInternal: async () => await Promise.resolve({ id: 'pay_1' }),
       read: () => { if (state.unreadable) throw new Error('the record could not be read'); return state.answer },
       wait: async () => await Promise.reject(new Error('the wait could not read the payment'))
-    } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
+    } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait' | 'takeInput'>
     return { ...wallet(requests, undefined, unpin), state }
   }
 

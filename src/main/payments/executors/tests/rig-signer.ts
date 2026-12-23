@@ -1,11 +1,7 @@
 // The wallet of a rig as payments ask it: the paying source of each coin, and the Account's signature of what the Crypto built, named the way a Crypto's `finish` names it.
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { BITCOIN_CODE } from '../../../../payments/assets.js'
-import { decodeAddress } from '../../../../packages/coin-lib/btc/btc-address.js'
-import { coinOf } from '../../../../packages/coin-lib/btc/btc-paths.js'
-import { readSignedBitcoinTransaction } from '../../../../packages/coin-lib/btc/btc-signed.js'
-import { readSpendingTransaction } from '../../../../packages/coin-lib/btc/swap-spend.js'
-import { readSignedTransaction } from '../../../../packages/coin-lib/eth/eth-signed.js'
+import { readSpendingTransaction, readSignedTransaction } from '../../../../../test/support/signed-transactions.js'
 import { LegError } from '../executor.js'
 import type { SignOperation, SourceFor } from '../move-signer.js'
 import type { EthTransaction } from '../ports.js'
@@ -16,7 +12,7 @@ import { BTC_KEY } from './rig-keys.js'
 export const signedInputs = (raw: Uint8Array): readonly string[] | undefined => readSpendingTransaction(raw)?.inputs.map(({ txid, index }) => `${txid}:${String(index)}`)
 
 /** The path of a rig's Bitcoin address, on the network the address is for. */
-const bitcoinPath = (address: string): string => `m/84'/${String(coinOf(decodeAddress(address)?.network ?? 'mainnet'))}'/0'/0/0`
+const bitcoinPath = (address: string): string => `m/84'/${/^(?:bc1|[13])/i.test(address) ? '0' : '1'}'/0'/0/0`
 
 /** The source a rig's wallet names: the address its ports give. The change address of a rig is the paying address itself, so `publicKey` is the key of both. */
 export const rigSource = (portsFor: (payer: string) => { readonly eth: Pick<PaymentPorts['eth'], 'address'>, readonly btc: Pick<PaymentPorts['btc'], 'address'> }, publicKey: Uint8Array = secp256k1.getPublicKey(BTC_KEY, true)): SourceFor => async (code, payer, signal) => {
@@ -32,7 +28,7 @@ export function rigSign (signs: (payer: string) => Pick<SignPort, 'ethereum' | '
   return async (code, operation, payer, signal) => {
     const [asked] = operation.args
     const raw = code === BITCOIN_CODE ? await signs(payer.origin).bitcoin(asked as Uint8Array, payer, signal) : await signs(payer.origin).ethereum(asked as unknown as EthTransaction, payer, signal)
-    const txid = (code === BITCOIN_CODE ? readSignedBitcoinTransaction(raw) : readSignedTransaction(raw))?.txid
+    const txid = (code === BITCOIN_CODE ? readSpendingTransaction(raw) : readSignedTransaction(raw))?.txid
     if (txid === undefined) throw new LegError('refused', 'the wallet could not finish the transaction')
     const spends = code === BITCOIN_CODE ? signedInputs(raw) : undefined
     return { raw, txid, ...(spends === undefined ? {} : { spends }) }

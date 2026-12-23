@@ -1,7 +1,7 @@
 // What the person is shown of a request on the one path of the crypto codes: the facts, the risk and the words are the Crypto's (`read`), drawn under its name; the scores are the
 // ones of the subjects it named; the rows and cautions of the browser's own are what only the browser knows. A request the Crypto cannot read, or answers for in a way that breaks a
 // rule, is said to be unreadable: a site's is asked at Severe, and one of the browser's own payments is not asked (`own-send-check.ts`).
-import { countNameChange } from '../diagnostics/name-change-hook.js'
+import { countDeclaredCall } from '../diagnostics/declared-call-hook.js'
 import { NOT_RATED } from '../../trust/operation-mix.js'
 import type { CopyRead, OperationMix } from '../../trust/operation-mix.js'
 import { addressOfCaip10, evmChainNumber } from '../../trust/operation-subject.js'
@@ -58,6 +58,8 @@ export type CryptoRequestReading = RequestReading & {
   readonly names: readonly string[]
   /** The words of the conditions the request was read with. */
   readonly conditions: readonly string[]
+  /** What the Crypto was told beside the bytes, when it asked to be. */
+  readonly told?: Told
   /** Nothing could be read of the request: the facts say so and are nobody's. */
   readonly unread?: true
 }
@@ -119,7 +121,7 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
     const declared = sources.declared?.(subjects, session.parties.caller) ?? []
     told = toldOf(rating, declared, declared.length === 0 ? undefined : await publishedFor(sources, job))
     mustBeWanted(context)
-    if (declared.length > 0) countNameChange('told')
+    if (declared.length > 0) countDeclaredCall('told')
     reading = await read(told)
     mustBeWanted(context)
   }
@@ -127,20 +129,21 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
     crypto.strike('explained a call in words the provider it names did not give')
     reading = null
   }
-  if (told !== null && told.declared.length > 0) countNameChange(reading === null ? 'refused' : reading.names.length > 0 ? 'named' : 'unnamed')
+  if (told !== null && told.declared.length > 0) countDeclaredCall(reading === null ? 'refused' : reading.names.length > 0 ? 'named' : 'unnamed')
   if (reading === null) return { facts: shell(UNREADABLE_FACTS), risk: 'severe', score: rating.score, names: [], conditions: [], unread: true }
 
   if (reading.note !== undefined) say(`[sheet-words] ${cleanLine(crypto.by.name, 60)}: ${cleanLine(reading.note, 80).replace(TAG, '')}`)
   if (rating.code !== undefined) say(`[sheet-words] ${rating.code === 'by-code' ? 'rated by its code' : `no code id: ${rating.code}`}`)
   const power = subjects.find((subject) => subject.role === 'power')
   return {
-    facts: withinRows(withSpenderNamed(shell(withAsks(quoted(reading.facts), job.asks)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id))),
+    facts: withinRows(shell(withAsks(withSpenderNamed(quoted(reading.facts), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id)), job.asks))),
     readBy: readByOf(deps, { ...crypto.by, browser: false }),
     risk: riskLevelOf(reading.risk ?? UNSAID_RISK),
     score: rating.score,
     ...(reading.explained === undefined ? {} : { explained: reading.explained }),
     names: reading.names,
-    conditions: reading.conditions
+    conditions: reading.conditions,
+    ...(told === null ? {} : { told })
   }
 }
 

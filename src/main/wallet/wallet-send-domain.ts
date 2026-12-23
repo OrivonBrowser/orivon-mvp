@@ -111,9 +111,16 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
   async function begin (request: SendRequest, caller: InternalCaller): Promise<unknown> {
     const { id, asset: assetId, amount } = request
     if (typeof id !== 'string' || id.length > sends.limits.id || typeof assetId !== 'string' || typeof amount !== 'string' || amount.length > sends.limits.amount) return invalid()
+    // Taken before the network is read, which can outlast a click; a send that does not begin gives it back.
+    const click = host.door()?.takeClick(caller.contents)
     const asset = (await offered()).find((candidate) => candidate.id === assetId)
-    if (asset === undefined) return invalid()
-    return await sends.begin(caller.contents, caller.contents, id, asset, amount)
+    if (asset === undefined) {
+      click?.giveBack()
+      return invalid()
+    }
+    const began = await sends.begin(caller.contents, caller.contents, id, asset, amount, click)
+    if ('refused' in began) click?.giveBack()
+    return began
   }
 
   return async (request, caller) => {

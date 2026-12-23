@@ -27,6 +27,8 @@ export interface PopupBlocker<T extends Tab> {
   personInput: (tab: T) => boolean
   /** The open that input led to is made: the next one needs a new click or key press. Returns what gives the input back when that open came to nothing. */
   spendInput: (tab: T) => () => void
+  /** That input, to be spent later (`TabInteraction.hold`): what it answers spends it and returns what gives it back, or undefined when it is spent already. */
+  holdInput: (tab: T) => () => (() => void) | undefined
 }
 
 export function createPopupBlocker<T extends Tab> (deps: PopupBlockerDeps<T>): PopupBlocker<T> {
@@ -38,6 +40,7 @@ export function createPopupBlocker<T extends Tab> (deps: PopupBlockerDeps<T>): P
       return inputIsFresh({ lastInteractionAt: at, now: clock(), consumed })
     },
     spendInput: (tab) => deps.interaction.consume(tab),
+    holdInput: (tab) => deps.interaction.hold(tab),
     check: (tab, openerUrl, targetUrl, openedBy) => {
       // No value: the opener is not a website, or is a registered app.
       const value = deps.rules.valueFor('popups', openerUrl, openedBy ?? (() => undefined))

@@ -5,6 +5,7 @@ import { AGENT_PLAN_LIMITS } from '../../contracts/index.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 import { cleanLine } from '../shell/confirm-sheet/confirm-spec.js'
 import type { AgentMode } from './modes.js'
+import { askerWords } from './asker-words.js'
 
 /** The button numbers. The way out is first, and Escape answers it: Not now, or Keep planning on the card that ends Plan mode. */
 export const NOT_NOW = 0
@@ -35,6 +36,8 @@ export interface CardStep {
 
 export interface PlanCard {
   readonly agent: string
+  /** The site the agent came from; none for an agent no site offered. A site chooses its agent's name, so two may have the same one. */
+  readonly site?: string
   readonly steps: readonly CardStep[]
   /** The card is for a call outside the accepted plan, not for a plan the agent declared. */
   readonly changed: boolean
@@ -100,7 +103,7 @@ export function planCardSpec (card: PlanCard): QuestionSpec {
     title: `${agent} ${card.changed ? CHANGED_TITLE_END : PLAN_TITLE_END}`,
     message: messageOf(card),
     detail: detailOf(card.steps),
-    facts: [`Agent: ${agent}`, stepsFact(card.steps.length, asking)],
+    facts: [`Agent: ${askerWords({ name: agent, ...(card.site === undefined ? {} : { site: card.site }) }, '')}`, stepsFact(card.steps.length, asking)],
     buttons: planning ? PLAN_BUTTONS : ['Not now', 'Go ahead'],
     cancelId: NOT_NOW,
     guarded: planning ? [GO_AHEAD, GO_AHEAD_EDITS] : [GO_AHEAD],

@@ -64,7 +64,7 @@ function setup (extra: Partial<AccountSpecificDoorDeps> = {}) {
 }
 
 const getKey = (path = OWN_PATH) => ['ignored', { scheme: 'secp256k1', path }] as const
-const operate = (extra: Record<string, unknown> = {}) => ['ignored', { scheme: 'secp256k1', path: OWN_PATH, payloadType: 'digest-ecdsa', payload: new Uint8Array(32).fill(7), context: {}, ...extra }] as const
+const operate = (extra: Record<string, unknown> = {}) => ['ignored', { scheme: 'secp256k1-ecdsa', path: OWN_PATH, payloadType: 'digest-ecdsa', payload: new Uint8Array(32).fill(7), context: {}, ...extra }] as const
 
 describe('who may use the Account door', () => {
   it('offers its two functions only to an integration a site runs for itself now', () => {
@@ -282,7 +282,9 @@ describe('what the Account door lets through', () => {
     ['a path of Ledger Live', { path: "m/44'/60'/4'/0/0" }],
     ['a Bitcoin native segwit path', { path: "m/84'/0'/0'/0/3" }],
     ['a Nostr path', { path: "m/44'/1237'/0'/0/0" }],
-    ['a payload type nobody signs', { payloadType: 'made-up' }]
+    ['a payload type nobody signs', { payloadType: 'made-up' }],
+    ['a digest that is not 32 bytes', { payload: new Uint8Array(33) }],
+    ['a digest under a scheme that does not sign it', { scheme: 'secp256k1-schnorr' }]
   ])('refuses to sign %s and counts it against the integration', async (_name, change) => {
     const { call, sign, strike } = setup()
     await expect(call('accountOperate', operate(change))).rejects.toMatchObject({ code: 'denied' })

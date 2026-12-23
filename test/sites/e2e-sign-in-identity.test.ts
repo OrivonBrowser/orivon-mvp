@@ -65,11 +65,12 @@ async function navigateTo (app: import('playwright').ElectronApplication, chrome
   if (!appeared) throw new Error(`no tab matching ${needle} after retrying the address bar`)
 }
 
-async function pageReport (tab: any): Promise<{ userAgent: string, hasUserAgentData: boolean, brands: number }> {
+async function pageReport (tab: any): Promise<{ userAgent: string, hasUserAgentData: boolean, brands: number, chromeMembers: string[] }> {
   return await evaluateRetrying(tab, () => ({
     userAgent: navigator.userAgent,
     hasUserAgentData: 'userAgentData' in navigator,
-    brands: (navigator as any).userAgentData?.brands?.length ?? 0
+    brands: (navigator as any).userAgentData?.brands?.length ?? 0,
+    chromeMembers: Object.keys((window as any).chrome ?? {}).sort()
   }))
 }
 
@@ -102,6 +103,7 @@ describe('the Firefox sign-in identity, against local fixtures only', () => {
       expect(plainReport.userAgent).not.toMatch(/firefox/i)
       expect(plainReport.hasUserAgentData).toBe(true)
       expect(plainReport.brands).toBeGreaterThan(0)
+      expect(plainReport.chromeMembers).toEqual(['app', 'csi', 'loadTimes'])
       expect(plainFixture.documentHeaders()?.['user-agent']).toMatch(/Chrome\/\d+\.0\.0\.0/)
 
       await navigateTo(app, chrome, `http://127.0.0.1:${signInFixture.port}/`, String(signInFixture.port))
@@ -111,6 +113,7 @@ describe('the Firefox sign-in identity, against local fixtures only', () => {
       expect(signInReport.userAgent).toMatch(/^Mozilla\/5\.0 \(.+\) Gecko\/20100101 Firefox\/\d+\.\d+$/)
       expect(signInReport.userAgent).not.toMatch(/chrome/i)
       expect(signInReport.hasUserAgentData).toBe(false)
+      expect(signInReport.chromeMembers).toEqual([])
       const signInHeaders = signInFixture.documentHeaders()
       expect(signInHeaders?.['user-agent']).toMatch(/^Mozilla\/5\.0 \(.+\) Gecko\/20100101 Firefox\/\d+\.\d+$/)
       expect(Object.keys(signInHeaders ?? {}).filter((name) => name.startsWith('sec-ch-ua'))).toEqual([])

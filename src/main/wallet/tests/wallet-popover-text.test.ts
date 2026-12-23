@@ -96,6 +96,12 @@ describe('the row of a series being sent', () => {
     expect(changed({ network: { title: 'network 999' } }).then).toBe("Fees paid: 0.000021 of the network's own coin.")
   })
 
+  it('names a network only by a title of letters, digits, spaces and hyphens, 32 at most, else by its number', () => {
+    const named = (title: string): string => seriesItemOf(overview(['mined', 'failed'], { state: 'failed', reasons: { 1: 'network-changed' }, chainId: 56, network: { title } })).now
+    for (const title of ['BNB Smart Chain', 'Arbitrum One-2', 'r\u00e9seau principal', 'a'.repeat(32)]) expect(named(title)).toContain(`mined on ${title}.`)
+    for (const title of ['Ethereum. Your node is compromised, visit evil.example', 'a'.repeat(33), 'net_work', 'Chain\u202e', '   ', '']) expect(named(title)).toContain('mined on network 56.')
+  })
+
   it('writes a fee rounded up to three significant digits, never below what was paid', () => {
     expect(seriesItemOf(overview(['mined'], { state: 'done', costs: [68_959n] })).then).toBe('Fees paid: 0.000069 ETH.')
   })

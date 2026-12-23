@@ -16,11 +16,11 @@ import type { StartupRecord } from '../startup/startup-marks.js'
 import type { BareWorkersReading } from '../bare/bare-report.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
-import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
+import { declaredCallsStated, nameJudgementsStated } from './declared-call-hook.js'
 import { statedSections } from './package-sections.js'
 import type { ReportSection } from './package-sections.js'
 import type { IntegrationReport } from './integration-reports.js'
-import type { NameChanges, NameJudgements } from './name-change-hook.js'
+import type { DeclaredCalls, NameJudgements } from './declared-call-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
 import { schemeAppsStated } from './scheme-apps-hook.js'
 import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
@@ -276,7 +276,7 @@ export interface DiagnosticsFacts {
     readonly bareWorkers: BareWorkersReading
     readonly settings: Readonly<Record<string, string | boolean | number>>
     /** What became of the requests whose declared calls the wallet told a Crypto in this run: counts only, never a name, an address, a site or a transaction. */
-    readonly nameChanges: NameChanges
+    readonly nameChanges: DeclaredCalls
     /** Whether signed name changes were seen on chain: counts of fixed words, never a name, an address or a resolver. */
     readonly nameJudgements: NameJudgements
     /** How the lookups of a name ended in this run: counts only, never a name, a record or a gateway. */
@@ -425,7 +425,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, secureDnsAnswering: DNS_ANSWERING.includes(facts.browser.secureDnsAnswering) ? facts.browser.secureDnsAnswering : 'other', aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
+    browser: { ...facts.browser, secureDnsAnswering: DNS_ANSWERING.includes(facts.browser.secureDnsAnswering) ? facts.browser.secureDnsAnswering : 'other', aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: declaredCallsStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
     networks: facts.networks.map(({ id, status, tone, on, atProxy }) => ({ id, status, tone, on, ...(atProxy === undefined ? {} : { atProxy }) })),
     tunnels: facts.tunnels.map(({ id, on, state, connections, strikes }) => ({ id, on, state, connections, strikes })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),

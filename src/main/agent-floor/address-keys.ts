@@ -94,9 +94,13 @@ export function keysIn (text: string, options: { readonly bare?: boolean } = {})
       for (const form of trimmed(match[0])) {
         const key = normalAddress(`https://${form}`)
         if (key !== undefined) named.addresses.add(key)
+        // A name is looked up as written, capitals included, so the person's own spelling is one of its keys.
+        named.references.add(readKey(form.split(/[/?#:]/u, 1)[0] ?? ''))
       }
     }
   }
+  // The name of an address shown or typed is shown with it: a lookup sends the name alone (`./read-calls.ts`).
+  for (const address of named.addresses) named.references.add(readKey(new URL(address).hostname))
   for (const match of read.matchAll(REFERENCE)) {
     const token = match[1]
     if (token === undefined) continue

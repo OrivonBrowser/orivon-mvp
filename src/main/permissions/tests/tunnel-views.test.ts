@@ -20,6 +20,13 @@ describe('tunnelViews', () => {
     expect(views[2]).toMatchObject({ name: 'Relay', from: 'https://relay.example', state: 'idle' })
   })
 
+  it('gives an installed tunnel the icon read for its row, the one switched off too, and the person\'s own address none', () => {
+    const iconOf = (id: string): string | undefined => id === TOR_ENTRY.id ? 'data:image/png;base64,AA==' : undefined
+    const views = tunnelViews({ ...of(), entries: () => [TOR_ENTRY, RELAY_ENTRY], iconOf })
+    expect(views.map((view) => view.iconUrl)).toEqual([undefined, 'data:image/png;base64,AA==', undefined])
+    expect(tunnelViews({ ...of(), entries: () => [tunnelEntry(TOR_PRINCIPAL, 'Tor', 'off')], iconOf: () => 'data:,x' }, [TOR_KEY])[1]).toMatchObject({ state: 'off', iconUrl: 'data:,x' })
+  })
+
   it('says the person\'s address is not set and that a failing tunnel is failing', () => {
     const views = tunnelViews({ ...of({ proxy: false }), entries: () => [TOR_ENTRY], conditionOf: () => ({ status: 'failing', reason: 'no answer', since: 0, strikes: 3 }) })
     expect(views.map((view) => view.state)).toEqual(['no-address', 'failing'])

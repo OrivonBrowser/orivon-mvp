@@ -2,18 +2,20 @@
 // hostile answers are struck, silence says nothing of the money, and what is proven is what the router saw.
 import { describe, expect, it } from 'vitest'
 import { hex } from '@scure/base'
-import { readPsbt } from '../../../packages/coin-lib/btc/psbt-inspect.js'
+import { Transaction } from '@scure/btc-signer'
+import { BIP84, publicKeyAt } from '../../../../test/support/bitcoin-test-wallet.js'
+import { CRYPTO_REQUIRES } from '../builtins.js'
+import type { CryptoRequires } from '../../../wallet/crypto.js'
 import { coin, FROM as BTC_FROM, outpoint, PAYEE as BTC_PAYEE, world, money as btcMoneyOver } from '../../../packages/wallet/btc/money/tests/rig.js'
 import { chain, FROM as ETH_FROM, moneyOver, PAYEE as ETH_PAYEE } from '../../../packages/wallet/eth/money/tests/support.js'
 import { checkArgs, checkResult } from '../../../standards/call-shape.js'
 import type { FunctionSpec, StandardModule } from '../../../standards/module-format.js'
 import rulesModule from '../../../standards/official/crypto-rules-0-2.json'
-import { BTC_REQUIRES } from '../../../packages/coin-lib/btc/btc-code.js'
-import { BIP84, publicKeyAt } from '../../../packages/coin-lib/btc/tests/psbt-fixtures.js'
-import { ETH_REQUIRES } from '../../../packages/coin-lib/eth/eth-code.js'
 import { createCryptoClient } from '../crypto-client.js'
 import { createCryptoMoney } from '../crypto-money.js'
 import type { CryptoMoney, MoneyCall, NodeRead } from '../crypto-money.js'
+
+const REQUIRES = (code: string): CryptoRequires => CRYPTO_REQUIRES[code] as CryptoRequires
 
 const functions = (rulesModule as unknown as StandardModule).functions as Record<string, FunctionSpec>
 
@@ -30,7 +32,7 @@ function shaped (run: (fn: string, args: readonly unknown[]) => Promise<unknown>
 }
 
 function client (code: string, call: MoneyCall, strikes: string[] = []): CryptoMoney {
-  return createCryptoMoney({ code, by: { id: 'c', name: 'Crypto' }, requires: code === 'BTC_0_1' ? BTC_REQUIRES : ETH_REQUIRES, call, strike: (reason) => { strikes.push(reason) } })
+  return createCryptoMoney({ code, by: { id: 'c', name: 'Crypto' }, requires: code === 'BTC_0_1' ? REQUIRES('BTC_0_1') : REQUIRES('ETH_0_1'), call, strike: (reason) => { strikes.push(reason) } })
 }
 
 const bitcoin = (w: ReturnType<typeof world>): CryptoMoney => {
@@ -82,15 +84,15 @@ describe('a Bitcoin payment built through the client', () => {
     const built = await bitcoin(world([coin(20_000), far])).build(pay(200_000), BTC_FROM, context)
     expect(built).toMatchObject({ ok: true, value: { ok: true, operation: { name: 'signTransaction' } } })
     if (!built.ok || !built.value.ok) return
-    const tx = readPsbt(built.value.operation.args[0] as Uint8Array)
-    const spent = Array.from({ length: tx?.inputsLength ?? 0 }, (_, at) => hex.encode(tx?.getInput(at).txid ?? new Uint8Array()))
+    const tx = Transaction.fromPSBT(built.value.operation.args[0] as Uint8Array, { allowUnknownOutputs: true })
+    const spent = Array.from({ length: tx.inputsLength }, (_, at) => hex.encode(tx.getInput(at).txid ?? new Uint8Array()))
     expect(spent).toContain(far.txid)
   })
 
   it('keeps a refusal in the Crypto\'s words, with why, and takes a reason the standard does not name as none', async () => {
     const built = await bitcoin(world([coin(1_000)])).build(pay(500_000), BTC_FROM, context)
     expect(built).toEqual({ ok: true, value: { ok: false, reason: 'fee-short', words: expect.stringContaining('does not hold enough') as string } })
-    const saying = (reason: unknown) => createCryptoMoney({ code: 'BTC_0_1', by: { id: 'x', name: 'X' }, requires: BTC_REQUIRES, call: async () => ({ ok: false, reason }), strike: () => {} })
+    const saying = (reason: unknown) => createCryptoMoney({ code: 'BTC_0_1', by: { id: 'x', name: 'X' }, requires: REQUIRES('BTC_0_1'), call: async () => ({ ok: false, reason }), strike: () => {} })
     expect(await saying('held').cost([pay(1)])).toEqual({ ok: true, value: { ok: false, reason: 'held' } })
     for (const odd of ['dead', 7, undefined]) expect(await saying(odd).build(pay(1), BTC_FROM, context)).toEqual({ ok: true, value: { ok: false, reason: 'other' } })
   })
@@ -221,7 +223,7 @@ describe('an answer that is not one', () => {
 })
 
 describe('what `finish` hands on of a send', () => {
-  const finish = async (reply: unknown, strikes: string[] = []) => await createCryptoClient({ code: 'BTC_0_1', by: { id: 'c', name: 'Crypto' }, requires: BTC_REQUIRES, call: async () => reply, strike: (reason) => { strikes.push(reason) } })
+  const finish = async (reply: unknown, strikes: string[] = []) => await createCryptoClient({ code: 'BTC_0_1', by: { id: 'c', name: 'Crypto' }, requires: REQUIRES('BTC_0_1'), call: async () => reply, strike: (reason) => { strikes.push(reason) } })
     .finish({ name: 'signTransaction', args: [] }, undefined, new Uint8Array(), [])
 
   it('gives the name of the transaction and what it spends', async () => {

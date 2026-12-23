@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
 import { AddressHeldError, HELD_BY_REQUEST_WORDS, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
+import { signFailed } from '../executors/router-ports.js'
+import { failedSaying } from '../../standards/failure-words.js'
+import { unreadPaymentWords } from '../../wallet/unread-payment.js'
 import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
 import { rig, TWO } from './runner-rig.js'
 
@@ -678,6 +681,21 @@ describe('a leg that sent a transaction of its own before it ended', () => {
     expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An allowance may have been sent, and the payment itself was not/) })
     expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop, sent: 'allowance' })
     expect(ctx.runner.dismiss(ctx.runner.view().items[0]?.id as string)).toBe(true)
+  })
+
+  it('ends a first leg whose Crypto could not read it at once, under that Crypto\'s name, with no second attempt', async () => {
+    const executor = fakeExecutor('fake', { start: () => { throw signFailed(failedSaying(unreadPaymentWords('Acme Crypto'))) } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(1)
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'not-read', stopBy: 'Acme Crypto' })
+    expect(ctx.runner.view().items[0]?.now).toBe('It stopped: Acme Crypto could not read a step, so it was not signed and nothing more was sent.')
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'not-read' }])
+    // The record is read back as it was written.
+    const relaunched = rig({ dir: ctx.dir, executors: [fakeExecutor()] })
+    expect(relaunched.runner.view().items[0]?.now).toContain('Acme Crypto could not read')
   })
 
   it('leaves no record for a leg that sent nothing, as before', async () => {

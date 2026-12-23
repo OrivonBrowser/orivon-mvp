@@ -1,7 +1,7 @@
 // The facts the Nostr Crypto says of a request: the browser's reading of the event's bytes (the decoder of `src/packages/coin-lib/nostr/`, the same one the browser rates a request with), written as the headline
 // and rows `CRYPTO_RULES_0_2` answers. The decoder writes sentences: the first is the headline, and every later word goes into rows of `Details`, cut where the standard's bounds fall (a headline of 160
 // characters, a row of 200, twelve rows) and never inside a spelled character, so no word of the reading is lost to a bound. With `cautions`, what a login lets its holder do and a delegation are
-// cautions too: one past 64 characters is cut to a chip with its whole text kept as a `Warning` row. Pure.
+// cautions, said there and not again among the details: one past 64 characters is cut to a chip with its whole text kept as a `Warning` row. Pure.
 import { TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import type { CryptoFacts } from '../../../wallet/crypto.js'
 import { decodeNostr, nostrReadingWarnings } from '../../coin-lib/nostr/nostr-decoder.js'
@@ -30,11 +30,15 @@ export function nostrFacts (payload: Uint8Array, cautions = false): CryptoFacts 
   const [headline, overflow] = chunk(first, MAX_HEADLINE)
   const rows: { label: string, value: string }[] = []
   const chips: { kind: 'caution', text: string }[] = []
-  for (const text of cautions ? nostrReadingWarnings(payload).slice(0, MAX_CHIPS) : []) {
+  const warnings = cautions ? nostrReadingWarnings(payload).slice(0, MAX_CHIPS) : []
+  // A sentence said as a caution is not said again among the details: its first place in the line is the browser's own reading, ahead of anything the page wrote.
+  let said = later
+  for (const text of warnings) said = said.replace(`${text}.`, '').replace(/ {2,}/, ' ').trim()
+  for (const text of warnings) {
     chips.push({ kind: 'caution', text: text.length <= MAX_CHIP ? text : `${text.slice(0, MAX_CHIP - 3)}...` })
     if (text.length > MAX_CHIP) rows.push({ label: 'Warning', value: text })
   }
-  for (let left = [overflow, later].filter((part) => part !== '').join(' '); left !== '' && rows.length < MAX_ROWS;) {
+  for (let left = [overflow, said].filter((part) => part !== '').join(' '); left !== '' && rows.length < MAX_ROWS;) {
     const [piece, remaining] = chunk(left, MAX_ROW)
     rows.push({ label: 'Details', value: piece })
     left = remaining

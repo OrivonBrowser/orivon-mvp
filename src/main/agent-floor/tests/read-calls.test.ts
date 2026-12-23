@@ -98,10 +98,14 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
 
   it.each([
     ['IPFS_0_2', 'add', [new Uint8Array(1), 'a']], ['IPFS_0_2', 'pin', [CID]], ['IPFS_0_2', 'previewOpen', [CID]], ['IPFS_0_2', 'importBegin', ['x', 1]],
-    ['SWARM_0_2', 'upload', [CID]], ['NAMES_0_2', 'resolve', ['name.eth']], ['ETH_NET_0_1', 'getBlockHeight', []],
+    ['SWARM_0_2', 'upload', [CID]], ['NAMES_0_2', 'setRecord', ['name.eth']], ['ETH_NET_0_1', 'getBlockHeight', []],
     ['NO_SUCH_0_1', 'get', [CID]], ['IPFS_0_2', 'constructor', [CID]], ['IPFS_0_2', '__proto__', [CID]], ['IPFS_0_2', 'toString', [CID]]
   ])('leaves %s %s to the rule it has today', (code, fn, args) => {
     expect(addressReadOf(view, code, fn, args)).toBeUndefined()
+  })
+
+  it('reads the name a lookup sends out, shown under its own scheme', () => {
+    expect(addressReadOf(view, 'NAMES_0_2', 'resolve', ['name.eth'])).toEqual({ kind: 'name', key: readKey('name.eth'), shown: 'name://name.eth', target: 'your name resolver' })
   })
 
   it('finds the address by the name of the module\'s own field, never by its place among the arguments', () => {

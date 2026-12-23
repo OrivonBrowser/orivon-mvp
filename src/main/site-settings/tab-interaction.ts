@@ -42,8 +42,10 @@ export function isDeliberate (input: PressInput): boolean {
   return !(input.modifiers ?? []).some((modifier) => SHORTCUT_MODIFIERS.has(modifier.toLowerCase()))
 }
 
-/** `spender` is who spent the input, so a spend is given back by its own hand alone. */
-interface Mark { at: number | null, consumed: boolean, spender: object | undefined }
+/** One press. `spender` is who spent it, so a spend is given back by its own hand alone. */
+interface Press { readonly at: number, spender: object | undefined }
+/** `page` stands for the document on show, replaced as another commits. */
+interface Mark { press: Press | undefined, page: object }
 
 export class TabInteraction<T extends InputTab & object> {
   private readonly marks = new WeakMap<T, Mark>()
@@ -53,25 +55,21 @@ export class TabInteraction<T extends InputTab & object> {
   /** Starts listening to `tab`; calling it again does nothing. */
   watch (tab: T): void {
     if (this.marks.has(tab)) return
-    const mark: Mark = { at: null, consumed: false, spender: undefined }
+    const mark: Mark = { press: undefined, page: {} }
     this.marks.set(tab, mark)
     tab.on('input-event', (_event, input) => {
-      if (!isDeliberate(input)) return
-      mark.at = this.clock()
-      mark.consumed = false
-      mark.spender = undefined
+      if (isDeliberate(input)) mark.press = { at: this.clock(), spender: undefined }
     })
     // Input belongs to the document it was made on: a page reached by a click cannot spend the click that led to it.
     tab.on('did-navigate', () => {
-      mark.at = null
-      mark.consumed = false
-      mark.spender = undefined
+      mark.press = undefined
+      mark.page = {}
     })
   }
 
   read (tab: T): Interaction {
-    const mark = this.marks.get(tab)
-    return mark === undefined ? { at: null, consumed: false } : { at: mark.at, consumed: mark.consumed }
+    const press = this.marks.get(tab)?.press
+    return { at: press?.at ?? null, consumed: press?.spender !== undefined }
   }
 
   /**
@@ -79,15 +77,21 @@ export class TabInteraction<T extends InputTab & object> {
    * for the click it spent, and only while nothing has spent or replaced that click since.
    */
   consume (tab: T): () => void {
+    return this.hold(tab)() ?? (() => {})
+  }
+
+  /**
+   * The last input, to be spent later: what it answers spends that very input and returns what gives it back, or undefined when something spent it
+   * meanwhile or another document committed, so that two readers of one click never both have it. A click made since is left alone.
+   */
+  hold (tab: T): () => (() => void) | undefined {
     const mark = this.marks.get(tab)
-    if (mark === undefined || mark.consumed) return () => {}
-    const spender = {}
-    mark.consumed = true
-    mark.spender = spender
+    const { press, page } = mark ?? {}
     return () => {
-      if (mark.spender !== spender) return
-      mark.consumed = false
-      mark.spender = undefined
+      if (press === undefined || press.spender !== undefined || mark?.page !== page) return undefined
+      const spender = {}
+      press.spender = spender
+      return () => { if (press.spender === spender) press.spender = undefined }
     }
   }
 }

@@ -2,6 +2,7 @@
 // with nothing on screen reads the next toggle as a close, so the overlay could never open again.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayDef } from '../overlay-types.js'
 
@@ -9,7 +10,7 @@ const { views, faults } = vi.hoisted(() => ({ views: [] as Array<{ log: string[]
 
 vi.mock('../overlay-view.js', () => ({
   focusedContents: () => undefined,
-  createOverlayView: (_spec: OverlayViewSpec) => {
+  createOverlayView: (spec: OverlayViewSpec) => {
     const view = { log: [] as string[] }
     views.push(view)
     return {
@@ -17,7 +18,7 @@ vi.mock('../overlay-view.js', () => ({
       attach: () => { view.log.push('attach') },
       detach: () => { view.log.push('detach') },
       hide: () => { view.log.push('hide') },
-      setBounds: () => { if (faults.setBounds) throw new Error('setBounds failed') },
+      setBounds: drawsAtOnce(spec, () => { if (faults.setBounds) throw new Error('setBounds failed') }),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},

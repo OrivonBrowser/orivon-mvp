@@ -5,7 +5,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import type { ChannelAgentDoor } from '../channel-agent.js'
-import { REQUEST_BUCKET } from '../channel.js'
+import { REPORT_BUCKET, REQUEST_BUCKET } from '../channel.js'
 import { createChannelHub } from '../channel-hub.js'
 import type { ChannelHub, ChannelHubDeps } from '../channel-hub.js'
 import type { HostProcessAdapter } from '../host-process.js'
@@ -29,6 +29,8 @@ interface World {
   /** The strikes the browser counted against a declaration. */
   readonly counted: Array<{ readonly principal: string, readonly reason: string }>
   readonly state: { on: boolean }
+  /** The report facts the hub passed on. */
+  readonly reports: unknown[]
   /** Opens the page's channel for `principal`. */
   readonly open: (principal?: string) => NonNullable<ReturnType<ChannelHub['openGui']>>
 }
@@ -38,6 +40,7 @@ function world (extra: Partial<ChannelHubDeps> = {}): World {
   const state = { on: true }
   const counted: World['counted'] = []
   const page: World['page'] = { sent: [], strikes: [] }
+  const reports: unknown[] = []
   const hub = createChannelHub({
     start: async () => ({ ok: false, reason: 'unknown' }),
     principalOfPort: () => undefined,
@@ -48,6 +51,7 @@ function world (extra: Partial<ChannelHubDeps> = {}): World {
     registry: view,
     mayRun: () => state.on,
     strike: (principal, reason) => { counted.push({ principal, reason }) },
+    report: (_principal, facts) => { reports.push(facts) },
     ...extra
   })
   const open = (principal: string = NODE): NonNullable<ReturnType<ChannelHub['openGui']>> => {
@@ -55,7 +59,7 @@ function world (extra: Partial<ChannelHubDeps> = {}): World {
     if (channel === undefined) throw new Error('the hub opened no channel')
     return channel
   }
-  return { r, hub, page, counted, state, open }
+  return { r, hub, page, counted, state, reports, open }
 }
 
 const callCode = (message: Record<string, unknown> = {}): Record<string, unknown> => ({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [], ...message })
@@ -235,6 +239,18 @@ describe('the requests a declaration may make, as one rate for the host and the 
     await settle()
     expect(answersOf(w.page.sent).find((answer) => answer.id === 9_000)).toMatchObject({ ok: false, code: 'limit' })
     expect(answersOf(host.sent).find((answer) => answer.id === 1)).toMatchObject({ ok: false, code: 'limit' })
+  })
+
+  it('gives the report facts of a page and of its host one bucket between them, apart from their requests', async () => {
+    const w = world()
+    const host = documentOf()
+    w.hub.attach(NODE, host.adapter, undefined, 'installed')
+    const channel = w.open()
+    for (let id = 1; id <= REQUEST_BUCKET.capacity; id += 1) channel.receive({ type: 'use', id, codes: [NET] })
+    for (let message = 0; message < REPORT_BUCKET.capacity; message += 1) host.arrive({ type: 'report', facts: { 'calls.ok': 1 } })
+    channel.receive({ type: 'report', facts: { 'calls.ok': 2 } })
+    await settle()
+    expect(w.reports).toHaveLength(REPORT_BUCKET.capacity)
   })
 
   it('gives another declaration its own bucket', async () => {

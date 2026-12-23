@@ -11,7 +11,7 @@ const standards = standardsWith()
 const BOTH = [{ code: 'ETH_0_1', optional: true }, { code: 'WEB_FETCH_0_1', optional: true }, { code: 'IPFS_0_1', optional: true }]
 const agent = withUses<Integration>({ type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'index.html', panel: 'panel.html' }, ...BOTH)
 const payment = withUses<Integration>({ type: 'payment', id: 'pay', name: 'Pay', legs: ['swap:ETH>USDC'], entry: 'pay.html' } as Integration, ...BOTH)
-const rowsOf = (declaration: Integration) => [...groupRowsOf(declaration, plannedUses(declaration, standards), [], false, standards.view)].flatMap(([code, rows]) => rows.map((row) => ({ code, ...row })))
+const rowsOf = (declaration: Integration) => [...groupRowsOf(declaration, plannedUses(declaration, standards), [], standards.view)].flatMap(([code, rows]) => rows.map((row) => ({ code, ...row })))
 
 describe('an integration that would hold the wallet beside the web', () => {
   it('has a switch for every optional group of both when it is an AI agent', () => {

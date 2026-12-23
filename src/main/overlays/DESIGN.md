@@ -28,3 +28,16 @@ chrome turned hidden more often, not less, so a bar or a popup shown over a cove
 Playwright keeps every page visible, so a spec cannot see any of this; `test/window/e2e-chrome-shown.test.ts` launches the shell with
 no driver on the pages, for a cover alone, a question over one and a bar and a popup over both, and fails when the chrome page turns
 hidden at all.
+
+**An overlay is on screen once its page has drawn the show, never before.** `show` opens it (`isOpen` is true) and
+places its view, but the view joins the window when the page sends its height with `drawn`, which the kit does after each
+show: a card of the right size with its rows in it, and no empty one before. A view attached before its first page
+commits would also take the keyboard as it commits. A view that has drawn once shows at once from then on. A page that
+has drawn nothing for five seconds gets a new view, once, with the same show; the overlay stays open, since closing it
+would answer a question nobody saw.
+
+**A popup's page is built while the pointer rests on its button.** Starting a renderer and loading the page is nearly all
+of what opening a popup takes: 110 to 160 ms on a quiet computer, twice that on a busy one. The chrome asks for `prewarm`
+after the pointer has rested on a button for 60 ms, or when the keyboard reaches it
+([`popup-button.ts`](../../renderer/chrome/popup-button.ts)), so the page is there by the click. The other ways cost memory all the
+time: a hidden view kept for each popup is a renderer process each.

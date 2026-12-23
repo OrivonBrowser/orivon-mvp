@@ -50,7 +50,7 @@ function build (start: AgentMode) {
   const counts = createAgentCounts()
   const gate = createAgentGate({
     view: withThirdParties,
-    agentNamed: (principal) => principal === AGENT || principal === OTHER ? 'Helper' : undefined,
+    agentNamed: (principal) => principal === AGENT || principal === OTHER ? { name: 'Helper' } : undefined,
     asks: () => asks,
     now: () => 0,
     decode: (decoder, payload) => decodeFacts(decoder, payload),
@@ -425,7 +425,7 @@ describe('what no mode changes', () => {
     const { rig, gate } = (() => {
       const base = build('manual')
       const counts = createAgentCounts()
-      const alone = createAgentGate({ view: registry, agentNamed: (principal) => principal === AGENT ? 'Helper' : undefined, asks: () => ({ planCard: async (card) => { base.state.cards.push(card); return 'go' }, confirm: async (spec) => { base.state.sheets.push(spec); return 'confirm' } }), now: () => 0, decode: (decoder, payload) => decodeFacts(decoder, payload), counts })
+      const alone = createAgentGate({ view: registry, agentNamed: (principal) => principal === AGENT ? { name: 'Helper' } : undefined, asks: () => ({ planCard: async (card) => { base.state.cards.push(card); return 'go' }, confirm: async (spec) => { base.state.sheets.push(spec); return 'confirm' } }), now: () => 0, decode: (decoder, payload) => decodeFacts(decoder, payload), counts })
       return { rig: base, gate: alone }
     })()
     await gate.admit({ principal: AGENT, code: ADD.code, fn: ADD.fn, args: ADD.args, signal: never })

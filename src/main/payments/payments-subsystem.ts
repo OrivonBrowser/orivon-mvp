@@ -32,7 +32,7 @@ import type { SiteNonces } from '../wallet/site-nonces.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
 import { createGraces, LegError } from './executors/executor.js'
-import type { LegExecutor, LegState, Payer } from './executors/executor.js'
+import type { LegExecutor } from './executors/executor.js'
 import { createCryptoPort, followedStep, lineReads } from './executors/crypto-port.js'
 import type { MoneyFor } from './executors/crypto-port.js'
 import { adoptStep } from './executors/place-holds.js'
@@ -41,7 +41,7 @@ import { broadcastSignedOf } from '../wallet/broadcast-signed.js'
 import type { BroadcastSigned } from '../wallet/broadcast-signed.js'
 import { installedCryptosOf } from '../wallet/installed-cryptos.js'
 import { signedBytesOf } from '../wallet/signed-bytes.js'
-import { createLaterStep } from './executors/facilitator-step.js'
+import { createLaterStep, judgedSince } from './executors/facilitator-step.js'
 import type { PaymentPorts } from './executors/ports.js'
 import { createPlaceLedger } from './executors/place-ledger.js'
 import type { PlaceLedger } from './executors/place-ledger.js'
@@ -219,12 +219,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
         portsFor,
         send,
         next: async (origin, transaction, keep, details, signal) => ({ kind: 'spend', standard: 'BTC_0_1', ...await channel.nextOf(facilitatorId, origin, transaction, keep, details, signal) }),
-        // What the facilitator's `status` says now, for a step that is due: it may have been paid after all, or the coins may have come back another way.
-        recheck: async (state, _payer: Payer, signal) => {
-          const { step: _step, ...unsigned }: LegState = state
-          const found = await made.advance(unsigned, signal)
-          return found.phase === 'done' || found.phase === 'refunded' ? found : undefined
-        }
+        recheck: judgedSince(made)
       })
     }
     channelExecutors.set(facilitatorId, executor)
