@@ -118,7 +118,7 @@ times and `readFileSync` five, and threw before it rendered. This reverses the p
 
 The mechanism is the Worker's synchronous twin again, for `fs` only: the preload installs
 `Symbol.for('orivon.synchronous')` on the page's `orivon`, holding `stat`, `readFile`, `writeFile`,
-`mkdir`, `readdir`, `rm` and `rename`, and the shim's path-based `*Sync` calls run over it exactly as
+`mkdir`, `readdir`, `rmdir`, `utimes`, `rm` and `rename`, and the shim's path-based `*Sync` calls run over it exactly as
 they do in a Worker. The twin is a registered symbol, not part of the contract. Each call is one
 `{ op, args }` message on `SYNC_CONTROL_CHANNEL`, answered by the main process synchronously and never
 behind an `await`.
