@@ -252,21 +252,6 @@ describe('failoverBeacon, a server that has sent nothing', () => {
     expect(s.asked.slice(0, 2)).toEqual([atC, atB])
   })
 
-  it('gives an old finality update at the hedge\'s time when the other server was silent, and asks nobody twice', async () => {
-    const path = '/eth/v1/beacon/light_client/finality_update'
-    const updateA = `${A}${path}`
-    const updateB = `https://b.beacon/prefix${path}`
-    const old = { data: { signature_slot: '1', finality_branch: [] } }
-    const s = servers({ [atA]: silent, [updateA]: silent, [atB]: json(), [updateB]: json(200, old) })
-    const beacon = hedged(s.fetch)
-    await get(beacon)
-    s.asked.length = 0
-    const began = Date.now()
-    expect(await get(beacon, path)).toEqual(old)
-    expect(Date.now() - began).toBeLessThan(BOUND_MS)
-    expect(s.asked).toEqual([updateB, updateA])
-  })
-
   it('asks a server held back after the others', async () => {
     const s = servers({ [atA]: json(), [atB]: json() })
     await get(hedged(s.fetch, { heldBack: (server) => server === A }))

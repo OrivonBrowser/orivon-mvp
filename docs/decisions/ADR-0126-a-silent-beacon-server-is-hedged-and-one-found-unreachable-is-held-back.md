@@ -11,7 +11,7 @@
    bootstrap a checkpoint must have. None is hedged once it has begun to answer. One hedge at a time goes to a server, none to
    one that says it is asked too often, and once a server begins a good answer the others still silent are dropped.
 2. **Of servers all set aside, the one that failed most softly is asked first**: one asked too often, then the one silent
-   fewer times in a row. An old finality update in hand is returned without a second pass.
+   fewer times in a row.
 3. **A first server that gave nothing while another answered is remembered for an hour**, by its address and the time. A
    light client started in that hour asks it after the others and tries it once beside the sync.
 

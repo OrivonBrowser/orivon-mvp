@@ -263,8 +263,6 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
       const dropped = new AbortController()
       const self = { begun: false, outrun: () => { timeout.abort(new Outrun('another endpoint answered first')) }, drop: () => { dropped.abort() } }
       flying.set(endpoint, self)
-      // With a good answer in hand, one that was silent last time gets only the hedge's time to better it.
-      const wait = kind.silence !== undefined && last?.answer.ok === true && silences.has(endpoint) ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs
       let timer: ReturnType<typeof setTimeout>
       // Giving up pays when another endpoint can take its place, and when this is the one attempt still running of a pass of several, which cannot end while it waits. The others may end after its time is up, so it looks again until it ends itself.
       const giveUpIfItPays = (): void => {
@@ -273,7 +271,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         if (inTurn || started < order.length || (order.length > 1 && (running === 1 || kind.silence !== undefined))) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
-      timer = setTimeout(giveUpIfItPays, wait)
+      timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
       const heard = kind.silence === undefined
         ? undefined
         : (): void => {
@@ -382,9 +380,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     // The one condition under which an endpoint is sent the same request again, safe because nothing asks this fetch for more than reads of the chain. A request that must be sent once would have to be ruled out here, and kept from the hedge.
     // Where a server is limited, it is waited out below instead: a second pass would ask it again at once, and a silent one beside it would hold that wait back.
     const waits = (): boolean => kind.waitsOutRateLimits === true && limited.size > 0
-    // A beacon server's old finality update is still an answer: asking everyone once more would hold it back for a silent one.
-    const answered = kind.silence !== undefined && last?.answer.ok === true
-    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !waits() && !answered
+    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !waits()
     if (again) {
       await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
       callerSignal.throwIfAborted()
