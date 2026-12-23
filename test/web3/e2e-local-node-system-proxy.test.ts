@@ -93,7 +93,8 @@ describe.skipIf(!fetched || process.platform !== 'linux')('the IPFS node on a co
     const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port)
     desktop.off()
     const asked = byAddress(proxy).length
-    await launch(desktop.env, [`--proxy-server=127.0.0.1:${String(proxy.port)}`])
+    // Orivon opens its own names only where that proxy is told to leave them out.
+    await launch(desktop.env, [`--proxy-server=127.0.0.1:${String(proxy.port)}`, '--proxy-bypass-list=*.orivon'])
     await clickAddressBarRetrying(chrome, `ipfs://${CID}/`)
     expect(await waitFor(() => byAddress(proxy).length >= asked + 2, 120_000), 'the node asked the proxy for its peers').toBe(true)
     expect(await straySockets()).toEqual([])
