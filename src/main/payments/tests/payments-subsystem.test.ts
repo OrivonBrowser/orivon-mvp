@@ -8,7 +8,7 @@ import { ASK, BTC as BTC_ASSET, ETH as ETH_ASSET, hold, NOW as PLAN_NOW, pair, q
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { MAX_OWN_INDEXES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
 import { createWalletBalances } from '../../wallet/balances.js'
-import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
+import { lineOf, AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import { paymentsFreshBitcoin, paymentsSpendableAddresses } from '../../wallet/bitcoin-own-coins.js'
 import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { firstHoldingsAccount } from '../holdings.js'
@@ -312,7 +312,7 @@ describe('what the person holds for a payment, after a refund went to an address
 })
 
 describe('the nonces a site\'s transaction takes from the payments', () => {
-  const request = (signal: AbortSignal) => ({ chainId: 1, origin: SITE, address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', latest: async () => 4, signal, waiting: () => {} })
+  const request = (signal: AbortSignal) => ({ line: lineOf('eip155:1', '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'), origin: SITE, address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', latest: async () => 4, follow: { count: async () => 4, look: async () => 'none' as const }, signal, waiting: () => {} })
   const waits = async (work: Promise<unknown>): Promise<boolean> => await Promise.race([work.then(() => false, () => false), new Promise<boolean>((resolve) => { setTimeout(() => { resolve(true) }, 30) })])
 
   it('are held on the clock of the ledger they are taken from, so a second transaction waits for the first\'s sheet, and takes its nonce when the sheet ends, while a series is told at once', async () => {
@@ -328,8 +328,7 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
 
   it('last as long as they were asked to on the ledger\'s clock, whatever the wall clock reads: the wall clock leaping ends none, the monotonic one passing the bound ends them', async () => {
     const clocks = { wall: 1_800_000_000_000, mono: 5 }
-    const node = (async (_principal: string, _code: string, fn: string) => { if (fn === 'getTransactionCount') return 4; throw fail('unavailable', 'no') }) as never
-    const { services: made } = services({ now: () => clocks.wall, monotonic: () => clocks.mono, callInternal: () => node })
+    const { services: made } = services({ now: () => clocks.wall, monotonic: () => clocks.mono })
     const first = await made.siteNonces.claim(request(new AbortController().signal))
     const series = (): Promise<unknown> => made.siteNonces.claim({ ...request(new AbortController().signal), sendsLater: true })
     await expect(series()).rejects.toBeInstanceOf(AddressAwaitsAnswer)
@@ -360,16 +359,12 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
     expect((await second).nonce).toBe(4)
   })
 
-  it('ask the node, as the payments do and for the site, whether a block has the nonce of a transaction signed and not told over', async () => {
+  it('ask the chain the way the claim says, whether a block has the number of a transaction signed and not told over', async () => {
     const clocks = { count: 4 }
-    const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
-    const callInternal = (async (principal: string, code: string, fn: string, _args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
-      asked.push({ principal, code, fn, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
-      if (fn === 'getTransactionCount') return clocks.count
-      throw fail('unavailable', 'no')
-    }) as never
-    const { services: made } = services({ now: () => 1_800_000_000_000, monotonic: () => 5, callInternal: () => callInternal })
-    const first = await made.siteNonces.claim(request(new AbortController().signal))
+    let asked = 0
+    const follow = { count: async () => { asked += 1; return clocks.count }, look: async () => 'none' as const }
+    const { services: made } = services({ now: () => 1_800_000_000_000, monotonic: () => 5 })
+    const first = await made.siteNonces.claim({ ...request(new AbortController().signal), follow })
     first.signed()
     const waiting = new AbortController()
     const second = made.siteNonces.claim(request(waiting.signal))
@@ -380,8 +375,7 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
     const timed = made.siteNonces.claim({ ...request(new AbortController().signal), latest: async () => clocks.count })
     expect(await waits(timed)).toBe(false)
     expect((await timed).nonce).toBe(5)
-    expect(asked.length).toBeGreaterThan(0)
-    for (const call of asked) expect(call).toEqual({ principal: PAYMENTS_PRINCIPAL, code: 'ETH_NET_0_1_READONLY', fn: 'getTransactionCount', onBehalfOf: SITE })
+    expect(asked).toBeGreaterThan(0)
   })
 })
 

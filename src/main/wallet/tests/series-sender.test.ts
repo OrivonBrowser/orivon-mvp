@@ -11,7 +11,7 @@ const coded = (code: string): Error => Object.assign(new Error(code), { code })
 
 /** A door that only records how each send was told to have ended: the signed byte, and the outcome. */
 function recordingDoor () {
-  const told: Array<[string, number, SendOutcome]> = []
+  const told: Array<[string | undefined, number, SendOutcome]> = []
   const nonces: SiteNonces = {
     claim: async () => { throw new Error('the series is claimed by the wallet, not by the sender') },
     sent: (address, raw, outcome) => { told.push([address, raw[0] as number, outcome]) }
@@ -22,7 +22,7 @@ function recordingDoor () {
 interface Rig {
   readonly steps: SendStep[]
   readonly run: ReturnType<typeof createSeriesRun<SendStep>>
-  readonly told: Array<[string, number, SendOutcome]>
+  readonly told: Array<[string | undefined, number, SendOutcome]>
   readonly sleeps: number[]
   readonly abort: AbortController
   readonly advance: (ms: number) => void

@@ -1,8 +1,7 @@
 // Places in line on the one path: a site's own transaction, a series and a payment of the browser's own from one address never take the same number. The Ethereum Crypto says where a
 // transaction stands (`place`) and signs at the place core took (`about.place`), over the payments' own ledger.
 import { describe, expect, it } from 'vitest'
-import { fixtureCrypto } from '../../wallet/tests/one-path-support.js'
-import { newAsked, sendMany } from '../../wallet/tests/many-support.js'
+import { cryptoOver, newAsked, sendMany } from '../../wallet/tests/many-support.js'
 import { ETH_ADDRESS_0, MINED, walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import type { SeriesProgress } from '../../wallet/series-store.js'
@@ -40,12 +39,12 @@ async function world () {
       door.sent(address, raw, outcome)
     }
   }
-  const fixture = await walletFixture({ onePath: { clientFor: fixtureCrypto({}).clientFor }, nonces })
+  const fixture: Awaited<ReturnType<typeof walletFixture>> = await walletFixture({ onePath: { clientFor: () => cryptoOver(fixture, newAsked()) }, nonces })
   fixture.auto.answer = 'confirm'
   const base = fixture.reply.eth
   fixture.reply.eth = (fn, args) => fn === 'getTransactionCount' ? 7 : fn === 'getTransactionReceipt' ? MINED : base(fn, args)
   await fixture.call('ETH_0_1', 'getAddresses', [], { tab: fixture.newTab(1) })
-  const site = async (tab: number): Promise<unknown> => await fixture.call('ETH_0_1', 'signTransaction', [{ to: PAYEE, value: '0x1' }], { tab: fixture.newTab(tab) })
+  const site = async (tab: number): Promise<unknown> => await fixture.call('ETH_0_1', 'signTransaction', [{ to: PAYEE, value: '0x1', gas: 21_000 }], { tab: fixture.newTab(tab) })
   /** A payment of the browser's own: the ledger's turn held from reading the number until it is taken, as every executor holds it. */
   const payment = async (): Promise<void> => {
     await ledger.exclusive(KEY, async (floor) => {
@@ -74,11 +73,33 @@ describe('two transactions of one address never take the same place', () => {
     const w = await world()
     const steps = [{ to: PAYEE, value: '0x1', gas: 21_000 }, { to: PAYEE, value: '0x2', gas: 21_000 }]
     const series = async (): Promise<SeriesProgress> => await sendMany({ fixture: w.fixture, asked: newAsked() }, 'sendSeries', { chainId: 1, steps })
-    const done = await Promise.allSettled([series(), series(), w.site(4), w.payment()])
+    // The other three come once the person has answered for the first: before that they are told a request waits.
+    const first = series()
+    for (let turn = 0; turn < 500 && !w.fixture.logs.some((line) => line.includes(' started: ')); turn += 1) await new Promise((resolve) => setImmediate(resolve))
+    const done = await Promise.allSettled([first, series(), w.site(4), w.payment()])
     // One series at a time sends from an address: the second is refused before it asks for any number.
-    expect(done.filter((each) => each.status === 'rejected')).toHaveLength(1)
+    expect(done.map((each) => each.status)).toEqual(['fulfilled', 'rejected', 'fulfilled', 'fulfilled'])
     for (let turn = 0; turn < 200 && w.signed.length < 4; turn += 1) await new Promise((resolve) => setTimeout(resolve, 10))
     expect(w.signed).toHaveLength(4)
-    expect(new Set(w.signed).size).toBe(4)
+    expect([...w.signed].sort((a, b) => a - b)).toEqual([7, 8, 9, 10])
+  })
+})
+
+describe('a transaction the Crypto could not place', () => {
+  it('is never signed, though the Crypto can still prepare it', async () => {
+    const w = await world()
+    const counted = w.fixture.reply.eth
+    let reads = 0
+    // The first count is the one `place` makes; `prepare` reads its own after it.
+    w.fixture.reply.eth = (fn, args) => {
+      if (fn === 'getTransactionCount' && reads++ === 0) throw new Error('down')
+      return counted(fn, args)
+    }
+    w.fixture.operate.mockClear()
+    await expect(w.site(2)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.fixture.operate).not.toHaveBeenCalled()
+    expect(w.fixture.sheets).toHaveLength(0)
+    await w.site(3)
+    expect(w.signed).toEqual([7])
   })
 })

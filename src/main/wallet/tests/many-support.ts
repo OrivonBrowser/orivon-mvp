@@ -55,7 +55,7 @@ export function depsOf (fixture: WalletFixture, asked: Asked, parties: ServedPar
   const money = ethMoneyOver((fn, args) => fixture.reply.eth(fn, args), (reason) => { asked.struck.push(reason) })
   return {
     ...fixture.providerDeps,
-    cryptos: { ...fixture.providerDeps.cryptos, placesFor: () => money },
+    cryptos: { ...fixture.providerDeps.cryptos!, placesFor: () => money },
     partiesOf: () => parties,
     readStep,
     rate: async () => 'not rated'
