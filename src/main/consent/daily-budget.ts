@@ -6,7 +6,7 @@ import { MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT, defaultBudgetOfKind
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { QuestionAmount } from '../shell/question/question-rows.js'
 
-/** Who a budget is asked for: a Web3site, an integration (the AI agent that comes with the browser and one a site offers included), or an extension. */
+/** Who a budget is asked for: a Web3site, an integration (an AI agent included), or an extension. */
 export type BudgetHolder = 'site' | 'integration' | 'extension'
 
 /**

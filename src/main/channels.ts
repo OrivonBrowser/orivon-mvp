@@ -341,7 +341,7 @@ export const MARK_WATCH_CHANNEL = 'orivon-marks:watch'
 /** Main tells that watcher what to draw in each element, and when to pulse them. */
 export const MARK_FEED_CHANNEL = 'orivon-marks:feed'
 
-/** The one channel the built-in agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save the workspace as a folder. */
+/** The one channel an AI agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save files as a folder. */
 export const AGENT_PANEL_CHANNEL = 'orivon-agent-panel:message'
 
 /** The launch argument that names the address the agent's panel was opened at; its preload exposes `orivonAgentPanel` at that address only. */

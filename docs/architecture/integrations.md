@@ -550,6 +550,10 @@ whose calls stay with a provider the person ordered: reads of Bitcoin and Ethere
 profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
 it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
 names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
+No type but an AI agent uses a code that reaches keys, addresses or payments beside another that can send data out: an
+agent may, whoever made it, because the browser asks the person about what an agent does call by call, and the question that
+adds one says so ([ADR-TBD](../decisions/ADR-TBD-an-ai-agent-may-hold-the-wallet-beside-the-web.md)). An agent that declares a
+network of its own uses no code that reaches keys.
 A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
 verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
 

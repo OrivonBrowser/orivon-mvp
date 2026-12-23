@@ -34,7 +34,7 @@ export interface UseGroupRow {
  * The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. An installed integration is judged as its install is: the uses a reach
  * rule leaves off (together with the uses beside them) are no switch whatever the record holds, so the person can take such a group away and never give it. A declaration the rules refuse whole
  * (a rule about a use it cannot do without) has no use an install would offer: every one is refused for the switch, the optional uses beside the one the rule is about among them, and a use no rule is about reads as refused with its integration. A built-in
- * row came in through no install (the built-in agent's uses are the answer to its first question), so each of its uses is judged alone.
+ * row came in through no install, so each of its uses is judged alone.
  */
 export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], builtIn: boolean, view: ReachView): ReadonlyMap<string, readonly UseGroupRow[]> {
   const refusalsOf = (considered: readonly PlannedUse[]): ReturnType<typeof installReachRefusals> => installReachRefusals(declaration, considered, view)

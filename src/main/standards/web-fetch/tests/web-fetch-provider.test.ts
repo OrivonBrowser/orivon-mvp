@@ -392,7 +392,7 @@ describe('WEB_FETCH_0_1 answered for a site that asks for itself', () => {
       expect(kept.length, 'a refusal is not written').toBe(written)
     })
 
-    it('asks another site, an integration and the built-in agent as before', async () => {
+    it('asks another site, an integration and an AI agent as before', async () => {
       let caller = SITE
       const { web, questions, call, fetcher } = setup(() => ({ caller }), everyWebsite('https://pages.example'))
       web.serve('https://pages.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })

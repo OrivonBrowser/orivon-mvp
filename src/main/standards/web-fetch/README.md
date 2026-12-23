@@ -44,7 +44,7 @@ leaves from, which is the tunnel's exit while the browser is on one.
 cost is that a name that leads inside is asked about first and refused after: the question names a website that can never be read, and an Allow for it is kept
 until it is cleared.
 
-**A site can refuse every website it asks about.** The question a site draws for a website has a third answer, Refuse all, beside Allow and Not now (an integration's, and the agent that comes with the browser's, has two). It turns down
+**A site can refuse every website it asks about.** The question a site draws for a website has a third answer, Refuse all, beside Allow and Not now (an integration's has two). It turns down
 that website and every other the same site asks about, for the run: the lifetime of Not now, which is the browser's run, so nothing is written to the profile, the next run asks again, and a site's data, its reset settings and Clear browsing data
 forget it. A later read of a website the site has no kept answer for is `denied` before any question is drawn and before the name is looked up, and the questions the site has waiting are ended and refused without being shown (`createWebFetch`
 hands each question a signal it ends). A website the site was allowed before is still read: the answer being refused is a question, and the site's grant of the code is the broker's and is not touched. Another site, and an integration the site
