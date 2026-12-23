@@ -69,7 +69,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
 - **The default secure DNS tells Quad9 the names you open.** Orivon looks site names up at Quad9
   over HTTPS, so the network you are on no longer sees them, and Quad9 does. When Quad9 cannot be
   reached the lookup goes to this computer's own DNS, so a network that blocks Quad9 still loads
-  pages, and its owner sees the names again. Settings > Privacy picks another provider or turns it
+  pages, and its owner sees the names again. On a network with only IPv6 that translates IPv4
+  (NAT64), the default asks this computer's own DNS, and choosing Quad9 or Cloudflare alone opens
+  no IPv4-only site there. Settings > Privacy picks another provider or turns it
   off. Sites you send through a tunnel are never looked up here, and `.eth` names are resolved
   apart from it.
 - **No automatic port forwarding.** There is no UPnP, so behind NAT an app listening for peers is

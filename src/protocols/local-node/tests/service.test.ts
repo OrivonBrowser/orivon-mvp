@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -88,6 +88,19 @@ describe('startNode, for a second kind of node', () => {
     await expect(startNode(kind, config, { post })).rejects.toThrow(/through a tunnel/)
     expect(posted).toEqual([{ type: 'failed', stage: 'start', message: expect.stringMatching(/must run through a tunnel/) as string }])
     expect(record.watched).toEqual([])
+  })
+
+  it('gives a kind that takes them the system\'s extra roots, and takes an old file away when there are none', async () => {
+    const { kind } = secondKind()
+    const taking: NodeKind = { ...kind, extraRootsFile: 'extra-roots.pem' }
+    const config = configOf([{ name: 'second-node.js', bytes: 1, sha256: 'a'.repeat(64) }])
+    const written = join(config.dataDir, 'extra-roots.pem')
+    await mkdir(config.dataDir, { recursive: true })
+    // The component is not there, so the start fails after the file is written.
+    await expect(startNode(taking, config, { post, extraRoots: async () => ['ONE', 'TWO'] })).rejects.toThrow()
+    expect(await readFile(written, 'utf8')).toBe('ONE\nTWO\n')
+    await expect(startNode(taking, config, { post, extraRoots: async () => [] })).rejects.toThrow()
+    await expect(readFile(written, 'utf8')).rejects.toThrow('ENOENT')
   })
 
   it('refuses a file that is not the pinned one, whatever the kind', async () => {

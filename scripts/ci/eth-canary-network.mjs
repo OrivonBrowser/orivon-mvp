@@ -10,15 +10,20 @@
  *   node scripts/ci/eth-canary-network.mjs --table <folder>     one table from every job's rows.json
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { createSocket } from 'node:dgram'
-import { Resolver, lookup } from 'node:dns/promises'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { connect } from 'node:net'
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
-import { clockCommands, clockHeld, clockRestoreCommands, siteCell } from './eth-canary.mjs'
+import { blockAges, nameOf, table, verdict } from './eth-canary-network-table.mjs'
+import { startInspector } from './eth-canary-inspect.mjs'
+import { SLEEP_ROWS, sleeper, sleptAttempt } from './eth-canary-sleep.mjs'
+import { clockCommands, clockRestoreCommands } from './eth-canary.mjs'
+import { NAT64_PREFIX, OUTER_V6, deadDials, dualStack, hostsIn, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
+import { CONTROL_HOST, addressesOf, probe } from './eth-canary-probe.mjs'
+import { removeCgroup, sampleCgroup, setUpCgroup, standIn } from './eth-canary-weak.mjs'
+
+export { blockAges, nameOf, table, verdict }
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
 /** How long a row waits for its page to be whole on a slowed line; the spec's own wait is 120 s. */
@@ -33,7 +38,6 @@ const INNER = 'veth-ns'
 const OUTER_IP = '10.213.0.1'
 const INNER_IP = '10.213.0.2'
 const TABLE = 'ethnet'
-const CONTROL_HOST = 'github.com'
 const DOH_HOSTS = ['dns.quad9.net', 'cloudflare-dns.com', 'mozilla.cloudflare-dns.com', 'chrome.cloudflare-dns.com', 'one.one.one.one', 'dns.google']
 const DOH_IPS = ['9.9.9.9', '149.112.112.112', '1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4']
 const BEACON_1 = 'ethereum-beacon-api.publicnode.com'
@@ -41,17 +45,22 @@ const BEACON_2 = 'lodestar-mainnet.chainsafe.io'
 const CHECKPOINTS = [BEACON_1, BEACON_2, 'mainnet-checkpoint-sync.stakely.io']
 
 const SLOW_BEACON = 'the first beacon server\'s block is often too old, and nothing younger replaces it in time'
-const NARROW = 'the page is there to read, and its files are still arriving when the wait ends'
 
 /**
  * One row is one load. `block` is what the network refuses, `netem` how slow it is, `gone` a total loss that begins
  * when the page asks for its first file, `filtered` what a provider's own DNS answers some names with (eth-canary-filter.mjs),
- * `known` why a row is expected to fail today.
+ * `inspect` a program that inspects HTTPS with a root of its own, installed or not (eth-canary-inspect.mjs),
+ * `known` why a row is expected to fail today, `limit` a weaker computer and its use measured (eth-canary-weak.mjs),
+ * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs). `onDemand` rows measure, and run only when asked for.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
- *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, known?: string }>}
+ *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string,
+ *   limit?: { cpu?: number, memoryMb?: number, swapMb?: number, diskMBs?: number }, ipv6?: boolean,
+ *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number, awake?: boolean }, onDemand?: boolean }>}
  */
 export const ROWS = [
   { id: 'plain' },
+  { id: 'tls-inspection', inspect: 'trusted' },
+  { id: 'tls-inspection-untrusted', inspect: 'untrusted', known: 'a program answers in place of every server and the computer does not trust it: no page can open, and Orivon says why' },
   { id: 'drop-quad9', block: { drop: ['dns.quad9.net'] } },
   { id: 'drop-doh', block: { drop: DOH_HOSTS, ips: DOH_IPS } },
   { id: 'drop-chainsafe', block: { drop: [BEACON_2] } },
@@ -64,7 +73,7 @@ export const ROWS = [
   { id: 'reject-first-beacon', block: { reject: [BEACON_1] }, known: SLOW_BEACON },
   { id: 'outage-checkpoints-60s', block: { drop: CHECKPOINTS, liftAfterS: 60 } },
   { id: 'gone-5s', gone: 5 },
-  { id: 'gone-45s', gone: 45, known: 'files asked for while the network is gone are not all asked for again in time' },
+  { id: 'gone-45s', gone: 45 },
   { id: 'delay-300', netem: { delayMs: 300 } },
   { id: 'delay-600-loss-2', netem: { delayMs: 600, lossPct: 2 } },
   { id: 'filtered-dns', filtered: FILTERED },
@@ -72,25 +81,42 @@ export const ROWS = [
   { id: 'filtered-dns-quad9', filtered: FILTERED, block: { drop: ['dns.quad9.net'] } },
   { id: 'nxdomain-first-beacon', filtered: { [BEACON_1]: null }, block: { drop: ['dns.quad9.net'] }, known: SLOW_BEACON },
   { id: 'rate-1024', netem: { rateKbit: 1024 } },
-  { id: 'rate-512', netem: { rateKbit: 512 }, known: NARROW },
+  { id: 'rate-512', netem: { rateKbit: 512 } },
   { id: 'ahead-1h-quad9-chainsafe', clockSeconds: 3600, block: { drop: ['dns.quad9.net', BEACON_2] } },
   { id: 'behind-3m-first-beacon', clockSeconds: -180, block: { drop: [BEACON_1] }, known: SLOW_BEACON },
   { id: 'behind-2d-doh', clockSeconds: -2 * 86_400, block: { drop: DOH_HOSTS, ips: DOH_IPS } },
   { id: 'site-id', site: 'id.orivon.eth' },
   { id: 'site-virgil', site: 'virgil.eth' },
-  { id: 'site-swarm', site: 'swarm.eth', known: 'a first visit over Swarm takes longer than the wait' },
-  { id: 'site-evmnow', site: 'evmnow.eth', known: 'its files are on peers that are hard to reach' },
-  { id: 'site-olivida', site: 'olivida.eth', known: 'a gateway answers 404 for a block that is there, and is not asked again' }
+  { id: 'site-swarm', site: 'swarm.eth' },
+  { id: 'site-evmnow', site: 'evmnow.eth', known: 'the few hosts that have its files seldom answer' },
+  { id: 'site-olivida', site: 'olivida.eth', known: 'the few hosts that have its files seldom answer' },
+
+  // A weak computer. `measured` limits nothing: it is what the others are read against.
+  { id: 'measured', onDemand: true, limit: {} },
+  { id: 'cpu-1', onDemand: true, limit: { cpu: 1 } },
+  { id: 'cpu-half', onDemand: true, limit: { cpu: 0.5 } },
+  { id: 'mem-3g', onDemand: true, limit: { memoryMb: 3072, swapMb: 1024 } },
+  { id: 'weak-pc', limit: { cpu: 0.5, memoryMb: 3072, swapMb: 1024 } },
+  { id: 'disk-slow', onDemand: true, limit: { diskMBs: 30 } },
+
+  // Only IPv6, with DNS64 and NAT64.
+  { id: 'site-swarm-docs', onDemand: true, site: 'docs.swarm.eth' },
+  { id: 'ipv6-nat64', ipv6: true },
+  { id: 'ipv6-nat64-id', ipv6: true, site: 'id.orivon.eth' },
+  { id: 'ipv6-nat64-swarm-docs', ipv6: true, site: 'docs.swarm.eth' },
+
+  // The computer sleeps and wakes.
+  ...SLEEP_ROWS
 ]
 
 /**
  * The rows asked for, each `repeat` times: a repeated row is named `id.2`, `id.3`, so each keeps its own folder.
- * @param {string | undefined} list row ids, comma separated; every row without one, or for `all`
+ * @param {string | undefined} list row ids, comma separated; the nightly rows without one or for `all`
  * @param {number} [repeat]
  */
 export function chosenRows (list, repeat = 1) {
   const all = list === undefined || list.trim() === '' || list.trim() === 'all'
-  const named = (all ? ROWS.map((row) => row.id) : list.split(',')).map((name) => {
+  const named = (all ? ROWS.filter((row) => row.onDemand !== true).map((row) => row.id) : list.split(',')).map((name) => {
     const [id, run] = name.trim().split('.')
     const found = ROWS.find((row) => row.id === id)
     if (found === undefined) throw new Error(`no row ${id}: use ${ROWS.map((row) => row.id).join(', ')}`)
@@ -100,13 +126,12 @@ export function chosenRows (list, repeat = 1) {
   return Array.from({ length: repeat }, (_, again) => named.map((row) => ({ ...row, run: row.run + again }))).flat()
 }
 
-export const nameOf = ({ id, run }) => run === undefined || run === 1 ? id : `${id}.${run}`
-
-/** The matrix's jobs: at most `size` rows each, and never the same row twice in one, so its repeats meet different runners. */
+/** The matrix's jobs: at most `size` rows each, a long sleep alone, and never the same row twice in one, so its repeats meet different runners. */
 export function groupsOf (rows, size = ROWS_PER_JOB) {
   const groups = []
   for (const row of rows) {
-    const open = groups.find((group) => group.length < size && group.every((other) => other.id !== row.id))
+    const long = (other) => (other.sleep?.forS ?? 0) > 600
+    const open = long(row) ? undefined : groups.find((group) => group.length < size && group.every((other) => other.id !== row.id && !long(other)))
     if (open === undefined) groups.push([row])
     else open.push(row)
   }
@@ -150,79 +175,22 @@ export const readingFiles = (line) => line.includes('the page\'s files are being
 /** What a row's blocks did, from the probe run inside the namespace; `undefined` says they took. */
 export function notApplied (row, probe) {
   if (probe.control !== 'connected') return `${CONTROL_HOST} could not be reached from inside either (${probe.control})`
+  if (row.ipv6 === true && (probe.v4Literal !== 'ENETUNREACH' || !String(probe.synthesized).startsWith(NAT64_PREFIX))) return `not IPv6 only: an IPv4 address ${probe.v4Literal}, ipv4only.arpa ${probe.synthesized}`
   const through = (probe.blocked ?? []).filter(({ got, refused }) => got === 'connected' || (refused === true && got !== 'ECONNREFUSED'))
   if (through.length > 0) return `not blocked as asked: ${through.map(({ address, got }) => `${address} ${got}`).join(', ')}`
   if (row.block?.udp === true && (probe.udpOther !== 'no answer' || probe.udpResolver !== 'answered')) return `UDP: another server ${probe.udpOther}, the resolver ${probe.udpResolver}`
   const expected = row.filtered === undefined ? undefined : Object.values(row.filtered)[0] ?? 'ENOTFOUND'
   if (expected !== undefined && probe.filtered !== expected) return `the DNS filter did not answer: ${probe.filtered}`
+  if (row.inspect !== undefined && probe.inspected !== 'inspected') return `the connections were not inspected: ${probe.inspected}`
   const delay = row.netem?.delayMs
   if (delay !== undefined && probe.controlMs < delay * 0.8) return `a connection took ${probe.controlMs} ms, under the ${delay} ms added`
   return undefined
-}
-
-/** `opened`, `failed`, `not applied` or `broken` (the spec gave no result, or the clock moved). */
-export function verdict (outcome) {
-  if (outcome.notApplied !== undefined) return 'not applied'
-  if (outcome.error !== undefined || outcome.attempt === undefined || (outcome.clockOffByMs !== undefined && !clockHeld(outcome.clockOffByMs))) return 'broken'
-  return outcome.attempt.ok ? 'opened' : 'failed'
 }
 
 /** A job is red for a row that should open and did not, and for a row that could not be tried as asked. */
 export function rowRed (row, outcome) {
   const got = verdict(outcome)
   return got === 'not applied' || got === 'broken' || (got === 'failed' && row.known === undefined)
-}
-
-const cell = (text) => String(text).replaceAll('|', '\\|').replace(/\s+/g, ' ')
-const seconds = (ms) => ms === undefined ? 'never' : `${(ms / 1000).toFixed(1)} s`
-const megabytes = (bytes) => (bytes / 1_000_000).toFixed(2)
-
-/**
- * What the light client's own lines and Settings said of how old the blocks it was given were.
- * @param {{ log?: string[], state?: string }} [said]
- */
-export function blockAges ({ log = [], state } = {}) {
-  const refused = [...new Set(log.flatMap((line) => /newest block the servers gave is (\d+) seconds old/.exec(line)?.[1] ?? []))]
-  const produced = /produced ([^.]+)/.exec(state ?? '')?.[1]
-  return [refused.length === 0 ? undefined : `refused ${refused.length === 1 ? 'a block' : 'blocks'} ${refused.map((age) => `${age} s`).join(' and ')} old`, produced === undefined ? undefined : `head produced ${produced}`]
-    .filter((part) => part !== undefined).join('; ')
-}
-
-function cells (outcome) {
-  const attempt = outcome.attempt
-  if (attempt === undefined) return ['-', '-', '-']
-  const { files } = attempt
-  const size = files === undefined ? '-' : `${files.arrived}/${files.asked} files, ${megabytes(files.arrivedBytes)} of ${megabytes(files.neededBytes)} MB${files.unsized === 0 ? '' : ` and ${files.unsized} unsized`}${outcome.linkBytes === undefined ? '' : `; link carried ${megabytes(outcome.linkBytes)} MB`}`
-  return [seconds(attempt.steps?.readableMs), attempt.ok ? seconds(attempt.ms) : `not in ${(attempt.ms / 1000).toFixed(0)} s`, size]
-}
-
-export function table (entries) {
-  const lines = entries.map(({ id, run, site, known, outcome }) => {
-    const got = verdict(outcome)
-    const attempt = outcome.attempt
-    const notes = [
-      outcome.notApplied, outcome.error,
-      outcome.clockOffByMs === undefined || clockHeld(outcome.clockOffByMs) ? undefined : 'the clock did not stay as set',
-      known === undefined ? undefined : got === 'opened' ? `known to fail, and it opened this time: the mark stays until it opens repeatedly (${known})` : `known: ${known}`,
-      outcome.blocks,
-      got !== 'failed' ? undefined : `page: ${`${attempt.title}. ${attempt.words}`.slice(0, 200)}`,
-      got !== 'failed' || !attempt.files?.missing.length ? undefined : `missing: ${attempt.files.missing.slice(0, 6).join(' ')}`
-    ].filter((note) => note !== undefined && note !== '')
-    return `| ${nameOf({ id, run })} | ${site ?? 'vitalik.eth'} | ${got} | ${cells(outcome).join(' | ')} | ${cell(notes.join('; '))} |`
-  })
-  return `| Row | Site | Result | Readable | Whole | Page's files | Notes |\n|---|---|---|---|---|---|---|\n${lines.join('\n')}\n${repeats(entries)}`
-}
-
-/** How often each repeated row opened, with every time it took: what a before and after of two branches is read from. */
-function repeats (entries) {
-  const byRow = Map.groupBy(entries, (entry) => entry.id)
-  if ([...byRow.values()].every((runs) => runs.length < 2)) return ''
-  const lines = [...byRow].map(([id, runs]) => {
-    const opened = runs.filter(({ outcome }) => verdict(outcome) === 'opened').length
-    const times = (pick) => runs.map(({ outcome }) => pick(outcome)).join(', ')
-    return `| ${id} | ${opened}/${runs.length} | ${times((outcome) => cells(outcome)[0])} | ${times((outcome) => cells(outcome)[1])} |`
-  })
-  return `\n| Row | Opened | Readable | Whole |\n|---|---|---|---|\n${lines.join('\n')}\n`
 }
 
 // Everything below changes the computer.
@@ -235,32 +203,19 @@ function sh (command, { input, optional = false } = {}) {
 }
 const sudo = (command, options) => sh(['sudo', ...command], options)
 
-async function addressesOf (hosts) {
-  const found = new Set()
-  for (const host of hosts) {
-    const asked = [lookup(host, { all: true, family: 4 }).then((list) => list.map((entry) => entry.address))]
-    for (const server of ['9.9.9.9', '1.1.1.1', '8.8.8.8']) {
-      const resolver = new Resolver({ timeout: 3000, tries: 2 })
-      resolver.setServers([server])
-      asked.push(resolver.resolve4(host))
-    }
-    const answers = (await Promise.allSettled(asked)).flatMap((answer) => answer.status === 'fulfilled' ? answer.value : [])
-    if (answers.length === 0) throw new Error(`no address for ${host}`)
-    for (const address of answers) found.add(address)
-  }
-  return [...found]
-}
-
 function tearDown () {
   const pids = sudo(['ip', 'netns', 'pids', NS], { optional: true }).split(/\s+/).filter((pid) => pid !== '')
   if (pids.length > 0) sudo(['kill', '-9', ...pids], { optional: true })
   sudo(['ip', 'netns', 'del', NS], { optional: true })
   sudo(['ip', 'link', 'del', OUTER], { optional: true })
   sudo(['nft', 'delete', 'table', 'inet', TABLE], { optional: true })
+  tearDownIpv6({ sudo })
+  removeCgroup({ sudo })
 }
 
-function setUp (resolver) {
+function setUp (resolver, ipv6Pairs) {
   tearDown()
+  if (ipv6Pairs !== undefined) return setUpIpv6({ ns: NS, outer: OUTER, inner: INNER, upstream: resolver, pairs: ipv6Pairs, sudo })
   sudo(['ip', 'netns', 'add', NS])
   sudo(['ip', 'link', 'add', OUTER, 'type', 'veth', 'peer', 'name', INNER])
   sudo(['ip', 'link', 'set', INNER, 'netns', NS])
@@ -296,44 +251,9 @@ function slowDown (netem) {
 export const passedOn = (env) => Object.entries(env).filter(([name, value]) => value !== undefined && /^(PATH|HOME|CI|GITHUB_ACTIONS|TMPDIR|LANG|LC_.*|ORIVON_.*)$/.test(name)).map(([name, value]) => `${name}=${value}`)
 
 /** A command for `sudo` that runs inside the namespace as the runner's own user. */
-const inNamespace = (command, env = {}) => {
+const inNamespace = (command, env = {}, assignments = []) => {
   const { uid, gid } = userInfo()
-  return ['ip', 'netns', 'exec', NS, 'setpriv', `--reuid=${uid}`, `--regid=${gid}`, '--init-groups', 'env', ...passedOn({ ...process.env, ...env }), ...command]
-}
-
-function dial (address, port, timeoutMs) {
-  return new Promise((done) => {
-    const socket = connect({ host: address, port, family: 4 })
-    const end = (got) => { socket.destroy(); done(got) }
-    socket.setTimeout(timeoutMs, () => end('timed out'))
-    socket.once('connect', () => end('connected'))
-    socket.once('error', (error) => end(error.code ?? error.message))
-  })
-}
-
-/** A DNS question for `github.com` sent to `server` over UDP. */
-function askUdp (server) {
-  const question = Buffer.from('12340100000100000000000006676974687562' + '03636f6d0000010001', 'hex')
-  return new Promise((done) => {
-    const socket = createSocket('udp4')
-    const end = (got) => { clearTimeout(timer); socket.close(); done(got) }
-    const timer = setTimeout(() => end('no answer'), 4000)
-    socket.once('message', () => end('answered'))
-    socket.once('error', (error) => end(error.code ?? error.message))
-    socket.send(question, 53, server)
-  })
-}
-
-/** Run inside the namespace: what can be reached from there. */
-async function probe ({ drop, reject, udp, filtered, resolver, timeoutMs }) {
-  const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
-    .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
-  const started = performance.now()
-  const control = await dial(CONTROL_HOST, 443, 20_000)
-  const controlMs = Math.round(performance.now() - started)
-  const extra = udp ? { udpResolver: await askUdp(resolver), udpOther: await askUdp(resolver === '1.1.1.1' ? '9.9.9.9' : '1.1.1.1') } : {}
-  if (filtered) extra.filtered = await lookup(Object.keys(filtered)[0], { family: 4 }).then((found) => found.address, (error) => error.code)
-  return { blocked, control, controlMs, ...extra }
+  return ['ip', 'netns', 'exec', NS, 'setpriv', `--reuid=${uid}`, `--regid=${gid}`, '--init-groups', 'env', ...passedOn({ ...process.env, ...env }), ...assignments, ...command]
 }
 
 function probeInside (spec) {
@@ -344,12 +264,26 @@ function probeInside (spec) {
 /** Packets this row's rules dropped or refused so far. */
 const dropped = () => [...sudo(['nft', 'list', 'table', 'inet', TABLE], { optional: true }).matchAll(/counter packets (\d+)/g)].reduce((sum, match) => sum + Number(match[1]), 0)
 
+/** What a sleeping row is reached by. */
+const sleepNet = {
+  link: OUTER,
+  pids: () => sudo(['ip', 'netns', 'pids', NS]).split(/\s+/).filter((pid) => pid !== '').map(Number),
+  signal: (name, pids) => { if (pids.length > 0) sudo(['kill', `-${name}`, ...pids.map(String)], { optional: true }) },
+  connections: () => sudo(['conntrack', '-L', '-s', INNER_IP], { optional: true }),
+  rules: (commands) => sudo(['nft', '-f', '-'], { input: commands }),
+  down: () => sudo(['ip', 'netns', 'exec', NS, 'ip', 'link', 'set', INNER, 'down']),
+  up: () => {
+    sudo(['ip', 'netns', 'exec', NS, 'ip', 'link', 'set', INNER, 'up'])
+    sudo(['ip', 'netns', 'exec', NS, 'ip', 'route', 'replace', 'default', 'via', OUTER_IP])
+  }
+}
+
 const addRule = (rule) => sudo(['nft', 'add', 'rule', 'inet', TABLE, 'forward', ...rule.split(' ')])
 const flushRules = () => sudo(['nft', 'flush', 'chain', 'inet', TABLE, 'forward'])
 
 /** Runs the spec inside the namespace, calling `onLine` for every line it prints. */
-function runSpec (env, onLine) {
-  const child = spawn('sudo', inNamespace([process.execPath, 'scripts/run/run-headless.mjs', 'npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC], env), { stdio: ['ignore', 'pipe', 'pipe'] })
+function runSpec (env, onLine, assignments, timeoutMs) {
+  const child = spawn('sudo', inNamespace([process.execPath, 'scripts/run/run-headless.mjs', 'npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC], env, assignments), { stdio: ['ignore', 'pipe', 'pipe'] })
   for (const stream of [child.stdout, child.stderr]) {
     let rest = ''
     stream.setEncoding('utf8')
@@ -361,7 +295,7 @@ function runSpec (env, onLine) {
     })
   }
   return new Promise((done) => {
-    const timer = setTimeout(tearDown, ROW_TIMEOUT_MS)
+    const timer = setTimeout(tearDown, timeoutMs)
     child.once('close', (status) => { clearTimeout(timer); done(status) })
   })
 }
@@ -374,19 +308,23 @@ async function runRow (row, out) {
   const timers = []
   const startedAt = Date.now()
   let stopFilter = () => {}
+  let inspector
   const started = performance.now()
   const trueNow = () => startedAt + (performance.now() - started)
   const offBy = () => Math.round(Number(sh([process.execPath, '-p', 'Date.now()'])) - trueNow() - row.clockSeconds * 1000)
+  let sampler
   try {
     const resolver = upstreamResolver()
     const block = row.block ?? {}
     const drop = [...new Set([...await addressesOf(block.drop ?? []), ...(block.ips ?? [])])]
     const reject = await addressesOf(block.reject ?? [])
-    setUp(resolver)
+    const asked = ['src/main/verifier/endpoints.ts', 'src/protocols/ipfs-node/config.ts'].map((file) => readFileSync(file, 'utf8'))
+    setUp(resolver, row.ipv6 === true ? await dualStack([...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST], resolver) : undefined)
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
     if (row.filtered !== undefined) stopFilter = await startFilter({ names: row.filtered, upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)
-    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, resolver, timeoutMs: 4000 })
+    if (row.inspect !== undefined) inspector = await startInspector({ listen: OUTER_IP, link: OUTER, trusted: row.inspect === 'trusted', sudo, sh })
+    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
     outcome.probe = reached
     outcome.notApplied = notApplied(row, reached)
     if (outcome.notApplied !== undefined) return outcome
@@ -409,11 +347,31 @@ async function runRow (row, out) {
       ORIVON_VERIFIER_LOG: '1',
       ORIVON_IPFS_NODE_LOG: '1'
     }
-    if (row.netem !== undefined) env.ORIVON_ETH_LIVE_WATCH_MS = String(SLOW_WATCH_MS)
+    if (row.netem !== undefined || row.limit !== undefined || row.ipv6 === true) env.ORIVON_ETH_LIVE_WATCH_MS = String(SLOW_WATCH_MS)
     // An error page shown while the network is away is not what the person is left with.
-    const awayS = block.liftAfterS ?? row.gone
+    const awayS = block.liftAfterS ?? row.gone ?? row.sleep?.lateS
     if (awayS !== undefined) env.ORIVON_ETH_LIVE_ERROR_SETTLED_MS = String((awayS + 30) * 1000)
+    mkdirSync(folder, { recursive: true })
+    let asleep
+    if (row.sleep !== undefined) {
+      env.ORIVON_ETH_LIVE_SLEEP = JSON.stringify(row.sleep)
+      // A load the sleep interrupts is watched past it.
+      if (row.sleep.duringLoad === true) env.ORIVON_ETH_LIVE_WATCH_MS = String((row.sleep.forS + 120) * 1000)
+      // A network that is back late leaves the same time after it as any load has.
+      if (row.sleep.lateS !== undefined) env.ORIVON_ETH_LIVE_WATCH_MS = String((row.sleep.lateS + 120) * 1000)
+      env.ORIVON_ETH_LIVE_WAKE_FILE = join(folder, 'wake.json')
+      asleep = sleeper({ sleep: row.sleep, wakeFile: env.ORIVON_ETH_LIVE_WAKE_FILE, net: sleepNet })
+    }
+    const trace = row.ipv6 === true ? join(folder, 'connect.txt') : undefined
+    const assignments = []
+    if (row.limit !== undefined) setUpCgroup(row.limit, { sudo, sh })
+    if (row.limit !== undefined || trace !== undefined) assignments.push(standIn(join(folder, 'stand-in'), { cgroup: row.limit !== undefined, trace }))
+    if (row.limit !== undefined) sampler = sampleCgroup()
+    const lines = []
+    const specStarted = performance.now()
     await runSpec(env, (line) => {
+      lines.push(`${((performance.now() - specStarted) / 1000).toFixed(1)} ${line}`)
+      asleep?.onLine(line)
       // Counted from the browser's first line, not from the test runner's start.
       if (block.liftAfterS !== undefined && !lifting && line.includes('[main]')) {
         lifting = true
@@ -424,7 +382,12 @@ async function runRow (row, out) {
         for (const rule of goneRules()) addRule(rule)
         timers.push(setTimeout(() => { outcome.dropped = dropped(); flushRules() }, row.gone * 1000))
       }
-    })
+    }, assignments, ROW_TIMEOUT_MS + (row.sleep?.forS ?? 0) * 1000)
+    writeFileSync(join(folder, 'lines.log'), `${lines.join('\n')}\n`)
+    if (asleep !== undefined) {
+      outcome.notApplied = asleep.end()
+      asleep.said.dropped = dropped()
+    }
     if (row.gone !== undefined) {
       outcome.dropped ??= dropped()
       if (!gone) outcome.notApplied = 'the page asked for no file of its own, so the network never went'
@@ -432,8 +395,15 @@ async function runRow (row, out) {
     }
     if (block.liftAfterS !== undefined && (outcome.dropped ?? dropped()) === 0) outcome.notApplied = 'no packet met the outage'
     if (row.clockSeconds !== undefined) outcome.clockOffByMs.push(offBy())
+    if (trace !== undefined) outcome.deadDials = deadDials(readFileSync(trace, 'utf8'))
     const result = JSON.parse(readFileSync(join(folder, 'result.json'), 'utf8'))
-    outcome.attempt = result.sites[0]?.attempts[0]
+    if (sampler !== undefined) {
+      const { timeline, ...usage } = sampler.stop(new Map((result.processes ?? []).map(({ pid, name }) => [pid, name])))
+      writeFileSync(join(folder, 'cpu.json'), JSON.stringify({ ...usage, timeline }))
+      outcome.usage = usage
+    }
+    if (asleep === undefined) outcome.attempt = result.sites[0]?.attempts[0]
+    else ({ attempt: outcome.attempt, note: outcome.slept } = sleptAttempt(result, row.sleep, asleep.said))
     outcome.blocks = blockAges({ log: result.log, state: result.settings.at(-1)?.state })
     outcome.linkBytes = JSON.parse(sh(['ip', '-s', '-j', 'link', 'show', OUTER]))[0]?.stats64?.tx?.bytes
     if (outcome.attempt === undefined) outcome.error = 'the spec tried no site'
@@ -441,11 +411,13 @@ async function runRow (row, out) {
     outcome.error = error.message
   } finally {
     for (const timer of timers) clearTimeout(timer)
+    sampler?.stop()
     if (row.clockSeconds !== undefined) {
       const [file, args] = clockCommands('linux', trueNow()).at(-1)
       sh([file, ...args], { optional: true })
       for (const [restore, restoreArgs] of clockRestoreCommands('linux')) sh([restore, ...restoreArgs], { optional: true })
     }
+    inspector?.stop()
     stopFilter()
     tearDown()
   }

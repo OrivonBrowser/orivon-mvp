@@ -31,6 +31,7 @@ import type { TestKind } from './report-domain.js'
 import { SentStore } from './sent-reports.js'
 import { join } from 'node:path'
 import { deferUntilWebReady } from '../startup/web-ready.js'
+import { systemRoots } from '../../protocols/system-roots.js'
 
 function id32 (): string {
   return randomBytes(16).toString('hex')
@@ -113,7 +114,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key))
     },
-    ethNames: ethNamesReading(),
+    ethNames: { ...ethNamesReading(), extraRoots: systemRoots.count() },
     secureDns: { setting: String(services.settings.get('privacy.secureDns')), answering: secureDnsAnswering(), ...secureDnsHistory() },
     crashes: diagnostics()?.crashes() ?? [],
     startup: startupRecord()
@@ -145,6 +146,8 @@ function runTest (services: ShellServices, kind: TestKind, page: WebContents): v
 }
 
 export function reportDomainFor (services: ShellServices, ctx: SubsystemContext): InternalDomain {
+  // A report never waits for the store: it is read ahead, off this thread.
+  systemRoots.count()
   const service = diagnostics()
   const sent = new SentStore(join(app.getPath('userData'), 'diagnostics'))
   return reportDomain({

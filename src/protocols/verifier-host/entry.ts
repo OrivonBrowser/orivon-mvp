@@ -28,6 +28,7 @@ import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
 import { applyTestClockOffset } from './test-clock.js'
 import { waitForSlowConnects } from '../slow-connects.js'
+import { systemRoots } from '../system-roots.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 /** The code of the chunk check thread as a string; the main build replaces this name with it, and fails if it cannot. */
@@ -47,6 +48,8 @@ const resolveOutside = async (name: string): Promise<readonly string[]> => (awai
 
 function main (): void {
   waitForSlowConnects()
+  // For the connections made with Node's own sockets; `net`'s already trust these.
+  void systemRoots.trust()
   applyTestClockOffset()
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
   process.on('unhandledRejection', (reason) => { console.error('[verifier] unhandled rejection:', reason) })
