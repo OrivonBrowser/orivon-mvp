@@ -490,6 +490,8 @@ interface UdpSocket extends Handle {
 > The FOLDER shape, a `DirectoryHandle` (described in `src/contracts/handles.ts`'s own doc
 > comment, not repeated as a section here), reaches a page over nine `fs.dir*` control-channel
 > methods, with `fs.dirOpen` resolving files inside it through the same mechanism as `fs.open`.
+> Its `watch` travels as `fs.dirWatch`, and a page reads it by asking (`fs.watchNext`, a call that waits and uses none of
+> the app's running operations). A watch ends with its folder handle, the pick, the session and the page.
 > **Provisional:** its method set is not yet confirmed (A167 item 2, A195). A picked path is
 > confined to what was picked, persists across a restart, and is revocable from the settings
 > list; section Revocation's cascade covers both shapes.

@@ -12,6 +12,8 @@ import type { RateLimiter } from './token-bucket.js'
  * behind the control budget the dials it cancels drew on): no grant to consult, no new resource.
  */
 const HANDLE_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
+  // Waits for a change in a watched folder, however long, so it is no file call that takes a turn.
+  'fs.watchNext',
   'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'
 ])
 

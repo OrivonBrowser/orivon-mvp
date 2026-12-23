@@ -1,8 +1,8 @@
 // Which sites have JavaScript, images or sound switched off, and the response
 // header that switches scripts off. A page's setting is its top-level site's:
-// a frame from another site follows the page it sits in. A registered app is
-// never touched (its own policy and grants are its contract), and only
-// `http(s)` pages have a setting at all. Pure: no `electron` import.
+// a frame from another site follows the page it sits in. An app follows what the
+// person blocked, and opens pop-ups with no click unless its own site is set to
+// Block. Only `http(s)` pages have a setting at all. Pure: no `electron` import.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { ruleAddress } from './effective-page.js'
 import type { SiteDecision, SiteSettingsStore } from './site-settings-store.js'
@@ -13,13 +13,13 @@ export interface ContentRulesDeps {
   readonly store: Pick<SiteSettingsStore, 'get'>
   /** What a site gets when it has no answer of its own. */
   readonly defaultFor: (kind: ContentKind) => SiteDecision
-  /** A registered app's origin: it holds grants or is served from the cache. */
+  /** An origin holding grants. */
   readonly isApp: (origin: string) => boolean
 }
 
 export interface ContentRules {
   /**
-   * The site's effective answer for `kind` on the page at `topUrl`, or undefined when the page has no setting (not `http(s)`, or an app).
+   * The site's effective answer for `kind` on the page at `topUrl`, or undefined when the page has no setting (not `http(s)`).
    * With `openerUrl`, a blank or `blob:` document takes the site of the document that opened it, and one whose site cannot be told gets the kind's default.
    */
   valueFor: (kind: ContentKind, topUrl: string | undefined, openerUrl?: () => string | undefined) => SiteDecision | undefined
@@ -36,8 +36,11 @@ export function createContentRules (deps: ContentRulesDeps): ContentRules {
     if (address === undefined) return undefined
     if (address === 'unknown') return deps.defaultFor(kind)
     const origin = originFromUrl(address)
-    if (origin === null || deps.isApp(origin)) return undefined
-    return deps.store.get(origin, kind) ?? deps.defaultFor(kind)
+    if (origin === null) return undefined
+    const stored = deps.store.get(origin, kind)
+    // The default for pop-ups, "only after a click", is not a block: it does not take from an app what it may do.
+    if (kind === 'popups' && deps.isApp(origin)) return stored ?? 'allow'
+    return stored ?? deps.defaultFor(kind)
   }
   return {
     valueFor,

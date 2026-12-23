@@ -32,9 +32,11 @@ import { createGrantsChangeEmitter } from './grants/grant-events.js'
 import { filePoolFrom } from './handles/file-pool.js'
 import { resourceAllowance } from './policy/resource-pattern.js'
 import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
+import { canonical } from './canonical-origin.js'
 import { isolationKeyFromUrl } from './policy/origin.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
+import { patternSetFromCapabilities } from './policy/manifest-patterns.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
 import { createIdCapability } from './capabilities/id.js'
@@ -83,24 +85,6 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   const pinnedManifests = new Map<string, Manifest>()
   function registeredManifest (key: string): Manifest | undefined {
     return ledger.manifestFor(key) ?? pinnedManifests.get(key)
-  }
-
-  /**
-   * The isolation key, through the one definition of it (policy/origin.ts) --
-   * mirrors HandleTable's own private `#key()` exactly, because this
-   * ledger's map is a SEPARATE table keyed on the same string and has to
-   * agree with it. `https://app.example:443` and `https://app.example` must
-   * land on one grant record, not two with half the capabilities each.
-   *
-   * Reported as 'internal', matching errors.ts: this is a broker fault --
-   * every caller is expected to have already derived a real origin via
-   * `callerKeyFromSenderFrame` (T3) before reaching here -- never an app-visible
-   * denial.
-   */
-  function canonical (origin: string): string {
-    const key = isolationKeyFromUrl(origin)
-    if (key === null) throw fail('internal', 'broker method called with a string that is not an origin')
-    return key
   }
 
   // orivon.net's three entry points. Lifted to ./capabilities/net.ts once
@@ -215,6 +199,14 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   }
 
   const heldSync = (origin: string, capability: CapabilityKind): boolean => grantedPatternsSync(origin, capability) !== undefined
+
+  function declaresSync (origin: string, capability: CapabilityKind): boolean {
+    const key = isolationKeyFromUrl(origin)
+    if (key === null) return false
+    const manifest = registeredManifest(key)
+    // Not registered yet: the disk keeps no manifest, so an app on record is left to its grant, never asked as a website.
+    return heldSync(origin, capability) || (manifest === undefined ? ledger.hasPersistedRecord(key) : patternSetFromCapabilities(manifest.capabilities)[capability] !== undefined)
+  }
 
   /** A200: `Broker.app.socketAllowanceSync`, ./socket-usage.ts's `socketAllowanceOf`. */
   function socketAllowanceSync (origin: string): number {
@@ -472,7 +464,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
     net,
     id,
     web,

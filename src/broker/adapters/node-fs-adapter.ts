@@ -30,6 +30,7 @@ import { Readable, Writable } from 'node:stream'
 import { dirname, join } from 'node:path'
 import type { BrokerFs, BrokerFsSync, FileTimes, OpenedFile, RawDirEntry } from '../broker-contracts.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
+import { createFolderWatcher } from './folder-watcher.js'
 import { appDataRoot, originHash } from '../grants/origin-hash.js'
 import { readDescriptorLimit } from './descriptor-limit.js'
 
@@ -330,6 +331,7 @@ export function nodeFs (userDataPath: string): BrokerFs {
     },
     dataRoot: () => userDataPath,
     realpathSync,
+    watcher: createFolderWatcher(),
     // NEITHER readFile NOR writeFile CATCHES. capabilities/fs.ts's `mapIoError`
     // is the one place an errno becomes an OrivonError; a catch here that
     // produced one instead would BYPASS that mapping, forwarding the

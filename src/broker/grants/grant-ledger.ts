@@ -352,6 +352,11 @@ export class GrantLedger {
    * the point -- the withdrawn first attempt made restored grants live and
    * checked them against a disk manifest, so both halves came off disk.
    */
+  /** Whether the disk holds a record of `origin` as an app, whatever it still grants. */
+  hasPersistedRecord (origin: string): boolean {
+    return this.#storage?.readPersistedApp(origin) !== undefined
+  }
+
   persistedApps (): readonly PersistedApp[] {
     if (this.#storage === undefined) return []
     const apps: PersistedApp[] = []

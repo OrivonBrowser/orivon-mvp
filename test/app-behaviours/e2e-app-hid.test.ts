@@ -1,6 +1,6 @@
-// WebHID for an app and for a website (ADR-0068), with no device attached: what is refused, and what opens a
-// chooser. An app without a `devices.hid` grant sees nothing and gets no chooser; an app with one gets Orivon's
-// chooser, never Electron's pick of the first device; a website gets the chooser unless its setting is Block. The
+// WebHID for an app and for a website (ADR-0068), with no device attached: what opens a chooser and
+// what is listed. An app that declares `devices.hid` gets Orivon's chooser, never Electron's pick of the first device;
+// one that does not, like a website, gets the chooser unless the person's setting is Block. The
 // specs that need a device are in e2e-app-hid-device.test.ts.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-hid.test.ts
@@ -31,18 +31,19 @@ afterAll(async () => {
 
 const GENERIC_VENDOR = { capability: 'devices.hid', patterns: ['vendor=1209'] }
 
-it('[app:app-hid-undeclared-is-refused] an app that holds no devices.hid grant sees no device and gets no chooser', async () => {
+it('[app:app-hid-undeclared-is-a-websites] an app that does not declare devices.hid chooses a device as a website does, and sees none it has not chosen', async () => {
   const { app, chrome } = await launchShell()
   try {
     await runPhase('undeclared app hid', async (check) => {
       await grantApp(app, undeclared.origin, appManifest('hid-undeclared', { fs: { quotaBytes: 1024 } }), [{ capability: 'fs', patterns: [] }])
       const view = await visit(app, chrome, `${undeclared.origin}/`)
-      check('[app:app-hid-undeclared-is-refused] getDevices lists nothing', (await listedDevices(view)).length === 0)
+      check('[app:app-hid-undeclared-is-a-websites] getDevices lists nothing', (await listedDevices(view)).length === 0)
       await clickRequest(view)
+      const sheet = await waitChooser(app)
+      check('[app:app-hid-undeclared-is-a-websites] the chooser names the page', (await sheet.locator('.origin').innerText()).includes('127.0.0.1'))
+      await cancelChooser(sheet)
       const result = await requestResult(view)
-      check('[app:app-hid-undeclared-is-refused] requestDevice settles without a device', result === 'devices:' || result.startsWith('ERR:'), result)
-      await delay(1_000)
-      check('[app:app-hid-undeclared-is-refused] no chooser was shown', !await chooserShown(app))
+      check('[app:app-hid-undeclared-is-a-websites] Cancel resolves requestDevice with no device', result === 'devices:', result)
     })
   } finally {
     await closeElectron(app)

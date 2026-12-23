@@ -13,7 +13,7 @@
 | `ask-site.ts` | `askSite(kinds, tab)`: the question under the address bar, through the tab slots; the ask held in main by a random id. `createOfferRestart` is the offer to start Orivon again that follows a grant which turned the graphics mode on, held the same way through one helper (a tab holds at most one) |
 | `site-prompt-overlay.ts`, `site-prompt-text.ts` | the `site-prompt` overlay (the question, the offer to restart, and the review bubble under the chip) and the words it shows |
 | `webgpu-ask.ts`, `webgpu-ask-ipc.ts` | the question a website's page for WebGPU is asked: the decision (pure) and the IPC channel the page's preload (`../../preload/webgpu-ask.ts`) asks it on |
-| `site-settings-controller.ts` | pure: the one door the site-info popup and the Settings page read and change answers through, over the per-site store and the notifications store; only available kinds, never an app's origin |
+| `site-settings-controller.ts` | pure: the one door the site-info popup and the Settings page read and change answers through, over the per-site store and the notifications store; only available kinds ([apps](./DESIGN.md)) |
 | `site-permissions-view.ts` | pure: what the popup lists for its one site, and the two things it may do |
 | `sites-domain.ts` | the Settings page's `sites` domain: the defaults, the sites with an answer, one site's rows, a change, a reset |
 | `site-settings-runner.ts` | builds the controller over the services; one per process |
@@ -55,7 +55,7 @@ answer. It notes the allowance on the page's record so the chip can show it, but
 **A page's own `permissions.query` reads `prompt` where a request would ask.** Electron answers the Permissions API from the
 check handler, which can only say true or false, so an undecided kind would read `denied` and a page that checks before it
 asks would never ask. The engine's `query` gives the state from the decision a request takes: `granted` for a stored allow,
-`denied` for a stored block, a default of block, a question the page closed on this load, a registered app, and a location
+`denied` for a stored block, a default of block, a question the page closed on this load, and a location
 allow (the page is told no whatever is stored), `prompt` otherwise, and it reads, never asks, stores or notes. Where a tab is
 shown is not a decision, so a tab out of sight still reads `prompt`. The names are `electron-names.ts`'s `queryKindOf`;
 notifications are not among them, because their answers are kept in `sessions/site-notifications.ts`. The page-side half is
@@ -83,15 +83,14 @@ either store reaches the Settings page as `sites.changed`.
 setting for the kind decides again. The choice that says what the default already says is offered only while it is what is
 stored, so a select never lists two ways to say the same thing.
 
-**An app's origin has no row.** An origin that holds grants is bounded by them; an installed app that holds none is a website here, asked and listed as any site is. The controller lists
-no row for an origin that holds grants and refuses to write one, so a stored answer for an origin that later became an app is never shown as if it counted.
+**An app is asked and listed as a website is**, but for a kind its manifest declares ([`DESIGN.md`](./DESIGN.md)).
 
 **A pop-up is blocked unless the person's own input opened it.** `HandlerDetails` reports no user gesture, so
 `popup-policy.ts` uses the person's input instead: a mouse press, touch or key press in the opener's tab within five
 seconds (Chromium's own transient-activation lifetime, so a sign-in popup opened after a short network call still
 opens) lets one window through; a second needs a new input. Input a script synthesises with `dispatchEvent` never
-reaches the browser process, so it counts for nothing. A registered app, a shell page and an
-extension are outside the rule. A tab still at a blank or `blob:` address (a popup its opener's script drives) is judged by the site that opened it, in the pop-up blocker, the automatic-download asker and the per-site sound mute alike (`effective-page.ts`); one whose opener cannot be read gets the kind's default, and an automatic download from such a page is refused unasked unless its site allowed it, since there is no page to ask about.
+reaches the browser process, so it counts for nothing. A shell page and an
+extension are outside the rule, and an app unless its site is set to Block. A tab still at a blank or `blob:` address (a popup its opener's script drives) is judged by the site that opened it, in the pop-up blocker, the automatic-download asker and the per-site sound mute alike (`effective-page.ts`); one whose opener cannot be read gets the kind's default, and an automatic download from such a page is refused unasked unless its site allowed it, since there is no page to ask about.
 
 **JavaScript is switched off with a response header, not a view setting.** `webPreferences.javascript` is fixed when a
 view is created and a tab outlives its site, so `install-content-settings.ts` adds a second `Content-Security-Policy:
@@ -101,7 +100,7 @@ applies to a response served from the HTTP cache too. A page a service worker an
 the header, so a site's service workers are taken off when its JavaScript is blocked (every site's, when blocking
 becomes the default): its next page comes from the network, and with scripts blocked no worker registers again.
 Images are cancelled at the request. Both settings are the top-level site's and take effect on the
-next load, in the default session only: a tab in a partition an app runs in on its own is never touched.
+next load, in the default, tunnel and app sessions.
 
 **A site's sound is composed with the tab's mute, never replaced by it.** `mutedFor` in `signals/audio.ts` is the tab's
 mute or the site's setting; the tab menu and the speaker badge change the first only. The tab's badge reports a

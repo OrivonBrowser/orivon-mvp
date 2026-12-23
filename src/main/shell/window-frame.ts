@@ -79,7 +79,7 @@ export function defaultWindowSize (bounds: { width: number, height: number }): {
 
 /** `dirname`: the calling module's own `import.meta.dirname`, from which a run
  * from source finds the repo's build/icon-source.png (out/main -> ../../build). */
-export function createWindowFrame (dirname: string, place: Placement = {}, isPrivate = false, kiosk = false): WindowFrame {
+export function createWindowFrame (dirname: string, place: Placement = {}, isPrivate = false, kiosk = false, smallest = { width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT }): WindowFrame {
   const overlay = (): { color: string, symbolColor: string } => isPrivate
     ? (nativeTheme.shouldUseDarkColors ? OVERLAY_PRIVATE_DARK : OVERLAY_PRIVATE_LIGHT)
     : (nativeTheme.shouldUseDarkColors ? OVERLAY_DARK : OVERLAY_LIGHT)
@@ -123,8 +123,8 @@ export function createWindowFrame (dirname: string, place: Placement = {}, isPri
     // What a task switcher and a window list call it; left unset, it is the app name ("orivon").
     title: app.isPackaged ? 'Orivon Browser' : 'Orivon (source)',
     show: false,
-    minWidth: MIN_WINDOW_WIDTH,
-    minHeight: MIN_WINDOW_HEIGHT,
+    minWidth: smallest.width,
+    minHeight: smallest.height,
     kiosk,
     icon: iconPath,
     backgroundColor: background(),

@@ -3,12 +3,13 @@
 
 /**
  * Every file call that shows no dialog: those that name a path, on the app's own files (`fs.*`) or inside a picked
- * folder (`fs.dir*`), and those on an open file handle. `fs.userSelected` is not one: it shows a dialog.
+ * folder (`fs.dir*`), and those on an open file handle. `fs.userSelected` is not one: it shows a dialog. Nor is
+ * `fs.watchNext`: it waits for a change, however long, and would hold a turn all that time.
  */
 export const FILE_CALL_METHODS: ReadonlySet<string> = new Set([
   'fs.readFile', 'fs.writeFile', 'fs.mkdir', 'fs.readdir', 'fs.stat', 'fs.rm', 'fs.rename', 'fs.open',
   'fs.rmdir', 'fs.utimes', 'fs.chmod', 'fs.dirRmdir',
-  'fs.dirReaddir', 'fs.dirStat', 'fs.dirMkdir', 'fs.dirRm', 'fs.dirRename', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirOpen',
+  'fs.dirReaddir', 'fs.dirStat', 'fs.dirMkdir', 'fs.dirRm', 'fs.dirRename', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirOpen', 'fs.dirWatch',
   'fs.read', 'fs.write', 'fs.fstat', 'fs.truncate', 'fs.sync', 'fs.close'
 ])
 

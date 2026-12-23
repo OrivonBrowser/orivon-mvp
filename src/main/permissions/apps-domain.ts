@@ -8,6 +8,7 @@ import { isCapabilityKind } from '../../broker/policy/request-grant.js'
 import type { DeviceRows } from '../devices/hid-rows.js'
 import type { RouteState } from '../route/route-hub.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
+import type { SiteSettingsController } from '../site-settings/site-settings-controller.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { PermissionsController } from './permissions.js'
 import type { AppSwitches } from './app-switches.js'
@@ -49,6 +50,8 @@ export interface AppsDeps {
   readonly userDataPath: string
   /** The USB devices the person approved for each app (ADR-0068). */
   readonly devices: Pick<DeviceRows, 'rows' | 'forget'>
+  /** What the person answered each app for a website's permissions (ADR-0133): listed on its card, beside its own. */
+  readonly answers?: Pick<SiteSettingsController, 'rowsFor' | 'set'>
   /** The kinds of link each app was chosen to open (d-0596). */
   readonly links: Pick<SchemeChoices, 'schemesOf' | 'get' | 'forget'>
   readonly identity: () => Promise<'keychain' | 'session-only' | 'not-started'>
@@ -92,7 +95,7 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
           // An app that holds nothing and remembers a refusal is on the card list too, though the grant list leaves it out.
           const idle = await deps.switches.idleApps(new Set(listed.map((app) => app.origin)))
           const apps = [...listed, ...idle.map(({ origin, appName }) => ({ origin, appName, rows: [], pickedPathRows: [] }))]
-          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, capabilityRows: await deps.switches.rowsFor(app.origin), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: { state: deps.routes.stateOf(app.origin), via: deps.routes.kindOf(app.origin), blocked: blockedKinds(deps.routes, app.origin), unreadable: deps.routes.unreadable() }, storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
+          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, capabilityRows: await deps.switches.rowsFor(app.origin), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), siteRows: deps.answers?.rowsFor(app.origin).filter((row) => row.value !== 'default').map(({ kind, label, value }) => ({ kind, label, value })) ?? [], route: { state: deps.routes.stateOf(app.origin), via: deps.routes.kindOf(app.origin), blocked: blockedKinds(deps.routes, app.origin), unreadable: deps.routes.unreadable() }, storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
           return { apps: withStorage, identity: await deps.identity() }
         }
         case 'setCapability': {
@@ -115,6 +118,11 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
           const origin = originOf(request.origin)
           if (origin === null || typeof request.key !== 'string' || request.key === '') return { ok: false }
           return { ok: deps.devices.forget(origin, request.key) }
+        }
+        case 'forgetAnswer': {
+          const origin = originOf(request.origin)
+          if (origin === null) return { ok: false }
+          return { ok: deps.answers?.set(origin, request.kind, 'default') === true }
         }
         case 'forgetLink': {
           const origin = originOf(request.origin)

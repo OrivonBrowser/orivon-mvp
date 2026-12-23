@@ -13,7 +13,7 @@ function setup (options: { patterns?: readonly string[], approved?: string[], bl
   const requestAsk = vi.fn()
   const gate = createHidGate({
     approvals: { has: (origin, key) => approved.has(origin) && keys.has(key) },
-    isApp: (origin) => origin === APP,
+    declaresHid: (origin) => origin === APP,
     appPatterns: (origin) => origin === APP ? options.patterns : undefined,
     siteBlocked: () => options.blocked === true,
     requestAsk
@@ -92,5 +92,16 @@ describe('chooserDevices', () => {
 
   it('offers an empty list for an app whose devices are not connected', () => {
     expect(setup({ patterns: ['vendor=2c97'] }).gate.chooserDevices(APP, [OTHER])).toEqual([])
+  })
+})
+
+describe('the person\'s block', () => {
+  it('wins over an app\'s grant: no chooser, no approved device, and no question', () => {
+    const { gate, approve, requestAsk } = setup({ patterns: ['vendor=2c97'], approved: [APP], blocked: true })
+    approve(NANO)
+    expect(gate.mayUse(APP)).toBe(false)
+    expect(gate.chooserDevices(APP, [NANO])).toBeNull()
+    expect(gate.devicePermission(APP, NANO)).toBe(false)
+    expect(requestAsk).not.toHaveBeenCalled()
   })
 })

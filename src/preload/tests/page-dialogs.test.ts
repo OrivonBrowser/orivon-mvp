@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
 }))
 
 const { installPageDialogs } = await import('../page-dialogs.js')
-const { PAGE_DIALOG_CHANNEL } = await import('../../main/channels.js')
+const { PAGE_DIALOG_CHANNEL, PAGE_PRINT_CHANNEL } = await import('../../main/channels.js')
 
 interface Install { func: (askMain: (message: string, defaultText: string) => unknown) => void, args: [(message: string, defaultText: string) => unknown] }
 const installed = (): Install => bridge.executeInMainWorld.mock.calls[0]?.[0] as Install
@@ -165,5 +165,36 @@ describe('the page-prompt wrapper', () => {
     func(ask)
     expect(() => native['prompt']?.({ toString: () => { throw new Error('no') } })).not.toThrow()
     expect(ask).toHaveBeenCalledWith('', '')
+  })
+})
+
+describe('the print wrapper', () => {
+  /** Installs the wrapper over a page whose own print counts its calls. */
+  function page (reply: () => unknown): { print: () => void, printed: () => number } {
+    const native = vi.fn()
+    const fake: Record<string, unknown> = { origin: 'https://page.example', print: native, prompt: () => null }
+    vi.stubGlobal('window', fake)
+    vi.stubGlobal('document', { visibilityState: 'visible' })
+    bridge.sendSync.mockImplementation(reply)
+    installPageDialogs()
+    const { func, args } = bridge.executeInMainWorld.mock.calls[0]?.[0] as { func: (...args: unknown[]) => void, args: unknown[] }
+    func(...args)
+    return { print: fake['print'] as () => void, printed: () => native.mock.calls.length }
+  }
+
+  it('asks main on the print channel, and does not print when main says no', () => {
+    const { print, printed } = page(() => false)
+    print()
+    expect(bridge.sendSync).toHaveBeenCalledWith(PAGE_PRINT_CHANNEL)
+    expect(printed()).toBe(0)
+  })
+
+  it('prints when main says yes, or answers nothing', () => {
+    for (const reply of [() => true, () => undefined, () => { throw new Error('no channel') }]) {
+      bridge.executeInMainWorld.mockReset()
+      const { print, printed } = page(reply)
+      print()
+      expect(printed()).toBe(1)
+    }
   })
 })

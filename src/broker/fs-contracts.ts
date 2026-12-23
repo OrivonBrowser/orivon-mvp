@@ -82,6 +82,8 @@ export interface BrokerFs {
   rootFor(origin: string): string
   /** `confinePath`'s `realpath` parameter (policy/paths.ts). Synchronous, matching node:fs's `realpathSync`. */
   realpathSync(path: string): string
+  /** Absent: `DirectoryHandle.watch` is refused. */
+  readonly watcher?: FolderWatcher
   readFile(path: string): Promise<Uint8Array>
   writeFile(path: string, data: Uint8Array): Promise<void>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
@@ -137,6 +139,27 @@ export interface BrokerFs {
 }
 
 /** `BrokerFs`'s blocking twins -- see its `sync` member. */
+/** A system watch on one folder. */
+export interface SystemWatch { close(): void }
+
+export interface SystemWatchRequest {
+  /** The folder to watch: absolute, with no link on the way to it. */
+  readonly folder: string
+  readonly recursive: boolean
+  /** One `take` for each system watch made, one `give` for each let go; `take` false means there is none left. */
+  readonly budget: { take(): boolean, give(): void }
+  /** `path` is inside `folder`, with `/` between names; `'.'` is the folder itself. */
+  readonly onChange: (kind: 'entry' | 'content' | 'missed', path: string) => void
+  /** The watch closed itself: the folder went away, or folders made in it passed the budget. */
+  readonly onEnd: (reason: 'gone' | 'limit') => void
+}
+
+export interface FolderWatcher {
+  /** How many system watches the whole browser may hold. */
+  supply(): number
+  watch(request: SystemWatchRequest): Promise<SystemWatch>
+}
+
 export interface BrokerFsSync {
   writeFile(path: string, data: Uint8Array): void
   mkdir(path: string, opts?: { recursive?: boolean }): void

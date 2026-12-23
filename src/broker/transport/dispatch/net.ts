@@ -19,7 +19,7 @@ import { createDatagramRelay } from '../relay/datagram.js'
 import { deliverPort } from '../relay/deliver-port.js'
 import { deliverTcpServer } from '../relay/server.js'
 import {
-  isNetCancelParams, isNetCloseParams, isNetConnectParams, isNetLookupParams, isNetSetKeepAliveParams, isNetSetNoDelayParams,
+  isNetCancelParams, isNetCloseParams, isNetConnectParams, isNetLookupParams, isNetResolveParams, isNetSetKeepAliveParams, isNetSetNoDelayParams,
   isNetUdpBindParams
 } from '../ipc-validation.js'
 import type { NetUdpBindParams } from '../ipc-validation.js'
@@ -173,7 +173,7 @@ export async function dispatchNet (
   payload: unknown,
   event: ControlEvent,
   transport: PortTransport | undefined,
-  /** Aborts when the page cancels this `net.connect` or `net.connectSecure` request (../pending-dials.ts). */
+  /** Aborts when the page cancels this `net.connect`, `net.connectSecure` or `net.resolve` request (../pending-dials.ts). */
   dialAbandoned?: AbortSignal
 ): Promise<unknown> {
   switch (method) {
@@ -309,6 +309,10 @@ export async function dispatchNet (
     case 'net.lookup': {
       if (!isNetLookupParams(payload)) throw fail('invalid', 'net.lookup requires { hostname: string }')
       return await broker.net.lookup(origin, { hostname: payload.hostname })
+    }
+    case 'net.resolve': {
+      if (!isNetResolveParams(payload)) throw fail('invalid', 'net.resolve requires { hostname: string, type: string | number }')
+      return await broker.net.resolve(origin, withSignal({ hostname: payload.hostname, type: payload.type }, dialAbandoned))
     }
     case 'net.localAddresses':
       return await broker.net.localAddresses(origin)
