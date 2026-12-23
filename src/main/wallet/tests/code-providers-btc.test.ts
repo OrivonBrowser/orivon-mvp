@@ -26,8 +26,8 @@ function payment (proof: boolean) {
   return buildPsbt([spend(0, proof)], [{ script: outside, amount: 90_000n }, { script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 9_000n, path: BIP84(0, 1) }])
 }
 
-async function ready (): Promise<{ fixture: WalletFixture, tab: ReturnType<WalletFixture['newTab']> }> {
-  const fixture = await walletFixture()
+async function ready (newPath = true): Promise<{ fixture: WalletFixture, tab: ReturnType<WalletFixture['newTab']> }> {
+  const fixture = await walletFixture({ newPath })
   fixture.auto.answer = 'confirm'
   return { fixture, tab: fixture.newTab(1) }
 }
@@ -58,7 +58,7 @@ describe('a Bitcoin payment', () => {
   })
 
   it('reads the proof of an input from the network, bound to the read-only code, when the page supplied none', async () => {
-    const { fixture, tab } = await ready()
+    const { fixture, tab } = await ready(false)
     const made = funding([{ script: own(0), amount: 100_000n }], 1)
     fixture.reply.btc = (fn, args) => fn === 'getTransaction' && args[0] === made.txid ? { raw: made.raw, height: null, confirmations: 0 } : null
     const built = payment(false)
@@ -83,7 +83,7 @@ describe('a Bitcoin payment', () => {
   it('is refused in words of its own, before any sheet and with the Account asked for nothing, when an input of the person\'s names a hash type the wallet never signs', async () => {
     const noted: Array<{ area?: string, summary: string, code?: string, detail?: string }> = []
     setProblemNoter((problem) => { noted.push(problem); return 'n1' })
-    const { fixture, tab } = await ready()
+    const { fixture, tab } = await ready(false)
     const naming = (sighashType: number) => buildPsbt([{ ...spend(0, true), sighashType }], [{ script: outside, amount: 90_000n }])
     for (const type of [SigHash.NONE, SigHash.SINGLE_ANYONECANPAY]) {
       const refused = await fixture.call('BTC_0_1', 'signTransaction', [naming(type).bytes], { tab }).then(() => null, (error: unknown) => error as { code: string, message: string })
@@ -171,7 +171,7 @@ describe('the refund of a swap, which only the browser asks for', () => {
   })
 
   it('is signed after Confirm for the address the call was made for, in words that say what it is, and the finished transaction is final', async () => {
-    const { fixture } = await ready()
+    const { fixture } = await ready(false)
     const swap = swapFixture(4)
     const signed = await internal(fixture, 'signLeafSpend', [swap.refund(own(0)), 4], { background: true }) as { txHex: string | null }
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)

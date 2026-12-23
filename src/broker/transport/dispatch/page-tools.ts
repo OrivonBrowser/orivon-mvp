@@ -1,4 +1,4 @@
-// What a shim's handler and a page door are handed to act as their page: the origin's own question and calls, and nothing else (`../control-ctx.ts`, `CompatTools`).
+// What a page door is handed to act as their page: the origin's own question and calls, and nothing else (`../control-ctx.ts`, `CompatTools`).
 
 import type { Broker } from '../../broker-contracts.js'
 import type { ControlCtx, CompatTools } from '../control-ctx.js'

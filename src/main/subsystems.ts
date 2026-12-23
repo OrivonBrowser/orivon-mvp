@@ -145,7 +145,6 @@ export const subsystems: Subsystem[] = [
   appFilesByUrlSubsystem, // ADR-0070: an app's page shows its own files at /orivon/app/<path> -> src/main/sessions/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   storageCarrySubsystem, // what an app stored in its own partition before it moved to the session websites run in, carried over once at its first page -> src/main/storage-carry/. Reads neither ctx.broker nor ctx.loader.
   // build step 7: trust     -> src/trust/
-  // nostr -> src/wallet/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
   browserReadsSubsystem, // what a page granted `integrations.list` or `install.id` reads of the browser: the installed packages and this computer's id for the site -> src/main/browser-reads/. Publishes ctx.installedIntegrations and ctx.clientId. Reads ctx.integrations, ctx.integrationInstall and the telemetry's install ID, each when a page asks, so it has no ordering constraint.
   bareSubsystem, // the Bare worker host: a listed app's or a loopback page's worker, as a process -> src/main/bare/. Reads ctx.broker and ctx.routes and shares the page tracker of childrenSubsystem -- must stay below brokerIpcSubsystem, routeSubsystem and childrenSubsystem.

@@ -3,6 +3,8 @@ import { fail } from '../../broker/errors.js'
 import type { CompatTools, DoorHost } from '../../broker/transport/control-ctx.js'
 import type { QuietRead } from '../../contracts/index.js'
 import type { PlainValue } from '../../wallet/crypto.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { publishCompat } from '../registry.js'
 import { CRYPTO_REQUIRES } from './builtins.js'
 import type { SubsystemContext } from '../registry.js'
 import { isQuietRead, isRead } from '../integrations/door-reads.js'
@@ -16,8 +18,10 @@ import type { PageDoorDeps } from './page-door.js'
 import { createDoorKeys } from './page-door-keys.js'
 import type { DoorKeyDeps } from './page-door-keys.js'
 import { createDoorBook, drawnDoor } from './page-doors.js'
+import type { Connections } from './connections.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
 import { createWalletChain } from './wallet-chain.js'
+import { createWalletNotice } from './wallet-notice.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
 
 export interface PageDoorInstallDeps {
@@ -91,4 +95,32 @@ export function installPageDoorHost (ctx: SubsystemContext, deps: PageDoorInstal
     events
   })
   return { host, touched: events.touched }
+}
+
+/** Why a window has no Account to answer: its runtime first, then that none is installed; never anything a page or a renderer said. */
+export function whyUnavailable (ctx: Pick<SubsystemContext, 'privateSession'>): WalletUnavailable {
+  return ctx.privateSession ? 'private' : 'no-account'
+}
+
+/**
+ * Publishes the page doors over this window's wallet. Throws when the standards have not started. A page's events are fed by the two places a connection changes: the wallet's own
+ * record of connections, and the broker's code grants (a site-info switch revokes through the broker, not through the wallet). `settled` is what a request that finds no Account
+ * waits for before it says there is none.
+ */
+export function installPageDoors (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, deps: Pick<PageDoorInstallDeps, 'wallet' | 'also' | 'pay' | 'testNetwork' | 'settled'>): Pick<PageDoorInstall, 'touched'> {
+  if (ctx.standards === undefined) throw new Error('the standards have not started')
+  const doors = installPageDoorHost(ctx, {
+    ...deps,
+    notice: createWalletNotice({
+      ask: askCaller,
+      openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) }
+    }),
+    whyUnavailable: () => whyUnavailable(ctx),
+    disconnected: (origin, code, group) => { wallet.connections.switchOff(origin, code, group) }
+  })
+  publishCompat(ctx, doors === undefined ? {} : { doors: doors.host })
+  const touched = (origin?: string): void => { doors?.touched(origin) }
+  wallet.connections.onChange(() => { touched() })
+  ctx.broker?.onGrantsChanged((origin, scope) => { if (scope === 'code') touched(origin) }, 'wallet')
+  return { touched }
 }

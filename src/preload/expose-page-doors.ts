@@ -29,7 +29,7 @@ function transportFailure (error: unknown): DoorReply {
 /** One call of a door: resolves main's reply, and never rejects, because an error thrown over the bridge loses its code. */
 export async function doorRequestBridge (door: string, method: string, args: readonly unknown[]): Promise<DoorReply> {
   try {
-    return await call<DoorReply>('door.request', { door, method, args }, TIMEOUT_MS.compat)
+    return await call<DoorReply>('door.request', { door, method, args }, TIMEOUT_MS.door)
   } catch (error) {
     return transportFailure(error)
   }
@@ -38,7 +38,7 @@ export async function doorRequestBridge (door: string, method: string, args: rea
 /** One wait for a door's events. It sends no abandon message: main ends the wait itself, on a navigation, or when the same frame asks again. */
 export async function doorWaitBridge (door: string): Promise<DoorPollReply> {
   try {
-    const events = await call<ReadonlyArray<{ readonly name: string, readonly value: unknown }> | null>('door.wait', { door }, TIMEOUT_MS.compatEvents)
+    const events = await call<ReadonlyArray<{ readonly name: string, readonly value: unknown }> | null>('door.wait', { door }, TIMEOUT_MS.doorWait)
     return events === null || events.length === 0 ? { kind: 'idle' } : { kind: 'events', events }
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code

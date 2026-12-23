@@ -1,4 +1,4 @@
-// door.* -- the calls of a page door (`window.<name>` an integration's declaration drew), split out of ../ipc.ts's dispatch() switch like ./compat.ts. A door has no authority of
+// door.* -- the calls of a page door (`window.<name>` an integration's declaration drew), split out of ../ipc.ts's dispatch() switch like ./use.ts. A door has no authority of
 // its own: main's handler (`ctx.compat.doors`) acts as the page's origin through the same questions and calls `orivon.use` makes.
 
 import { fail } from '../../errors.js'

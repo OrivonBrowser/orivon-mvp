@@ -7,7 +7,11 @@ import { NOT_RATED } from '../../../trust/operation-mix.js'
 import type { ProviderFunctions } from '../../../trust/operation-explain.js'
 import type { CodeNote, OperationMix, OperationNamed } from '../../../trust/operation-mix.js'
 import type { MixProvider } from '../../../trust/score-mix.js'
-import { caip10For } from '../../../trust/operation-subject.js'
+import { addressOfCaip10, caip10For, evmChainNumber } from '../../../trust/operation-subject.js'
+import type { OperationScore } from '../../shell/confirm-sheet/confirm-spec.js'
+import { rateSubjects } from '../operation-rating.js'
+import { stepReader } from '../crypto-reading.js'
+import { manyCall, recordCall } from '../series-call.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import type { UseCall } from '../../../broker/use-contracts.js'
@@ -45,6 +49,8 @@ import { nostrPackageCrypto, nostrTestCryptoOffer, nostrTestCryptoRow } from './
 import { PHRASE_A } from './phrases.js'
 import { FIXTURE_ACCOUNT_ID, fixtureAccount, installFixtureAccount } from './test-account.js'
 import { seriesGrantFake } from './series-grant-fake.js'
+
+import { fixtureCrypto } from './one-path-support.js'
 
 export const SITE = 'https://shop.example'
 export const OTHER_SITE = 'https://other.example'
@@ -111,6 +117,8 @@ export interface FixtureOptions {
   readonly series?: SeriesStore | null
   /** The Crypto the person installed in place of the build's, when the registry's active Crypto of a code is one. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
+  /** The wallet package's three Cryptos behind the client core asks an installed Crypto through, as the browser runs; left out, the providers read with the build's own. */
+  readonly newPath?: boolean
   /** Turns on the one path of the crypto codes, over these installed Cryptos; left out, the providers of `code-providers.ts` answer. */
   readonly onePath?: Pick<InstalledCryptos, 'clientFor'> & Pick<WalletProvidersDeps, 'many' | 'record' | 'declared' | 'published'>
   /** The clock the wallet counts a site's reads by; the real one when left out. */
@@ -243,7 +251,13 @@ export async function walletFixture (options: FixtureOptions = {}) {
     // The Ethereum, Bitcoin and Nostr Cryptos are the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
     cryptos: {
       // On the one path the active Crypto holds and pays, so a transaction takes its place as it says.
-      ...(options.onePath === undefined ? {} : { clientFor: options.onePath.clientFor, placesFor: () => ethMoneyOver((fn, args) => reply.eth(fn, args)) }),
+      ...(options.onePath === undefined && options.newPath !== true ? {} : {
+        clientFor: (options.onePath ?? fixtureCrypto({}, (code, fn, args) => {
+          netCalls.push({ code, fn })
+          return code === 'BTC_NET_0_1' ? reply.btc(fn, args) : reply.eth(fn, args)
+        })).clientFor,
+        placesFor: (code: string) => code === 'ETH_0_1' ? ethMoneyOver((fn, args) => reply.eth(fn, args)) : undefined
+      }),
       cryptoFor: (code, builtin, serving) => {
         const own = code === 'ETH_0_1'
           ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin })
@@ -253,12 +267,24 @@ export async function walletFixture (options: FixtureOptions = {}) {
       }
     },
     ...(series === undefined ? {} : { series }),
-    onePath: options.onePath !== undefined,
+    onePath: options.newPath === true || options.onePath !== undefined,
     ...options.onePath,
     ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }
-  const wallet = createWalletProviders(providerDeps)
-  const core = createWalletCoreProviders(providerDeps)
+  // The two answers install gives the providers (`install-wallet-codes.ts`): several signatures at once, and a finished request set down.
+  const sources = { ...(options.onePath?.declared === undefined ? {} : { declared: options.onePath.declared }), ...(options.onePath?.published === undefined ? {} : { published: options.onePath.published }) }
+  const rate = async (subjects: Parameters<typeof rateSubjects>[0]): Promise<OperationScore> => (await rateSubjects(subjects, async (id) => {
+    const address = addressOfCaip10(id)
+    const chainId = evmChainNumber(id.split(':').slice(1, 3).join(':'))
+    return address === undefined || chainId === undefined ? NOT_RATED : await flow.scoreOf({ chainId, address }, SITE)
+  })).score
+  const answering: WalletProvidersDeps = options.newPath !== true ? providerDeps : {
+    many: async (job) => await manyCall({ ...providerDeps, flow, readStep: stepReader(flow, sources), rate }, job),
+    record: async (job) => recordCall(providerDeps, job),
+    ...providerDeps
+  }
+  const wallet = createWalletProviders(answering)
+  const core = createWalletCoreProviders(answering)
   const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))
   holder.table = { providersFor: byCode, coreFor: (code) => core.filter((provider) => provider.codes.includes(code)) }
 
@@ -281,7 +307,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { providerDeps, accountId, addAccount, account, operate, cipher, signerJobs, integrations, triage, installed, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, struck, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
+  return { providerDeps: answering, accountId, addAccount, account, operate, cipher, signerJobs, integrations, triage, installed, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, struck, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

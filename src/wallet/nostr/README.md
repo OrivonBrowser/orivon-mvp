@@ -10,12 +10,8 @@ and `nip44Decrypt` into a request for an Account's cipher operation and its answ
 needs. `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`). `npub.ts` is the npub of NIP-19 and hexadecimal.
 `conformance.ts` runs the behaviour vectors of the module against a Crypto through an Account that holds a published test key. `nip01.ts` holds the
 event rules (the NIP-01 id), `hex.ts` their encoding, `errors.ts` the error constructor they share, and `kind-screening.ts` the tone
-of a signature's question. `nip07.ts` is the NIP-07 mapping behind `window.nostr`, backed by the Account's Nostr keys
-(an npub must be the same on every client site, which a per-origin app key cannot give:
-[`capability-api.md`](../../../docs/architecture/capability-api.md) section Two kinds of identity): it is pure, turns a request of the
-page into a plan, and checks that what the Account signed is the event that was asked about, under the key the origin was given. The page-side
-installer is [`src/preload/surface/nostr.ts`](../../preload/surface/nostr.ts) and the handler that carries a plan out as the origin's own
-`NOSTR_0_1` calls is [`src/main/wallet/compat-nostr.ts`](../../main/wallet/compat-nostr.ts); `orivon.id.requestIdentity` asks for the same
+of a signature's question. The mapping behind `window.nostr` is the Nostr Crypto package's own
+(`src/packages/wallet/nostr/page/`); `orivon.id.requestIdentity` asks for the same
 code, so the two share their rows. The event payload an Account signs is
 [`../sign-payloads/nostr.ts`](../sign-payloads/nostr.ts); the module is
 [`nostr-0-1.json`](../../standards/official/nostr-0-1.json), registered with its decoder in

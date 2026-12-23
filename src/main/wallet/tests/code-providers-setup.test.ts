@@ -28,7 +28,7 @@ const keyFor = (scheme: string): Uint8Array => scheme === 'secp256k1-schnorr' ? 
 
 /** The wallet's call path over an installed Account that answers a key for every path, held to the saved keys `pins` gives. */
 async function over (pins: KeyPins) {
-  const fixture = await walletFixture()
+  const fixture = await walletFixture({ newPath: true })
   const account = createIntegrationAccount({
     entry: () => row,
     call: async (fn, args) => fn === 'accountGetKey' ? { ok: true, publicKey: keyFor((args[1] as { scheme: string }).scheme) } : undefined,
@@ -183,7 +183,7 @@ describe('an installed Account whose saved keys the browser cannot use', () => {
   it('is no matter of setup, and says nothing of it, when the key it answers changed', async () => {
     setProblemNoter((problem) => { notes.push(problem); return 'id' })
     const answers = [KEY, Uint8Array.from({ length: 32 }, (_unused, at) => at + 77)]
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     let asked = 0
     const account = createIntegrationAccount({
       entry: () => row,

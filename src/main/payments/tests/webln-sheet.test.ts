@@ -1,5 +1,4 @@
-// The payment `window.webln.sendPayment` asks for, planned and shown by the payment sheet over a Lightning leg of an installed facilitator: the ask compat-webln.ts
-// builds has a route only because a facilitator lists Lightning among its assets, the row is that one leg, and the receipt of
+// The payment `window.webln.sendPayment` asks for, planned and shown by the payment sheet over a Lightning leg of an installed facilitator: the ask of the door's order has a route only because a facilitator lists Lightning among its assets, the row is that one leg, and the receipt of
 // a payment that ended is the preimage the runner read, never the lockup's transaction id.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
@@ -13,13 +12,12 @@ import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confi
 import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
 import { createPaymentSheet } from '../ask-payment.js'
 import type { AskPaymentDeps } from '../ask-payment.js'
-import { createWeblnCompat } from '../compat-webln.js'
+import { orderOf } from '../door-pay.js'
+import type { PlainValue } from '../../../wallet/crypto.js'
 import type { PayOffer } from '../pay-offer.js'
 import type { PaymentSheetInput } from '../pay-sheet.js'
 import type { PlanServices } from '../payment-plan.js'
 import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
-import type { PayRequests } from '../pay-request.js'
-import type { CompatTools } from '../../../broker/transport/control-ctx.js'
 
 const NOW = 1_800_000_000_000
 const SITE = 'https://shop.example'
@@ -39,18 +37,12 @@ const lightning: Facilitator = {
   prepare: async (leg) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: 'bc1pswapaddress' })
 }
 
-/** The ask compat-webln.ts hands the gate, taken from the call it makes. */
+/** The offer and the ask of the order the Bitcoin Crypto's `webln` door hands the `pay` step. */
 async function askOf (): Promise<{ offer: PayOffer, ask: PaymentSheetInput['ask'] }> {
-  let seen: { offer: PayOffer, ask: PaymentSheetInput['ask'] } | undefined
-  const handler = createWeblnCompat({
-    requests: { beginInternal: async (call: Parameters<PayRequests['beginInternal']>[0]) => { seen = { offer: call.offer, ask: call.ask }; return { id: 'pay_1' } }, status: async () => ({ status: 'asking' }) } as unknown as Pick<PayRequests, 'beginInternal' | 'status'>,
-    now: () => NOW,
-    network: 'mainnet'
-  })
-  const tools = { abandoned: new AbortController().signal, caller: { window: () => undefined, stillOn: () => true, id: TAB }, payGrant: async () => ({ signal: new AbortController().signal, release: () => {} }) } as unknown as CompatTools
-  await handler(SITE, { method: 'sendPayment', params: { invoice: INVOICE } }, tools)
-  if (seen === undefined) throw new Error('the handler built no ask')
-  return seen
+  const value = '0.00002100'
+  const order = orderOf({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: value, to: INVOICE, lightning: INVOICE }], deadlineAt: NOW + 3_600_000 } as unknown as PlainValue)
+  if (order === undefined) throw new Error('the order was refused')
+  return order
 }
 
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void }
