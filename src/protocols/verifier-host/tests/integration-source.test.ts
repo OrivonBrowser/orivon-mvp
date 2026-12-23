@@ -240,6 +240,12 @@ describe('mounting', () => {
     await expect(pending).rejects.toThrow('gave up')
   })
 
+  it('marks a mount that is refused as lasting, and a mount that ran out of time as one that may pass', async () => {
+    const mountFailing = async (code: 'denied' | 'timeout'): Promise<unknown> => await failure(createIntegrationSource({ source: SOURCE, asker: rig(() => new GatherCallFailed(code, code)).asker, salt: SALT }).mount('site.eth', [arweave()], undefined, 'p'))
+    expect(await mountFailing('denied')).toMatchObject({ failure: 'unavailable', lasting: true })
+    expect((await mountFailing('timeout') as ResolutionError).lasting).toBeUndefined()
+  })
+
   it('says why a record it cannot take is not its to load', async () => {
     const source = createIntegrationSource({ source: SOURCE, asker: rig(() => undefined).asker, salt: SALT })
     expect(await failure(source.mount('site.eth', [ipnsKey()], undefined, 'p'))).toMatchObject({ failure: 'unsupported' })

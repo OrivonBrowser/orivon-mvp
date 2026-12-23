@@ -6,6 +6,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import { OVERDUE } from '../../standards/call-context.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import { handRecorder } from './hand-recorder.js'
 import type { SpaceHanded } from './hand-recorder.js'
@@ -45,8 +46,8 @@ export interface GatherAnswererDeps extends MountCheckDeps {
 export interface GatherAnswerer {
   /** `generation` counts the hosts started: a mount of an earlier host is not read by a later one. `line` tells the host what the source says of the call, while it is open, when the host asked for it. */
   answer: (message: Message, generation: number, line?: (message: CallProgressMessage) => void) => Promise<GatherAnswer>
-  /** The host no longer waits for the call `id`. */
-  cancel: (id: number) => void
+  /** The host no longer waits for the call `id`; `overdue` when it gave up on a source that stayed silent. */
+  cancel: (id: number, overdue?: true) => void
   /** The host is gone: its calls are stopped and its mounts forgotten. */
   forget: () => void
 }
@@ -106,8 +107,9 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'gather', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        // A call on a route is given the time the host waits for it, which the route's pace stretched (`deadlineMs`, at most the longest a call may take); a direct call keeps the function's own deadline.
-        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(hostAsked === undefined ? {} : { hostAsked }), ...(message.route === undefined ? {} : { tunnel: message.route, deadlineMs: message.deadlineMs }) })
+        // A call on a route is given the time the host waits for it, which the route's pace stretched (`deadlineMs`, at most the longest a call may take), and so is one whose lines the
+        // host follows, which the host itself ends when they stop; any other direct call keeps the function's own deadline.
+        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(hostAsked === undefined ? {} : { hostAsked }), ...(message.route === undefined ? {} : { tunnel: message.route }), ...(message.route === undefined && message.progress !== true ? {} : { deadlineMs: message.deadlineMs }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition, route: message.route ?? 'direct' })) return { ok: false, code: 'invalid' }
@@ -119,8 +121,8 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         open.delete(message.id)
       }
     },
-    cancel (id) {
-      open.get(id)?.abort()
+    cancel (id, overdue) {
+      open.get(id)?.abort(overdue === true ? OVERDUE : undefined)
     },
     forget () {
       for (const controller of open.values()) controller.abort()

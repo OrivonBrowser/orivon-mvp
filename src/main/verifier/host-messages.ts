@@ -382,7 +382,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'code-call': return isCodeCall(message)
     case 'code-cancel': return isCount(message['id'])
     case 'gather-call': return isGatherAsk(message)
-    case 'gather-cancel': return isCount(message['id'])
+    case 'gather-cancel': return isCount(message['id']) && (message['overdue'] === undefined || message['overdue'] === true)
     case 'protocol-call': return isProtocolAsk(message)
     case 'protocol-cancel': return isCount(message['id'])
     case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])

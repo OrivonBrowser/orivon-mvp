@@ -13,7 +13,7 @@ import { firstStep } from '../resolution/pointer-chain.js'
 import type { ServedFrom } from '../resolution/providers.js'
 import { ResolutionError, SourceOffered, mostSpecificFailure, sourceOffered } from '../resolution/records.js'
 import type { NameRecord, PointerStep, RecordType } from '../resolution/records.js'
-import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
+import { fixedWalkTime, unlessAborted } from '../resolution/timing.js'
 import { planWalk, subDeadlineMs } from '../resolution/walk.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { checkAddressReport } from '../../standards/record-identity.js'
@@ -125,6 +125,7 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
         if (offer instanceof SourceOffered) openStep(progress, { stage: 'content', by: rowNameOf(row, installed), label: LOADING_LABEL })?.asking(WAITING_WORDS)
         return offer
       }
+      const time = walk.time ?? fixedWalkTime(walk.deadlineAt)
       for (const [index, step] of plan.steps.entries()) {
         if (step.kind === 'ask') throw offeredAt(step.row)
         const via = askedAs(sources.get(step.row) as SchemeRowSource, claim)
@@ -136,11 +137,11 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
         }
         // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
         const left = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try').length
-        const budget = subDeadlineMs(walk.deadlineAt - Date.now(), left)
-        const timed = deadlineSignal(signal ?? new AbortController().signal, budget)
+        const budget = subDeadlineMs(time.leftMs(), left)
+        const timed = time.row(signal ?? new AbortController().signal, budget)
         try {
           // The row is asked under its own scheme, as a name's record asks it: a protocol that serves several reads its rows under the first, and main answers a call for a row only under that scheme.
-          const mounted = await unlessAborted(answerer.mount(via.scheme, name, partition, timed.signal, progress, scope, tunnel ?? 'direct', via), timed.timeout)
+          const mounted = await unlessAborted(timed.run(async () => await answerer.mount(via.scheme, name, partition, timed.signal, progress, scope, tunnel ?? 'direct', via)), timed.timeout)
           // As a name's walk judges what a source reports (`checkedReport`): an identity that is not the one the address names is a source that sent what failed its check, so the next row is asked.
           const report = checkAddressReport(claim.identity as RecordType, name, mounted.root)
           if (!report.ok) throw new ResolutionError('unverifiable', clipMessage(`its report of what it loaded was refused: ${report.reason}`), true)
@@ -161,7 +162,7 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
           // A bug is not an answer: it never looks like one, nor like a proven absence.
           const failed = error instanceof ResolutionError ? error : new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
           const late = timed.timeout.aborted && !failed.sourceFault
-          attempts.push({ row: step.row, error: late ? new ResolutionError('unavailable', `${rowNameOf(step.row, installed)} did not answer within ${String(Math.round(budget / 100) / 10)} s`) : failed })
+          attempts.push({ row: step.row, error: late ? new ResolutionError('unavailable', `${rowNameOf(step.row, installed)} did not answer within ${String(Math.round(timed.tookMs() / 100) / 10)} s`) : failed })
           if (!cured(failed) && !late) throw exhausted()
         } finally {
           timed.dispose()

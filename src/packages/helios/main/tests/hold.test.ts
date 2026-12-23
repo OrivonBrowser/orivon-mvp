@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { clearHostOffers, hostOfferOf, hostValuesOf } from '../../../../main/integration-host/host-offer-hook.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
+import { notePageAsked } from '../../../../main/integration-host/pages-asked.js'
+import { ASKED_VALUE } from '../../integration/asked.js'
 import { HELD_VALUE, chainsOfText } from '../../integration/held.js'
 import { HELIOS_DECLARATION_ID } from '../../integration/declaration.js'
 import { HELIOS_PACKET, lendHeliosSettings } from '../index.js'
@@ -47,11 +49,19 @@ describe('the choice of servers a process is held to, lent to the package\'s pag
     expect(chainsOfText(lentText())).toEqual(new Set(['ethereum']))
   })
 
-  it('lends nothing where nothing is held, in a private window or not, so the host answers a choice nobody holds', () => {
+  it('names no chain where nothing is held, in a private window or not, so the page reads a choice nobody holds', () => {
     lend([], true)
-    expect(hostValuesOf(PRINCIPAL)).toBeUndefined()
+    expect(lentText()).toBeUndefined()
+    clearHostOffers()
     lend(undefined, false)
-    expect(hostValuesOf(PRINCIPAL)).toBeUndefined()
+    expect(lentText()).toBeUndefined()
+  })
+
+  it('lends the number of pages the person has asked for, as it stands at each ask', () => {
+    lend([], false)
+    const before = Number(hostValuesOf(PRINCIPAL)?.()[ASKED_VALUE])
+    notePageAsked()
+    expect(Number(hostValuesOf(PRINCIPAL)?.()[ASKED_VALUE])).toBe(before + 1)
   })
 
   it('still carries nothing into a private window: no offer of the earlier servers is lent there', () => {

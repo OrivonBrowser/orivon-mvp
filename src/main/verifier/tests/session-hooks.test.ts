@@ -28,7 +28,7 @@ function verdictsOf (names: CertificateNames, options: { readonly verifierKnown?
   const { verifierKnown = true, refusals = [], asks = () => ({ route: undefined }) } = options
   let proc: ((request: unknown, callback: (verdict: number) => void) => void) | undefined
   const target = { setCertificateVerifyProc: (given: typeof proc) => { proc = given } } as unknown as Session
-  const inputs: SessionHookInputs = { fingerprint: () => verifierKnown ? RUN : undefined, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'], askRouteOf: () => asks() }
+  const inputs: SessionHookInputs = { fingerprint: () => verifierKnown ? RUN : undefined, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, pageAsked: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'], askRouteOf: () => asks() }
   const noise = vi.spyOn(console, 'error').mockImplementation(() => {})
   installCertificateCheck(target, inputs, names)
   noise.mockRestore()
@@ -245,7 +245,7 @@ describe('the verdicts the network service keeps', () => {
   function proc (names: CertificateNames): (host: string) => void {
     let given: ((request: unknown, callback: (verdict: number) => void) => void) | undefined
     const target = { setCertificateVerifyProc: (check: typeof given) => { given = check } } as unknown as Session
-    const inputs: SessionHookInputs = { fingerprint: () => RUN, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'], askRouteOf: () => ({ route: undefined }) }
+    const inputs: SessionHookInputs = { fingerprint: () => RUN, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, pageAsked: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'], askRouteOf: () => ({ route: undefined }) }
     installCertificateCheck(target, inputs, names)
     return (host) => { given?.({ hostname: host, certificate: { fingerprint: SYSTEM }, errorCode: 0 }, () => {}) }
   }

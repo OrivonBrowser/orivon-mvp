@@ -180,7 +180,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return {
       admit,
       canonical: async (scheme, written, signal, scope, partition, via) => { admit(via); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via, tunnel) },
-      mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
+      mount: async (scheme, name, partition, signal, progress, scope, via, report) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel), report) }
     }
   }
   const { protocols, stores, route, dnsRecords } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, rowReadsIn(undefined))

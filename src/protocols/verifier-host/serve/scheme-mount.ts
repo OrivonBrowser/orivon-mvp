@@ -1,6 +1,7 @@
 // A host under a scheme an integration claims, mounted through that scheme's row instead of a name resolver and a walk of the load order: the
 // one place `Sites` learns what a claimed host is, and the record such a mount becomes.
 
+import type { WalkTime } from '../../resolution/timing.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { NO_PROGRESS } from '../../resolution/progress.js'
@@ -22,6 +23,8 @@ export interface SchemeWalk {
   readonly order: readonly LoadRow[]
   readonly prefer?: string
   readonly deadlineAt: number
+  /** Asked instead of `deadlineAt` where the load's time can grow while a source is working. */
+  readonly time?: WalkTime
   readonly consent: (row: string) => boolean
 }
 
@@ -101,6 +104,7 @@ export interface ClaimedLoad {
   readonly choice: LoadChoice
   readonly order: readonly LoadRow[]
   readonly deadlineAt: number
+  readonly time?: WalkTime
   readonly consent: (row: string) => boolean
   readonly stopped: AbortSignal
   readonly progress: LoadProgress
@@ -118,7 +122,7 @@ export async function mountClaimed (schemes: SchemeMounter, at: SchemeHost, load
   if (held !== undefined && schemes.through === undefined) throw held
   const mounted = schemes.through === undefined
     ? await schemes.mount(at.scheme, at.name, partition, stopped, progress, choice.scope)
-    : await schemes.through(at.scheme, at.name, partition, stopped, progress, choice.scope, { order: load.order, deadlineAt: load.deadlineAt, consent: load.consent, ...(choice.from !== undefined && { prefer: choice.from }) })
+    : await schemes.through(at.scheme, at.name, partition, stopped, progress, choice.scope, { order: load.order, deadlineAt: load.deadlineAt, ...(load.time !== undefined && { time: load.time }), consent: load.consent, ...(choice.from !== undefined && { prefer: choice.from }) })
   return schemeRecord(mounted, at, load.now(), progress, held, await wordLiftsHold(held, mounted, load.counts, stopped))
 }
 

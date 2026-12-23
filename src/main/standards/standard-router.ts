@@ -7,7 +7,7 @@ import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
-import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext } from '../../standards/call-context.js'
+import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext, OVERDUE } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
@@ -136,12 +136,12 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         clearTimeout(timer)
         abandoned.removeEventListener('abort', onAbandoned)
       }
-      const stop = (code: OrivonErrorCode): void => {
+      const stop = (code: OrivonErrorCode, reason?: unknown): void => {
         cleanup()
-        controller.abort()
+        controller.abort(reason)
         reject(fail(code, wordsFor(code)))
       }
-      const onAbandoned = (): void => { stop('closed') }
+      const onAbandoned = (): void => { if (abandoned.reason === OVERDUE) stop('timeout', OVERDUE); else stop('closed') }
       const timer = armDeadline(context.deadlineAt, now(), () => { stop('timeout') })
       abandoned.addEventListener('abort', onAbandoned, { once: true })
       void work.then(
@@ -206,13 +206,13 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * unavailable; throws to end the call.
    */
   function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): string | undefined {
-    if (abandoned.aborted) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
+    const overdue = abandoned.aborted && abandoned.reason === OVERDUE // the caller gave up on a silent provider early: it missed its deadline, nobody left
+    if (abandoned.aborted && !overdue) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
     const kind = unreachable(error)
     // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
-    // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
-    // A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
-    const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
-    if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
+    // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears. A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
+    const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && (overdue || now() + CLOCK_SLACK_MS >= deadlineAt)
+    if (late && (overdue ? now() : deadlineAt) - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
     // A provider that said why it ended the call (`failedSaying`) is told as it said it. A page may also be told how to narrow a log query that cannot be answered, or why a server refused its transaction, in the few words of `page-words.ts`; any other `limit` or `invalid` reads as every one does.
     if (kind !== 'unavailable') {

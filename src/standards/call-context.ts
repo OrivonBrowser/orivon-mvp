@@ -158,3 +158,6 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
     }
   }
 }
+
+/** The reason a call's signal is aborted with by a caller that gave up on a silent provider before the call's own deadline: the router counts it as a missed deadline, not as a caller that left. */
+export const OVERDUE: unique symbol = Symbol('call overdue')

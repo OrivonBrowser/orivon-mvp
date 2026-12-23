@@ -291,10 +291,14 @@ describe('an error page for a failure that passes by itself', () => {
     expect(errorPageHeaders('not-synced', { reloadAfter: 4 })['retry-after']).toBe('4')
   })
 
-  it('never loads again when no time was given, when the failure will not pass, or while it offers a source', () => {
+  it('does not call a long wait a moment', () => {
+    expect(renderErrorPage('unavailable', 'x', 'd', undefined, [], undefined, undefined, 901).html).toContain('This page opens by itself as soon as it can.')
+    expect(reloading('unavailable')).toContain('Orivon tries again by itself in a moment.')
+  })
+
+  it('never loads again when no time was given, or when the failure will not pass', () => {
     expect(renderErrorPage('not-synced', 'x', 'd').html).not.toContain('refresh')
     expect(reloading('unverifiable')).not.toContain('refresh')
-    expect(reloading('unavailable', offerOf(GATEWAYS))).not.toContain('refresh')
   })
 
   it('waits until just past the next attempt, and never less than a floor', () => {
