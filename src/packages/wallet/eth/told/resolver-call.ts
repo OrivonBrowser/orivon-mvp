@@ -23,6 +23,8 @@ const MAX_HEADLINE_NAME = 40
 
 export const NOT_CHECKED_CAUTION = 'The code of this contract was not checked'
 const NOT_PUBLISHED = 'Not published here for this site: make sure you control it'
+/** Said when the browser handed no list, which it does only for a call a declaration names: whether the address is this site's own is not known, and is not guessed. */
+export const PUBLISHED_UNKNOWN = 'Make sure you control the new address'
 const NAME_NOT_KNOWN = 'The browser cannot tell which name this changes'
 const NOW_UNREAD = 'The browser could not read what it holds now'
 
@@ -76,8 +78,8 @@ export interface ResolverReading {
   readonly call: ResolverCall
   /** What the contract answered it holds now; undefined when it was not read. */
   readonly now: Uint8Array | undefined
-  /** The addresses this browser published for the site that asked. */
-  readonly published: readonly string[]
+  /** The addresses this browser published for the site that asked, or undefined when it did not say. */
+  readonly published: readonly string[] | undefined
   readonly fee: FactRow
 }
 
@@ -97,11 +99,11 @@ export function readResolverCall (input: ResolverReading): EthReading {
     }
   }
   const address = next.address
-  const published = address !== null && input.published.some((one) => one.toLowerCase() === address.toLowerCase())
+  const published = address !== null && (input.published ?? []).some((one) => one.toLowerCase() === address.toLowerCase())
   const warnings: string[] = []
   if (call.value.length === 0) warnings.push('This removes where the name points')
   else if (address === null) warnings.push('The browser cannot read the new value')
-  else if (!published) warnings.push(NOT_PUBLISHED)
+  else if (!published) warnings.push(input.published === undefined ? PUBLISHED_UNKNOWN : NOT_PUBLISHED)
   if (input.now === undefined) warnings.push(NOW_UNREAD)
   warnings.push(NOT_CHECKED_CAUTION)
   const rows: FactRow[] = [

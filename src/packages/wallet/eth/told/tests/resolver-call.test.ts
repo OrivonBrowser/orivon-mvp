@@ -5,7 +5,7 @@ import { packetToBytes } from 'viem/ens'
 import { describe, expect, it } from 'vitest'
 import { writeContenthash } from '../../../../../standards/record-writing.js'
 import { MAX_NAME_CALL_LINE } from '../../../../coin-lib/eth/eth-facts.js'
-import { resolverCall } from '../resolver-call.js'
+import { PUBLISHED_UNKNOWN, resolverCall } from '../resolver-call.js'
 import { bytesAnswer, describing, held, rowOf, sheetOf, UNKNOWN } from './world.js'
 import type { ToldOptions } from './world.js'
 
@@ -45,7 +45,7 @@ describe('a change made with the name written out, at a resolver nothing declare
     expect(rowOf(reading, 'Fee')).toMatch(/^up to .* ETH$/)
     expect(rowOf(reading, 'Other records')).toBe(MAYBE)
     expect(rowOf(reading, 'Described by')).toBeUndefined()
-    expect(chips(reading.facts)).toEqual(expect.arrayContaining([NOT_PUBLISHED, UNCHECKED]))
+    expect(chips(reading.facts)).toEqual(expect.arrayContaining([PUBLISHED_UNKNOWN, UNCHECKED]))
     expect(reading.note).toBe('[wallet] name call set-record read by its shape')
     expect(asked.map((read) => (read.args[0] as { to?: string }).to)).toEqual([RESOLVER])
   })
@@ -66,6 +66,12 @@ describe('a change made with the name written out, at a resolver nothing declare
     const none = await sheet(nameCall(NAME), { published: [] })
     expect(rowOf(none.reading, 'Published here')).toBeUndefined()
     expect(chips(none.reading.facts)).toContain(NOT_PUBLISHED)
+  })
+
+  it('does not say an address was not published here when the browser handed no list', async () => {
+    const unsaid = chips((await sheet(nameCall(NAME))).reading.facts)
+    expect(unsaid).toContain(PUBLISHED_UNKNOWN)
+    expect(unsaid).not.toContain(NOT_PUBLISHED)
   })
 
   it('says when a value removes where the name points, when it cannot read it, and what it cannot read of the old one', async () => {

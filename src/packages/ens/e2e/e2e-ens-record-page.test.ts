@@ -147,7 +147,7 @@ it('[app:names-record-page-opens-from-its-package-page] draws the sheet of a cha
   const { sheet, said } = await changing('garden.eth', FOREIGN, 'reject')
   expect(sheet.payloadRows.join('\n')).toContain('Name: garden.eth')
   expect(sheet.payloadRows.join('\n')).toContain(`Now: ${OLD_ADDRESS} (not verified)`)
-  expect(sheet.saidChips).toContain('Not published here for this site: make sure you control it')
+  expect(sheet.saidChips).toContain('Make sure you control the new address')
   expect(sheet.saidChips).toContain('The code of this contract was not checked')
   expect(sheet.payloadRows.join('\n')).toContain(`New: ${FOREIGN}`)
   expect(sheet.payloadRows.join('\n')).toMatch(/Fee: up to .* ETH/)

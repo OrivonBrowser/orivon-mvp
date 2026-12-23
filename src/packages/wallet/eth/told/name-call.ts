@@ -180,7 +180,7 @@ async function readByShape (call: ChainCall, input: NameCallInput, tx: EthTransa
   if (found === undefined || plain?.contract === undefined) return undefined
   const now = await heldNow(call, Number(tx.chainId), tx.address, found)
   const fee = plain.rows.find((row) => row.label === 'Fee') ?? { label: 'Fee', value: '' }
-  const reading = readResolverCall({ contract: plain.contract, chainId: tx.chainId, call: found, now, published: input.told.published ?? [], fee })
+  const reading = readResolverCall({ contract: plain.contract, chainId: tx.chainId, call: found, now, published: input.told.published, fee })
   // A record is written, and nothing here knows whether the name's other records are inherited.
   const rows = found.name === undefined ? [] : [{ label: OTHER_RECORDS_LABEL, value: MAYBE_INHERITED_WORDS }]
   return {
