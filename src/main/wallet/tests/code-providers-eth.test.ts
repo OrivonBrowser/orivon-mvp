@@ -34,7 +34,7 @@ describe('the addresses of ETH_0_1', () => {
     const fixture = await walletFixture()
     const tab = fixture.newTab(1)
     await expect(fixture.call('ETH_0_1', 'chainId', [], { tab })).resolves.toBe(1)
-    expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1', fn: 'chainId' }])
+    expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1_READONLY', fn: 'chainId' }])
   })
 
   it('refuses a caller the wallet keeps no address for', async () => {
@@ -55,7 +55,7 @@ describe('a personal message', () => {
     expect(sheet?.contents).toBe(tab)
     expect(sheet?.spec).toMatchObject({
       asker: { kind: 'site', origin: SITE, scoreLevel: 3, provider: 'Attila' },
-      verb: 'sign a message',
+      verb: 'sign with your account',
       code: 'ETH_0_1',
       risk: 'medium',
       operationScore: 'not rated',
@@ -63,6 +63,7 @@ describe('a personal message', () => {
       body: { kind: 'integration' }
     })
     expect(sheet?.spec.facts.rows.map((row) => row.label)).toContain('Message')
+    expect(sheet?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a message', payload: true })
     const [line] = fixture.log.recent()
     expect(line).toMatchObject({ principal: SITE, accountEntryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId, kind: 'sign', operation: 'eth-personal-message', outcome: 'signed', path: 'm/44\'/60\'/0\'/0/0' })
     expect(JSON.stringify(line)).not.toContain('hello from the shop')
@@ -120,7 +121,8 @@ describe('typed data and transactions', () => {
     expect(signature).toHaveLength(65)
     const parsed = JSON.parse(typed) as { domain: { name: string, chainId: number }, types: { Mail: Array<{ name: string, type: string }> }, message: { contents: string } }
     expect(await recoverTypedDataAddress({ domain: parsed.domain, types: { Mail: parsed.types.Mail }, primaryType: 'Mail', message: parsed.message, signature: `0x${bytesToHex(signature)}` })).toBe(ETH_ADDRESS_0)
-    expect(fixture.sheets[0]?.spec.verb).toBe('sign typed data')
+    expect(fixture.sheets[0]?.spec.verb).toBe('sign with your account')
+    expect(fixture.sheets[0]?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign typed data', payload: true })
   })
 
   it('fills a transaction from the read-only network reads, shows it decoded and signs it', async () => {
@@ -129,10 +131,11 @@ describe('typed data and transactions', () => {
     fixture.auto.answer = 'confirm'
     const raw = await fixture.call('ETH_0_1', 'signTransaction', [{ to: '0x1111111111111111111111111111111111111111', value: '0x16345785d8a0000' }], { tab }) as Uint8Array
     expect(raw.length).toBeGreaterThan(60)
-    expect(fixture.netCalls.every((entry) => entry.code === 'ETH_NET_0_1')).toBe(true)
+    expect(fixture.netCalls.every((entry) => entry.code === 'ETH_NET_0_1_READONLY')).toBe(true)
     const spec = fixture.sheets[0]?.spec
     expect(spec?.risk).toBe('high')
-    expect(spec?.verb).toBe('sign a transaction')
+    expect(spec?.verb).toBe('sign with your account')
+    expect(spec?.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a transaction', payload: true })
     expect(spec?.facts.headline).toMatch(/0\.1 ETH/)
   })
 })
@@ -160,14 +163,14 @@ describe('the series functions of ETH_0_1', () => {
   it('reads the network from the person\'s own node, bound to the read-only code', async () => {
     const fixture = await walletFixture()
     await codeOf(asksFor(fixture, 'sendSeries', [{ chainId: 5, steps: [{ to }] }]))
-    expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1', fn: 'chainId' }])
+    expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1_READONLY', fn: 'chainId' }])
   })
 
-  it('is a site\'s to ask and nobody else\'s: the payments, and a key shaped like an internal principal that no list holds, are denied every function of it', async () => {
+  it('is a site\'s to ask and nobody else\'s: the payments get nothing of any function of it, and a key shaped like an internal principal that no list holds is denied', async () => {
     const fixture = await walletFixture()
-    for (const caller of [UNLISTED_INTERNAL, PAYMENTS_PRINCIPAL]) {
+    for (const [caller, code] of [[UNLISTED_INTERNAL, 'denied'], [PAYMENTS_PRINCIPAL, 'invalid']] as const) {
       for (const [fn, args] of [['sendSeries', [{ chainId: 1, steps: [] }]], ['seriesStatus', ['0']], ['seriesCancel', ['0']]] as const) {
-        expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, args, { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
+        expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, args, { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe(code)
       }
     }
   })
