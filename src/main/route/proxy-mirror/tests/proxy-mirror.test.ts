@@ -167,6 +167,20 @@ describe('a manual proxy', () => {
     mirror.stop()
   })
 
+  it('stops saying so as soon as a second read finds a search for a script, before the pass ends', async () => {
+    const { mirror, world } = setup()
+    world.corrupt = (url) => url === 'https://example.com/' ? 'DIRECT' : undefined
+    await mirror.start()
+    const before = world.reads
+    Object.defineProperty(world.gates, 'set', { get: () => world.reads >= before + 2 ? new Promise<void>(() => {}) : undefined })
+    world.nextReads = [MANUAL, { ...MANUAL, detect: true }]
+    void mirror.refresh()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mirror.status()).toMatchObject({ reason: 'starting' })
+    expect(mirror.status().codeFree).toBeUndefined()
+    mirror.stop()
+  })
+
   it('says no code of the system\'s can run only where the settings name no script and no search for one', async () => {
     for (const [settings, free] of [[{ ...MANUAL, detect: true }, undefined], [{ kind: 'unsupported' }, true]] as const) {
       const { mirror, world } = setup({ settings })

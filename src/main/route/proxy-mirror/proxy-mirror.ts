@@ -200,6 +200,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (attempt === 1) {
         current = await read(true)
         if (current.kind === 'unreadable') countFailure(true)
+        // The second read may find what the first did not: the guard stops asking at once, not when the pass ends.
+        doubt(current)
       }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
       if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, codeFree: codeFree(deps.source, current) }
@@ -303,12 +305,21 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       }
       readGeneration += 1
       countFailure(settings.kind === 'unreadable')
-      // The sessions that follow the system are put on its config only at the end of the pass, and the pass may wait on a script's fetch: until then the guard reads what the read found, where that may run code and the status said it did not.
-      if (applied === SYSTEM && settings.kind !== 'none' && (settings.kind !== status.mode || (status.codeFree === true && !codeFree(deps.source, settings)))) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+      if (settings.kind !== 'none' && settings.kind !== status.mode) interimFor(settings)
+      doubt(settings)
       return await settle(read, settings)
     } finally {
       interim = undefined
     }
+  }
+
+  // The sessions that follow the system are put on its config only at the end of a pass, which may wait on a script's fetch: until then the guard reads what a read found, where that may run code and the status said it did not.
+  function interimFor (settings: SystemSettings): void {
+    if (applied === SYSTEM) interim = { source: deps.source, mode: settings.kind === 'unreadable' ? 'unknown' : settings.kind, state: 'system', reason: 'starting' }
+  }
+
+  function doubt (settings: SystemSettings): void {
+    if (status.codeFree === true && !codeFree(deps.source, settings)) interimFor(settings)
   }
 
   /** Has a failed read made again soon, and says in the log when reads keep failing. */
