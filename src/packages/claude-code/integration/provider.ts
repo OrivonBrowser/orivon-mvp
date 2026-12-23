@@ -175,7 +175,7 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
     let lease: Lease | undefined
     let readToEnd = false
     let waited = false
-    /** The program's list holds the model asked for: from here on a failure is the plan's, a model it then refuses included. */
+    /** The program may offer the model asked for: from here on a failure is the plan's, a model it then refuses included. */
     let offered = false
     const items: ModelItem[] = []
     const stop = (): void => { controller.abort() }
@@ -198,9 +198,11 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
         waited = true
         throw failureError('usage-limit')
       }
-      const chosen = runsFrom(await whileWanted(models()), request.model, deps.settings.model())
+      const list = await whileWanted(models())
+      const chosen = runsFrom(list, request.model, deps.settings.model())
+      // A program that never gave a list has said of no model that it does not offer it.
+      offered = chosen !== undefined || list.source !== 'detected'
       if (chosen === undefined) throw failureError('model-unavailable')
-      offered = true
       // A program that cannot be used says so before a session is started for it.
       if (last?.ok !== true) throw failureError(kindOfCheck(last?.code ?? 'not-started'))
       const unfit = capabilityProblem(request, chosen.entry)

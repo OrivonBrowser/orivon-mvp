@@ -156,7 +156,7 @@ describe('who pays', () => {
   it('holds back a connection paid per request when a row above the package was passed over, and no other kind', async () => {
     const paid = rig()
     await paid.add()
-    await expect(call(paid, ASK, { passedOver: true })).rejects.toThrow('a plan could not answer, and paying per request is off')
+    expect((await call(paid, ASK, { passedOver: true })).error?.code).toBe('limit')
     expect(paid.engine.calls).toEqual([])
     const free = rig()
     await free.add()
