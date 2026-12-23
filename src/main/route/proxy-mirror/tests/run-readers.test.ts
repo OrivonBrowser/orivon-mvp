@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { REGISTRY_SCRIPT } from '../read-windows-script.js'
 import { gsettingsOutput } from './gsettings-output.test-helpers.js'
 import { blobHex, connectionBlob, internetSettings, perUserPolicy } from './reg-output.test-helpers.js'
 import { commandRunner, CommandFailed, readGnomeSettings, readMacosSettings, readWindowsSettings, runCommand } from '../run-readers.js'
@@ -112,7 +113,44 @@ describe('reading Windows\' settings', () => {
   it('looks for reg.exe in C:\\Windows when the environment names no system folder', async () => {
     const calls: string[] = []
     await readWindowsSettings(async (file) => { calls.push(file); throw new CommandFailed(1) }, undefined)
-    expect(calls).toEqual(Array(3).fill('C:\\Windows\\System32\\reg.exe'))
+    expect(calls.slice(0, 3)).toEqual(Array(3).fill('C:\\Windows\\System32\\reg.exe'))
+  })
+
+  /** What the script prints under `\r\n` endings: the three keys' parts as `reg query` would print them. */
+  const scripted = (values: string, blob = '', policy = ''): string => [values, '=', blob, '=', policy].join('\n').replace(/\r?\n/g, '\r\n')
+  const blocked = async (): Promise<string> => { throw new CommandFailed(1) }
+
+  it('reads by PowerShell, with its own runner, where reg.exe is blocked, cannot start or cannot say the key is there', async () => {
+    const failures = [blocked, async (): Promise<string> => { throw new CommandFailed(undefined) }]
+    for (const reg of failures) {
+      const calls: Array<[string, readonly string[]]> = []
+      const settings = await readWindowsSettings(reg, 'D:\\Win', async (file, args) => {
+        calls.push([file, args])
+        return scripted(internetSettings({ enable: 1, server: 'proxy.test:3128' }), connectionBlob(blobHex(3, 'proxy.test:3128')))
+      })
+      expect(settings).toMatchObject({ kind: 'manual', proxyRules: 'proxy.test:3128' })
+      expect(calls).toEqual([['D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', REGISTRY_SCRIPT]]])
+    }
+  })
+
+  it('takes a key the script did not print as one that is not there', async () => {
+    expect(await readWindowsSettings(blocked, 'C:\\Windows', async () => scripted(internetSettings({ enable: 0 })))).toEqual({ kind: 'none' })
+  })
+
+  it('does not start PowerShell for a reg.exe that only took too long', async () => {
+    const other = vi.fn()
+    expect(await readWindowsSettings(async () => { throw new CommandFailed(undefined, true) }, 'C:\\Windows', other)).toEqual({ kind: 'unreadable' })
+    expect(other).not.toHaveBeenCalled()
+  })
+
+  it('is unreadable where neither says: PowerShell fails, prints nothing or prints another thing', async () => {
+    for (const other of [blocked, async () => '', async () => 'access denied', async () => scripted('')]) {
+      expect(await readWindowsSettings(blocked, 'C:\\Windows', other)).toEqual({ kind: 'unreadable' })
+    }
+  })
+
+  it('writes a script of one argument with no double quote in it, which the command line would have to escape', () => {
+    expect(REGISTRY_SCRIPT).not.toContain('"')
   })
 })
 

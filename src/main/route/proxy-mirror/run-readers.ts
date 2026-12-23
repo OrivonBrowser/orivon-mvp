@@ -7,17 +7,20 @@ import { awakeTimer } from '../awake-timer.js'
 import { parseGnomeSettings } from './read-gnome.js'
 import { parseMacosSettings } from './read-macos.js'
 import { parseWindowsSettings } from './read-windows.js'
+import { REGISTRY_SCRIPT, registryOfScript } from './read-windows-script.js'
 import type { SystemSettings } from './settings-source.js'
 
 /** A read that takes longer is a read that failed. */
 export const READ_TIMEOUT_MS = 3_000
 /** What the read made again at once after a failed one may take. */
 export const PATIENT_READ_TIMEOUT_MS = 10_000
+/** What PowerShell may take where it stands in for `reg.exe`. Provisional: it has taken over ten seconds on a Windows runner; the log's line for how long it took settles it. */
+export const STAND_IN_TIMEOUT_MS = 60_000
 const MOST_OUTPUT_BYTES = 1_048_576
 
-/** A program that failed. `exitCode` is the program's own; undefined when it never started or was killed for taking too long. */
+/** A program that failed. `exitCode` is the program's own; undefined when it never started or was killed for taking too long, which `timedOut` tells apart. */
 export class CommandFailed extends Error {
-  constructor (readonly exitCode: number | undefined) {
+  constructor (readonly exitCode: number | undefined, readonly timedOut = false) {
     super('the settings program failed or took too long')
   }
 }
@@ -29,12 +32,14 @@ export type CommandRunner = (file: string, args: readonly string[]) => Promise<s
 export function commandRunner (limitMs: number): CommandRunner {
   return async (file, args) => await new Promise<string>((resolve, reject) => {
     let cancel: (() => void) | undefined
+    let late = false
     const child = execFile(file, [...args], { killSignal: 'SIGKILL', maxBuffer: MOST_OUTPUT_BYTES, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
       cancel?.()
       if (error === null) resolve(stdout)
-      else reject(new CommandFailed(typeof error.code === 'number' && !error.killed ? error.code : undefined))
+      else reject(new CommandFailed(typeof error.code === 'number' && !error.killed ? error.code : undefined, late))
     })
     cancel = awakeTimer(limitMs, () => {
+      late = true
       child.kill('SIGKILL')
       // Something the program started may hold its pipes open: the read does not wait for that.
       child.stdout?.destroy()
@@ -68,17 +73,58 @@ async function registryQuery (run: CommandRunner, reg: string, key: string, valu
   }
 }
 
-/** Windows' proxy settings; `unreadable` when `reg.exe` fails, takes too long, or prints no Internet Settings key. */
-export async function readWindowsSettings (run: CommandRunner = runCommand, systemRoot: string | undefined = process.env['SystemRoot']): Promise<SystemSettings> {
-  const reg = win32.join(systemRoot ?? 'C:\\Windows', 'System32', 'reg.exe')
+const saidOfPowerShell = new Set<string>()
+let saidHowLong = false
+
+/** Says in the log, once, that PowerShell read the settings and how long it took. */
+function noteStoodIn (ms: number): void {
+  if (saidHowLong) return
+  saidHowLong = true
+  console.info(`[route] proxy settings: reg.exe could not be used; PowerShell read them in ${String(ms)} ms`)
+}
+
+/** Says in the log, once for each way, why PowerShell could not stand in for `reg.exe`; nothing it printed is part of it. */
+function noteNoStandIn (why: string): void {
+  if (saidOfPowerShell.has(why)) return
+  saidOfPowerShell.add(why)
+  console.warn(`[route] proxy settings: reg.exe could not be used, and PowerShell ${why}`)
+}
+
+/** How a program failed, as words for the log. */
+function failureWords (error: unknown): string {
+  if (!(error instanceof CommandFailed)) return 'failed'
+  if (error.timedOut) return 'took too long'
+  return error.exitCode === undefined ? 'could not be started' : `exited with code ${String(error.exitCode)}`
+}
+
+/**
+ * Windows' proxy settings, read by `reg.exe`; where it gives nothing usable (it cannot start, is blocked, or says even the
+ * Internet Settings key, which every user has, is not there, as under the policy "Prevent access to registry editing
+ * tools"), by PowerShell's registry provider instead, run by `other`, which gives it longer since it starts slowly. A
+ * `reg.exe` that only took too long is not replaced: something slower would be too. `unreadable` when neither says.
+ */
+export async function readWindowsSettings (run: CommandRunner = runCommand, systemRoot: string | undefined = process.env['SystemRoot'], other: CommandRunner = run): Promise<SystemSettings> {
+  const root = systemRoot ?? 'C:\\Windows'
+  const reg = win32.join(root, 'System32', 'reg.exe')
   try {
     const [values, blob, policy] = await Promise.all([
       registryQuery(run, reg, INTERNET_SETTINGS),
       registryQuery(run, reg, `${INTERNET_SETTINGS}\\Connections`, 'DefaultConnectionSettings'),
       registryQuery(run, reg, SETTINGS_POLICY, 'ProxySettingsPerUser')
     ])
-    return parseWindowsSettings({ values, blob, policy })
-  } catch {
+    if (values !== undefined) return parseWindowsSettings({ values, blob, policy })
+  } catch (error) {
+    if (error instanceof CommandFailed && error.timedOut) return { kind: 'unreadable' }
+  }
+  try {
+    const powershell = win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const started = Date.now()
+    const settings = parseWindowsSettings(registryOfScript(await other(powershell, ['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', REGISTRY_SCRIPT])))
+    if (settings.kind === 'unreadable') noteNoStandIn('printed no settings')
+    else noteStoodIn(Date.now() - started)
+    return settings
+  } catch (error) {
+    noteNoStandIn(failureWords(error))
     return { kind: 'unreadable' }
   }
 }
