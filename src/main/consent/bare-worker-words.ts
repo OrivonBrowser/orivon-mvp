@@ -13,6 +13,8 @@ export const BARE_WORKER_EXPLANATION = 'The program is not limited by Orivon: it
 export const BARE_WORKER_LISTED_NOTE = "Granted by Orivon's list of known developers."
 /** The line under the row once the person turned the pre-grant off. */
 export const BARE_WORKER_OFF_NOTE = "You turned this off. Orivon's list of known developers would otherwise allow it."
+/** The line under the row when the record of what the person turned off was lost, so whether they turned this one off is not known. */
+export const BARE_WORKER_UNSURE_NOTE = 'Orivon could not read which programs you turned off, so this one is off until you turn it on.'
 
 export const BARE_WORKER_QUESTION_TITLE = 'Let this page run a program on your computer?'
 export const BARE_WORKER_QUESTION_MESSAGE = 'This page is not from a developer Orivon knows. The program it starts can do everything you can do on this computer, and no Orivon protection applies to it. Allow it only for code you are writing yourself.'

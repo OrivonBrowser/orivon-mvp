@@ -30,5 +30,7 @@ would otherwise offer, or grant, a program-running capability to an origin the l
 **Why the person's off is its own file.** [`bare-worker-off.ts`](bare-worker-off.ts) keeps it in `<userData>/bare-worker-off.json`,
 not in the ledger's decline record. That record is advisory and is cleared whole by an accepted first-visit question and by an app
 update (`install-consent-ask.ts`, `update-outcomes.ts`), either of which would turn the program back on for a person who turned it
-off. A file that cannot be read counts as nothing turned off and says so in the report's state; a private session keeps the record
+off. A file that cannot be read, or holds anything this browser would not write, no longer says whom the person turned off, so every
+listed app counts as off until the person turns it on, its row says why, the report's state does too, and the file keeps that it
+happened; a file that is missing is a profile that turned nothing off; a private session keeps the record
 in memory only.
