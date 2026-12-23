@@ -95,7 +95,8 @@ it('[app:site-bare-worker-runs] a site that ships its worker as WebAssembly in b
   expect(await call(view, 'native')).toBe(false)
 
   expect(await call<Run>(view, 'run', [], 'through the worker')).toEqual({ ipc: 'through the worker', output: '', ended: 'exit 0 null' })
-  expect(await call<Run>(view, 'run', [], 'until killed', true)).toEqual({ ipc: 'until killed', output: '', ended: 'exit null SIGTERM' })
+  // The program's C library says on standard error that a signal ended it.
+  expect(await call<Run>(view, 'run', [], 'until killed', true)).toMatchObject({ ipc: 'until killed', ended: 'exit null SIGTERM' })
 
   const info = await call<Run>(view, 'run', ['info'])
   expect(info.output).toContain('bundle the bundle')

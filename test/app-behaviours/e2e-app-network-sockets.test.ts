@@ -80,6 +80,7 @@ interface Entry {
   readonly burstReceived: UdpBurst
   readonly ttlSends: TtlSends
   readonly localAddresses: LocalAddresses
+  readonly steadySends: { sent?: boolean, error?: string }
   readonly listenAnywhere: TcpListen
   readonly close: undefined
 }
