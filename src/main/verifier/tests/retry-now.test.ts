@@ -1,6 +1,7 @@
 // What an answer to the system's proxy, or a page that loads while one asks, sets going at once.
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   moved: [] as Array<() => void>,
@@ -36,6 +37,10 @@ function set (): Record<string, number | unknown[]> {
   return seen
 }
 const NOTHING = { host: [], told: 0, reload: 0 }
+
+// The verifier serves a `.eth` name while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('trying again at once', () => {
   it('happens when the person signed in: the light client\'s page is told, and the tab left at the page that said so loads again', () => {
