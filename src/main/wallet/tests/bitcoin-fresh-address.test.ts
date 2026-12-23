@@ -47,13 +47,13 @@ describe('a fresh Bitcoin address for a payment\'s refund', () => {
 
   it('says why in its own words when the wallet gave none, and an Account that cannot answer takes no index', async () => {
     const { service, triage } = await walletFixture()
-    const gave = (reason: 'no-index' | 'too-many' | 'exhausted' | 'unwritable') => paymentsFreshBitcoin({ freshAddress: async () => ({ ok: false, reason }), accountOf: service.accountOf })(ACCEPT, NEVER_STOPPED)
+    const gave = (reason: 'no-index' | 'too-many' | 'exhausted' | 'unwritable') => paymentsFreshBitcoin({ freshAddress: async () => ({ ok: false, reason }), speller: () => undefined, accountOf: service.accountOf })(ACCEPT, NEVER_STOPPED)
     expect(await gave('too-many')).toEqual(refusedAs(`the wallet already keeps ${String(MAX_OWN_INDEXES)} addresses of its own for refunds, the most its balance reads`))
     expect(await gave('exhausted')).toEqual(refusedAs('the wallet has no unused address index left'))
     expect(await gave('unwritable')).toEqual(refusedAs('the wallet could not save the address it was giving, so it gave none'))
     expect(await gave('no-index')).toEqual(refusedAs('the wallet has no address index it can give'))
     expect(triage.state().next).toEqual({})
-    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, accountOf: () => undefined })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the Account that answers for Bitcoin is not available'))
+    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, speller: service.speller, accountOf: () => undefined })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the Account that answers for Bitcoin is not available'))
     expect(triage.state().next).toEqual({ BTC_0_1: 1 })
   })
 
@@ -83,7 +83,7 @@ describe('an index is taken last, once the address is made and judged', () => {
   it('is not taken when the Account will not give the key, or the address cannot be spelled', async () => {
     const { service, triage } = await walletFixture()
     expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
-    const mute = (key: unknown) => paymentsFreshBitcoin({ freshAddress: service.freshAddress, accountOf: (entryId) => { const real = service.accountOf(entryId); return real === undefined ? undefined : { ...real, accountGetKey: async () => key as never } } })
+    const mute = (key: unknown) => paymentsFreshBitcoin({ freshAddress: service.freshAddress, speller: service.speller, accountOf: (entryId) => { const real = service.accountOf(entryId); return real === undefined ? undefined : { ...real, accountGetKey: async () => key as never } } })
     expect(await mute({ ok: false, reason: 'locked' })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the Account would not give the key of the new address'))
     expect(await mute({ ok: true, publicKey: new Uint8Array(3) })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the new address could not be spelled'))
     expect(taken(triage)).toEqual([])
@@ -99,7 +99,7 @@ describe('an index is taken last, once the address is made and judged', () => {
       return real === undefined ? undefined : { ...real, accountGetKey: async (id, request, scope) => { scopes.push(scope); return await real.accountGetKey(id, request, scope) } }
     }
     const request = new AbortController()
-    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, accountOf: watched })(ACCEPT, request.signal)).toMatchObject({ ok: true })
+    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, speller: service.speller, accountOf: watched })(ACCEPT, request.signal)).toMatchObject({ ok: true })
     expect(scopes.length).toBeGreaterThan(0)
     expect(scopes.every((scope) => scope?.signal === request.signal)).toBe(true)
   })
