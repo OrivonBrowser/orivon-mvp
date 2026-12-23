@@ -10,7 +10,7 @@ import type { TemporaryRoutes } from './temporary-routes.js'
 
 export interface LeavingRoutes {
   readonly world: LeaveWorld
-  readonly temporary: Pick<TemporaryRoutes, 'open' | 'owns' | 'isLive' | 'kindOf'>
+  readonly temporary: Pick<TemporaryRoutes, 'open' | 'owns' | 'isLive'>
   readonly routeSwitch: Pick<RouteSwitch, 'blockedFor' | 'choose'>
   /** The tunnel an origin goes through now, undefined when it is not routed. */
   readonly kindOf: (origin: string) => TunnelKind | undefined
@@ -49,11 +49,6 @@ export function isTemporaryRouteSession (session: object | undefined): boolean {
 /** Whether `partition` names a temporary routed session that is still alive. */
 export function isTemporaryRoutePartitionLive (partition: string | undefined): boolean {
   return partition !== undefined && source?.temporary.isLive(partition) === true
-}
-
-/** The tunnel the temporary routed session named `partition` leaves by, while it is alive. */
-export function temporaryTunnelOf (partition: string | undefined): TunnelKind | undefined {
-  return source?.temporary.kindOf(partition)
 }
 
 /** Sends the app `origin` through the tunnel the opening page's origin `from` goes through, as its menu does. False when it cannot be (no address for that tunnel, or its files are not held here). */

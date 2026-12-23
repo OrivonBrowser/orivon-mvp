@@ -386,7 +386,7 @@ describe('captureFaviconInto -- a page in a temporary routed session', () => {
     const temporary = { id: 'the temporary session' } as unknown as import('electron').Session
     setLeavingRoutes({
       world: { isRouted: () => false, isInstalledApp: () => false, routedOriginOf: () => undefined, servedOrigin: () => undefined },
-      temporary: { open: async () => 'orivon-route-tab-1', owns: (one) => one === temporary, isLive: () => true, kindOf: () => 'socks5' },
+      temporary: { open: async () => 'orivon-route-tab-1', owns: (one) => one === temporary, isLive: () => true },
       routeSwitch: { blockedFor: () => undefined, choose: async () => {} }, kindOf: () => undefined, defaultKind: () => 'nym'
     })
     try {

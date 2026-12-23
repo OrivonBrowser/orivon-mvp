@@ -3,8 +3,8 @@
 // direct socket reaches (a counting server listens there) and which the SOCKS5 fixture maps elsewhere, so each socket is
 // seen either at the proxy or directly. A name only the proxy knows, a datagram, a network bind, a network listener and a
 // name lookup are tried too. The second case holds a socket opened before any tab had a tunnel, and the third gives the other
-// tab a tunnel that is no longer installed. The last opens the website from a routed app, "through my tunnel", which
-// shows it in a temporary session that no tab choice and no entry of the website's records.
+// tab a tunnel that is no longer installed. The last opens the website from a routed app, "through my tunnel": the
+// temporary session that shows it is not the website's own, so its calls are refused and nothing leaves.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tab-tunnel-page-sockets.test.ts
 import { createSocket } from 'node:dgram'
@@ -308,22 +308,16 @@ async function openThroughTunnel (app: ElectronApplication, chrome: Page): Promi
   return found as Page
 }
 
-it('[app:tab-tunnel-carries-the-page-sockets] a website a routed app opened through the tunnel, in a temporary session, reaches a peer only through it', async () => {
+it('[app:tab-tunnel-carries-the-page-sockets] a website a routed app opened through the tunnel, in a temporary session, is answered no call, so none of its sockets goes direct', async () => {
   const here = String(HERE)
   const { app, chrome } = await start()
   try {
-    const direct = { tcp: tcp.connections(), datagrams: udp.hits() }
-    const asked = { tcp: connected(here, tcp.port), datagrams: socks.datagrams.filter((key) => key === `${here}:${String(udp.port)}`).length }
+    const before = { direct: tcp.connections(), datagrams: udp.hits(), proxy: connected(here, tcp.port) }
     const view = await openThroughTunnel(app, chrome)
-    await probe(view, 'tcp', here, tcp.port)
-    await probe(view, 'datagram', here, udp.port)
-    const refused = [await probe(view, 'listen'), await probe(view, 'lookup', NAMED)]
+    const refused = [await probe(view, 'tcp', here, tcp.port), await probe(view, 'datagram', here, udp.port), await probe(view, 'listen'), await probe(view, 'lookup', NAMED)]
     await delay(1000)
-    expect({
-      direct: { tcp: tcp.connections() - direct.tcp, datagrams: udp.hits() - direct.datagrams },
-      proxy: { tcp: connected(here, tcp.port) - asked.tcp, datagrams: socks.datagrams.filter((key) => key === `${here}:${String(udp.port)}`).length - asked.datagrams },
-      refused
-    }).toEqual({ direct: { tcp: 0, datagrams: 0 }, proxy: { tcp: 1, datagrams: 1 }, refused: ['denied', 'denied'] })
+    expect({ refused, direct: tcp.connections() - before.direct, datagrams: udp.hits() - before.datagrams, proxy: connected(here, tcp.port) - before.proxy })
+      .toEqual({ refused: ['denied', 'denied', 'denied', 'denied'], direct: 0, datagrams: 0, proxy: 0 })
   } finally {
     await closeElectron(app)
   }

@@ -140,17 +140,3 @@ describe('the temporary session a site is open in', () => {
     expect(temporarySessionShowing([page('not a url', inside), page('about:blank', inside)], owns, 'https://site.example')).toBeUndefined()
   })
 })
-
-describe('the tunnel of a temporary routed session', () => {
-  it('is said for the session\'s partition while it lives, and for no other name', async () => {
-    const { routes, sessions, live, closeTab } = setup()
-    const partition = await routes.open('socks5')
-    expect(routes.kindOf(partition)).toBe('socks5')
-    expect(routes.kindOf('persist:app-abc')).toBeUndefined()
-    expect(routes.kindOf(undefined)).toBeUndefined()
-    const session = sessions.get(partition) as object
-    live.set(session, 1)
-    closeTab(session)
-    await vi.waitFor(() => { expect(routes.kindOf(partition)).toBeUndefined() })
-  })
-})

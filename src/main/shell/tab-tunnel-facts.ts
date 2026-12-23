@@ -66,44 +66,26 @@ export function choicesShowing (tabs: Iterable<ShownTab>, origin: string): Array
   return [...tabs].filter((tab) => showing(tab, origin)).map((tab) => tab.choice)
 }
 
-type ChoiceOf = (record: { readonly tunnelChoice?: TabTunnelChoice | undefined, readonly partition?: string | undefined }) => TabTunnelChoice | undefined
-
-const ownChoice: ChoiceOf = (record) => record.tunnelChoice
-
-/** The tabs of every window, each with the choice `choiceOf` gives it, those with none left out when `chosenOnly`. */
-function * eachTab (windows: Pick<WindowRegistry, 'all'>, choiceOf: ChoiceOf, chosenOnly: boolean): Generator<ShownTab> {
+/** Every tab, in every window, with the page it shows and the one it is loading. */
+export function * shownTabs (windows: Pick<WindowRegistry, 'all'>): Generator<ShownTab> {
   for (const window of windows.all()) {
     if (window.window.isDestroyed()) continue
     for (const id of window.tabs.ids()) {
       const record = window.tabs.record(id)
-      if (record === undefined) continue
-      const choice = choiceOf(record)
-      if (chosenOnly && choice === undefined) continue
-      yield { choice, url: window.tabs.liveWebContents(id)?.getURL() ?? '', inflightUrl: record.inflightUrl }
+      if (record !== undefined) yield { choice: record.tunnelChoice, url: window.tabs.liveWebContents(id)?.getURL() ?? '', inflightUrl: record.inflightUrl }
     }
   }
 }
 
-/** Every tab, in every window, with the page it shows and the one it is loading. */
-export function shownTabs (windows: Pick<WindowRegistry, 'all'>): Generator<ShownTab> {
-  return eachTab(windows, ownChoice, false)
-}
-
 /** The tabs that carry a choice, in every window. */
-export function tabsWithChoice (windows: Pick<WindowRegistry, 'all'>): Generator<ShownTab> {
-  return eachTab(windows, ownChoice, true)
-}
-
-/**
- * The choice of every tab that shows the website at `origin`, for what its script dials; undefined when none of them is on a tunnel,
- * and for an installed app. A tab in a temporary routed session counts as set to the tunnel `temporaryTunnelOf` says that session
- * leaves by, which is where its pages go whatever choice the tab holds.
- */
-export function socketChoices (windows: Pick<WindowRegistry, 'all'>, temporaryTunnelOf: (partition: string | undefined) => TunnelKind | undefined, origin: string, isInstalledApp: (origin: string) => boolean): Array<TabTunnelChoice | undefined> | undefined {
-  const choiceOf: ChoiceOf = (record) => temporaryTunnelOf(record.partition) ?? record.tunnelChoice
-  // The tabs with a choice are looked at first: this is asked per datagram, and most of the time there is none.
-  if (kindShowing(eachTab(windows, choiceOf, true), origin, isInstalledApp) === undefined) return undefined
-  return choicesShowing(eachTab(windows, choiceOf, false), origin)
+export function * tabsWithChoice (windows: Pick<WindowRegistry, 'all'>): Generator<ShownTab> {
+  for (const window of windows.all()) {
+    if (window.window.isDestroyed()) continue
+    for (const id of window.tabs.ids()) {
+      const record = window.tabs.record(id)
+      if (record?.tunnelChoice !== undefined) yield { choice: record.tunnelChoice, url: window.tabs.liveWebContents(id)?.getURL() ?? '', inflightUrl: record.inflightUrl }
+    }
+  }
 }
 
 /** How many tabs carry each choice, by the word a report has for it (`wordOf`): counts only, never an address, an origin or a tunnel's key. */
