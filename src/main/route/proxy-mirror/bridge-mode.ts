@@ -22,6 +22,30 @@ export function bridgeConfigFor (port: number, developerHosts: readonly string[]
   return { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(port)}`, proxyBypassRules: [BRIDGE_BYPASS, ...bypassed].join(';') }
 }
 
+/** The bridge's configs of one mirror. */
+export interface BridgeConfigs {
+  /** The config for `port` and `hosts`, the same object while neither moves. */
+  readonly at: (port: number, hosts: readonly string[]) => SystemProxyConfig
+  /** Whether `config` is one of these: a session set to that very object is on the bridge, whatever port the bridge has since. */
+  readonly made: (config: SystemProxyConfig) => boolean
+}
+
+export function createBridgeConfigs (): BridgeConfigs {
+  let last: { readonly key: string, readonly config: SystemProxyConfig } | undefined
+  const all = new WeakSet<SystemProxyConfig>()
+  return {
+    at: (port, hosts) => {
+      const key = JSON.stringify([port, hosts])
+      if (last?.key !== key) {
+        last = { key, config: bridgeConfigFor(port, hosts) }
+        all.add(last.config)
+      }
+      return last.config
+    },
+    made: (config) => all.has(config)
+  }
+}
+
 /** Why a setting is left to the system that the bridge carries instead. `no-proxy` and `detect` need what the settings say as well (`bridgeCarries`). */
 const NOT_COPIED: ReadonlySet<MirrorReason> = new Set<MirrorReason>(['unsupported', 'unreadable', 'disagrees', 'unfetched'])
 

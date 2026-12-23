@@ -3,6 +3,7 @@
 // The validator of such a page is the core's too, and names the row that served it (README.md's Design notes).
 
 import { randomBytes } from 'node:crypto'
+import { CONTENT_ROOT_HEADER } from '../../../loader/fetch/content-root.js'
 import type { GatheredFile, MountedSite } from '../../resolution/providers.js'
 
 /** `core`, with the headers `file` carries added where `core` sets none of that name, and its policy joined to the core's. */
@@ -14,6 +15,11 @@ export function withAnswerHeaders (core: Readonly<Record<string, string>>, file:
   const own = core['content-security-policy']
   if (policy !== undefined) merged['content-security-policy'] = own === undefined ? policy : `${own}, ${policy}`
   return merged
+}
+
+/** What a site's own 404 page says beside its body: which root has no such path, as the verifier's page for a missing path does. `loader/fetch/manifest-at-root.ts` takes it as proof that the content has no manifest. */
+export function missingUnder (root: string | undefined, status: number): Record<string, string> {
+  return root !== undefined && status === 404 ? { [CONTENT_ROOT_HEADER]: root } : {}
 }
 
 /** What names one mount in the tag of a page its row served and named no version for: a token drawn when the mount is first tagged, that no other mount of this process or of an earlier run has. */

@@ -12,7 +12,7 @@
 
 import type { SystemProxyConfig } from '../system-follow.js'
 import { withinAwake } from '../within.js'
-import { bridgeCarries, bridgeConfigFor } from './bridge-mode.js'
+import { bridgeCarries, createBridgeConfigs } from './bridge-mode.js'
 import { BASE_CANARIES, baseCanaries, exceptionCanaries } from './canaries.js'
 import { createDiscoveredScript } from './discovered-script.js'
 import { CALL_MS, createMirrorChecker } from './mirror-check.js'
@@ -26,6 +26,7 @@ import { createMirrorWaits, createPassListeners, createProbe } from './mirror-wa
 import { createNameComposer } from './name-script.js'
 import type { ScriptBase } from './name-script.js'
 import { environmentSetsProxy } from './read-environment.js'
+import { codeFree } from './settings-source.js'
 import type { SystemSettings } from './settings-source.js'
 import { createSignInBlocks } from './sign-in-blocks.js'
 
@@ -52,14 +53,6 @@ const SCRIPT_CALL_MS = 35_000
 const SYSTEM_FACTS: ConfigFacts = { config: 'system' }
 const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 
-/**
- * Whether manual settings name no search for a script beside their servers, so that asking the system's session about a name runs
- * no code of the system's where no copy of them agreed (`../system-code.ts` adds the environment's own script).
- */
-function codeFree (settings: SystemSettings): boolean {
-  return settings.kind === 'manual' && settings.detect !== true
-}
-
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   const log = deps.log ?? ((line: string) => { console.info(line) })
   /** The config the sessions stay on where nothing is copied or composed: the computer's own, or the start's proxy where the start names one. */
@@ -78,9 +71,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   let lastRouting = ''
   /** Whether every session took `applied`; when one did not, the next pass calls `apply` again. */
   let taken = true
-  /** The bridge's config for the port it listens on, made once for each port: a session set to that very object is on the bridge, whatever port the bridge has since. */
-  let bridge: { readonly key: string, readonly config: SystemProxyConfig } | undefined
-  const bridges = new WeakSet<SystemProxyConfig>()
+  const bridges = createBridgeConfigs()
   /** The computer's setting the bridge was last given (alone: not the routing, the bridge's port or Chromium's answers), and the settings a sign-in blocked it for: it is tried again for another, and for the same one once the block lapses. */
   let bridgedFor: string | undefined
   const blocks = createSignInBlocks()
@@ -203,7 +194,6 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       checked = verdict
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
-    // Both reads must say it: the second may have found what the first did not.
     return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', facts: { ...SYSTEM_FACTS, check: checked }, codeFree: codeFree(settings) && codeFree(current) }
   }
 
@@ -299,21 +289,10 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     taken = await applyOnce()
   }
 
-  function bridgeNow (): SystemProxyConfig | undefined {
-    const port = deps.bridgePort?.()
-    if (port === undefined) return undefined
-    const hosts = [...new Set([...deps.developerHosts?.() ?? [], ...deps.launchMapped?.() ?? []])]
-    const key = JSON.stringify([port, hosts])
-    if (bridge?.key !== key) {
-      bridge = { key, config: bridgeConfigFor(port, hosts) }
-      bridges.add(bridge.config)
-    }
-    return bridge.config
-  }
-
   /** What the bridge adds to a pass: a setting left to the system that it carries is given to it, unless the computer's proxy asked for a sign-in under this very setting. */
   function viaBridge (outcome: Decision, key: string): Decision {
-    const config = bridgeNow()
+    const port = deps.bridgePort?.()
+    const config = port === undefined ? undefined : bridges.at(port, [...new Set([...deps.developerHosts?.() ?? [], ...deps.launchMapped?.() ?? []])])
     if (outcome === 'kept' || config === undefined || outcome.config !== SYSTEM) return outcome
     if (!bridgeCarries({ reason: outcome.reason, source: deps.source, environment: deps.environment ?? {}, probe: probe.now() })) return outcome
     if (blocks.has(key)) return { ...outcome, reason: 'sign-in' }
@@ -494,7 +473,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     bridgeConfig: () => appliedKind === 'bridge' ? applied : undefined,
     routingOf: composer.routingOf,
     copiedConfig: () => copy ?? applied,
-    isBridge: (config) => bridges.has(config),
+    isBridge: bridges.made,
     signIn,
     status: published,
     onPass: passes.onPass,

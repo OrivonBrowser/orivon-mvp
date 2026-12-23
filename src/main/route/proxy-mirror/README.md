@@ -7,7 +7,7 @@ A session that follows the system takes the copy through the route controller's 
 
 | File | Job | Durable or tied to Electron |
 |---|---|---|
-| `settings-source.ts` | Which of the computer's settings carry its proxy (GNOME, KDE, Windows, macOS, the environment), picked as Chromium's `system` mode picks them, and the words for what a read comes to (`SystemSettings`) | Durable: pure over the platform and the environment |
+| `settings-source.ts` | Which of the computer's settings carry its proxy (GNOME, KDE, Windows, macOS, the environment), picked as Chromium's `system` mode picks them, and the words for what a read comes to (`SystemSettings`), with whether manual settings leave no search for a script beside them (`codeFree`) | Durable: pure over the platform and the environment |
 | `read-gnome.ts` | `gsettings list-recursively org.gnome.system.proxy` turned into `SystemSettings`; reads only the keys it needs, so a password in the output reaches nothing | Durable: pure |
 | `read-macos.ts` | `scutil --proxy` turned into `SystemSettings`; reads only the keys it needs and only the top level of the dictionary | Durable: pure |
 | `read-kde.ts` | The `[Proxy Settings]` section of every `kioslaverc` read, merged and turned into `SystemSettings` the way Chromium's KDE reader makes the same files of them; reads only the keys it needs, so a credential in a server entry reaches nothing | Durable: pure |
@@ -34,7 +34,7 @@ A session that follows the system takes the copy through the route controller's 
 | `mirror-waits.ts` | Retries of a failed read, waiters and listeners, how fresh an answer is | Free of Electron |
 | `mirror-status.ts` | What `orivon://report` and the log say about the mirror: fixed words, a size and a count per kind of session, the state (`mirrored`, `bridged` or `system`), the config kind (`composedFrom` says `discovered` for a script the computer found) and the bridge's counts, and the line the log carries for a status | Durable: pure |
 | `mirror-types.ts` | The types the poller and its callers share: the facts a pass reads, its decision, the checks' verdict, what it is handed and what it hands out | Durable: types |
-| `bridge-mode.ts` | When the bridge carries a setting the pass would leave to the system (`bridgeCarries`), and the config that points a session at it (`bridgeConfigFor`: `fixed_servers` to the bridge's loopback port, with `<-loopback>` and the names a launch maps to a non-public address as the bypass) | Durable: pure |
+| `bridge-mode.ts` | When the bridge carries a setting the pass would leave to the system (`bridgeCarries`), and the config that points a session at it (`bridgeConfigFor`, one object for each port and its hosts by `createBridgeConfigs`: `fixed_servers` to the bridge's loopback port, with `<-loopback>` and the names a launch maps to a non-public address as the bypass) | Durable: pure |
 | `sign-in-blocks.ts` | The settings a proxy's sign-in blocked the bridge for, each for ten minutes (for good when the proxy's challenge was NTLM or Negotiate), and a count of the blocks that lapsed, which the pass reads as an input so that a retry starts a decision | Durable: pure over a clock |
 
 **What it depends on.** [`../system-follow.ts`](../system-follow.ts) (the config's type), [`../within.ts`](../within.ts), [`../name-relay/quiet-session.ts`](../name-relay/quiet-session.ts) (the spell checker taken off the session that fetches a script), [`../../../protocols/address.ts`](../../../protocols/address.ts) (which suffixes the verifier serves), and
