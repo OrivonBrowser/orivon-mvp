@@ -190,6 +190,8 @@ const SWEEP_DELAY_MS = 20_000
 
 /** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
 const APP_LISTENER_ROOM = 24
+/** And what each of those installers watches on every WebContents reaches that default before a view's own watchers subscribe. */
+const CONTENTS_LISTENER_ROOM = 14
 
 export { recordFatal }
 
@@ -207,6 +209,7 @@ export function boot (runtime: Runtime): void {
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)
   app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
+  app.on('web-contents-created', (_event, contents) => { contents.setMaxListeners(Math.max(contents.getMaxListeners(), CONTENTS_LISTENER_ROOM)) })
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
   // The same, for the opt-in that gives an X11 session WebGPU (graphics/README.md).
