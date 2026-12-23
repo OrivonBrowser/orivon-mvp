@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { LookupAddress } from '../../../contracts/index.js'
 import { MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
+import { QUERY_TIMEOUT_MS } from '../names-over-https.js'
+import { ROUTED_QUERY_TIMEOUT_MS } from '../node-route.js'
 
 const CLOUDFLARE = 'https://cloudflare-dns.com/dns-query'
 const GOOGLE = 'https://dns.google/resolve'
@@ -160,6 +162,23 @@ describe('createNodeLookup', () => {
     const spent = requests.length
     await expect(lookup('b.example')).rejects.toThrow(UNANSWERED)
     expect(requests.length).toBeGreaterThan(spent)
+  })
+
+  // A request to an endpoint can start by asking this computer's system for an address (the proxy's own name), which a
+  // dead first server holds for glibc's 5 seconds before the next one is asked.
+  it('gives an endpoint longer than a dead first resolver takes to be passed over', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const { lookup } = harness({ 'svc.example': { A: [['104.18.1.1', 60]] } })
+      await lookup('svc.example')
+      expect(Math.min(...timeout.mock.calls.map(([ms]) => ms))).toBeGreaterThanOrEqual(7_000)
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it.each([['the system\'s proxy', QUERY_TIMEOUT_MS], ['a tunnel', ROUTED_QUERY_TIMEOUT_MS]])('gives an endpoint as long through %s', (_way, ms) => {
+    expect(ms).toBeGreaterThanOrEqual(7_000)
   })
 
   it('keeps an answer for its TTL, clamped, and asks again after', async () => {
