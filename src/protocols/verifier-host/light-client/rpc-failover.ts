@@ -1,8 +1,8 @@
 // Helios takes one execution RPC and one beacon server; this gives it several
 // of each. A request that fails, or answers with no usable answer, is sent to
 // the next endpoint; a request that is slow is hedged by the next (a beacon
-// request only while nothing at all has come back), and an endpoint that hangs is given up on when another is left to ask or
-// every other has ended. When every endpoint has failed, and one of them in a
+// request only while nothing at all has come back), and an endpoint that hangs
+// is given up on when another is left to ask or every other has ended. When every endpoint has failed, and one of them in a
 // way it may not repeat a moment later, the endpoints are asked once more. An
 // endpoint that failed is asked after the others until its cooldown ends.
 // Which endpoint answers changes nothing about trust: the light client checks
@@ -190,7 +190,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     const own = health.get(endpoint)!
     const wasCooling = own.cooling()
     own.note(outcome)
-    if (outcome.kind === 'ok') silences.delete(endpoint)
+    if (outcome.kind !== 'timeout') silences.delete(endpoint)
     if (outcome.kind === 'rate-limited') limitedUntil.set(endpoint, own.readyAt())
     if (!wasCooling && own.cooling() && why !== undefined) cooled?.(endpoint, why, own.readyAt() - now())
   }
@@ -243,16 +243,17 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     }
 
     const attempt = async (endpoint: string, signal: AbortSignal, inTurn = false): Promise<AttemptOutcome<Response>> => {
+      const asHedge = hedge === endpoint
+      if (asHedge) hedge = undefined
       // A request made while others wait out this endpoint's limit comes after them, not between their tries.
       if (kind.waitsOutRateLimits === true && !inTurn) {
         try {
           await unlessAborted(turns.clear(limitKey(endpoint)), signal)
         } catch {
+          if (asHedge) hedging.delete(endpoint)
           return failed('the request was cancelled')
         }
       }
-      const asHedge = hedge === endpoint
-      if (asHedge) hedge = undefined
       limited.delete(endpoint)
       started++
       running++
