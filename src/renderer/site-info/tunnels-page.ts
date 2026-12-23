@@ -21,6 +21,7 @@ export interface TunnelsBridge {
   readonly setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
   readonly testTunnel: (kind: SiteTunnelKind) => Promise<unknown>
   readonly openTunnelSettings: (everywhere: boolean) => Promise<void>
+  readonly openTunnelPage: (kind: SiteTunnelKind) => Promise<void>
 }
 
 export interface TunnelsPageDeps {
@@ -221,6 +222,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
         onConfirm: () => { if (browser) { if (askedWhenDrawn !== null) void setBrowser(askedWhenDrawn) } else void setTunnel(noticeWhenDrawn === null ? null : noticeWhenDrawn.choice) },
         onCancel: () => { notice = null; asking = null; deps.redraw() },
         onOpenSettings: (everywhere) => { void deps.bridge.openTunnelSettings(everywhere) },
+        onOpenPage: (kind) => { void deps.bridge.openTunnelPage(kind) },
         onPanel: showPanel,
         onNodes: (next) => { failed = false; focus = '#tunnel-switch-nodes'; void deps.bridge.setNodesTunnel(next).then((result) => { answered(result) }) },
         onAlways: (next) => { failed = false; alwaysFailed = false; focus = '#tunnel-switch-always'; void setAlways(next) }

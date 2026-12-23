@@ -190,3 +190,22 @@ describe('registerSiteInfoIpc -- testTunnel', () => {
     expect(controller.testTunnel).toHaveBeenCalledWith('socks5')
   })
 })
+
+describe('registerSiteInfoIpc -- openTunnelPage', () => {
+  const opened = async (command: unknown, senderFrame: unknown = SITE_INFO_FRAME): Promise<unknown[][]> => {
+    const openInternal = vi.fn()
+    const tunnelPageOf = vi.fn((key: string) => key === 'socks5' ? undefined : key === 't-0123456789abcdef' ? 'com.example.tor' : undefined)
+    registerSiteInfoIpc(siteInfoWebContents, POPUP_URL, fakeController({ tunnelPageOf }), ORIGIN, '/tmp/orivon-test-userdata', () => undefined, () => {}, () => {}, () => {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, openInternal)
+    await dispatch(command, senderFrame)
+    return openInternal.mock.calls
+  }
+
+  it('opens the package page of a tunnel that has one, from its key alone', async () => {
+    expect(await opened({ type: 'openTunnelPage', kind: 't-0123456789abcdef', url: 'https://evil.example' })).toEqual([['integrations', '/GUI/com.example.tor']])
+  })
+
+  it('opens nothing for a tunnel with no page, for text that is no tunnel key, or for another sender', async () => {
+    for (const kind of ['socks5', 't-fedcba9876543210', 'https://evil.example', '../settings', 7]) expect(await opened({ type: 'openTunnelPage', kind })).toEqual([])
+    expect(await opened({ type: 'openTunnelPage', kind: 't-0123456789abcdef' }, OTHER_FRAME_URL)).toEqual([])
+  })
+})

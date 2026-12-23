@@ -275,6 +275,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       return address.length > 300 || parseProxyAddress(address) === undefined ? 'invalid' : proxySetup.save(address)
     },
 
+    tunnelPageOf (key) {
+      const sources = viewSources(ctx)
+      return sources === undefined ? undefined : tunnelViews(sources).find((view) => view.key === key)?.page
+    },
+
     async testTunnel (kind) {
       return ctx.routes === undefined || pinned() !== undefined ? null : await proxySetup.test(kind)
     },

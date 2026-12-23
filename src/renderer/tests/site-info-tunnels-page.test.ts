@@ -33,7 +33,8 @@ function setup (initial: SiteInfo) {
     testTunnel: vi.fn(async (): Promise<unknown> => ({ ok: true, authentication: 'none' })),
     setBrowserTunnel: vi.fn(async (kind: SiteTunnelKind | null) => ({ ok: true, info: browserInfo({ via: kind }) })),
     setNodesTunnel: vi.fn(async (on: boolean) => ({ ok: true, info: browserInfo({ via: 'nym', nodes: on }) })),
-    openTunnelSettings: vi.fn(async () => {})
+    openTunnelSettings: vi.fn(async () => {}),
+    openTunnelPage: vi.fn(async () => {})
   }
   const redraw = vi.fn(() => { page.render({ querySelector: () => null } as unknown as HTMLElement, info) })
   const page = createTunnelsPage({ bridge, getInfo: () => info, setInfo: (next) => { info = next }, redraw })

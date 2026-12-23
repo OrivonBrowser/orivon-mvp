@@ -1,4 +1,4 @@
-// The one shape every page draws a tunnel from: one for each tunnel that is on, and one for the person's own SOCKS5 address.
+// The one shape every page draws a tunnel from: one for each tunnel that is on, the person's own SOCKS5 address among them, in the person's order.
 
 import type { TunnelKind } from './route-state.js'
 
@@ -14,6 +14,8 @@ export interface TunnelView {
   readonly iconUrl?: string
   /** The site that supplies it; absent for the person's own address. */
   readonly from?: string
+  /** The name of the package whose own page this tunnel opens (`orivon://integrations/GUI/<name>`); absent for a tunnel with no page. */
+  readonly page?: string
   readonly state: TunnelState
   /** Why it is in its state, in words for the person. */
   readonly reason?: string

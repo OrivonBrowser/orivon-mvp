@@ -75,7 +75,7 @@ function statusOf (row: IntegrationEntry, key: TunnelKind, facts: TunnelFacts): 
   }
 }
 
-/** Every tunnel there is a row for, the default first, and one `missing` for a key something is set to that has none. */
+/** Every tunnel there is a row for, in the person's order, then one `missing` for a key something is set to that has none. */
 export function describeTunnels (facts: TunnelFacts): readonly TunnelDescription[] {
   const entries = facts.rows()
   const chosen = facts.kind()
@@ -88,7 +88,7 @@ export function describeTunnels (facts: TunnelFacts): readonly TunnelDescription
   const known = new Set(listed.map((tunnel) => tunnel.key))
   const gone = [...new Set([...(defaultId === undefined ? [chosen] : []), ...facts.referenced?.() ?? []])].filter((key) => !known.has(key))
   const missing = gone.map((key): TunnelDescription => ({ key, name: GONE_NAME, installed: true, isDefault: defaultId === undefined && key === chosen, state: 'missing', connections: 0 }))
-  return [...listed, ...missing].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+  return [...listed, ...missing]
 }
 
 /** The installed tunnels in use: the default one, and each a site, an app or a tab is set to (`used`). */

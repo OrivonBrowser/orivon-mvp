@@ -13,7 +13,8 @@ import type { SiteInfo } from './site-info.js'
 import type { SiteInfoController } from './site-info-controller.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
 import type { TunnelTestReply } from './tunnel-views.js'
-import { isFromSiteInfoWindow } from './site-info-ipc.js'
+import { isFromSiteInfoWindow, openTunnelPage } from './site-info-ipc.js'
+import type { InternalPageId } from '../pages/internal-pages.js'
 import type { ProxyAddressResult, SiteInfoCommand, TunnelResult } from './site-info-ipc.js'
 
 /** The commands whose answer is the popup's info as it is now, and which change nothing about the tab: the others (closing, sizing, a test of the proxy) never wait for it. */
@@ -26,7 +27,8 @@ export function registerSiteInfoTabIpc (
   tabId: string,
   openSettings: (path?: string) => void,
   onContentHeight: (height: number) => void = () => {},
-  closePopup: () => void = () => {}
+  closePopup: () => void = () => {},
+  openInternal: (page: InternalPageId, path: string) => void = () => {}
 ): void {
   let last: Promise<unknown> = Promise.resolve()
   const inOrder = async <T>(job: () => Promise<T>): Promise<T> => {
@@ -85,6 +87,9 @@ export function registerSiteInfoTabIpc (
         return isKnownTunnel(command.kind) ? await controller.testTunnel(command.kind) : null
       case 'openTunnelSettings':
         openSettings(command.everywhere === true ? '/tunnels#route-everywhere' : '/tunnels')
+        return
+      case 'openTunnelPage':
+        openTunnelPage(controller, command.kind, openInternal)
         return
       case 'contentHeight':
         if (Number.isFinite(command.height)) onContentHeight(command.height)

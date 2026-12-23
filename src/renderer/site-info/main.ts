@@ -60,6 +60,7 @@ interface OrivonSiteInfo {
   openLoadOrder: () => Promise<void>
   openSiteSettings: () => Promise<void>
   openTunnelSettings: (everywhere: boolean) => Promise<void>
+  openTunnelPage: (kind: string) => Promise<void>
   openExtensions: () => Promise<void>
   openCertificate: () => Promise<void>
   openScoreHelp: () => Promise<void>

@@ -94,6 +94,8 @@ export interface SiteInfoController {
   setProxyAddress: (text: string) => 'ok' | 'invalid' | 'refused'
   /** Whether a tunnel answers, as Settings' Test asks it; null in a window held to a tunnel, which never tests the person's own proxy. */
   testTunnel: (kind: SiteTunnelKind) => Promise<ProxyTestReply | TunnelTestReply | null>
+  /** The name of the package whose page the listed tunnel `key` opens; undefined for one with no page, or not listed. */
+  tunnelPageOf: (key: SiteTunnelKind) => string | undefined
   /** The groups of standard codes `origin` holds, one row each, never folded: what the wallet, the limits and the switches read. Empty for an origin that holds none or is no origin. */
   usesFor: (origin: string) => readonly CodeUseRow[]
   /**

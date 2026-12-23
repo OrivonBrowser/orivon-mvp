@@ -303,3 +303,16 @@ describe('registerSiteInfoTabIpc', () => {
     expect(controller.testTunnel).not.toHaveBeenCalled()
   })
 })
+
+describe('a tab\'s popup asked to open a tunnel\'s page', () => {
+  it('opens the package page of a tunnel that has one, and nothing for one that has none or for text that is no key', async () => {
+    const openInternal = vi.fn()
+    const tunnelPageOf = vi.fn((key: string) => key === 't-0123456789abcdef' ? 'com.example.tor' : undefined)
+    registerSiteInfoTabIpc(webContents, POPUP_URL, fakeController({ tunnelPageOf }), TAB, vi.fn(), vi.fn(), vi.fn(), openInternal)
+    for (const kind of ['socks5', 'https://evil.example', 't-fedcba9876543210']) await dispatch({ type: 'openTunnelPage', kind })
+    await dispatch({ type: 'openTunnelPage', kind: 't-0123456789abcdef' }, OTHER_FRAME)
+    expect(openInternal).not.toHaveBeenCalled()
+    await dispatch({ type: 'openTunnelPage', kind: 't-0123456789abcdef' })
+    expect(openInternal.mock.calls).toEqual([['integrations', '/GUI/com.example.tor']])
+  })
+})
