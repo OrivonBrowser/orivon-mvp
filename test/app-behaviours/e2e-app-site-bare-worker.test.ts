@@ -92,7 +92,7 @@ it('[app:site-bare-worker-runs] a site that ships its worker as WebAssembly in b
   const program = standIn()
   const view = await open(ORIGIN, manifestFor('runs', true), siteFiles(program, program))
   expect(await call(view, 'isolated')).toBe(true)
-  expect(await call(view, 'native')).toBe(false)
+  expect(await call(view, 'native')).toBe('denied')
 
   expect(await call<Run>(view, 'run', [], 'through the worker')).toEqual({ ipc: 'through the worker', output: '', ended: 'exit 0 null' })
   // The program's C library says on standard error that a signal ended it.

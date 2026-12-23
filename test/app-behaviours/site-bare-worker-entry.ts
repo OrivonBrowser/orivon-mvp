@@ -36,6 +36,10 @@ async function run (args: readonly string[], say = '', kill = false): Promise<Ru
 ;(globalThis as unknown as { siteBareE2e: unknown }).siteBareE2e = {
   run,
   isolated: (): boolean => globalThis.crossOriginIsolated,
-  native: (): boolean => (globalThis as unknown as { orivon: { bare?: unknown } }).orivon.bare !== undefined,
+  /** What a run of the same worker as a process of this computer comes to, for a site with no other permission than its files. */
+  native: async (): Promise<string> => {
+    const { bare } = (globalThis as unknown as { orivon: { bare: { run: (entry: string) => Promise<unknown> } } }).orivon
+    return await bare.run('workers/main.js').then(() => 'ran', (error: { code?: string }) => String(error.code))
+  },
   wrote: async (): Promise<string> => await fs.readFile('made.txt', 'utf8')
 }
