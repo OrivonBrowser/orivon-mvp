@@ -50,6 +50,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+// Paying per request is off, as it starts: a plan that cannot answer ends the call at a limit, so no connection that bills takes it over.
 const ask = async (prompt: string): ReturnType<typeof siteRespond> => await siteRespond(site.site, site.view, asking(prompt))
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
 
@@ -88,15 +89,15 @@ it('[app:claude-code-login-is-checked-before-each-session] a login that became a
   fixture.forget()
   fixture.be({ auth: API_KEY_LOGIN })
   const answer = await ask('script:plain')
-  expect(answer.error?.code).toBe('unavailable')
+  expect(answer.error?.code).toBe('limit')
   expect(fixture.starts()).toEqual([])
   fixture.be({})
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-spent-plan-rests-until-asked-again] a spent plan ends the call, and the next call is refused without starting the program', async () => {
   fixture.forget()
-  expect((await ask('script:plan-limit')).error?.code).toBe('unavailable')
+  expect((await ask('script:plan-limit')).error?.code).toBe('limit')
   const started = fixture.starts().length
-  expect((await ask('script:plain')).error?.code).toBe('unavailable')
+  expect((await ask('script:plain')).error?.code).toBe('limit')
   expect(fixture.starts()).toHaveLength(started)
 }, QA_TEST_TIMEOUT_MS)
