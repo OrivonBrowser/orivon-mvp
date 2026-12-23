@@ -1,5 +1,6 @@
 // The numbered place of a transaction in the line of its address: the nonce. The key is the chain's, the next free place the node's count at the latest block, and
-// `given` the nonce the caller named. A call that signs no transaction has no place. A node that cannot be read is an error, never "no place".
+// `given` the nonce the caller named. A call that signs no transaction has no place. A chain that cannot be read is an error, never "no place"; a count that cannot be read leaves `next`
+// out, and the browser then places the transaction only where the caller named its nonce.
 import { decodePlain } from '../../../../wallet/plain-wire.js'
 import type { ChainNodes } from '../chains.js'
 import { chainOf, Refusal } from '../crypto.js'
@@ -10,7 +11,7 @@ const MAX_PLACE = 2_147_483_647
 
 export interface Place {
   readonly key: string
-  readonly next: number
+  readonly next?: number
   readonly given?: number
 }
 
@@ -28,6 +29,6 @@ export async function placeOfOperation (nodes: (chainId?: number) => Promise<Cha
   const chainId = Number(await chainOf(net))
   if (transaction['chainId'] !== undefined && transaction['chainId'] !== chainId) return bad('the transaction is for another network than the browser uses')
   const given = transaction['nonce'] === undefined ? undefined : placeOf(transaction['nonce'])
-  const next = placeOf(count(await net('getTransactionCount', [address, 'latest'])))
-  return { key: `eip155:${String(chainId)}`, next, ...(given === undefined ? {} : { given }) }
+  const next = await net('getTransactionCount', [address, 'latest']).then((value) => placeOf(count(value))).catch((): undefined => undefined)
+  return { key: `eip155:${String(chainId)}`, ...(next === undefined ? {} : { next }), ...(given === undefined ? {} : { given }) }
 }

@@ -456,14 +456,12 @@ describe('the integration install subsystem', () => {
     }
   })
 
-  it('gives the install a read of the contracts of a name resolver through the router, on behalf of the site and with the answer\'s proof', async () => {
+  it('gives the install no read of a chain: no node is asked about the contracts a name resolver declares', async () => {
     const { ctx } = started(false)
     await integrationInstallSubsystem.afterReady?.(ctx)
-    built.callInternal.mockResolvedValueOnce({ value: Uint8Array.from([0x60, 0x01]), proven: true, block: 7 })
-    const chain = built.deps?.['chain'] as { provenRead: (fn: string, args: readonly unknown[], options: Record<string, unknown>) => Promise<{ value: Uint8Array, proven: boolean, block?: number }> }
-    const answer = await chain.provenRead('getCode', [`0x${'11'.repeat(20)}`, 'latest'], { caller: 'internal:browser', onBehalfOf: 'https://site.example', signal: new AbortController().signal, deadlineMs: 1000 })
-    expect(built.callInternal).toHaveBeenCalledWith('internal:browser', 'ETH_NET_0_1_READONLY', 'getCode', [`0x${'11'.repeat(20)}`, 'latest'], expect.objectContaining({ onBehalfOf: 'https://site.example', proof: 'with', signal: expect.any(AbortSignal) }))
-    expect(answer).toEqual({ value: Uint8Array.from([0x60, 0x01]), proven: true, block: 7 })
+    expect(built.deps).toBeDefined()
+    expect(Object.keys(built.deps ?? {})).not.toContain('chain')
+    expect(built.callInternal).not.toHaveBeenCalled()
   })
 
   it('keeps the network out of a folder loaded as an integration, for the update watch and for any look at its updates, and out of no other site', async () => {

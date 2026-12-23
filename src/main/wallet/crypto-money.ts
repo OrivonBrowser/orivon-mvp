@@ -75,7 +75,8 @@ export type Cost = { readonly ok: true, readonly fee: bigint, readonly reserve: 
 
 export interface Place {
   readonly key: string
-  readonly next: number
+  /** Left out when the Crypto could not count the line. */
+  readonly next?: number
   readonly given?: number
 }
 
@@ -273,8 +274,8 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       const reply = record(given.reply)
       if (reply === undefined || !onlyKeys(reply, ['key', 'next', 'given'])) return malformed('place')
       const { key, next, given: named } = reply
-      if (typeof key !== 'string' || !PRINTABLE.test(key) || !place(next) || (named !== undefined && !place(named))) return malformed('place')
-      return { ok: true, value: { key, next, ...optional('given', named as number | undefined) } }
+      if (typeof key !== 'string' || !PRINTABLE.test(key) || (next !== undefined && !place(next)) || (named !== undefined && !place(named))) return malformed('place')
+      return { ok: true, value: { key, ...optional('next', next as number | undefined), ...optional('given', named as number | undefined) } }
     },
 
     async build (move, from, context) {

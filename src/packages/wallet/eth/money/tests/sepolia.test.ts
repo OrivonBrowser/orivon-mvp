@@ -39,6 +39,15 @@ describe('a payment of a test asset', () => {
     expect(await ask('place', 'ETH_0_1', signTransaction({}), FROM)).toEqual({ key: 'eip155:1', next: 5 })
   })
 
+  it('is placed with no next number when its count cannot be read, and keeps the number the caller named', async () => {
+    const world = both()
+    delete world.of['SEPOLIA_NET_0_1_READONLY']?.['getTransactionCount']
+    delete world.answers['getTransactionCount']
+    const ask = moneyOver(world)
+    expect(await ask('place', 'ETH_0_1', signTransaction({ chainId: SEPOLIA, nonce: 7 }), FROM)).toEqual({ key: `eip155:${String(SEPOLIA)}`, given: 7 })
+    expect(await ask('place', 'ETH_0_1', signTransaction({}), FROM)).toEqual({ key: 'eip155:1' })
+  })
+
   it.each([[SEPOLIA, TEST_ETHER, 'SEPOLIA_NET_0_1_READONLY'], [1, ETHER, 'ETH_NET_0_1_READONLY']] as const)('is followed on the chain its bytes are signed for, %s, and nowhere else', async (chainId, move, code) => {
     const world = both()
     const raw = await signed(chainId)

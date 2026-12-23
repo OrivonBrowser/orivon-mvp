@@ -143,7 +143,7 @@ describe('several signatures asked of an installed Account in one call', () => {
   it('holds each request to what accountOperate holds one to, and asks the Account for nothing when any request fails it', async () => {
     const chained = entry({ declaration: { ...declaration, descriptors: [{ ...descriptors[0] as AccountDescriptor, context: { chain: 'ethereum', maxPayloadSize: 1024 } }] } })
     const cases: Array<[string, SignRequest, 'unsupported' | 'path-not-served' | 'payload-too-large', IntegrationEntry?]> = [
-      ['a word that is no payload type', sign(2, { payloadType: 'made-up' }), 'unsupported'],
+      ['a payload type that is no word', sign(2, { payloadType: 'made up' }), 'unsupported'],
       ['a payload that is not bytes', sign(2, { payload: 'text' as never }), 'unsupported'],
       ['a scheme no descriptor has', sign(2, { scheme: 'ed25519' }), 'unsupported'],
       ['a path the key list does not hold', sign(2, { path: 'm/44\'/0\'/0\'/0/0' }), 'path-not-served'],
@@ -160,6 +160,13 @@ describe('several signatures asked of an installed Account in one call', () => {
       expect(calls, name).toEqual([])
       expect(strike, name).not.toHaveBeenCalled()
     }
+  })
+
+  it('leaves a payload type that is a word to the Account, and passes on what it answers', async () => {
+    const { many, calls, strike } = setup({ many: { ok: false, reason: 'unsupported' } })
+    expect(await many('one', [sign(1), sign(2, { payloadType: 'made-up' })])).toEqual({ ok: false, reason: 'unsupported' })
+    expect(calls.find((call) => call.fn === 'accountOperateMany')?.args[1]).toMatchObject([{ payloadType: 'digest-ecdsa' }, { payloadType: 'made-up' }])
+    expect(strike).not.toHaveBeenCalled()
   })
 
   it('serves no password entry: a batch is of signatures, and a vault answers one entry at a time', async () => {

@@ -113,7 +113,7 @@ describe('integrationIdOf: the row of a standard, whose code is upper case', () 
     expect(new Set(ids).size).toBe(rows.length)
     const lowerCase = describeBuiltins({ ...builtinEnv(), linkSchemes: () => ['mailto', 'sms'] }).map((row) => row.id).filter((rowId) => rowId === rowId.toLowerCase())
     // The lower-case rows are the control: the Cryptos, nodes and name resolvers that left the build with their packages took some of them, so the floor is under the count that remains.
-    expect(lowerCase.length).toBeGreaterThan(22)
+    expect(lowerCase.length).toBeGreaterThan(21)
     for (const rowId of lowerCase) expect(ids, rowId).not.toContain(`integration:${rowId}`)
   })
 
