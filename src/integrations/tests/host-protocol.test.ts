@@ -186,6 +186,14 @@ describe('what the browser may say, as the host document reads it', () => {
     for (const proof of ['always', '', 1, null, true]) expect(parseToIntegration({ ...call, proof }), String(proof)).toMatchObject({ ok: false })
   })
 
+  it('reads that a row above was passed over when the call says so, and only as true', () => {
+    const call = { type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000 }
+    expect(parseToIntegration({ ...call, passedOver: true })).toMatchObject({ ok: true, message: { passedOver: true } })
+    const plain = parseToIntegration(call)
+    expect(plain.ok && 'passedOver' in plain.message).toBe(false)
+    for (const passedOver of [false, 1, 'true', null]) expect(parseToIntegration({ ...call, passedOver }), String(passedOver)).toMatchObject({ ok: false })
+  })
+
   it('carries no caller, origin, declaration or party: a call that names one is refused', () => {
     for (const field of ['caller', 'origin', 'declarationId', 'onBehalfOf']) {
       const refused = parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000, [field]: 'x' })

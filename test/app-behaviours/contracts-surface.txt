@@ -606,6 +606,7 @@ export interface IntegrationCallContext {
   readonly progress: (detail: string, fraction?: number) => void
   readonly prove: (block?: number) => void
   readonly proof?: 'with' | 'only'
+  readonly passedOver?: true
   readonly row?: CallRow
   readonly partition?: string
   readonly siteId?: string

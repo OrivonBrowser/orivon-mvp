@@ -1,6 +1,7 @@
 // The streams a host's channel carries, in both directions, read one item at a time. `createInboundStream` is what the router reads
 // when the integration answered a call with an async iterable; `createOutboundStreams` holds the streams the integration opened with
 // `call-code`, which it reads with `pull`. Neither side is sent an item it has not asked for, so a slow reader makes nothing pile up.
+import { answeredByRow } from '../standards/error-marks.js'
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { measureClonedBytes } from '../../broker/transport/use-validation.js'
 import type { RoutedStream, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
@@ -26,7 +27,7 @@ export const failureOf = (error: unknown): { readonly ok: false, readonly code: 
 
 /** The error a call ends with when the integration's document reported a failure: its code, for a function that declined on purpose (`orivonIntegration.refusal`) the error the provider ends the router's walk with, and for a write that sent and kept nothing (`orivonIntegration.unsent`) the error the provider answers `unavailable`. */
 export const failedWith = (message: { readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true, readonly unsent?: true }): Error =>
-  message.refused === true ? declined(fail('invalid', 'the integration declined the call')) : message.limited === true ? limited(fail('limit', 'the integration reached a limit')) : message.unsent === true ? unsentWrite(fail('unavailable', 'the integration sent and kept nothing')) : fail(message.code, 'the integration reported a failure')
+  answeredByRow(message.refused === true ? declined(fail('invalid', 'the integration declined the call')) : message.limited === true ? limited(fail('limit', 'the integration reached a limit')) : message.unsent === true ? unsentWrite(fail('unavailable', 'the integration sent and kept nothing')) : fail(message.code, 'the integration reported a failure'))
 
 export interface InboundStreamOptions {
   /** The id of the call the integration answered. */

@@ -91,8 +91,8 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
  * `deadlineAt` as the moment it must be answered by, or `Infinity` when the browser sets no time for it (a function of an Account that declares no deadline).
  */
 export type ToIntegration =
-  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. `siteId` only on a call that serves a site, handed on as `IntegrationCallContext.siteId`. */
-  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string, readonly siteId?: string }
+  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. `siteId` only on a call that serves a site, handed on as `IntegrationCallContext.siteId`. `passedOver` only when a row above could not be asked, handed on as `IntegrationCallContext.passedOver`. */
+  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string, readonly siteId?: string, readonly passedOver?: true }
   /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. With `all` the person cleared cached data, every stamp is retired and `partitions` is empty. `siteIds` only on a Delete: the site ids of the retired sites that this integration was handed, at most `MAX_FORGET_PARTITIONS`, beside the stamps the Delete retired or, when the host holds none of them, alone; a clear names none. */
   | { readonly type: 'forget', readonly id: number, readonly partitions: readonly string[], readonly all?: true, readonly siteIds?: readonly string[] }
   | { readonly type: 'cancel', readonly id: number }
@@ -391,16 +391,17 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
   if (!isId(id)) return refuse(undefined, 'a message names its request')
   switch (type) {
     case 'call': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof', 'row', 'partition', 'siteId'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof', 'row', 'partition', 'siteId', 'passedOver'])
       if (extra !== undefined) return refuse(id, extra)
-      const { code, fn, args, depth, deadlineAt, proof, row, partition, siteId } = data
+      const { code, fn, args, depth, deadlineAt, proof, row, partition, siteId, passedOver } = data
       if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !(Number.isFinite(deadlineAt) || deadlineAt === Number.POSITIVE_INFINITY)) return refuse(id, 'call carries its depth and its deadline')
       if (proof !== undefined && !isProofAsk(proof)) return refuse(id, 'proof is with or only')
+      if (passedOver !== undefined && passedOver !== true) return refuse(id, 'passedOver is true or left out')
       if (row !== undefined && !isRowAsk(row)) return refuse(id, 'row names a row of the load order')
       if (partition !== undefined && !isPartition(partition)) return refuse(id, 'partition is the text the browser stamped a site with')
       if (siteId !== undefined && !isSiteId(siteId)) return refuse(id, 'siteId is the text the browser made for a site')
-      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }) } }
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }), ...(passedOver === undefined ? {} : { passedOver }) } }
     }
     case 'forget': {
       const extra = keysOnly(data, ['type', 'id', 'partitions', 'all', 'siteIds'])

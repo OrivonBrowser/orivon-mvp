@@ -17,7 +17,7 @@ import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, handedArguments, refusedArguments, startLookupCount } from './call-rules.js'
 import { createAdmission, lackingProvider } from './admission.js'
 import { answeredRefusal, confirmedCall } from './confirmed-call.js'
-import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer } from './error-marks.js'
+import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer, isAnsweredByRow } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
@@ -172,9 +172,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
-  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk): { handed: ProviderContext, controller: AbortController } {
+  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk, passedOver?: boolean): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(context.hostAsked === undefined ? {} : { hostAsked: context.hostAsked }) }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }), ...(passedOver === true ? { passedOver } : {}), ...(context.row === undefined ? {} : { row: context.row }), ...(context.hostAsked === undefined ? {} : { hostAsked: context.hostAsked }) }
     parents.set(handed, context)
     // The first call of a chain says its lines to the step as they are; a provider answering a call made inside it says them under its own name.
     if (context.lines !== undefined) sinks.set(handed, context.depth <= 1 ? context.lines : nestedLines(context.lines, provider.name))
@@ -210,16 +210,19 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const lookup = startLookupCount(found.moduleCode, fn, context.background === true, noteLookup?.())
     let words: string | undefined
     let crashed = false
+    /** A row asked before the one now asked could not be: what that one is told (`ProviderContext.passedOver`). */
+    let passedOver = false
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
+        if (only === undefined && provider.belowSetAside === true) passedOver = true
+        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; if (alone) break; continue }
         const asked = lookup.reached(now())
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
-        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof)
+        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof, passedOver)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, given, handed))
         })
@@ -232,6 +235,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         } catch (error) {
           if (mark !== undefined) mark.open = false
           if (!isOrivonErrorLike(error)) crashed = true
+          if (!isAnsweredByRow(error)) passedOver = true
           unspentIfRefused(metered, unreachable(error))
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
@@ -309,14 +313,17 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     let handedOver = false
+    let passedOver = false
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (outcomes?.()?.asked(provider.id) === false) continue
+        if (only === undefined && provider.belowSetAside === true) passedOver = true
+        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; continue }
         const asked = now()
         metered?.begin(provider.meterOverhead)
-        const { handed, controller } = handOut(context, endAt, internal, provider)
+        const { handed, controller } = handOut(context, endAt, internal, provider, undefined, undefined, passedOver)
+        let answeredItself = false
         const session = openStream({
           open: () => provider.call(found.moduleCode, fn, args, handed),
           checker: streamChecker(found.spec) as NonNullable<ReturnType<typeof streamChecker>>,
@@ -326,7 +333,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           endAt,
           now,
           refuse: (kind) => fail(kind, wordsFor(kind)),
-          kindOf: (error) => unspentIfRefused(metered, unreachable(error)),
+          kindOf: (error) => { answeredItself = isAnsweredByRow(error); return unspentIfRefused(metered, unreachable(error)) },
           abandonedAs: () => abandonedAs(abandoned)
         })
         hold(heldKey, session.finished, endAt, abandoned) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
@@ -335,6 +342,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           head = await session.stream.next()
         } catch (error) {
           afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
+          if (!answeredItself) passedOver = true
           metered?.unspent()
           continue
         }

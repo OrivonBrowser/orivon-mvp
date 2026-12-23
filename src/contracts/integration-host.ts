@@ -85,6 +85,13 @@ export interface IntegrationCallContext {
    */
   readonly proof?: 'with' | 'only'
   /**
+   * Set when a row above the one asked, in the person's order and switched on, could not be asked for this call: it was set aside for failing, its host stopped or
+   * could not be started, its route refused the call, it gave no answer in time, or it never said what it offers. A row whose function ran and answered, with a
+   * value or an error, is not one, and neither is a row that says it does not offer what was asked: a row that means to keep a call from the rows below it ends
+   * it with `OrivonIntegrationHost.limit`. Absent otherwise. It names no row and says nothing of why; a provider that bills for each call may use it to end the call.
+   */
+  readonly passedOver?: true
+  /**
    * The "Load sites from" row a `canonical` or `mount` call of `PROTOCOL_0_1` serves, and a `read` of a mount made for a row another integration brought with a server (`CallRow.endpoint`),
    * whose fetch lasts as long as the call that carries it; left out on every other call. It names the row and whether it is this
    * integration's own (`CallRow.own`), so one protocol that brings several rows tells which a call is for. It names neither the site nor the address.

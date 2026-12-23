@@ -118,17 +118,18 @@ export function createProvider (deps: ProviderDeps): IntegrationImplementation {
   async function * respond (context: IntegrationCallContext, request: EngineRequest): AsyncGenerator<EngineItem, EngineFinal> {
     const problem = engine.requestProblem(request)
     if (problem !== undefined) throw deps.errors.refusal(problem)
-    const walk = paymentWalk(store.paid)
+    const walk = paymentWalk(store.paid, context.passedOver === true)
     let failed: unknown
     // A connection that does not list the model is passed over: it was not tried, so it holds nothing back.
     for (const connection of store.list()) {
       const model = connection.on ? modelFor(connection, request.model) : undefined
-      if (model === undefined || !walk.passes(connection)) continue
+      if (model === undefined) continue
       if (!canBeAsked(connection)) {
         // A plan whose sign-in is gone has missed as much as one that refused: the call does not move on from it to a connection that bills.
         if (connection.kind === PLAN_KIND) walk.missed(connection)
         continue
       }
+      if (!walk.passes(connection)) continue
       const unfit = engine.capabilityProblem(request, model)
       if (unfit !== undefined) throw deps.errors.refusal(unfit)
       const answer = attempt(connection, model, request, context)
