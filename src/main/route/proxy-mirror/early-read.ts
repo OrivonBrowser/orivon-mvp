@@ -22,7 +22,7 @@ export function readerFor (source: SettingsSourceName, env: Environment): Settin
   switch (source) {
     case 'gnome': return async (patient) => await readGnomeSettings(runFor(patient))
     case 'kde': return async (patient) => await readKdeSettings(undefined, undefined, patient === true ? PATIENT_READ_TIMEOUT_MS : READ_TIMEOUT_MS)
-    case 'windows': return async (patient) => await readWindowsSettings(runFor(patient))
+    case 'windows': return async (patient) => await readWindowsSettings(runFor(patient), process.env['SystemRoot'], patientRun)
     case 'macos': return async (patient) => await readMacosSettings(runFor(patient))
     case 'environment': return environmentReader(env)
   }

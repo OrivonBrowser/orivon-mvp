@@ -35,3 +35,11 @@ to send it. A load refused because nothing could be told is made again in the sa
 ([`../../sad-tab/load-error-watch.ts`](../../sad-tab/load-error-watch.ts)). After three failed reads in a row the log says the settings
 cannot be read and a name no longer starts a read of its own; neither Chromium's answer for ordinary addresses nor an earlier run's
 reading stands in, since a script turned on since, or one that answers `DIRECT` for those addresses, would be shown the name.
+
+**Where `reg.exe` is blocked, PowerShell reads the registry.** The policy "Prevent access to registry editing tools"
+(`DisableRegistryTools`), common on company and school computers, makes `reg.exe` answer every query with exit code 1, which reads as
+a key that is not there; the Internet Settings key is there for every user, so that answer, like a `reg.exe` that cannot start, has
+`powershell.exe` (absolute path, no profile, `-Command`, which needs no execution policy) read the same values through its registry
+provider and print them as `reg query` would (`read-windows-script.ts`). The script keeps to what constrained language mode allows. It
+runs only then, with the 10 seconds of a second read since PowerShell starts slowly, and never for a `reg.exe` that only took too long.
+Where neither can read, the settings are `unreadable`.

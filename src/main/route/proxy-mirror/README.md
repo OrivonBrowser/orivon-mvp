@@ -14,7 +14,7 @@ A session that follows the system takes the copy through the route controller's 
 | `read-kde-files.ts` | Finds the `kioslaverc` files where Chromium looks for them (by `KDEHOME`, `HOME`, `XDG_CONFIG_DIRS` and the KDE generation) and opens them: a file read of at most a megabyte, three seconds | Tied to the operating system: it reads files |
 | `read-windows.ts` | `reg query` of the per-user Internet Settings key, its connection blob and the machine policy turned into `SystemSettings`, by the rule Chromium's reader follows; reads only the values it needs | Durable: pure |
 | `read-environment.ts` | The environment's `auto_proxy` turned into `SystemSettings` the way Chromium's environment reader takes it, once, and no reader at all when it is not set; the manual variables are not read | Durable: pure |
-| `run-readers.ts` | Runs `gsettings`, `reg.exe` and `/usr/sbin/scutil` (`execFile`, no shell, a time limit, errors that name neither output nor arguments) | Tied to the operating system: it starts a program |
+| `run-readers.ts`, `read-windows-script.ts` | Run `gsettings`, `reg.exe` or PowerShell, `scutil`: `execFile`, no shell, timed | Tied to the operating system: it starts a program |
 | `early-read.ts` | Picks the settings reader and starts it before the browser is ready | Tied to the operating system: it starts a program |
 | `mirrored-config.ts` | The config for manual settings (the system's rules and exceptions, then `*.suffix` for every routed suffix) and for a script (its wrapped text as a `data:` address) | Durable: pure |
 | `pac-wrapper.ts` | The system's proxy script made into a script of Orivon's own that answers `DIRECT` for every routed name before the system's text runs, and runs that text where it cannot reach what decides it | Durable: pure text, which Chromium's PAC context runs |
@@ -155,7 +155,7 @@ split at the separators Chromium's Windows reader splits it at (`;`, `,` and whi
 makes the settings per machine (`ProxySettingsPerUser` 0) is `unsupported`; a blob cut short or of a layout this reader does not know is
 too, and a blob of no bytes is no blob. `reg.exe` exits with 1 for every error it reports, a key or value that is not there among them, so
 a query that exits with 1 reads as nothing set (for the Internet Settings key itself, which always exists, that is `unreadable`); a query that
-takes too long or cannot start is `unreadable` whichever it was, and the canary check judges what the rest comes to. A read starts three `reg.exe`
+takes too long is `unreadable` whichever it was, and the canary check judges what the rest comes to. Blocked `reg.exe`: DESIGN.md. A read starts three `reg.exe`
 processes at once (about 26 ms of wall time and 14 ms of CPU each on a GitHub Windows runner), and the 30-second reads with the 2-second question
 cost 0.6% of one core in all of Orivon's processes together over twenty minutes.
 

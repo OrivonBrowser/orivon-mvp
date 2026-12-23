@@ -191,6 +191,8 @@ node scripts/build/build-e2e.mjs
 node scripts/ci/eth-canary.mjs --settings default,profile-non-ascii,profile-long
 ```
 
+The `registry-tools-off` settings (Windows runners) put the policy that blocks `reg.exe` in place for their row.
+
 To run some bad-network rows alone, give their ids as the workflow's `rows` input (`all` for every row the
 nightly run has; an `onDemand` row runs only when named; the other jobs are then skipped), and `repeat` to run each several times on different runners, for a before and after:
 
