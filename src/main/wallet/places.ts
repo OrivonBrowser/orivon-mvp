@@ -73,6 +73,8 @@ export interface Line {
   readonly given?: number
   /** The next free place by the chain's count, read once the address is free of every payment in flight. */
   readonly next: () => Promise<number>
+  /** The Crypto could not count the line when it was asked, so only a number the caller named can be placed in it. */
+  readonly uncounted?: true
   readonly follow?: Follow
 }
 
@@ -123,12 +125,13 @@ export async function lineFrom (serving: CryptoMoney, later: (signal: AbortSigna
   /** The count of the same line; a Crypto that names another line now (the network changed) has answered nothing of this one. */
   const count = async (money: CryptoMoney | undefined): Promise<number> => {
     const again = await asked(money)
-    if (again === null || again.key !== first.key) throw fail('unavailable', NO_ANSWER)
+    if (again === null || again.key !== first.key || again.next === undefined) throw fail('unavailable', NO_ANSWER)
     return again.next
   }
   return {
     key: lineOf(first.key, from.address),
     ...(first.given === undefined ? {} : { given: first.given }),
+    ...(first.next === undefined ? { uncounted: true as const } : {}),
     next: async () => await count(serving),
     follow: {
       count: async (signal) => await count(later(signal)),
@@ -161,6 +164,10 @@ export async function takePlace (
   }
   if (line === undefined) return undefined
   const named = job.given ?? line.given
+  if (line.uncounted === true && named === undefined) {
+    deps.log('[wallet] a site transaction was not signed: the node did not give the count of the address')
+    throw new Unplaceable(fail('unavailable', NO_ANSWER))
+  }
   const unavailable = (): never => { throw fail('unavailable', NO_ANSWER) }
   const impatient = new AbortController()
   let patience = patienceOf(context.deadlineAt - deps.now())

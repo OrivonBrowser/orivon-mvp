@@ -73,7 +73,7 @@ only when no tab caused the call), and that sheet is anchored, with the asker li
 
 **A site's transaction goes after the payments of its address.** The Crypto reads the node's count at the latest block, which does not count a payment that is signed or
 sent and not in a block, so a site's transaction left to it would sign at that payment's nonce and replace it. The provider of the crypto codes therefore takes the place first
-(`places.ts`, through `site-nonces.ts`) as the Crypto's `place` says, and hands it to `prepare` as `about.place`; the ledger stays in the payments. The address is
+(`places.ts`, through `site-nonces.ts`) as the Crypto's `place` says, and hands it to `prepare` as `about.place`; the ledger stays in the payments. A Crypto that cannot count the line leaves `next` out: a transaction whose page named its nonce is still placed, since the count only tells whether it replaces one, and any other is refused. The address is
 waited for (a page that names its nonce waits only for a payment, see below) at most `WAIT_FOR_ADDRESS_MS` (20 seconds) and never more than half of what is left of the call: a site whose address is still held then is answered `limit`
 ("too many requests" to a page that speaks EIP-1193) with no sheet drawn and nothing signed, well before the router's `timeout` could land. The wait is logged when it begins and when it ends, with
 its length and what held the address (a site's transaction not yet told over, or a payment or a turn ahead of it), and never the address, an amount or a site. A request nobody has answered is waited for with no clock; a series is ended `limit` at once ([`DESIGN.md`](DESIGN.md)). The nonce is the node's count or

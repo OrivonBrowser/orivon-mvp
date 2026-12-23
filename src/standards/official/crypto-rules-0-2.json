@@ -2058,6 +2058,7 @@
             }
           },
           "optional": [
+            "next",
             "given"
           ]
         }

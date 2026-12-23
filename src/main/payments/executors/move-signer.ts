@@ -105,6 +105,7 @@ export async function signInLine (deps: MoveSignerDeps, order: MoveOrder, line: 
   // Asked of the move's own chain: a transaction that names none stands on the first network of its coin.
   const next = answered(await money.place({ name: 'signTransaction', args: [{ chainId: line.chainId }] }, source))
   if (next?.key !== wire) return refuse('the wallet is not on the network of this payment')
+  if (next.next === undefined) return unanswered('the coin\'s Crypto did not answer, or a network it reads did not')
   const place = deps.places.free(line.key, Math.max(next.next, turn.floor))
   const { operation, fee } = transactionOf(answered(await money.build(order.move, source, { place, spent: [], receive: source.receive, key: source.key })), money.by)
   if (order.most !== undefined && (fee ?? (await costOf(money, [order.move], source)).reserve) > order.most) throw new FeeOutOfBounds('too-high', FEE_RISEN_WORDS)

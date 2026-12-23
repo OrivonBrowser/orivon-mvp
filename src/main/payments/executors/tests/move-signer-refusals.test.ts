@@ -73,6 +73,17 @@ describe('a transaction a Crypto built for a payment', () => {
   })
 })
 
+describe('a line a Crypto could not count', () => {
+  it('signs nothing: a payment takes its place by the count alone', async () => {
+    const r = rig(TRANSACTION)
+    const money = r.deps.money('ETH_0_1', PAYER.origin, signal)
+    const uncounted: MoveSignerDeps = { ...r.deps, money: () => ({ ...money as CryptoMoney, place: async () => ({ ok: true, value: { key: 'eip155:1' } }) }) }
+    const error: unknown = await signInLine(uncounted, r.order, LINE, { floor: 0 }, signal).then(() => undefined, (caught: unknown) => caught)
+    expect((error as LegError).kind).toBe('unavailable')
+    expect(r.signs()).toBe(0)
+  })
+})
+
 describe('the signature of a payment', () => {
   const operation = { name: 'signTransaction', args: [] } as never
 
