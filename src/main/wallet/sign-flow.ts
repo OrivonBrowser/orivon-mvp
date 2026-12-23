@@ -17,14 +17,13 @@ import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/c
 import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import type { ConfirmBody, ConfirmExplained, ConfirmFacts, ConfirmRow, ConfirmSpec, OperationScore, ReadBy } from '../shell/confirm-sheet/confirm-spec.js'
-import { providerNameShown } from '../../trust/provider-name.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { ScoreSubject } from '../browsing/operation-score.js'
-import { pinKeysFor } from './answer-finish.js'
-import type { AnswerOf, Finish, Judged } from './answer-finish.js'
+import { pinKeysFor, tellSaid } from './answer-finish.js'
+import type { Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
 import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings, withinRows } from './confirm-facts.js'
@@ -165,10 +164,7 @@ export interface Work<T> {
   readonly onConfirm?: () => void
 }
 
-/**
- * What an answer that ended the work is: the refusal the person is told, for an answer the wallet's check refused the fixed word of that check, which only the log and the report carry,
- * and for one a Crypto judged the sentence that names it, shown in place of the refusal's own words.
- */
+/** What an answer that ended the work is: the refusal the person is told, the fixed word of the wallet's check that refused it (for the log and the report alone), and the sentence that names the Crypto that judged it, shown in place of the refusal's own. */
 export interface Failed {
   readonly ok: false
   readonly reason: AccountRefusal
@@ -190,11 +186,6 @@ const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that is not one
 const UNJUDGED_LINE = 'wallet: an answer was not judged because the request could not be, so it was refused, nothing was signed and no Account was counted against'
 const BAD_ANSWER_STRIKE = 'answered a signature that does not match its key'
 const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an Account\'s answer, so nothing was signed'
-const SAID_LINE = 'wallet: a Crypto says an Account\'s answer is not of its key, so nothing was signed; which of the two is wrong is not known and neither was counted against'
-/** Who says so, and what: the browser cannot tell whether the Crypto or the Account is the one at fault, so it says whose word it is. */
-const saidWords = (by: string, of: AnswerOf): string => of === 'message'
-  ? `${by} says what your account answered is not the message it was asked for.`
-  : `${by} says the signature does not match the key of your account.`
 const UNCHECKED_LINE = 'wallet: the wallet has no check for the payload type of a request, so its answer was refused and nothing was signed'
 
 const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
@@ -219,9 +210,7 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: P
     return { ok: false, reason: 'failed' }
   }
   if (judged.fault === 'said') {
-    saying(deps)(SAID_LINE)
-    const words = saidWords(providerNameShown(judged.by.name, []), judged.of)
-    noteProblem({ area: 'wallet', summary: 'The coin support you use says the answer of your account does not match its key, so nothing was signed. Either of the two may be wrong.', code: 'crypto-says-bad-signature', detail: `the Crypto ${judged.by.id} says so of the Account ${session.address.accountEntryId}` })
+    const words = tellSaid(judged, session.address.accountEntryId, saying(deps))
     return { ok: false, reason: 'failed', words }
   }
   if (judged.fault === 'crypto') {

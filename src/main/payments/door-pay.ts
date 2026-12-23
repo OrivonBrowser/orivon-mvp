@@ -32,12 +32,12 @@ export interface OrderedBy {
   readonly strike: (reason: string) => void
 }
 
-/** Whether the door may be paid in the coin of `code`: one it names, and Lightning where it names Bitcoin, whose coin an invoice asks for. */
-const mayPayIn = (codes: readonly string[], code: string): boolean => codes.includes(code === LIGHTNING.code ? BITCOIN_CODE : code)
+/** The code a door must name to be paid by an asset that is another code's coin: an invoice asks for the coin of its chain. Any other asset is its own code's. */
+const COIN_OF: Readonly<Record<string, string>> = { [LIGHTNING.code]: BITCOIN_CODE }
 
-/** Whether every invoice among the texts of a way asks exactly `units` satoshis, and a Lightning payment is to one. */
+/** Whether every invoice among the texts of a way asks exactly `units` of the coin's smallest whole part, and a payment by invoice is to one. */
 function invoicesAgree (code: string, ways: Readonly<Record<string, string>>, units: bigint): boolean {
-  if (code === LIGHTNING.code && invoiceAmountOf(ways['to'] as string) === undefined) return false
+  if (Object.hasOwn(COIN_OF, code) && invoiceAmountOf(ways['to'] as string) === undefined) return false
   return Object.values(ways).every((text) => {
     const asked = invoiceAmountOf(text)
     return asked === undefined || asked === units * 1000n
@@ -61,7 +61,7 @@ export function orderOf (value: PlainValue, codes: readonly string[]): { readonl
     // Whatever else the way carries is the sheet's to read (`pay-offer.ts`), held here to text of a bounded length.
     const { asset, amount, ...ways } = record(each) ?? {}
     const { code, asset: paid } = record(asset) ?? {}
-    if (!word(code) || paid !== symbol || !mayPayIn(codes, code) || typeof amount !== 'string' || !AMOUNT.test(amount)) return undefined
+    if (!word(code) || paid !== symbol || !codes.includes(COIN_OF[code] ?? code) || typeof amount !== 'string' || !AMOUNT.test(amount)) return undefined
     if (!target(ways['to']) || Object.keys(ways).length > MAX_WAYS || !Object.values(ways).every(target)) return undefined
     const parsed = parseUnits(amount, decimals)
     if (!parsed.ok || parsed.units !== (price ??= parsed.units) || !invoicesAgree(code, ways as Record<string, string>, parsed.units)) return undefined

@@ -5,6 +5,8 @@
 // the answer (a Bitcoin transaction rebuilt from the request, never the Account's bytes) with the keys it was asked for, whoever the Crypto is,
 // and its own `bad-signature` for an answer that passed is its refusal, never a strike on the Account the wallet's own check just cleared. A payload
 // type with no check is refused before any Crypto sees the answer, and blames no party.
+import { providerNameShown } from '../../trust/provider-name.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { SignRequest } from '../../wallet/account.js'
 import { answeredKeysOf, answerCheckOf, answerKeysOf } from '../../wallet/answer-check.js'
 import type { AnswerKey } from '../../wallet/answer-check.js'
@@ -77,4 +79,17 @@ export function finishingAsGiven (request: Pick<SignRequest, 'scheme' | 'path' |
     const checked = await check(request, key, signature)
     return checked.ok ? { ok: true, value: checked.value } : { ok: false, fault: checked.side === 'request' ? 'request' : 'account', reason: checked.reason }
   }
+}
+
+const SAID_LINE = 'wallet: a Crypto says an Account\'s answer is not of its key, so nothing was signed; which of the two is wrong is not known and neither was counted against'
+
+/**
+ * Logs and notes that a Crypto says an answer is not the Account's, and answers the sentence the person reads. The browser cannot tell whether the Crypto or the Account is the one at
+ * fault, so the sentence says whose word it is and the note names both.
+ */
+export function tellSaid ({ by, of }: Extract<Judged, { readonly fault: 'said' }>, accountEntryId: string, say: (line: string) => void): string {
+  say(SAID_LINE)
+  noteProblem({ area: 'wallet', summary: 'The coin support you use says the answer of your account does not match its key, so nothing was signed. Either of the two may be wrong.', code: 'crypto-says-bad-signature', detail: `the Crypto ${by.id} says so of the Account ${accountEntryId}` })
+  const name = providerNameShown(by.name, [])
+  return of === 'message' ? `${name} says what your account answered is not the message it was asked for.` : `${name} says the signature does not match the key of your account.`
 }
