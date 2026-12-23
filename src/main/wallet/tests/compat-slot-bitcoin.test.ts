@@ -1,9 +1,12 @@
 import type { App } from 'electron'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createSubsystemContext, publishStandards } from '../../registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { createCompatHost, installCompat } from '../compat-slot.js'
 import { createConnectNotes } from '../connect-notes.js'
+
+// The shims of the earlier path, which the page doors (`page-door*.test.ts`) take the place of.
+vi.mock('../one-path.js', () => ({ ONE_CRYPTO_PATH: false }))
 
 const connections = { switchOff: () => {}, onChange: () => () => {} }
 const bitcoin = { site: { service: {} as never, triage: {} as never }, notes: createConnectNotes() }

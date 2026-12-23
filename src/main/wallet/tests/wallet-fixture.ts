@@ -251,7 +251,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
       }
     },
     ...(series === undefined ? {} : { series }),
-    ...(options.onePath === undefined ? {} : { ...options.onePath, onePath: true }),
+    onePath: options.onePath !== undefined,
+    ...options.onePath,
     ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }
   const wallet = createWalletProviders(providerDeps)

@@ -1,0 +1,107 @@
+// A profile that holds an earlier copy of the wallet package, one whose Cryptos declare no name for pages and answer in the shape of a caller that says nothing of itself, moves to the
+// build's copy at the first start of a browser that needs the new one, before anything is signed: the site keeps its address, `window.ethereum` is there, and a signature works.
+//
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/wallet/e2e/e2e-wallet-older-copy-moves.test.ts
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { recoverMessageAddress } from 'viem'
+import type { Hex } from 'viem'
+import { afterAll, expect, it } from 'vitest'
+import { builtPackets } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
+import { allowOnThisSite, request, waitForEthereumProvider } from '../../../../test/integrations/ethereum-support.js'
+import type { Dapp } from '../../../../test/integrations/ethereum-support.js'
+import { listFixtureSite, siteRecords, siteRows, writeListing } from '../../../../test/integrations/preinstalled-support.js'
+import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
+import type { AppServer } from '../../../../test/integrations/use-support.js'
+import { PHRASE } from '../../../../test/integrations/wallet-package-support.js'
+import { pressConfirm, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
+import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
+import { launchShell, visit } from '../../../../test/support/qa-helpers.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { profileOf } from '../../../../test/web3/app-update-support.js'
+import { CARRIED_MOVES_FILE } from '../../../main/preinstalled/carried-move.js'
+import { ETH_HOST_SCRIPT_PATH, WALLET_ADDRESS } from '../integration/declaration.js'
+import { WALLET_PACKET } from '../main/index.js'
+import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
+
+const ORIGIN = `https://${WALLET_ADDRESS}`
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+/** The Ethereum Crypto as it was before it was told who asks: `prepare` and `read` drop what the browser says beside the call, and the later functions are not there. */
+const AS_BEFORE = `{
+  const given = self.orivonIntegration
+  const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from) => rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish })
+  Object.defineProperty(self, 'orivonIntegration', { value: { ...given, provide: (code, rules) => given.provide(code, early(rules)) } })
+}
+`
+
+/** The build's own packet with the parts an earlier version had not. */
+async function earlierCopy (): ReturnType<typeof listFixtureSite> {
+  const [built] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
+  if (built === undefined) throw new Error('the build made no wallet packet')
+  const files = Object.fromEntries([...built.files].map(([path, bytes]) => [path.slice(1), new TextDecoder().decode(bytes)]))
+  const manifest = JSON.parse(files[MANIFEST_PATH.slice(1)] as string) as { integrations: Array<Record<string, unknown>> }
+  for (const each of manifest.integrations) {
+    if (each['type'] !== 'crypto') continue
+    delete each['page']
+    delete each['assets']
+    if (Array.isArray(each['uses'])) each['uses'] = (each['uses'] as Array<{ optional?: boolean }>).filter((use) => use.optional !== true)
+  }
+  files[MANIFEST_PATH.slice(1)] = JSON.stringify(manifest)
+  files[ETH_HOST_SCRIPT_PATH.slice(1)] = `${AS_BEFORE}${files[ETH_HOST_SCRIPT_PATH.slice(1)] as string}`
+  return await listFixtureSite(WALLET_PACKET.address, WALLET_PACKET.ids, files, WALLET_PACKET.publisher, WALLET_PACKET.name)
+}
+
+it('an earlier copy of the wallet package is moved to the build\'s at the start, and the site keeps its address and signs', async () => {
+  const older = writeListing([], undefined, [await earlierCopy()])
+  const servers: AppServer[] = []
+  let app: ElectronApplication | undefined
+  let chrome: Page
+  const site = await startAppServer()
+  servers.push(site)
+  const open = async (running: ElectronApplication): Promise<Dapp> => {
+    await registerBareSite(running, site.origin, 'older-copy')
+    return { server: site, view: await visit(running, chrome, `${site.origin}/`) }
+  }
+  const present = async (where: Dapp): Promise<string> => await pageCall(where.server, where.view, async () => typeof (window as unknown as { ethereum?: unknown }).ethereum)
+  try {
+    ({ app, chrome } = await launchShell({ env: { ...older.env, ORIVON_TEST_WALLET_MNEMONIC: PHRASE } }))
+    const userData = profileOf(app)
+    expect(await waitFor(() => siteRecords(userData, ORIGIN).length > 0, 120_000), 'the earlier copy is added').toBe(true)
+    const before = { bundle: siteRecords(userData, ORIGIN)[0]?.bundleHash, rows: siteRows(userData, ORIGIN).map((row) => row.id) }
+    await waitForEthereumProvider(app, chrome)
+    expect(await present(await open(app)), 'the earlier copy declares no name for pages').toBe('undefined')
+    await closeElectron(app, { keepProfile: true })
+    app = undefined
+    // A profile an earlier build made holds no record of which copies it has been through.
+    rmSync(join(userData, 'integrations', CARRIED_MOVES_FILE), { force: true });
+
+    ({ app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE }, reuseProfile: userData }))
+    expect(await waitFor(() => siteRecords(userData, ORIGIN)[0]?.bundleHash !== before.bundle, 120_000), 'the copy is the build\'s').toBe(true)
+    expect(siteRows(userData, ORIGIN).map((row) => row.id)).toEqual(before.rows)
+    await waitForEthereumProvider(app, chrome)
+    const where = await open(app)
+    expect(await present(where)).toBe('object')
+    const connecting = request(where, 'eth_requestAccounts')
+    await allowOnThisSite(app)
+    const connected = await connecting
+    expect(connected.ok, JSON.stringify(connected)).toBe(true)
+    const address = (connected as { result: string[] }).result[0] as Hex
+    const pending = request(where, 'personal_sign', ['0x68656c6c6f', address])
+    // The right to ask for signatures is a question of its own; the sheet follows it.
+    await allowOnThisSite(app)
+    const sheet = await waitConfirm(app)
+    expect((await readConfirm(sheet)).readBy).toContain('Orivon Ethereum')
+    await pressConfirm(sheet)
+    const signed = await pending
+    expect(signed.ok, JSON.stringify(signed)).toBe(true)
+    expect(await recoverMessageAddress({ message: 'hello', signature: (signed as { result: Hex }).result })).toBe(address)
+  } finally {
+    if (app !== undefined) await closeElectron(app)
+    await Promise.all(servers.map(async (server) => { await server.close() }))
+    older.dispose()
+  }
+}, 600_000)

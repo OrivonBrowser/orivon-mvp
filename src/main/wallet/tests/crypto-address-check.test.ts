@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createConformanceAccount, CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE } from '../../../wallet/nostr/conformance.js'
 import { NOSTR_REQUIRES, NOSTR_SCHEME, NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
-import { addressChecker } from '../crypto-address-check.js'
+import { addressChecker, addressKeeper } from '../crypto-address-check.js'
 import type { Speller } from '../crypto-address-check.js'
 import { createIntegrationCrypto } from '../integration-crypto.js'
 import type { WalletService } from '../wallet-service.js'
@@ -113,5 +113,39 @@ describe('whether a Crypto keeps the addresses the one answering its coin gives 
 
   it('names the row itself when it cannot be asked', async () => {
     expect(await compared(spelled('a'), undefined).check(row)).toEqual({ site: 'Test Nostr', kind: 'moved' })
+  })
+})
+
+describe('whether a Crypto whose files move keeps the addresses of the connected sites', () => {
+  /** `spell` is what the files in place spell, first the ones before the move and then the ones after it. */
+  function moving (before: Speller, after: Speller, keyReadable = true) {
+    let inPlace = before
+    const keeper = addressKeeper({
+      service: {
+        siteAddress: async (principal) => ({ ok: true, address: { principal, code: 'NOSTR_0_1', accountEntryId: 'builtin:acct', accountId: CONFORMANCE_ACCOUNT_ID, listId: 'l', groupId: 'main', index: 0, path: NOSTR_CONFORMANCE.path, scheme: NOSTR_SCHEME } }),
+        accountOf: () => keyReadable ? ({ accountGetKey: async (id: string, request: Parameters<typeof account.accountGetKey>[1]) => await account.accountGetKey(id, request) }) as never : undefined
+      },
+      connections: { list: () => [] },
+      callersOf: () => [SITE],
+      speller: () => inPlace
+    })
+    return async () => {
+      const kept = await keeper(row)
+      inPlace = after
+      return await kept(row)
+    }
+  }
+  const other: Speller = { addressFromKey: async () => 'npub1other' }
+  const silent: Speller = { addressFromKey: async () => null }
+
+  it('compares what the copy before spelled with what the one after spells', async () => {
+    expect(await moving(builtin, builtin)()).toBeUndefined()
+    expect(await moving(builtin, other)()).toEqual({ site: 'bisq.eth', kind: 'moved' })
+  })
+
+  it('says a site was not checked when the Account gives no key, or a copy spells nothing', async () => {
+    expect(await moving(builtin, builtin, false)()).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
+    expect(await moving(silent, builtin)()).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
+    expect(await moving(builtin, silent)()).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
   })
 })

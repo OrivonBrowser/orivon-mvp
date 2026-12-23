@@ -40,7 +40,7 @@ import type { StagedPage } from './page-stage.js'
 import { pinEarly } from './early-pin.js'
 import type { EarlyPin } from './early-pin.js'
 import { checkAll } from './item-run-checks.js'
-import type { Checked } from './item-run-checks.js'
+import type { CheckDeps, Checked } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
 import { ownRowsOf } from './listed-origins.js'
 import { liveOriginsOf } from './package-names.js'
@@ -65,7 +65,7 @@ import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turn, Turns } from './turns.js'
 
-export interface InstallRunDeps extends InstallPlanDeps {
+export interface InstallRunDeps extends InstallPlanDeps, Pick<CheckDeps, 'onePath'> {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */

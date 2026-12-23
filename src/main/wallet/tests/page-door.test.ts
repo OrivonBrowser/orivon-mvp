@@ -38,10 +38,17 @@ describe('where no Crypto or no Account can answer', () => {
     expect(w.seen).toEqual([])
   })
 
-  it('ends every other request as absent, with no notice', async () => {
-    const w = world(() => answer(null), absent)
+  it('has the Crypto answer a request that asks the person nothing, with no Account there and no notice', async () => {
+    const w = world(() => answer('0x1'), absent)
+    expect(await w.host.request(ORIGIN, request('request', [{ method: 'fixture_chain' }]), toolsOf())).toEqual({ ok: true, result: '0x1' })
+    expect(w.notice).not.toHaveBeenCalled()
+  })
+
+  it('ends the same request as absent, with no notice, where no Crypto answers the door', async () => {
+    const w = world(() => answer('0x1'), { ...absent, entries: () => [] })
     expect(await w.host.request(ORIGIN, request('request', [{ method: 'fixture_chain' }]), toolsOf())).toEqual({ ok: false, ...FIXTURE_DOOR.absent })
     expect(w.notice).not.toHaveBeenCalled()
+    expect(w.seen).toEqual([])
   })
 
   it('shows nothing to a page that was already declined, and one notice for two requests at once', async () => {

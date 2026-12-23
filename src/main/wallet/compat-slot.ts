@@ -20,6 +20,7 @@ import type { SiteBitcoinDeps } from './bitcoin-site-addresses.js'
 import { ETH_READ_CODE, WALLET_PRINCIPAL } from './net-reads.js'
 import { createWalletChain } from './wallet-chain.js'
 import { createWalletNotice } from './wallet-notice.js'
+import { ONE_CRYPTO_PATH } from './one-path.js'
 import { installPageDoorHost } from './page-door-install.js'
 import type { PageDoorInstallDeps } from './page-door-install.js'
 import type { WalletUnavailable } from './wallet-notice.js'
@@ -88,7 +89,8 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
       ...(settled === undefined ? {} : { settled }),
       disconnected: (origin, code, group) => { wallet.connections.switchOff(origin, code, group) }
     })
-  publishCompat(ctx, createCompatHost({
+  if (ONE_CRYPTO_PATH) publishCompat(ctx, doors === undefined ? {} : { doors: doors.host })
+  else publishCompat(ctx, createCompatHost({
     doors: doors?.host,
     webln,
     events,

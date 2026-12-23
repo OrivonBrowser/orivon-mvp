@@ -1,5 +1,5 @@
-// exposeOrdinaryTabSurface's install order: the children bridge, window.ethereum, window.nostr, the Bitcoin provider and window.webln read the
-// internal-net slot exposeOrivon() creates, and exposeFetchRoute() releases that slot, the page doors likewise, so all of them go between.
+// exposeOrdinaryTabSurface's install order: the children bridge and the page doors read the internal-net slot exposeOrivon()
+// creates, and exposeFetchRoute() releases that slot, so both go between.
 import { expect, it, vi } from 'vitest'
 
 const order = vi.hoisted(() => [] as string[])
@@ -41,29 +41,13 @@ it('installs the children bridge after window.orivon and before the routed insta
   expect(order.indexOf('children')).toBeLessThan(order.indexOf('fetch-route'))
 })
 
-it('installs window.ethereum between window.orivon and the release of the slot it reads its page-caller check from', () => {
-  expect(order.indexOf('ethereum')).toBeGreaterThan(order.indexOf('orivon'))
-  expect(order.indexOf('ethereum')).toBeLessThan(order.indexOf('fetch-route'))
-})
-
-it('installs window.nostr between window.orivon and the release of the slot it reads its page-caller check from', () => {
-  expect(order.indexOf('nostr')).toBeGreaterThan(order.indexOf('orivon'))
-  expect(order.indexOf('nostr')).toBeLessThan(order.indexOf('fetch-route'))
-})
-
-it('installs the Bitcoin provider between window.orivon and the release of the slot it reads its page-caller check from', () => {
-  expect(order.indexOf('bitcoin')).toBeGreaterThan(order.indexOf('orivon'))
-  expect(order.indexOf('bitcoin')).toBeLessThan(order.indexOf('fetch-route'))
-})
-
-it('installs window.webln between window.orivon and the release of the slot it reads its page-caller check from', () => {
-  expect(order.indexOf('webln')).toBeGreaterThan(order.indexOf('orivon'))
-  expect(order.indexOf('webln')).toBeLessThan(order.indexOf('fetch-route'))
-})
-
-it('installs the page doors after core\'s own names, which a door never takes, and before the slot is released', () => {
-  for (const name of ['orivon', 'ethereum', 'nostr', 'bitcoin', 'webln']) expect(order.indexOf('page-doors'), name).toBeGreaterThan(order.indexOf(name))
+it('installs the names Cryptos declare after window.orivon and before the release of the slot they read their page-caller check from', () => {
+  expect(order.indexOf('page-doors')).toBeGreaterThan(order.indexOf('orivon'))
   expect(order.indexOf('page-doors')).toBeLessThan(order.indexOf('fetch-route'))
+})
+
+it('installs no name of a coin of its own: window.ethereum, window.nostr, the Bitcoin provider and window.webln are there only when a Crypto declares them', () => {
+  for (const name of ['ethereum', 'nostr', 'bitcoin', 'webln']) expect(order, name).not.toContain(name)
 })
 
 it('installs LanguageModel between window.orivon and the release of the slot it reads its page-caller check from', () => {

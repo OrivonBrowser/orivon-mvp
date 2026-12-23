@@ -16,6 +16,7 @@ import type { NostrRig } from './nostr-provider-support.js'
 import { EVENT, checkSigned, nostr } from './nostr-support.js'
 import type { Reply, Where } from './nostr-support.js'
 import { KEYS_PRINCIPAL, accountState, misbehave } from './third-party-account-support.js'
+import { allowOnThisSite } from './ethereum-support.js'
 
 /** The fixture answers this long after it is asked, past the ten seconds `finish` has. */
 const LATE_FINISH_MS = 15_000
@@ -53,7 +54,10 @@ async function failedOn (sheet: Awaited<ReturnType<typeof waitConfirm>>, pending
 it('[app:crypto-hostile-path] refuses a request for another key path than the one asked, with no sheet, and asks the Account nothing', async () => {
   const before = await operations()
   await misbehaveNostrCrypto(rig.app, { otherPath: true })
-  const reply = await nostr(site, 'signEvent', EVENT)
+  const pending = nostr(site, 'signEvent', EVENT)
+  // The site was given its key alone: the right to ask for a signature is a question of its own, asked once.
+  await allowOnThisSite(rig.app)
+  const reply = await pending
   await misbehaveNostrCrypto(rig.app, { otherPath: false })
   expect(reply.ok).toBe(false)
   expect(await confirmGone(rig.app), 'no sheet is shown for a request the browser refused').toBe(true)
@@ -66,7 +70,7 @@ it('[app:crypto-hostile-reading] draws a wrong reading as the Crypto own words u
   const sheet = await waitConfirm(rig.app)
   const shown = await readConfirm(sheet)
   expect(shown.headline).toContain('Test Nostr reads a log in to a site')
-  expect(shown.readBy).toContain(NOSTR_CRYPTO_READ_BY)
+  expect(shown.readBy).toMatch(NOSTR_CRYPTO_READ_BY)
   expect((await nostrCryptoState(rig.app)).readPayloads.at(-1)).toBe(signedBytes)
   await pressConfirm(sheet)
   const reply = await pending

@@ -3,7 +3,7 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
-import { ONE_CRYPTO_PATH } from '../crypto-provider.js'
+import { ONE_CRYPTO_PATH } from '../one-path.js'
 import { createDeclarations } from '../crypto-told.js'
 import { FIXTURE_CRYPTO_NAME, fixtureCrypto } from './one-path-support.js'
 import type { Replaced } from './one-path-support.js'
@@ -33,8 +33,8 @@ const changed = (change: (reply: Reply) => Reply): Replaced => async (_args, own
 const also = (more: Reply): Replaced => changed((reply) => ({ ...reply, ...more }))
 
 describe('the one path', () => {
-  it('is off until it is switched to', () => {
-    expect(ONE_CRYPTO_PATH).toBe(false)
+  it('is the way every coin is answered', () => {
+    expect(ONE_CRYPTO_PATH).toBe(true)
   })
 
   it('shows the Crypto\'s reading under its name and has the Account sign the very bytes that reading was of', async () => {
@@ -215,7 +215,7 @@ describe('a private message on the one path', () => {
       kind: 'cipher',
       asks: 'encrypt a private message',
       confirm: 'Encrypt',
-      request: { scheme: 'nip44-v2', path, payloadType: 'nip44-v2', payload: TEXT, context: {} },
+      request: { scheme: 'nip44-v2', path, payloadType: 'nip44-v2', payload: Uint8Array.of(1, ...PEER, ...TEXT), context: {} },
       cipher: { direction: 'encrypt', path, peer: PEER, payload: TEXT, ...change }
     }
   }
@@ -234,5 +234,44 @@ describe('a private message on the one path', () => {
     expect(await codeOf(fixture.call('NOSTR_0_1', 'nip44Encrypt', [bytesToHex(PEER), 'x'], { tab }))).toBe('unavailable')
     expect(crypto.struck).toHaveLength(1)
     expect(fixture.cipher).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['another text', { payload: new TextEncoder().encode('see you at ten') }],
+    ['another peer', { peer: PEER.map((byte, at) => at === 31 ? byte ^ 1 : byte) }],
+    ['the other direction', { direction: 'decrypt' }],
+    ['a text with more after it', { payload: Uint8Array.of(...TEXT, 0x21) }]
+  ])('asks nobody and counts the Crypto when the Account would be handed %s than the person is shown', async (_name, change) => {
+    const { fixture, crypto, tab } = await ready({ prepare: cipherOf(change), read, finish })
+    expect(await codeOf(fixture.call('NOSTR_0_1', 'nip44Encrypt', [bytesToHex(PEER), 'see you at six'], { tab }))).toBe('unavailable')
+    expect(crypto.struck).toEqual(['answered a cipher call for something other than what it gives to read'])
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.cipher).not.toHaveBeenCalled()
+  })
+})
+
+describe('a call that needs no key', () => {
+  const noAddress = (reply: Reply): Replaced => (args, own) => (args[2] as { address: string }).address === '' ? reply : own()
+
+  it('is answered with nothing asked of any Account and nothing shown', async () => {
+    const { fixture, tab } = await ready({ prepare: noAddress({ ok: true, kind: 'answer', value: '1' }) })
+    const read = vi.spyOn(fixture.account, 'accountGetKey')
+    expect(await fixture.call('ETH_0_1', 'chainId', [], { tab })).toBe(1)
+    expect(read).not.toHaveBeenCalled()
+    expect(fixture.sheets).toEqual([])
+  })
+
+  it('goes on with the caller\'s address when the Crypto needs one', async () => {
+    const { fixture, tab } = await ready({ prepare: noAddress({ ok: false, reason: 'unavailable' }) })
+    const read = vi.spyOn(fixture.account, 'accountGetKey')
+    await fixture.call('ETH_0_1', 'getAddresses', [], { tab }).catch(() => undefined)
+    expect(read).toHaveBeenCalled()
+  })
+
+  it('is never how a call that signs is asked: the Crypto is handed the caller\'s own address first', async () => {
+    const seen: string[] = []
+    const { sign } = await ready({ prepare: (args, own) => { seen.push((args[2] as { address: string }).address); return own() } })
+    await sign()
+    expect(seen).not.toContain('')
   })
 })

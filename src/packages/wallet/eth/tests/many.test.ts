@@ -119,7 +119,7 @@ describe('the words of a condition', () => {
   const words = async (selector: string, result: Uint8Array): Promise<string | undefined> => {
     const checks = encodePlain({ conditions: [{ to: TO, data: call(selector), result }], pointer: null }, 262_144) as string
     const reply = await read()('read', 'ETH_0_1', requests([payload(0)])[0], KEYS, { checks }, null)
-    return reply.facts?.rows.find((row) => row.label === 'Condition')?.value
+    return (reply as { readonly conditions?: readonly string[] }).conditions?.[0]
   }
 
   it('names a known read, the contract in short, and the signer\'s own address as yours', async () => {

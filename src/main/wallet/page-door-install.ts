@@ -1,7 +1,7 @@
 // The one place the page doors are put together over this process's registry and wallet: the list the preloads draw (`./page-doors.ts`), the calls (`./page-door.ts`) and the events.
 import type { CompatTools, DoorHost } from '../../broker/transport/control-ctx.js'
 import type { PlainValue } from '../../wallet/crypto.js'
-import { taprootPartnerOf } from '../../wallet/btc/btc-format.js'
+import { CRYPTO_REQUIRES } from './builtins.js'
 import type { SubsystemContext } from '../registry.js'
 import { providePageDoors } from '../shell/page-doors-arg.js'
 import { callHost, installedCryptosOf } from './installed-cryptos.js'
@@ -60,7 +60,7 @@ export function installPageDoorHost (ctx: SubsystemContext, deps: PageDoorInstal
     groupsOf: (code) => Object.keys(standards.view.lookup(code)?.groups ?? {}),
     whyUnavailable: deps.whyUnavailable,
     notice: deps.notice,
-    keys: createDoorKeys({ ...deps.wallet, partner: taprootPartnerOf }),
+    keys: createDoorKeys({ ...deps.wallet, keyList: (code) => CRYPTO_REQUIRES[code]?.keyList ?? [] }),
     ...(deps.pay === undefined ? {} : { pay: deps.pay }),
     disconnected: deps.disconnected,
     ...(deps.also === undefined ? {} : { also: deps.also }),

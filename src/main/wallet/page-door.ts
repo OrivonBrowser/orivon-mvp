@@ -37,7 +37,7 @@ export interface PageDoorDeps {
   readonly whyUnavailable: () => WalletUnavailable
   readonly notice: WalletNotice
   /** The keys a `keys` step names; `named` is whether they may be told at all (`./page-door-keys.ts`). */
-  readonly keys: (origin: string, code: StandardCode, asks: ReadonlyArray<{ readonly scheme: string, readonly path: string }>, named: boolean, signal: AbortSignal) => Promise<PlainValue>
+  readonly keys: (origin: string, code: StandardCode, asks: ReadonlyArray<{ readonly scheme: string, readonly path: string }>, named: boolean, signal: AbortSignal) => Promise<PlainValue | undefined>
   /** Pays what a `pay` step orders through the payment sheet and answers its receipt; rejects as a payment does. Absent, a `pay` step ends `unavailable`. */
   readonly pay?: (origin: string, order: PlainValue, tools: CompatTools) => Promise<PlainValue>
   /** The origin took a row of `code` back: the wallet keeps the mark that stops a Level 4 site connecting itself again. */
@@ -202,7 +202,9 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
       try {
         const holder = holderOf(deps.entries(), held.door.name, held.codes)
         const code = holder?.code ?? held.codes[0] as StandardCode
-        if (holder === undefined || !await arrived(code, origin)) {
+        // A request that asks the person nothing is still the Crypto's to answer with no Account there (which network, which methods): a step that needs one is told there is none.
+        const there = await arrived(code, origin)
+        if (holder === undefined || (asks && !there)) {
           if (!asks) return failed(held, 'absent')
           await notice(origin, tools, code)
           return failed(held, 'declined')

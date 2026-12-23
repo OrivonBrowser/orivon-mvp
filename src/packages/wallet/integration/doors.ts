@@ -40,13 +40,13 @@ export const NOSTR_DOOR: PageDoor = {
   absent: { code: 'unavailable', message: 'The Orivon wallet cannot answer now.' }
 }
 
-/** `window.webln`: one working method, `sendPayment`, which the person confirms on the payment sheet. */
+/** `window.webln`: one working method, `sendPayment`, which the person confirms on the payment sheet. It asks for no Account of this coin: any way the person can pay the invoice does. */
 export const WEBLN_DOOR: PageDoor = {
   name: 'webln',
   title: 'Orivon',
   methods: ['enable', 'sendPayment', 'getInfo', 'keysend', 'makeInvoice', 'signMessage', 'verifyMessage', 'lnurl'],
   failure: 'throws',
-  asks: ['sendPayment'],
+  asks: [],
   declined: { code: -32000, message: 'The payment was not made.' },
   absent: { code: -32000, message: 'not supported' }
 }

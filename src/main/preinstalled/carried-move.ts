@@ -30,8 +30,8 @@ export const CARRIED_MOVES_FILE = 'preinstalled-moves.json'
 
 /** What a move needs beyond the install's own parts. */
 export interface MoveExtras extends Pick<UpdateExtras, 'hosts' | 'relaunch'> {
-  /** The check Replace holds a Crypto to: whether a site connected to the coin of `row` would meet another address under it, or could not be checked. Absent, or undefined, no site would. */
-  readonly addressProblem?: (row: IntegrationEntry) => Promise<{ readonly site: string, readonly kind: 'moved' | 'unchecked' } | undefined>
+  /** Reads the address of each site connected to the coin of `row` before its files move; what it answers says, of the row after the move, whether a site would meet another address, or could not be checked. */
+  readonly addressesKept?: (row: IntegrationEntry) => Promise<((moved: IntegrationEntry) => Promise<{ readonly site: string, readonly kind: 'moved' | 'unchecked' } | undefined>) | undefined>
 }
 
 export interface CarriedMoveDeps {
@@ -124,15 +124,18 @@ async function move (deps: CarriedMoveDeps, listed: ListedSite, origin: string):
   // The site itself may have published a newer version than the build carries: that one is not taken back.
   if (held.some((grant) => grant.version !== undefined && (compareVersions(grant.version, read.manifest.version) ?? 0) > 0)) return undefined
   const cryptos = integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.type === 'crypto' && row.state === 'on')
-  const earlier = cryptos.length === 0 || deps.moves.addressProblem === undefined ? undefined : await pinnedFiles(deps.install, origin)
-  if (cryptos.length > 0 && deps.moves.addressProblem !== undefined && earlier === undefined) return 'the files it runs from could not be read, so it could not be put back if a site\'s address moved'
+  const { addressesKept } = deps.moves
+  const earlier = cryptos.length === 0 || addressesKept === undefined ? undefined : await pinnedFiles(deps.install, origin)
+  if (cryptos.length > 0 && addressesKept !== undefined && earlier === undefined) return 'the files it runs from could not be read, so it could not be put back if a site\'s address moved'
+  // Spelled by the copy in place: after the move nothing is left to ask what a site's address was.
+  const checks = earlier === undefined ? [] : await Promise.all(cryptos.map(async (row) => ({ row, kept: await addressesKept?.(row) })))
   const outcome = await moveTo(deps, listed, origin, files)
   if (outcome.outcome === 'none') return undefined
   if (outcome.outcome !== 'updated') return outcome.outcome === 'refused' ? outcome.words.join(' ') : `the update ended as ${outcome.outcome}`
   if (earlier === undefined) return undefined
-  for (const before of cryptos) {
+  for (const { row: before, kept } of checks) {
     const row = integrations.entries().find((entry) => entry.id === before.id && entry.key === before.key)
-    const problem = row === undefined ? undefined : await deps.moves.addressProblem?.(row)
+    const problem = row === undefined ? undefined : await kept?.(row)
     if (problem?.kind !== 'moved') continue
     const back = await moveTo(deps, listed, origin, earlier)
     return `the address of ${problem.site} would change under this version's copy${back.outcome === 'updated' ? '' : ', and the earlier copy could not be put back'}`

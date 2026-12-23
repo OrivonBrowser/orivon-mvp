@@ -184,6 +184,35 @@ describe('a series signed over what the Crypto answered', () => {
   })
 })
 
+describe('what the person must be able to read of a series', () => {
+  const condition = { to: '0x7777777777777777777777777777777777777777', data: hexToBytes('deadbeef'), result: hexToBytes('01') }
+  const guarded = seriesOf([transfer(), { ...call(), checks: [condition] }]) as PlainValue
+
+  it('draws the words of each condition apart from the rows, so no row cuts one off', async () => {
+    const { fixture, asked } = await setUp('reject')
+    const twist: Twist = (fn, _args, answer) => fn === 'read' ? { ...answer as object, facts: { ...(answer as { facts: object }).facts, rows: Array.from({ length: 40 }, (_, at) => ({ label: `Row ${String(at)}`, value: 'x' })) } } : answer
+    await codeOf(sendMany({ fixture, asked, twist }, 'sendSeries', guarded))
+    const steps = (fixture.sheets[0]?.spec.body as unknown as { steps: Array<{ checks: string[] }> }).steps
+    expect(steps.map((step) => step.checks.length)).toEqual([0, 1])
+    expect(steps[1]?.checks[0]).toContain('Sent only if')
+  })
+
+  it.each([
+    ['no word of a condition', undefined],
+    ['more conditions than the step has', ['Sent only if a', 'Sent only if b']]
+  ])('asks nobody and signs nothing when the reading has %s', async (_name, conditions) => {
+    const { fixture, asked, operated } = await setUp()
+    const twist: Twist = (fn, _args, answer) => {
+      if (fn !== 'read') return answer
+      const { conditions: said, ...rest } = answer as Record<string, unknown>
+      return said === undefined || conditions === undefined ? rest : { ...rest, conditions }
+    }
+    expect(await codeOf(sendMany({ fixture, asked, twist }, 'sendSeries', guarded))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    expect(operated()).toEqual([])
+  })
+})
+
 describe('a `many` that is not one', () => {
   const cases: ReadonlyArray<readonly [string, Twist]> = [
     ['a transaction that names its own number', rewritten((operation, transaction) => ({ ...operation, args: [{ ...transaction, nonce: 7 }] }))],
@@ -267,12 +296,12 @@ describe('a storage plan signed over what the Crypto answered', () => {
     expect(operated()).toEqual([])
   }, 60_000)
 
-  it('asks Severe over a reading it could not get, and draws none of the Crypto\'s words', async () => {
-    const { fixture, asked } = await setUp('reject')
+  it('asks nobody and signs nothing over a reading it could not get', async () => {
+    const { fixture, asked, operated } = await setUp()
     const twist: Twist = (fn, _args, answer) => fn === 'readMany' ? { ok: false, reason: 'failed' } : answer
-    await codeOf(sendMany({ fixture, asked, twist }, 'sendPlan', await small()))
-    expect(fixture.sheets[0]?.spec.risk).toBe('severe')
-    expect(fixture.sheets[0]?.spec.readBy).toBeUndefined()
+    expect(await codeOf(sendMany({ fixture, asked, twist }, 'sendPlan', await small()))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    expect(operated()).toEqual([])
   })
 
   it('is asked at High when the Crypto says no risk', async () => {

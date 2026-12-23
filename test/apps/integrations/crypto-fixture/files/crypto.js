@@ -148,7 +148,7 @@ function cipherOf (call, from) {
 const answer = (value) => ({ ok: true, kind: 'answer', value: JSON.stringify(value) })
 
 // The door `testCoin`: a request is a method name and one value. `connect` asks to see the public key and answers it; `sign` asks to sign a note with that text and answers the event;
-// `walk` makes that many reads of the public key one after another before it answers, so a request of more steps than the browser takes can be asked; `spin` never answers;
+// `walk` takes that many steps one after another before it answers, so a request of more steps than the browser takes can be asked; `spin` never answers;
 // `forbidden` asks for a code this Crypto does not declare; `wait` sleeps that many milliseconds before its next step, so the page can leave meanwhile.
 const PUBLIC_KEY_ROW = { code: COIN, group: 'public-key' }
 const SIGN_ROW = { code: COIN, group: 'sign' }
@@ -194,6 +194,8 @@ async function doorStep (event, held) {
   const wanted = kept.method === 'walk' ? Number(kept.value) : kept.method === 'spin' ? Infinity : 1
   if (kept.step < wanted) {
     kept.step += 1
+    // A long walk asks the browser for the network of the site's address, which no budget of the site's calls counts: what ends it is the number of steps alone.
+    if (kept.method === 'walk' || kept.method === 'spin') return { do: 'keys', keys: [{ scheme: SCHEME, path: 'site:network' }], state: JSON.stringify({ ...kept, result: null }) }
     return callStep(kept, 'getPublicKey', [])
   }
   return answerStep({ key: kept.result?.hex ?? null, steps: kept.step })

@@ -109,6 +109,8 @@ function readPageDoor (value: unknown, path: string): Fields {
   const methods = stringList(door, path, 'methods', checkDotted, true, MAX_METHODS) ?? []
   const constants = readConstants(door, path)
   const events = stringList(door, path, 'events', checkWord, false, MAX_EVENTS)
+  // A door may ask the person nothing of its own, and says so with an empty list.
+  const noAsks = Array.isArray(door['asks']) && door['asks'].length === 0
   checkMembers([...methods, ...Object.keys(constants ?? {}), ...(events === undefined ? [] : LISTENER_MEMBERS)], path)
   const failure = present(door, 'failure')
   if (failure !== 'throws' && failure !== 'json-rpc') reject(`${path}.failure must be "throws" or "json-rpc", got ${describeValue(failure)}`)
@@ -120,7 +122,7 @@ function readPageDoor (value: unknown, path: string): Fields {
     events,
     failure,
     announce: readAnnounce(door, path),
-    asks: stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
+    asks: noAsks ? [] : stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
     declined: readError(door, path, 'declined'),
     absent: readError(door, path, 'absent')
   })

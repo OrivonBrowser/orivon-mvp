@@ -27,7 +27,6 @@ let site: Where
 
 beforeAll(async () => {
   rig = await launchNostrRig({ fixtures: true, testDoor: true })
-  site = await rig.dapp('door')
 }, 180_000)
 
 afterAll(async () => {
@@ -65,6 +64,8 @@ it('[app:page-door-declined] tells a site that says no that the request was decl
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:page-door-connect] asks the person, then answers with the key of the site', async () => {
+  // Opened here, after the site that declined, so its tab is the one in front: a question is drawn on the tab the person looks at.
+  site = await rig.dapp('door')
   const pending = door(site, 'connect')
   await allowOnThisSite(rig.app)
   const reply = await pending
@@ -76,7 +77,7 @@ it('[app:page-door-sign] signs through the door only after the press on the shee
   const pending = door(site, 'sign', 'signed through a door')
   await allowOnThisSite(rig.app)
   const sheet = await waitConfirm(rig.app)
-  expect((await readConfirm(sheet)).readBy).toContain(NOSTR_CRYPTO_READ_BY)
+  expect((await readConfirm(sheet)).readBy).toMatch(NOSTR_CRYPTO_READ_BY)
   await pressConfirm(sheet)
   const reply = await pending
   expect(reply.ok, JSON.stringify(reply)).toBe(true)
