@@ -46,6 +46,11 @@ export function formatsOf (code: string): readonly string[] {
   return coinFile(code)?.formats ?? []
 }
 
+/** The network module whose nodes can prove the reads of `code`, or undefined when none does. */
+export function provenByOf (code: string): string | undefined {
+  return coinFile(code)?.provenBy
+}
+
 /** The keys a Crypto of `code` asks for, or undefined for a code with no file. */
 export function requiresOf (code: string): CoinRequires | undefined {
   return coinFile(code)?.requires

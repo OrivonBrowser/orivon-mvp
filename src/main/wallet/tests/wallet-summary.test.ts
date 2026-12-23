@@ -59,6 +59,7 @@ async function summaryOf (fixture: WalletFixture, options: Options = {}) {
     const usd = snapshot.prices[chain]
     return { balance: snapshot[chain], ...(usd === undefined ? {} : { usd }) }
   }
+  const asked: string[] = []
   const summary = createWalletSummary({
     isPrivate: options.isPrivate ?? false,
     allowedInPrivate: () => options.allowedInPrivate ?? false,
@@ -71,10 +72,10 @@ async function summaryOf (fixture: WalletFixture, options: Options = {}) {
     title: (code) => TITLES[code] ?? code,
     recent: (limit) => fixture.log.recent(limit),
     testnets: () => options.testnets ?? false,
-    ethNode: () => options.ethNode ?? 'on',
+    nodeWord: (module) => { asked.push(module); return options.ethNode ?? 'on' },
     now: () => NOW
   })
-  return { summary, sources, read, peeked, service }
+  return { summary, sources, read, peeked, service, asked }
 }
 
 const ready = (view: PopoverView) => {
@@ -231,6 +232,13 @@ describe('the balances in the rows', () => {
     const fixture = await walletFixture()
     const { summary } = await summaryOf(fixture, { speller: (code) => code === 'BTC_0_1' ? undefined : testSpeller(code) })
     expect(ready((await summary.build({})).view).rows.map((row) => row.chain)).toEqual(['ethereum', 'nostr'])
+  })
+
+  it('asks after the node of the module that proves a coin\'s reads, and after none for a coin with no such module', async () => {
+    const fixture = await walletFixture()
+    const { summary, asked } = await summaryOf(fixture)
+    await summary.build({})
+    expect([...new Set(asked)]).toEqual(['ETH_NET_0_1'])
   })
 
   it('says verifying while the light client starts and reading while it is on', async () => {

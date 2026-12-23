@@ -1,5 +1,5 @@
 // What one window's wallet popover is built from: this process's wallet, read when the popover is asked for and not before, so a window
-// made ahead of the wallet still opens. The window's own facts (is it private, are test networks on, how is the Ethereum node) come in
+// made ahead of the wallet still opens. The window's own facts (is it private, are test networks on, how is a chain's node) come in
 // as functions.
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
@@ -14,7 +14,8 @@ import { walletServices } from './wallet-subsystem.js'
 export interface WindowFacts {
   readonly isPrivate: boolean
   readonly testnets: () => boolean
-  readonly ethNode: () => 'on' | 'starting' | 'off'
+  /** How the node that answers a network module is. */
+  readonly nodeWord: (module: string) => 'on' | 'starting' | 'off'
   /** Puts text on the clipboard. */
   readonly copy: (text: string) => void
 }
@@ -38,7 +39,7 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     title: (code) => walletReaders()?.title(code) ?? code,
     recent: (limit) => walletServices()?.signingLog.recent(limit) ?? [],
     testnets: facts.testnets,
-    ethNode: facts.ethNode,
+    nodeWord: facts.nodeWord,
     now
   })
   return {

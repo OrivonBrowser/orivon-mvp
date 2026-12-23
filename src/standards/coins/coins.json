@@ -2,6 +2,7 @@
   {
     "format": "orivon-coin/1",
     "code": "ETH_0_1",
+    "provenBy": "ETH_NET_0_1",
     "payloadTypes": [
       "eth-transaction",
       "eth-personal-message",
