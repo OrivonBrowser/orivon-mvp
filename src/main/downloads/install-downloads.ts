@@ -4,6 +4,7 @@
 import type { App, DownloadItem, Event, Session, WebContents } from 'electron'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import type { DownloadService } from './download-service.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 
 export interface InstallHost {
   readonly windows: Pick<WindowRegistry, 'findTab'>
@@ -31,7 +32,7 @@ export function installDownloads (app: Pick<App, 'on'>, host: InstallHost): void
     })
   }
   attach(host.defaultSession)
-  if (host.discardHeldAtQuit === true) app.on('before-quit', () => { host.downloads.discardHeldFiles() })
+  if (host.discardHeldAtQuit === true) app.on('before-quit', () => { if (!quitHeld()) host.downloads.discardHeldFiles() })
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'window') return
     // A tab is registered just after its contents exist, so whether it is one is asked a moment later.

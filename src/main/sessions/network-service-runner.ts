@@ -14,6 +14,7 @@ import { noteHoldEnded, noteServiceEnded, noteSettingsResent, reapplyDelayMs } f
 import { webRequestOwnerFor } from './web-request-owner.js'
 import type { WebRequestHandlerHandle } from './web-request-owner.js'
 import { forEachWebsiteSession, websiteSessions } from './website-sessions.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 
 /** Ahead of every other `onBeforeRequest` handler, so nothing of theirs runs for a request that is waiting. */
 const HOLD_ORDER = Number.MIN_SAFE_INTEGER
@@ -106,7 +107,7 @@ export const networkServiceSubsystem: Subsystem = {
       known.add(created)
       for (const listener of [...madeListeners]) listener(created)
     })
-    app.on('before-quit', () => { quitting = true })
+    app.on('before-quit', () => { if (!quitHeld()) quitting = true })
     app.on('child-process-gone', (_event, details) => {
       if (quitting || !isNetworkServiceEnd(details)) return
       noteServiceEnded()

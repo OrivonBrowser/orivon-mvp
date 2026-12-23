@@ -1,6 +1,7 @@
 // Hooks the recorder into every window: one recorder per set of shell services, made when its first window opens.
 import { app } from 'electron'
 import type { ShellServices } from '../shell/shell-services.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 import type { WindowHook } from '../shell/window-hooks.js'
 import { SessionRecorder } from './session-recorder.js'
 
@@ -12,7 +13,7 @@ function recorderFor (services: ShellServices): SessionRecorder {
     recorder = new SessionRecorder({ session: services.session, closed: services.closedTabs })
     const made = recorder
     // Ahead of the handler that holds the quit while the stores flush: it must find this write waiting.
-    app.prependListener('before-quit', () => { made.beforeQuit() })
+    app.prependListener('before-quit', () => { if (!quitHeld()) made.beforeQuit() })
     recorders.set(services, recorder)
   }
   return recorder

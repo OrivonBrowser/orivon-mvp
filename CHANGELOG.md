@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- Closing a tab, a window or the browser lost unsaved work without a word: a page that objects now stays, and Leave or Stay is asked first.
 - A checkpoint for `.eth` names is refused when a beacon server that was unreachable earlier answers again and contradicts the other two. On Windows, a profile file that stays unreadable no longer freezes the browser at every `.eth` page.
 - A Swarm website that has its own error page is recognised as a website again, and a `_redirects` rule that names a folder without an `index.html` shows the folder's list instead of a blank page.
 - A file of the profile left damaged by a power cut, or a full or read-only disk, no longer stops `.eth` pages from opening: the IPFS node's database is made again (or kept in memory), the Swarm node's keys are set aside, and the log says so. A profile nothing can be written in now says so instead of closing without a word.
@@ -40,6 +41,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`webgpu-asked-per-site`**: an app holding grants still gets its adapter with no question, and now gets none where the person set its site to Block (a default of Block already refused it). Apps that use WebGPU must handle a `null` adapter, as a website does. Recheck: ports that use WebGPU.
 - **`app-media-undeclared-is-refused`**, **`app-screen-undeclared-is-refused`**, **`app-hid-undeclared-is-refused`**: removed. A camera, microphone, screen or HID device the manifest does not declare is no longer refused outright: the app is treated as a website for it (the rows above). Apps change nothing. Recheck: ports that rely on the refusal.
 
+- **`close-asks-before-losing-work`**: new. A page the person pressed into runs `beforeunload` when its tab, window or the browser closes. An app that sets a handler it does not need now gets a Leave or Stay question; set it only while something is unsaved. No port needs a change to keep working.
 - **`file-calls-past-the-rate-wait`**: new row. A call that names a file, on the app's own files or in a picked folder, draws on a budget of its own and waits for its turn past it, where it was refused `limit` past 200 at once and 100 a second; reading or writing a large whole file counts as many calls (`contracts/limits.ts`). Apps change nothing and may drop a delay or a retry written for the refusal. Recheck: none.
 - **`contracts/limits.ts`**: a site may hold 1,024 open files, was 64; past 4,096 across all sites, a site already holding 64 is refused `limit`. No app needs to change.
 - **`contracts/dns.ts`**, **`contracts/fs-watch.ts`** (new), **`contracts/capability-api.ts`**, **`contracts/handles.ts`**, **`contracts/app.ts`**, **`contracts/limits.ts`** and **`contracts/index.ts`**: types only, ahead of the code. `orivon.net.resolve` for DNS records of any kind, `watch` on a picked folder, `orivon.app.setProgress` and `orivon.app.openDevTools`; a browser without one answers `undefined` for it. Apps change nothing. Recheck: none.
