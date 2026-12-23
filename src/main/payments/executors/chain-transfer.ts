@@ -1,5 +1,5 @@
 // The one sender: it sends the bytes a leg holds, sends the same bytes again while no node shows them, and reads what became of them, whatever coin they are of. It never signs. Two kinds of leg end
-// differently when no node shows them. A leg with a numbered place in the line of its address can be given up once the network refuses its bytes and does not know them a grace after the last send:
+// differently when no node shows them. A leg with a numbered place in the line of its address can be given up once the network refuses its bytes (or they may not be sent any more) and does not know them a grace after the last send:
 // the next payment takes the same place, so at most one of the two is mined. A leg without one spends coins, and another node may have it still, so silence never ends it: it ends when a coin it
 // spends is proved spent by another transaction, and is given up, as one that may still arrive, three days after a node last had it. A silence, a send of unknown outcome and a count that passed the
 // leg's place are never a refusal and never an end.
@@ -20,6 +20,8 @@ export const SEEN_STEP_MS = 600_000
 /** Why a deposit is given up once the time its facilitator gave for it has passed with nothing sent: it is never sent after it. */
 export const DEPOSIT_LATE_FAILURE = 'the deposit was not sent in time, so it is never sent'
 
+const DROPPED_FAILURE = 'the network dropped the payment'
+
 export interface TransferDeps {
   readonly now: () => number
   /** What the grace after a send is measured on: a quit or a crash cuts a send off before its stamp is saved, and a clock can be stepped. */
@@ -35,7 +37,7 @@ export interface TransferDeps {
 
 export interface AdvanceOptions {
   readonly resend?: boolean
-  /** `false` sends nothing, first or again: for a deposit past the time it may be sent. A leg never sent is then ended once no node knows it. */
+  /** `false` sends nothing, first or again: for a deposit past the time it may be sent. A leg never sent is then ended once no node knows it, and so is one with a place that was sent, a grace after. */
   readonly send?: boolean
 }
 
@@ -67,12 +69,23 @@ async function mayBeDropped (deps: TransferDeps, state: LegState, signal: AbortS
   return last !== undefined && !isShown(last)
 }
 
-/** What a block that has the transaction makes of the leg. One whose nodes can prove it (a leg with a place) is judged only on an answer that is proved, or on a test network. */
+/**
+ * How many blocks must lie on a transaction that a node says is in a block, and that no node could check, for a transfer to be told as paid: two epochs of Ethereum, after which a block is
+ * final. *Provisional*.
+ */
+export const UNCHECKED_DEPTH = 64
+
+/**
+ * What a block that has the transaction makes of the leg. One whose nodes can prove it (a leg with a place) is judged only on an answer that is proved, or on a test network. A plain transfer that
+ * went through in a block too old for any node to check would otherwise hold its address for ever: it is paid once the block is `UNCHECKED_DEPTH` deep, and says that nobody checked it. A
+ * facilitator's leg never is, and neither is told failed on such a word: the person would pay again.
+ */
 function judged (deps: TransferDeps, state: LegState, seen: Seen): LegState {
-  if (hasPlace(state) && !seen.proven && deps.unproven?.(state) !== true) return state
+  const unchecked = hasPlace(state) && !seen.proven && deps.unproven?.(state) !== true
+  if (unchecked && !(state.move !== undefined && seen.state === 'mined' && (seen.buried ?? 0) >= UNCHECKED_DEPTH)) return state
   if (seen.state === 'failed') return failed(state, seen.failure ?? 'the transaction was mined and did not go through')
   // The block shows the signed amount reach the payee: it is what the next leg of a route may spend.
-  return { ...state, phase: 'done', delivered: state.expected.amount }
+  return { ...state, phase: 'done', delivered: state.expected.amount, ...(unchecked ? { unchecked: true as const } : {}) }
 }
 
 /**
@@ -137,10 +150,14 @@ export async function advanceTransfer (deps: TransferDeps, state: LegState, sign
     const again = await deps.port.send(current, signal)
     return again === 'sent' || again === 'unknown' ? stampSend(deps.graces, current) : current
   }
+  // One that may not be sent again is given the grace from the last time a node showed it too: no send of it will follow a node that did not list it for a moment.
+  if (isShown(seen) && options.send === false && hasPlace(current)) deps.graces.sends.set(current.txid, deps.graces.monotonic())
   if (isShown(seen)) return shown(deps, options.send === false && hasPlace(current) && current.phase === 'signed' ? { ...current, phase: 'broadcast' } : current, seen)
   if (options.send === false && current.phase === 'signed' && !sendRecorded(current, deps.graces) && !sentLately(current, deps.graces)) {
     return hasPlace(current) ? dropped(deps.places, current, DEPOSIT_LATE_FAILURE) : failed(current, DEPOSIT_LATE_FAILURE)
   }
+  // Past its time the network is not asked to take the bytes again, so no refusal can come: a leg with a place that no node shows a grace after it was sent is dropped without one.
+  if (options.send === false && hasPlace(current) && !sentLately(current, deps.graces) && await mayBeDropped(deps, current, signal)) return dropped(deps.places, current, DROPPED_FAILURE)
   if (!tried && !unsent && options.resend !== false && options.send !== false) {
     // The same bytes again, before any end and never a new signature: a node that forgot the transaction takes it back, and one that knows it says so. A resend that was taken, or that may have been,
     // is a send recorded: the three days and the grace count from it, and the leg is not called dropped in the step that made it.
@@ -149,7 +166,7 @@ export async function advanceTransfer (deps: TransferDeps, state: LegState, sign
     // Bytes the network refuses again, long after the last send it took or may have taken and still unknown: another transaction took the place.
     if (again === 'refused' && hasPlace(current) && !sentLately(current, deps.graces)) {
       const after = await deps.port.look(current, signal)
-      if (after !== undefined && !isShown(after) && await mayBeDropped(deps, current, signal)) return dropped(deps.places, current, 'the network dropped the payment')
+      if (after !== undefined && !isShown(after) && await mayBeDropped(deps, current, signal)) return dropped(deps.places, current, DROPPED_FAILURE)
     }
   }
   return tried || hasPlace(current) ? current : unshown(deps, current, seen)

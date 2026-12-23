@@ -36,6 +36,8 @@ export interface Seen {
   readonly state: 'none' | 'known' | 'mined' | 'failed' | 'replaced'
   /** The node that answered checked it. A coin whose nodes prove nothing says so with `false`. */
   readonly proven: boolean
+  /** On a transaction in a block whose answer no node checked: how many blocks lie on it, as the coin's Crypto says beside reads that a node proved. */
+  readonly buried?: number
   /** Why it `failed`, in words of the browser's own. */
   readonly failure?: string
   /** What the coin's Crypto says of why it `failed`, with the name its words are shown under; never put in place of the browser's own. */

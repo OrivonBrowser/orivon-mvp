@@ -87,7 +87,7 @@ export function createCryptoPort (deps: CryptoPortDeps): CryptoPort {
     const { proven } = looked
     if (looked.state === 'replaced') return { state: believed(deps.unresolved, state, looked.by) ? 'replaced' : 'none', proven }
     // The Crypto's own words are kept under its name, beside the browser's.
-    return { state: looked.state, proven, ...(looked.state === 'failed' && looked.words !== undefined ? { said: { by: by.name, words: looked.words } } : {}) }
+    return { state: looked.state, proven, ...(looked.partlyProven === true && looked.have !== undefined ? { buried: looked.have } : {}), ...(looked.state === 'failed' && looked.words !== undefined ? { said: { by: by.name, words: looked.words } } : {}) }
   }
   const lookAt = async (state: Followed, askSpender: boolean, signal: AbortSignal, spentItself?: Seen['state']): Promise<Seen | undefined> => {
     const money = deps.money(codeOfLeg(state), state.payer, signal)

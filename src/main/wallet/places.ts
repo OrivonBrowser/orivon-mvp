@@ -109,9 +109,10 @@ const NO_ANSWER = 'no provider can answer this call now'
 
 /**
  * The line of the transaction `operation` asks to sign, as the Crypto's money answers it, or undefined for an operation with no numbered place. `serving` is the Crypto asked inside the
- * call, and `later` the same asked as the wallet's own once the call is over, which the ledger follows the transaction with.
+ * call, and `later` the same asked for the site of the call once the call is over, which the ledger follows the transaction with: the site may be on a route of its own, so what became of
+ * its transaction is never asked by the person's.
  */
-export async function lineFrom (serving: CryptoMoney, later: () => CryptoMoney | undefined, operation: CryptoOperation, from: MoneySource): Promise<Line | undefined> {
+export async function lineFrom (serving: CryptoMoney, later: (signal: AbortSignal) => CryptoMoney | undefined, operation: CryptoOperation, from: MoneySource): Promise<Line | undefined> {
   const asked = async (money: CryptoMoney | undefined) => {
     const answer = await money?.place(operation, from)
     if (answer === undefined || !answer.ok) throw fail('unavailable', NO_ANSWER)
@@ -130,9 +131,9 @@ export async function lineFrom (serving: CryptoMoney, later: () => CryptoMoney |
     ...(first.given === undefined ? {} : { given: first.given }),
     next: async () => await count(serving),
     follow: {
-      count: async () => await count(later()),
-      look: async (id, raw) => {
-        const answer = await later()?.look(id, Buffer.from(raw).toString('hex'), null)
+      count: async (signal) => await count(later(signal)),
+      look: async (id, raw, signal) => {
+        const answer = await later(signal)?.look(id, Buffer.from(raw).toString('hex'), null)
         if (answer === undefined || !answer.ok) throw fail('unavailable', NO_ANSWER)
         return answer.value.state
       }

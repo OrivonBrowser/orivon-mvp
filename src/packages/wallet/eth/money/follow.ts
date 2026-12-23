@@ -1,7 +1,9 @@
 // Following signed bytes the browser sent. `raw` is the signed transaction as lower-case hex with no prefix, `id` its hash. What became of them: `mined` (a receipt of
 // status 1, and for a token the Transfer of the move's amount to its payee), `failed` (mined and did not go through), `replaced` (the chain's count passed its
-// nonce and no receipt shows it), `known` (a node has it) or `none`. A read that fails is an error, never `none`. `proven` says the node checked the answer; the
-// browser decides what it accepts unproven.
+// nonce and a node answered that it has no receipt), `known` (a node has it) or `none`. The light client answers a receipt it does not have with an error, never with
+// null, so a receipt that cannot be read says nothing and the transaction itself is asked for; only when that fails too is there no answer. `proven` says the node
+// checked the answer; the browser decides what it accepts unproven. A receipt too old for any node to check comes with `have`, the blocks that lie on it, and `need`, only when
+// the count of the address was checked and has passed the nonce.
 import { recoverTransactionAddress } from 'viem'
 import type { OrivonUse, StandardCode } from '../../../../contracts/index.js'
 import { isTransferTo } from '../../../../wallet/eth/eth-token-calls.js'
@@ -13,12 +15,17 @@ import { moveOf } from './moves.js'
 import type { EthMove } from './moves.js'
 import { callOf, count, handleOf, record, unavailable } from './reads.js'
 
+/** How many blocks must lie on a transaction whose receipt no node checked for it to be leaned on: two epochs of the chain, after which a block is final. *Provisional*. */
+export const UNCHECKED_DEPTH = 64
+
 const RAW = /^(?:[0-9a-f]{2})+$/
 
 export interface LookAnswer {
   readonly state: 'none' | 'known' | 'mined' | 'failed' | 'replaced'
   readonly proven: boolean
   readonly block?: number
+  readonly have?: number
+  readonly need?: number
   readonly delivered?: string
   readonly words?: string
 }
@@ -70,7 +77,7 @@ function judge (txid: string, receipt: Proved, move: EthMove | undefined): LookA
   return { state: 'mined', ...at, delivered: amount.toString() }
 }
 
-/** `shownOnly` asks only whether a node shows the transaction: the count of its address is not read, and `none` then says nothing of its place. */
+/** `shownOnly` asks only whether a node shows the transaction: the count of its address is not read to say `replaced`, and `none` then says nothing of its place. */
 export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, raw: unknown, moveValue: unknown, shownOnly = false): Promise<LookAnswer> {
   const bytes = bytesOf(raw)
   const read = bytes === undefined ? null : readSignedTransaction(bytes)
@@ -79,18 +86,35 @@ export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, r
   // Another chain's node knows nothing of these bytes, which must not read as "never sent".
   const { net, read: code } = await nodes(use, read.chainId)
   if (Number(await chainOf(net)) !== read.chainId) unavailable()
-  const receipt = await provedRead(use, code, 'getTransactionReceipt', [read.txid])
-  if (receipt.value !== null) return judge(read.txid, receipt, move)
+  const receiptOf = async (): Promise<Proved | undefined> => await provedRead(use, code, 'getTransactionReceipt', [read.txid]).catch((): undefined => undefined)
+  /** Whether the chain's count passed the nonce, and whether that was checked; undefined when it cannot be read. */
+  const passed = async (): Promise<{ readonly yes: boolean, readonly proven: boolean } | undefined> => {
+    const sender = await recoverTransactionAddress({ serializedTransaction: `0x${raw as string}` as `0x02${string}` }).catch((): undefined => undefined)
+    const spent = sender === undefined ? undefined : await provedRead(use, code, 'getTransactionCount', [sender, 'latest']).catch((): undefined => undefined)
+    return spent === undefined ? undefined : { yes: count(spent.value) > read.nonce, proven: spent.proven }
+  }
 
-  const sender = shownOnly ? undefined : await recoverTransactionAddress({ serializedTransaction: `0x${raw as string}` as `0x02${string}` }).catch((): undefined => undefined)
-  if (sender !== undefined) {
-    const spent = await provedRead(use, code, 'getTransactionCount', [sender, 'latest']).catch((): undefined => undefined)
-    if (spent !== undefined && count(spent.value) > read.nonce) {
+  const judged = async (found: Proved): Promise<LookAnswer> => {
+    const answer = judge(read.txid, found, move)
+    if (answer.state !== 'mined' || answer.proven || answer.block === undefined) return answer
+    const over = await passed()
+    const head = over?.yes === true && over.proven ? await provedRead(use, code, 'blockNumber', []).catch((): undefined => undefined) : undefined
+    return head?.proven === true ? { ...answer, have: Math.max(0, count(head.value) - answer.block), need: UNCHECKED_DEPTH } : answer
+  }
+
+  const receipt = await receiptOf()
+  if (receipt !== undefined && receipt.value !== null) return await judged(receipt)
+  if (receipt !== undefined && !shownOnly) {
+    const over = await passed()
+    if (over?.yes === true) {
       // The transaction may have been mined between the two reads.
-      const again = await provedRead(use, code, 'getTransactionReceipt', [read.txid])
-      return again.value === null ? { state: 'replaced', proven: spent.proven } : judge(read.txid, again, move)
+      const again = await receiptOf() ?? unavailable()
+      return again.value === null ? { state: 'replaced', proven: over.proven } : await judged(again)
     }
   }
   const known = await provedRead(use, code, 'getTransaction', [read.txid])
-  return { state: known.value === null ? 'none' : 'known', proven: known.proven }
+  if (known.value !== null) return { state: 'known', proven: known.proven }
+  // A node that checks nothing, asked after one that proves could give neither, may keep no old transactions: while the nonce may be taken, its word is not that this one is gone.
+  if (receipt === undefined && !known.proven && (await passed())?.yes !== false) unavailable()
+  return { state: 'none', proven: known.proven }
 }

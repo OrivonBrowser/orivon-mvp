@@ -5,6 +5,7 @@ import { answerEthRpc } from '../eth-rpc.js'
 import type { EthRpcReply, EthRpcRequest, EthSource } from '../eth-rpc.js'
 import { MAX_LOG_BLOCKS } from '../eth-rpc-params.js'
 import { SERVER_LOG_BLOCKS } from '../../../../protocols/servers/log-window.js'
+import { NO_RECEIPT_WORDS, TOO_OLD_WORDS } from '../light-client/tests/recorded/transaction-answers.js'
 
 type Read = EthRpcRequest
 const HASH = `0x${'ab'.repeat(32)}`
@@ -107,5 +108,34 @@ describe('history the light client cannot prove, asked of a caller that asked fo
     const { source } = world(() => false, () => many)
     const reply = await answerEthRpc(logs(OLD, OLD + 99, { unprovenHistory: true }), source)
     expect(failure(reply)).toBe('refused')
+  })
+})
+
+describe('the receipt of a transaction, asked of a caller that asked for proof', () => {
+  const RECEIPT = { transactionHash: HASH, blockNumber: hex(OLD), status: '0x1' }
+  const receipt = (extra: Partial<Read> = {}): Read => ({ kind: 'eth-rpc', method: 'eth_getTransactionReceipt', params: [HASH], unprovenHistory: true, ...extra })
+  const saying = (words: string, said: unknown = RECEIPT) => world(() => true, () => said, { provider: { request: vi.fn(async () => { throw new Error(words) }) } })
+
+  it('is given by the servers, marked unproven, only when the light client says its block is too old to prove', async () => {
+    const { source, servers } = saying(TOO_OLD_WORDS)
+    expect(await answerEthRpc(receipt(), source)).toEqual({ ok: true, result: RECEIPT, answeredBy: { provider: 'helios', proven: false } })
+    expect(servers).toHaveBeenCalledExactlyOnceWith({ method: 'eth_getTransactionReceipt', params: [HASH] })
+  })
+
+  it('is not asked of the servers while a later read of the light client can still give it, nor by a caller that did not ask', async () => {
+    for (const words of [NO_RECEIPT_WORDS, 'block not found', 'block 26549985 is outside EIP-2935 ring buffer range (latest: 26549985, buffer size: 8191)', 'the light client is syncing']) {
+      const { source, servers } = saying(words)
+      expect((await answerEthRpc(receipt(), source)).ok, words).toBe(false)
+      expect(servers, words).not.toHaveBeenCalled()
+    }
+    const { source, servers } = saying(TOO_OLD_WORDS)
+    const { unprovenHistory: _asked, ...plain } = receipt()
+    expect((await answerEthRpc(plain, source)).ok).toBe(false)
+    expect(servers).not.toHaveBeenCalled()
+  })
+
+  it('is no answer when the servers say there is none, since the light client was given the block it is in', async () => {
+    const { source } = saying(TOO_OLD_WORDS, null)
+    expect(await answerEthRpc(receipt(), source)).toMatchObject({ ok: false })
   })
 })

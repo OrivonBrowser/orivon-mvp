@@ -56,7 +56,7 @@ export type ManyCallDeps = ManyDeps & Pick<WalletProvidersDeps, 'cryptos' | 'ser
 function stepPlacer (deps: ManyCallDeps, job: ManyJob): PlaceStep {
   const { session, context, crypto } = job
   const serving = deps.cryptos?.placesFor?.(crypto.code as StandardCode, context)
-  const later = (): CryptoMoney | undefined => deps.cryptos?.placesFor?.(crypto.code as StandardCode)
+  const later = (signal: AbortSignal): CryptoMoney | undefined => deps.cryptos?.placesFor?.(crypto.code as StandardCode, { onBehalfOf: rootOf(job.parties), signal })
   let line: Promise<Line | undefined> | undefined
   return async (operation, given) => {
     if (serving === undefined) return undefined

@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { keccak256 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { encodeTransfer, TRANSFER_TOPIC } from '../../../../../wallet/eth/eth-token-calls.js'
+import { NO_RECEIPT_WORDS, NO_TRANSACTION } from '../../../../helios/integration/light-client/tests/recorded/transaction-answers.js'
 import { chain, moneyOver, PAYEE, USDC } from './support.js'
 import type { Chain } from './support.js'
 
@@ -17,7 +18,10 @@ const ether = { kind: 'transfer', asset: 'ETH', to: PAYEE, amount: (10n ** 17n).
 const usdc = { kind: 'transfer', asset: 'USDC', to: PAYEE, amount: '25000000' }
 const log = (token: string, to: string, amount: bigint, removed = false): unknown => ({ address: token, topics: [TRANSFER_TOPIC, `0x${'0'.repeat(64)}`, `0x${'0'.repeat(24)}${to.slice(2).toLowerCase()}`], data: Uint8Array.from(Buffer.from(amount.toString(16).padStart(64, '0'), 'hex')), removed })
 const receipt = (hash: string, status: number | null = 1, logs: unknown[] = []): unknown => ({ transactionHash: hash, status, blockNumber: 77, logs })
-const unmined = (more: Parameters<typeof chain>[0] = {}): Chain => chain({ getTransactionReceipt: () => null, getTransaction: () => null, ...more })
+/** The light client's answer for a receipt it does not have, and the one of a node that proves nothing. */
+const noReceipt = (): never => { throw new Error(NO_RECEIPT_WORDS) }
+const nullReceipt = (): null => null
+const unmined = (more: Parameters<typeof chain>[0] = {}): Chain => chain({ getTransactionReceipt: noReceipt, getTransaction: () => NO_TRANSACTION, ...more })
 
 const look = async (world: Chain, id: string, raw: string, move: unknown = ether): Promise<unknown> => await moneyOver(world)('look', 'ETH_0_1', id, raw, move)
 
@@ -36,6 +40,24 @@ describe('what became of a transaction', () => {
     expect(await look(world, id, raw)).toMatchObject({ state: 'mined', proven: false })
   })
 
+  it('says how many blocks lie on a receipt too old to be checked, only when the count of the address is checked and has passed the nonce', async () => {
+    const { raw, id } = await signed()
+    const old = (more: Parameters<typeof chain>[0] = {}, unchecked: readonly string[] = []): Chain => {
+      const world = unmined({ getTransactionReceipt: () => receipt(id), getTransactionCount: () => 6, blockNumber: () => 141, ...more })
+      for (const fn of ['getTransactionReceipt', ...unchecked]) world.unchecked.add(fn)
+      return world
+    }
+    const mined = { state: 'mined', proven: false, block: 77, delivered: (10n ** 17n).toString() }
+    for (const shownOnly of [null, true]) {
+      const seen = async (world: Chain): Promise<unknown> => await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, shownOnly)
+      expect(await seen(old())).toEqual({ ...mined, have: 64, need: 64 })
+      expect(await seen(old({ blockNumber: () => 140 }))).toEqual({ ...mined, have: 63, need: 64 })
+      // A count nobody checked, one that has not passed the nonce, one that cannot be read, or a newest block nobody checked: the receipt stands alone.
+      for (const world of [old({}, ['getTransactionCount']), old({ getTransactionCount: () => 5 }), old({ getTransactionCount: () => { throw new Error('down') } }), old({}, ['blockNumber'])]) expect(await seen(world)).toEqual(mined)
+    }
+    expect(await look(old({ getTransactionReceipt: () => receipt(id, 0) }), id, raw)).toEqual({ state: 'failed', proven: false, block: 77, words: 'the transaction was mined and did not go through' })
+  })
+
   it('is failed on a status of 0, and no receipt of another transaction or without a status is read as its own', async () => {
     const { raw, id } = await signed()
     expect(await look(unmined({ getTransactionReceipt: () => receipt(id, 0) }), id, raw)).toMatchObject({ state: 'failed', words: 'the transaction was mined and did not go through' })
@@ -51,20 +73,28 @@ describe('what became of a transaction', () => {
     expect(await settled([log(USDC, PAYEE, 25_000_000n)])).toMatchObject({ state: 'mined', delivered: '25000000' })
   })
 
-  it('is known while a node holds it, none while no node does, and replaced once the count passed its nonce with no receipt', async () => {
+  it('is known while a node holds it and none while no node does, though the light client has no receipt to say so with', async () => {
     const { raw, id } = await signed()
     expect(await look(unmined({ getTransaction: () => ({ hash: id }) }), id, raw)).toEqual({ state: 'known', proven: true })
     expect(await look(unmined(), id, raw)).toEqual({ state: 'none', proven: true })
-    const world = unmined({ getTransactionCount: () => 6 })
+  })
+
+  it('is replaced once the count passed its nonce, only when a node answered that there is no receipt', async () => {
+    const { raw, id } = await signed()
+    const world = unmined({ getTransactionReceipt: nullReceipt, getTransactionCount: () => 6 })
     expect(await look(world, id, raw)).toEqual({ state: 'replaced', proven: true })
     expect(world.calls.find((each) => each.fn === 'getTransactionCount')?.args).toEqual([account.address, 'latest'])
+    // A receipt that could not be read may be there: the count says only that something took the nonce.
+    expect(await look(unmined({ getTransactionCount: () => 6 }), id, raw)).toEqual({ state: 'none', proven: true })
   })
 
   it('reads nothing of the count of its address when only whether a node shows it is asked', async () => {
     const { raw, id } = await signed()
-    const world = unmined({ getTransactionCount: () => 6 })
-    expect(await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, true)).toEqual({ state: 'none', proven: true })
-    expect(world.calls.some((each) => each.fn === 'getTransactionCount')).toBe(false)
+    for (const getTransactionReceipt of [noReceipt, nullReceipt]) {
+      const world = unmined({ getTransactionReceipt, getTransactionCount: () => 6 })
+      expect(await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, true)).toEqual({ state: 'none', proven: true })
+      expect(world.calls.some((each) => each.fn === 'getTransactionCount')).toBe(false)
+    }
   })
 
   it('reads the receipt again before it says replaced, since it may have been mined between the reads', async () => {
@@ -74,11 +104,22 @@ describe('what became of a transaction', () => {
     expect(await look(world, id, raw)).toMatchObject({ state: 'mined' })
   })
 
+  it('is no answer when a receipt could not be read, a node that checks nothing says it has no such transaction, and the nonce is taken or the count is not read', async () => {
+    const { raw, id } = await signed()
+    // A server that keeps no old transactions says this of one that was mined days ago, and a payment that was made is never told as gone on it.
+    const unchecked = (count: () => number): Chain => { const world = unmined({ getTransactionCount: count }); world.proves = false; return world }
+    for (const shownOnly of [null, true]) {
+      await expect(moneyOver(unchecked(() => 6))('look', 'ETH_0_1', id, raw, ether, shownOnly)).rejects.toThrow()
+      await expect(moneyOver(unchecked(() => { throw new Error('down') }))('look', 'ETH_0_1', id, raw, ether, shownOnly)).rejects.toThrow()
+      expect(await moneyOver(unchecked(() => 5))('look', 'ETH_0_1', id, raw, ether, shownOnly)).toEqual({ state: 'none', proven: false })
+    }
+  })
+
   it('is an error, never none, when the node cannot be read, is on another network, or the id is not the bytes\'', async () => {
     const { raw, id } = await signed()
     const down = () => { throw new Error('down') }
-    await expect(look(unmined({ getTransactionReceipt: down }), id, raw)).rejects.toThrow()
-    await expect(look(unmined({ getTransaction: down }), id, raw)).rejects.toThrow()
+    await expect(look(unmined({ getTransactionReceipt: down, getTransaction: down }), id, raw)).rejects.toThrow()
+    await expect(look(unmined({ getTransactionReceipt: nullReceipt, getTransaction: down }), id, raw)).rejects.toThrow()
     await expect(look(unmined({ chainId: () => 11155111 }), id, raw)).rejects.toThrow()
     await expect(look(unmined(), `0x${'2'.repeat(64)}`, raw)).rejects.toThrow()
   })
