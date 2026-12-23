@@ -1,14 +1,16 @@
 // Deleting what an AI agent keeps. Its conversations live in the session of its host, so ending the host with the storage cleared takes them and
-// everything else that session holds; the person's answers about what it may use are theirs and stay. Tied to Electron through the host service.
+// everything else that session holds; what its package has still to bring into that session goes first, or the next start would bring it back. The person's answers about what it may use are theirs and stay. Tied to Electron through the host service.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { SubsystemContext } from '../registry.js'
+import { deleteKeptElsewhereOf } from '../integration-host/host-offer-hook.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { rowActionsOf } from '../integrations/row-actions.js'
 
-/** Closes the agent's panels and ends its host, clearing its session. A browser with no host service has nothing to delete. */
+/** Closes the agent's panels, deletes what its package keeps for it elsewhere and ends its host, clearing its session. Rejects, telling nobody it is done, when any of it could not be deleted; a browser with no host service has nothing to delete. */
 export async function clearAgentData (ctx: Pick<SubsystemContext, 'integrationHost'>, principal: Principal, told: () => void): Promise<void> {
   if (ctx.integrationHost === undefined) throw new Error('the host service is not running')
   closePanelsOf(principal)
+  await deleteKeptElsewhereOf(principal)?.()
   await ctx.integrationHost.end(principal)
   told()
 }
