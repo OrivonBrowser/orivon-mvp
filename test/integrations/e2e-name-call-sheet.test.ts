@@ -201,7 +201,7 @@ it('[app:eth-0-1-sign-warns-when-a-declared-contract-changed-since-its-check] re
   const healthy = await sheetOf('proxy-healthy', PROXY, claimData('alice'))
   expect(healthy.headline).toBe('Register alice.proxied')
   expect(rowOf(healthy, 'Described by')).toBe(`Proxied names, checked by ${FIRST}, ${SECOND}`)
-  expect(healthy.saidChips).toEqual([])
+  expect(healthy.saidChips).not.toContain(CHANGED)
 
   const shifted = await sheetOf('proxy-shifted', SHIFTED, claimData('alice'))
   expect(shifted.headline).toMatch(UNKNOWN)

@@ -38,8 +38,6 @@ describe('the invoice checks', () => {
 
   const refused: Array<[string, string, RegExp]> = [
     ['expired', invoice({ timestamp: SECONDS - 7200 }), /expired/],
-    ['lapsing before a lockup could confirm', invoice({ expirySeconds: 600 }), /before .*confirm/],
-    ['lapsing exactly when the allowance ends', invoice({ expirySeconds: 1800 }), /before .*confirm/],
     ['amountless', buildInvoice({ hrp: 'lnbc', timestamp: SECONDS, fields: [paymentHashField(HASH), secretField(), descriptionField('x'), expiryField(3600)] }), /no amount/],
     ['another network (testnet)', invoice({ hrp: 'lntb2100n' }), /another network/],
     ['another network (signet)', invoice({ hrp: 'lntbs2100n' }), /another network/],

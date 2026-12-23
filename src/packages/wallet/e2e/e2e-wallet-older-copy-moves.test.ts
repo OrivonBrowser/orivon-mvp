@@ -13,6 +13,7 @@ import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.
 import { allowOnThisSite, request, waitForEthereumProvider } from '../../../../test/integrations/ethereum-support.js'
 import type { Dapp } from '../../../../test/integrations/ethereum-support.js'
 import { listFixtureSite, siteRecords, siteRows, writeListing } from '../../../../test/integrations/preinstalled-support.js'
+import { runCode } from '../../../../test/integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import type { AppServer } from '../../../../test/integrations/use-support.js'
 import { PHRASE } from '../../../../test/integrations/wallet-package-support.js'
@@ -27,6 +28,9 @@ import { WALLET_PACKET } from '../main/index.js'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 
 const ORIGIN = `https://${WALLET_ADDRESS}`
+const CODE = 'ETH_0_1'
+/** The published phrase, and the test build's stand-in for the OS keyring, so the Account a start sealed is the one the next start opens. */
+const WALLET = { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PASSWORD_KEYRING: '1' }
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -63,36 +67,47 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
   const servers: AppServer[] = []
   let app: ElectronApplication | undefined
   let chrome: Page
+  const connected = await startAppServer()
   const site = await startAppServer()
-  servers.push(site)
-  const open = async (running: ElectronApplication): Promise<Dapp> => {
-    await registerBareSite(running, site.origin, 'older-copy')
-    return { server: site, view: await visit(running, chrome, `${site.origin}/`) }
+  servers.push(connected, site)
+  const open = async (running: ElectronApplication, server: AppServer): Promise<Dapp> => {
+    await registerBareSite(running, server.origin, server === site ? 'older-copy' : 'older-copy-connected')
+    return { server, view: await visit(running, chrome, `${server.origin}/`) }
+  }
+  const addressFor = async (where: Dapp, asked: boolean): Promise<string> => {
+    const running = runCode(where.server, where.view, CODE, [{ fn: 'getAddresses', args: [] }])
+    if (asked) await allowOnThisSite(app as ElectronApplication)
+    const step = (await running).steps[0] as { ok: boolean, value: string[] }
+    expect(step.ok, JSON.stringify(step)).toBe(true)
+    return step.value[0] as string
   }
   const present = async (where: Dapp): Promise<string> => await pageCall(where.server, where.view, async () => typeof (window as unknown as { ethereum?: unknown }).ethereum)
   try {
-    ({ app, chrome } = await launchShell({ env: { ...older.env, ORIVON_TEST_WALLET_MNEMONIC: PHRASE } }))
+    ({ app, chrome } = await launchShell({ env: { ...older.env, ...WALLET } }))
     const userData = profileOf(app)
     expect(await waitFor(() => siteRecords(userData, ORIGIN).length > 0, 120_000), 'the earlier copy is added').toBe(true)
     const before = { bundle: siteRecords(userData, ORIGIN)[0]?.bundleHash, rows: siteRows(userData, ORIGIN).map((row) => row.id) }
     await waitForEthereumProvider(app, chrome)
-    expect(await present(await open(app)), 'the earlier copy declares no name for pages').toBe('undefined')
+    const first = await open(app, connected)
+    expect(await present(first), 'the earlier copy declares no name for pages').toBe('undefined')
+    const held = await addressFor(first, true)
     await closeElectron(app, { keepProfile: true })
     app = undefined
     // A profile an earlier build made holds no record of which copies it has been through.
     rmSync(join(userData, 'integrations', CARRIED_MOVES_FILE), { force: true });
 
-    ({ app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE }, reuseProfile: userData }))
+    ({ app, chrome } = await launchShell({ env: { ...WALLET }, reuseProfile: userData }))
     expect(await waitFor(() => siteRecords(userData, ORIGIN)[0]?.bundleHash !== before.bundle, 120_000), 'the copy is the build\'s').toBe(true)
     expect(siteRows(userData, ORIGIN).map((row) => row.id)).toEqual(before.rows)
     await waitForEthereumProvider(app, chrome)
-    const where = await open(app)
+    expect(await addressFor(await open(app, connected), false), 'the connected site keeps its address').toBe(held)
+    const where = await open(app, site)
     expect(await present(where)).toBe('object')
     const connecting = request(where, 'eth_requestAccounts')
     await allowOnThisSite(app)
-    const connected = await connecting
-    expect(connected.ok, JSON.stringify(connected)).toBe(true)
-    const address = (connected as { result: string[] }).result[0] as Hex
+    const given = await connecting
+    expect(given.ok, JSON.stringify(given)).toBe(true)
+    const address = (given as { result: string[] }).result[0] as Hex
     const pending = request(where, 'personal_sign', ['0x68656c6c6f', address])
     // The right to ask for signatures is a question of its own; the sheet follows it.
     await allowOnThisSite(app)
