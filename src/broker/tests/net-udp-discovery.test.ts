@@ -180,6 +180,14 @@ describe('udpBind with reuseAddress', () => {
     await expect(reuse(broker, OTHER, 5353)).resolves.toBeDefined()
   })
 
+  it('does not read its own claim on the port as one the app already held on IPv4', async () => {
+    const answers: unknown[] = []
+    const { broker } = await holding({ deps: { bind: async (_ranges, _signal, _scope, _family, owns) => { answers.push(owns?.(5353)); return okUdpSocket({ localPort: 5353 }) } } })
+    await broker.net.udpBind(APP, { port: 5353, scope: 'network', family: 'ipv6', reuseAddress: true })
+    await broker.net.udpBind(APP, { port: 5353, scope: 'network', family: 'ipv6', reuseAddress: true })
+    expect(answers).toEqual([undefined, undefined])
+  })
+
   it('closes the shared socket when the grant is withdrawn', async () => {
     const { broker } = await holding()
     const socket = await reuse(broker, APP, 1900)

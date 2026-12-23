@@ -15,10 +15,12 @@ export interface Datagram {
    * IPv6 hop limit of this one packet, an integer from 1 to 255. Omitted, the
    * system's usual one, and 1 for a multicast group, as every system does.
    * Never set on a received datagram. A value outside the range, any value
-   * for a destination reached through the person's proxy or tunnel, and more
-   * than `LIMITS.maxRoutedMulticastHops` for a group a router may forward
-   * (any but 224.0.0.0/24, ff01:: and ff02::) is a refusal, not a send. A
-   * socket without `UdpSocket.datagramTtl` ignores it.
+   * for a destination reached through the person's proxy or tunnel, more than
+   * `LIMITS.maxRoutedMulticastHops` for a group a router may forward (any but
+   * 224.0.0.0/24, ff01:: and ff02::), and on Windows any value for an IPv6
+   * address (`'invalid'` with `platformCode` 'ENOTSUP': it cannot be set
+   * there), is a refusal, not a send. A socket without
+   * `UdpSocket.datagramTtl` ignores it.
    */
   ttl?: number
 }

@@ -139,8 +139,8 @@ export interface BoundUdpSocket {
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
  */
-/** `ownsIpv4` answers whether the binding origin already holds a port on IPv4; an `'ipv6'` bind takes a port anyone else holds there as taken. */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => boolean, reuseAddress?: boolean) => Promise<BoundUdpSocket>
+/** `ownsIpv4` answers the scope at which the binding origin itself holds a port on IPv4; a bind of an IPv6 address takes a port anyone else holds on 127.0.0.1 as taken. */
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, reuseAddress?: boolean) => Promise<BoundUdpSocket>
 
 // `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
 export type { Listen, ListenedServer } from './listen-contracts.js'

@@ -87,6 +87,16 @@ describe('createHopLimitedSend', () => {
   })
 })
 
+describe('a limit on an IPv6 socket on Windows', () => {
+  it('is refused by name and sends nothing, since the runtime takes the value and sends the usual one', async () => {
+    const sent: string[] = []
+    const send = createHopLimitedSend({ setTTL: (value) => value, setMulticastTTL: (value) => value }, 'ipv6', async (one) => { sent.push(new TextDecoder().decode(one.data)); return { sent: true } }, () => 128, 'win32')
+    expect(await send(datagram('limited', 3))).toEqual({ sent: false, code: 'invalid', platformCode: 'ENOTSUP' })
+    expect(await send(datagram('plain'))).toEqual({ sent: true })
+    expect(sent).toEqual(['plain'])
+  })
+})
+
 describe('usualHopLimit', () => {
   it("is Linux's configured value, 128 on Windows, 64 elsewhere and when unreadable", () => {
     expect(usualHopLimit('ipv4', 'linux', () => '65\n')).toBe(65)

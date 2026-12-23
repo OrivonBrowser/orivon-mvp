@@ -155,7 +155,7 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
       },
       stat: async () => {
         const s = await handle.stat()
-        return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
+        return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: modeOf(s) }
       },
       truncate: async (length) => { await handle.truncate(length) },
       sync: async () => { await handle.sync() },
@@ -185,6 +185,14 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
       }
     }
   })
+}
+
+/**
+ * The permission bits of `stats`. Windows has none and answers a folder without the search bits, a mode
+ * `orivon.fs.chmod` refuses: with them, a program that copies a folder's mode can set what it read.
+ */
+export function modeOf (stats: { readonly mode: number, readonly isDirectory: () => boolean }, platform: NodeJS.Platform = process.platform): number {
+  return (platform === 'win32' && stats.isDirectory() ? stats.mode | 0o111 : stats.mode) & 0o777
 }
 
 function toRawEntry (entry: Dirent): RawDirEntry {
@@ -356,7 +364,7 @@ export function nodeFs (userDataPath: string): BrokerFs {
     chmod: chmodChecked,
     stat: async (path) => {
       const s = await fsStat(path)
-      return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
+      return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: modeOf(s) }
     },
     // NO `force`: ../broker-contracts.js's `BrokerFs` doc records that a
     // missing path surfaces ENOENT like every other fs call, rather than
@@ -415,7 +423,7 @@ const nodeFsSync: BrokerFsSync = {
   chmod: chmodCheckedSync,
   stat: (path) => {
     const s = statSync(path)
-    return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
+    return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: modeOf(s) }
   },
   rm: (path, opts) => { rmSync(path, { recursive: opts?.recursive ?? false }) },
   rename: (from, to) => { renameSync(from, to) },

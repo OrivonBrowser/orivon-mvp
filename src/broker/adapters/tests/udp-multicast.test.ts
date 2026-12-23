@@ -1,3 +1,4 @@
+import { createSocket } from 'node:dgram'
 import { networkInterfaces } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Datagram } from '../../../contracts/index.js'
@@ -63,5 +64,18 @@ describe.skipIf(address === undefined)('multicast over a real card', () => {
     await sender.send(to(GROUP, 44500))
     expect((await Promise.all(both)).map((d) => d?.port)).toEqual([sender.localPort, sender.localPort])
     await expect(bindUdp([{ lo: 44500, hi: 44500 }], new AbortController().signal, 'network')).rejects.toMatchObject({ code: 'limit' })
+  })
+})
+
+// Needs no card: an IPv6 bind asks 127.0.0.1 first (../family-bind.ts).
+describe('a shared IPv6 port beside a program on 127.0.0.1', () => {
+  it('is refused when that program does not share', async () => {
+    const other = createSocket('udp4')
+    await new Promise<void>((resolve) => { other.bind(44600, '127.0.0.1', resolve) })
+    try {
+      await expect(bindUdp([{ lo: 44600, hi: 44600 }], new AbortController().signal, 'network', 'ipv6', undefined, true)).rejects.toMatchObject({ code: 'limit' })
+    } finally {
+      await new Promise<void>((resolve) => { other.close(() => { resolve() }) })
+    }
   })
 })

@@ -9,7 +9,7 @@ import type { HandleTable } from '../handles/handles.js'
 import type { FailableUdpSocket } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
-import { createListenerRegistry } from './listener-registry.js'
+import { createHeldPorts } from './held-ports.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
@@ -35,8 +35,7 @@ export interface UdpBindOptions {
 
 export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: boolean }) => Promise<FailableUdpSocket> {
   const discovery = createUdpDiscovery({ deps, handleTable, ledger, onGrantsChanged })
-  // Which IPv4 ports each origin's sockets hold, so its IPv6-only bind may take the same one.
-  const ipv4Ports = createListenerRegistry()
+  const held = createHeldPorts()
 
   /**
    * Authorises ONE outbound datagram, then sends it.
@@ -151,14 +150,19 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
-      // A shared port is named outright, so it is claimed before the bind, and two apps cannot take it at once.
-      let release: (() => void) | undefined
+      // Forgets this socket's hold on its port.
+      let forget: (() => void) | undefined
       try {
-        // Another app's port answers as a taken one does.
-        const taken = (): Error => fail('limit', 'no free port in the granted range')
+        // Another app's port answers as a taken one does, shared or not:
+        // `reuseAddress` shares with programs, never between apps.
+        const free = held.free(key, ranges)
+        // A shared port is named outright, so it is claimed before the bind, and
+        // two apps cannot take it at once. What this app held already is asked
+        // first, so the claim is not read as a port it had on IPv4.
+        let before: BindScope | undefined
         if (reuse) {
-          if (discovery.heldByAnother(key, opts.port)) throw taken()
-          release = discovery.hold(key, opts.port)
+          before = held.ownIpv4(key, opts.port)
+          forget = held.hold(key, opts.port, family, scope)
         }
         // A bind names no destination to probe (../policy/proxy-guard.ts's
         // own doc on GENERIC_PROXY_PROBE_URL) -- T20 still applies: a raw
@@ -168,12 +172,11 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
-        const owns = (port: number): boolean => ipv4Ports.holds(key, port)
         bound = reuse
-          ? await deps.bind(ranges, signal, scope, family, owns, true)
-          : await deps.bind(ranges, signal, scope, ...familyArgument(family, owns))
+          ? await deps.bind(free, signal, scope, family, () => before, true)
+          : await deps.bind(free, signal, scope, ...familyArgument(family, (port) => held.ownIpv4(key, port)))
       } catch (error) {
-        release?.()
+        forget?.()
         throw mapIoError(error, 'net')
       }
 
@@ -181,16 +184,20 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         // Same reasoning as `connect`'s: `acquire` would refuse this, but its
         // cleanup releases with 'failed' -- silent, and wrong for a socket
         // that is actually bound and holding a port.
-        release?.()
+        forget?.()
         await bound.destroy('revoked')
         throw fail('revoked', 'the grant authorising this bind was withdrawn')
       }
-      release ??= discovery.hold(key, bound.localPort)
 
       const routing = route === undefined ? undefined : routeBoundUdp(bound)
       const socket = routing?.socket ?? bound
       const discovering = discovery.forSocket({ origin: key, scope, reuse, bound })
-      let forget: (() => void) | undefined
+      try {
+        forget ??= held.hold(key, bound.localPort, family, scope)
+      } catch (error) {
+        await socket.destroy('failed')
+        throw error
+      }
       const entry = handleTable.acquire({
         origin: key,
         kind: 'udpSocket',
@@ -198,14 +205,12 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         destroy: async (reason) => {
           forget?.()
           discovering.dispose()
-          release?.()
           await socket.destroy(reason)
         },
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed
       })
 
-      if (family !== 'ipv6') forget = ipv4Ports.add(key, bound.localPort)
       discovering.attach(entry.id)
 
       // BUILT FIELD BY FIELD, NOT SPREAD, unlike `connect`'s socketFields.

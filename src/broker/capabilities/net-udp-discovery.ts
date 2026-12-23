@@ -1,8 +1,7 @@
 // What `udp.discovery` adds to a UDP socket (./net-udp.ts): sharing a
 // discovery port, joining multicast groups, and sending to groups and
-// broadcast addresses whatever `udp.send` says. Holds the two things that are
-// per app rather than per socket: how fast it may send this way, and which
-// ports its sockets hold.
+// broadcast addresses whatever `udp.send` says. How fast an app may send this
+// way is counted per app rather than per socket.
 
 import type { BindScope, Datagram, GroupOptions, IpFamily, UdpMulticast } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
@@ -36,9 +35,6 @@ export interface SocketDiscovery {
 export interface UdpDiscovery {
   /** Refuses `reuseAddress` unless the grant is held, the socket reaches the network and `port` is a discovery port. */
   readonly checkReuse: (origin: string, scope: BindScope, port: number) => void
-  /** Records that `origin` holds `port`; returns the release. */
-  readonly hold: (origin: string, port: number) => () => void
-  readonly heldByAnother: (origin: string, port: number) => boolean
   readonly forSocket: (socket: { origin: string, scope: BindScope, reuse: boolean, bound: BoundUdpSocket }) => SocketDiscovery
 }
 
@@ -58,7 +54,6 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     refillPerSecond: LIMITS.discoveryDatagramsPerSecond,
     now: deps.now ?? Date.now
   })
-  const ports = new Map<number, Map<string, number>>()
 
   // As a network listener (./net-listen.ts, T20): a group is reached beside the person's proxy or tunnel.
   const besideTheRoute = async (origin: string): Promise<boolean> =>
@@ -226,21 +221,6 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
         throw fail('denied', 'reuseAddress needs the udp.discovery grant, scope \'network\' and a discovery port')
       }
     },
-    hold (origin, port) {
-      const holders = ports.get(port) ?? new Map<string, number>()
-      ports.set(port, holders)
-      holders.set(origin, (holders.get(origin) ?? 0) + 1)
-      let released = false
-      return () => {
-        if (released) return
-        released = true
-        const left = (holders.get(origin) ?? 1) - 1
-        if (left > 0) holders.set(origin, left)
-        else holders.delete(origin)
-        if (holders.size === 0 && ports.get(port) === holders) ports.delete(port)
-      }
-    },
-    heldByAnother: (origin, port) => [...ports.get(port)?.keys() ?? []].some((holder) => holder !== origin),
     forSocket
   }
 }

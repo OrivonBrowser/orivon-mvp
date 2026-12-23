@@ -17,6 +17,7 @@ import type { PortRange } from '../policy/bind.js'
 import { errnoOf, fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { bindFamilies, withoutZone } from './family-bind.js'
+import type { OwnsIpv4 } from './family-bind.js'
 import { createHopLimitedSend } from './udp-hop-limit.js'
 import { askReceiveBuffer } from './udp-receive-buffer.js'
 
@@ -143,19 +144,21 @@ export function readableOf (sockets: DgramSocket | readonly DgramSocket[], dropp
  *
  * `reuseAddress` shares the port with sockets that allow it: `SO_REUSEADDR` on
  * Linux and Windows, `SO_REUSEPORT` on macOS. Windows also lets it share with
- * one that did not ask. The broker decides which ports may ask.
+ * one that did not ask. The broker decides which ports may ask. The check of
+ * 127.0.0.1 before an IPv6 bind (./family-bind.ts) asks the same way, so a
+ * holder there that does not share still refuses the bind.
  */
 export async function bindUdp (
   ranges: readonly PortRange[],
   signal: AbortSignal,
   scope: BindScope,
   family: IpFamily = 'ipv4',
-  ownsIpv4?: (port: number) => boolean,
+  ownsIpv4?: OwnsIpv4,
   reuseAddress: boolean = false,
   windowBytes: number = LIMITS.inboundDatagramWindowBytes
 ): Promise<BoundUdpSocket> {
   const { sockets, address, port } = await bindFamilies<DgramSocket>({
-    ranges, family, scope, signal, ownsIpv4, open: async (at, chosen) => await openOne(at, chosen, signal, reuseAddress), close: closeSocket
+    ranges, family, scope, signal, ownsIpv4, anyKeepsLoopback: process.platform !== 'win32', open: async (at, chosen) => await openOne(at, chosen, signal, reuseAddress), close: closeSocket
   })
   for (const socket of sockets) askReceiveBuffer(socket)
 
