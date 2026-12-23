@@ -15,8 +15,12 @@ describe('a canary row on an installed package', () => {
     expect(sites.map((site: { attempts: unknown[] }) => site.attempts.length)).toEqual([2, 1])
   })
 
+  it('leaves HOME on macOS, where the keychain is found under it', () => {
+    expect(Object.keys(profileEnv('/tmp/Użytkownik', 'darwin'))).toEqual(['TMPDIR'])
+  })
+
   it('puts every folder a program is told of under the letters of the person\'s name', () => {
-    const env = profileEnv('/tmp/Użytkownik Ünï 用户') as Record<string, string>
+    const env = profileEnv('/tmp/Użytkownik Ünï 用户', 'win32') as Record<string, string>
     for (const name of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMPDIR']) expect(env[name]).toContain('Użytkownik Ünï 用户')
   })
 })

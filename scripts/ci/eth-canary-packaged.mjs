@@ -30,12 +30,16 @@ export function siteTarget (targets, name) {
   })
 }
 
-/** What a program of a person whose name holds `parent`'s letters is told its folders are. */
-export function profileEnv (parent) {
+/**
+ * What a program of a person whose name holds `parent`'s letters is told its folders are. On macOS only the temporary
+ * folder moves: the keychain is found under HOME, and one without it asks a question nobody sees and loads no page.
+ */
+export function profileEnv (parent, platform = process.platform) {
   const home = join(parent, 'home')
   const roaming = join(home, 'AppData', 'Roaming')
   const local = join(home, 'AppData', 'Local')
   const temp = join(local, 'Temp')
+  if (platform === 'darwin') return { TMPDIR: temp }
   return { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, TEMP: temp, TMP: temp, TMPDIR: temp, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache') }
 }
 
