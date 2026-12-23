@@ -9,6 +9,8 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 
+/** More files than all sites may hold between them, and more than a Windows process can open (8,192, the C runtime's own limit). */
+
 let server: AppServer
 
 beforeAll(async () => { server = await startAppServer() })
@@ -99,8 +101,8 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
       check('[app:fs-readdir-says-kinds] readdir with kinds names each entry and what it is, on the asynchronous and synchronous calls', is('kinds', kinds) && is('syncKinds', kinds), show('kinds', 'syncKinds'))
       check('[app:fs-rmdir-removes-only-empty-folders] rmdir refuses a full folder, a file and a missing name, each by its errno, and removes an empty one', is('rmdir', ['exists/ENOTEMPTY', 'invalid/ENOTDIR', 'notFound/ENOENT', 'ok']) && is('afterRmdir', ['file.txt', 'full']), show('rmdir', 'afterRmdir'))
       check('[app:fs-utimes-sets-dates] stat answers the date utimes set, a later write moves it on, and a date before 1970 is refused', Math.abs((out['dated'] as number) - 1_234_567_890_000) < 1 && Math.abs((out['syncDated'] as number) - 1_234_567_890_000) < 1 && is('badDate', 'invalid') && is('rewritten', true), show('dated', 'syncDated', 'badDate', 'rewritten'))
-      // Windows has no permission bits to answer with: the refusals are the same there, the modes are not.
-      const modes = process.platform === 'win32' || is('modes', [0o755, 0o750])
+      // Windows has no permission bits to answer with: the refusals are the same there, the modes are the system's.
+      const modes = is('modes', process.platform === 'win32' ? [0o666, 0o777] : [0o755, 0o750])
       check('[app:fs-chmod-sets-permission-bits] stat answers the mode chmod set, and a mode that takes the owner\'s access or sets a special bit is refused', modes && is('badModes', ['invalid', 'invalid', 'invalid']), show('modes', 'badModes'))
     })
   } finally {

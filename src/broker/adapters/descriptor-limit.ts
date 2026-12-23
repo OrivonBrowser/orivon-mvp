@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs'
 /** Windows has no such limit to read: the C runtime under the file calls opens this many at most. */
 const WINDOWS_DESCRIPTORS = 8192
 
+/** macOS refuses one process more than this many (`kern.maxfilesperproc`), whatever higher soft limit it reports. */
+const DARWIN_DESCRIPTORS = 10_240
+
 export interface DescriptorLimitSource {
   readonly platform: NodeJS.Platform
   readonly procLimits: () => string
@@ -36,7 +39,8 @@ export function readDescriptorLimit (source: DescriptorLimitSource = SYSTEM): nu
     const value = source.platform === 'linux'
       ? Number(/^Max open files\s+(\d+)\s/m.exec(source.procLimits())?.[1])
       : source.reportedSoftLimit()
-    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return undefined
+    return source.platform === 'darwin' ? Math.min(value, DARWIN_DESCRIPTORS) : value
   } catch {
     return undefined
   }

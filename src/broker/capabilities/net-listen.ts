@@ -17,6 +17,7 @@ import { checkBind } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import { bindGrantFor, familyArgument, requestedFamily, requestedScope } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
+import { createHeldPorts } from './held-ports.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type {
   AcceptedSecureDialed, CreateBrokerOptions, DialedSocket, FailableSecureTcpServer, ListenedSecureServer
@@ -53,6 +54,9 @@ export interface Listeners {
 }
 
 export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket }: ListenOptions): Listeners {
+  // Every TCP listener, whatever its IP version; `listeners` has only those a page may load from.
+  const held = createHeldPorts()
+
   /**
    * `checkBind` is shared with `udpBind` (./net-udp.ts) -- its own header has
    * always anticipated a second caller (policy/bind.ts). What differs from
@@ -94,7 +98,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
         // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
-        listened = await start(ranges, signal, scope, family)
+        listened = await start(held.free(key, ranges), signal, scope, family)
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -111,6 +115,12 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       // reaches (`close`, a revoked or narrowed grant, `fail`), so no path
       // can leave a port registered that nothing holds.
       const forgets: Array<() => void> = []
+      try {
+        forgets.push(held.hold(key, listened.localPort, family, scope))
+      } catch (error) {
+        await listened.destroy('failed')
+        throw error
+      }
       const entry = handleTable.acquire({
         origin: key,
         kind: 'tcpServer',
@@ -196,8 +206,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     })
   }
 
-  /** The registry holds only listeners that have the IPv4 port, so it answers whose that port is. */
-  const ownPort = (origin: string) => (port: number): boolean => listeners.holds(canonical(origin), port)
+  const ownPort = (origin: string) => (port: number): BindScope | undefined => held.ownIpv4(canonical(origin), port)
 
   return {
     listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, family) => await deps.listen(ranges, signal, scope, ...familyArgument(family, ownPort(origin)))),

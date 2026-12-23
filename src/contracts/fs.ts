@@ -64,8 +64,8 @@ export interface OrivonFs {
   /**
    * Removes a folder only if it is empty, in one step. A folder with something in it rejects 'exists' with
    * `platformCode` 'ENOTEMPTY'; anything that is not a folder (a file, or a link) rejects 'invalid' with 'ENOTDIR';
-   * nothing there rejects 'notFound'; the app's own files folder itself rejects 'denied'. `undefined` on a browser
-   * without it.
+   * nothing there rejects 'notFound'; the app's own files folder itself, and a link that leads outside, reject
+   * 'denied'. `undefined` on a browser without it.
    */
   rmdir(path: string): Promise<void>
   /**

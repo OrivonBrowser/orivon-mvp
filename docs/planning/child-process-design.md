@@ -257,7 +257,7 @@ refuses, as the rest of the shim already does.
 ### 5.7 Limits and lifecycle
 
 - **No new `LIMITS` entry.** A running program is the app's own JavaScript as far as the broker
-  can see: `concurrentFileHandles`, `inFlightOperations`, the control-channel rate limiter and the
+  can see: the open-file allowance, `inFlightOperations`, the control-channel rate limiter and the
   quota all apply to its calls exactly as to the page's, because they are the page's. A `'limit'`
   from the in-flight cap or the rate limiter is retried by the host with bounded backoff rather
   than surfaced, since a program reading a blocking descriptor has no code path for `EAGAIN`;

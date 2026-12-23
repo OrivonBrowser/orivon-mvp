@@ -11,6 +11,7 @@ describe('the process\'s limit of open descriptors', () => {
     expect(readDescriptorLimit(source({}))).toBe(65536)
     expect(readDescriptorLimit(source({ platform: 'darwin' }))).toBe(10_240)
     expect(readDescriptorLimit(source({ platform: 'win32' }))).toBe(8192)
+    expect(readDescriptorLimit(source({ platform: 'darwin', reportedSoftLimit: () => 1_048_576 }))).toBe(10_240)
   })
 
   it('is unknown when it cannot be read', () => {

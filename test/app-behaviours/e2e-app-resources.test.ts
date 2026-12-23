@@ -6,12 +6,16 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { filePoolFrom } from '../../src/broker/handles/file-pool.js'
 import { LIMITS } from '../../src/contracts/index.js'
 import { appManifest, grantApp, pageCall, startAppServer, type AppServer } from './app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+
+/** As many files as the browser's own process is asked to open, one over the other. */
+const PROCESS_PROBE_FILES = 12_000
 
 let plain: AppServer
 let heavy: AppServer
@@ -43,11 +47,25 @@ it('[app:fs-holds-2000-open-files] [app:resources-above-the-safe-value-are-asked
   try {
     await runPhase('resources', async (check) => {
       await stubNativeDialogs(app)
-      const limits = await app.evaluate(() => {
-        const fs = process.getBuiltinModule('node:fs')
-        return process.platform === 'linux' ? /^Max open files.*$/m.exec(fs.readFileSync('/proc/self/limits', 'utf8'))?.[0] ?? '' : ''
-      })
-      console.log(`the browser process: ${limits}`)
+      // The pool the broker shares out has to fit in what the browser's own process can really open.
+      const limit = await app.evaluate(() => process.platform === 'linux'
+        ? Number(/^Max open files\s+(\d+)/m.exec(process.getBuiltinModule('node:fs').readFileSync('/proc/self/limits', 'utf8'))?.[1])
+        : process.platform === 'darwin' ? 10_240 : 8192)
+      const descriptors = await app.evaluate((_electron, most) => {
+        const { closeSync, openSync } = process.getBuiltinModule('node:fs')
+        const open: number[] = []
+        let refusal = 'none'
+        try {
+          while (open.length < most) open.push(openSync(process.execPath, 'r'))
+        } catch (error) {
+          refusal = String((error as NodeJS.ErrnoException).code)
+        } finally {
+          for (const descriptor of open) closeSync(descriptor)
+        }
+        return { opened: open.length, refusal }
+      }, PROCESS_PROBE_FILES)
+      console.log(`the browser process: limit ${String(limit)}, ${JSON.stringify(descriptors)}`)
+      check('[app:fs-holds-2000-open-files] the browser\'s own process can open as many files as all sites may hold between them', descriptors.opened >= Math.min(PROCESS_PROBE_FILES, filePoolFrom(limit)), `${process.platform}: limit ${String(limit)} ${JSON.stringify(descriptors)}`)
 
       await grantApp(app, plain.origin, appManifest('plain', { fs: {} }), [{ capability: 'fs', patterns: [] }])
       const view = await visit(app, chrome, `${plain.origin}/`)

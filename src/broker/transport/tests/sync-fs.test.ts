@@ -310,6 +310,17 @@ describe('handleSyncFsRequest -- the path-based ops', () => {
 })
 
 describe('handleSyncFsRequest -- the listing with kinds, rmdir and utimes', () => {
+  it('charges each call it ran for its size, and none it refused', () => {
+    const { policy } = fakePolicy()
+    const charged: unknown[] = []
+    const limiter = { tryConsume: () => true, chargePathIo: (...call: unknown[]) => { charged.push(call) } }
+    const bytes = new Uint8Array(3)
+    handleSyncFsRequest(policy, frameFor(APP), { op: 'readdir', args: ['d'] }, limiter)
+    handleSyncFsRequest(policy, frameFor(APP), { op: 'writeFile', args: ['f', bytes] }, limiter)
+    handleSyncFsRequest(policy, frameFor(APP), { op: 'writeFile', args: ['f'] }, limiter)
+    expect(charged).toEqual([[APP, 'fs.readdir', { data: undefined }, ['x', 'y']], [APP, 'fs.writeFile', { data: bytes }, undefined]])
+  })
+
   it('sends each to its own broker call', () => {
     const { policy, calls } = fakePolicy()
     for (const request of [

@@ -133,8 +133,8 @@ export interface BoundUdpSocket {
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
  */
-/** `ownsIpv4` answers whether the binding origin already holds a port on IPv4; an `'ipv6'` bind takes a port anyone else holds there as taken. */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => boolean) => Promise<BoundUdpSocket>
+/** `ownsIpv4` answers the scope at which the binding origin itself holds a port on IPv4; a bind of an IPv6 address takes a port anyone else holds on 127.0.0.1 as taken. */
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined) => Promise<BoundUdpSocket>
 
 // `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
 export type { Listen, ListenedServer } from './listen-contracts.js'
@@ -167,8 +167,6 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
   readonly now: () => number
   readonly fs: BrokerFs
-  /** This process's limit of open descriptors (./adapters/descriptor-limit.ts); absent, a small one is assumed. */
-  readonly descriptorLimit?: number | undefined
   readonly keychain: Keychain
   /** `orivon.fs.userSelected`'s real OS picker (see `PickPath`'s own doc). */
   readonly pickPath: PickPath

@@ -40,9 +40,10 @@ saying otherwise would claim a wall that is not there.
 - A declared number is what the site may use, not what the computer can hold: the engine and the memory set the real
   end, and the Node shim refuses a new thread before the tab dies.
 - A site can slow the computer with workers and memory whether or not it declares anything, as on any browser.
-- On Windows the C runtime opens 8,192 descriptors for one process (8,189 measured in plain Node, three being the
-  standard ones), so the pool is 6,144 and the 2,048 kept back hold the browser's own files. On Linux, Electron's main
-  process raises its soft limit to the hard one; macOS is not measured.
+- Opening one file until refused, the browser's own process got 8,187 on Windows and 10,134 on macOS, and all of
+  12,000 on Linux, where Electron raises its soft limit to the hard one. The pool is 6,144 on Windows (the C runtime's
+  8,192 less 2,048) and 7,680 on macOS (10,240 less 2,560), so what is kept back covers the browser's own files. The
+  end-to-end spec repeats the measurement and says what it got.
 - The number of files the whole browser can hold is the system's, not Orivon's. On a system that gives few (a soft
   limit of 256 leaves no pool) each site is still sure of 64.
 - Revoking the grant lowers the bound for later opens; files already open stay open.

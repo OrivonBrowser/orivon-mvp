@@ -1,9 +1,9 @@
-# ADR-TBD: an app can list its own files folder, walk it in one call a folder, and set dates
+# ADR-0130: an app can list its own files folder, walk it in one call a folder, and set dates
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-23
 - **Type:** architecture
-- **Decided by:** AI recommendation, awaiting the owner
+- **Decided by:** AI recommendation accepted by default
 
 ## Decision
 
@@ -32,6 +32,7 @@ Each addition gives an app nothing it could not reach before by more calls, exce
 
 ## Consequences
 
+- `utimes` takes no date after 7 February 2106: Windows reads a later one back wrapped round.
 - `utimes` sets `atime`, which `FileStat` does not report.
 - The page's synchronous twin gains `rmdir` and `utimes`, and `readdir` there takes `kinds`.
 - `utimes` is not on a picked folder.

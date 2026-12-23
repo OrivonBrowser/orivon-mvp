@@ -189,3 +189,61 @@ describe('the rate limiter (open-questions.md A38)', () => {
     expect(control).toEqual({ id: 'req-1', ok: true, result: [] })
   })
 })
+
+describe('a file call that waited for its turn', () => {
+  /** A limiter whose path budget lets a call through only when `admit` is called. */
+  function held (): { limiter: ControlLimiter, admit: () => void } {
+    let admit: () => void = () => {}
+    const turn = new Promise<boolean>((resolve) => { admit = () => { resolve(true) } })
+    return { limiter: { tryConsume: () => true, admitPathIo: async () => await turn }, admit }
+  }
+
+  /** A sender whose document is there until `leave`, as Electron's `senderFrame` answers null once it has gone. */
+  function leaving (next: ControlEvent['senderFrame']): { event: ControlEvent, leave: () => void } {
+    const { senderFrame, sender } = frameFor(APP)
+    let gone = false
+    return { event: { get senderFrame () { return gone ? next : senderFrame }, sender }, leave: () => { gone = true } }
+  }
+
+  it.each([
+    ['the page has gone', null],
+    ['another site is in its frame', frameFor('https://other.example').senderFrame]
+  ])('opens no file once %s: nothing would close it', async (_what, next) => {
+    const calls: BrokerCall[] = []
+    const { limiter, admit } = held()
+    const { event, leave } = leaving(next)
+
+    const response = handleControlRequest(stubBroker(calls), event, envelope('fs.open', { path: 'a', flags: 'r' }), undefined, limiter)
+    leave()
+    admit()
+
+    expect(await response).toMatchObject({ ok: false, code: 'closed' })
+    expect(calls).toEqual([])
+  })
+
+  it('still writes what a page sent before it went', async () => {
+    const calls: BrokerCall[] = []
+    const { limiter, admit } = held()
+    const { event, leave } = leaving(null)
+
+    const response = handleControlRequest(stubBroker(calls, { writeFile: async () => {} }), event, envelope('fs.writeFile', { path: 'a', data: new Uint8Array(1) }), undefined, limiter)
+    leave()
+    admit()
+
+    expect(await response).toMatchObject({ ok: true })
+  })
+
+  it('is handed to the limiter to be weighed, with what it names and what it answered', async () => {
+    const weighed: unknown[] = []
+    const limiter: ControlLimiter = {
+      tryConsume: () => true,
+      weigh: async (origin, method, payload, _abandoned, work) => {
+        const result = await work()
+        weighed.push({ origin, method, payload, result })
+        return result
+      }
+    }
+    await handleControlRequest(stubBroker([], { readdir: async () => ['a', 'b'] }), frameFor(APP), envelope('fs.readdir', { path: 'd' }), undefined, limiter)
+    expect(weighed).toEqual([{ origin: APP, method: 'fs.readdir', payload: { path: 'd' }, result: ['a', 'b'] }])
+  })
+})

@@ -60,7 +60,7 @@ actually bound.
 handle holds both and counts once against the socket limit.
 
 **The process's limit of open files** (`descriptor-limit.ts`) is read once, when the broker is built: `/proc` on
-Linux, `process.report` on macOS, the C runtime's 8,192 on Windows.
+Linux, `process.report` on macOS (no higher than the 10,240 the system gives a process), the C runtime's 8,192 on Windows.
 
 **A datagram with its own `ttl` is sent alone** (`udp-hop-limit.ts`): the option is per socket
 and read when the packet leaves, after Node's address lookup and any queue.

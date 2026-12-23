@@ -94,7 +94,7 @@ describe('fs.open -- the guard rail failure path', () => {
 
   it('holds an app to the files its resources grant says, above the safe value', async () => {
     const declared = LIMITS.undeclaredResources.openFiles + 1
-    const broker = createBroker(baseDeps({ fs: stubFs(), descriptorLimit: 1_000_000 }))
+    const broker = createBroker(baseDeps({ fs: { ...stubFs(), descriptorLimit: 1_000_000 } }))
     broker.registerApp(APP, manifestWith({ fs: {}, resources: { openFiles: declared } }))
     await broker.grant(APP, 'fs', [])
     const open = async (): Promise<unknown> => await broker.fs.open(APP, 'f.bin', 'w+')

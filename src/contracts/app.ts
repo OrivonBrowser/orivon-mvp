@@ -46,6 +46,30 @@ export interface OrivonApp {
   requestSchemeHandler(scheme: string): Promise<boolean>
   /** Whether the person has chosen this app as the default for `scheme`. False for a scheme the manifest does not declare. */
   isSchemeHandler(scheme: string): Promise<boolean>
+  /**
+   * Shows how far a long piece of work is, on the app's tab and on the
+   * browser's icon in the taskbar where the system has a place for it: a
+   * number from 0 to 1, `'busy'` for work of unknown length, `null` to take it
+   * away. A page that reloads, navigates or closes takes its own away. Nothing
+   * is shown on the taskbar for a private window. Rejects `'invalid'` for any
+   * other value.
+   *
+   * A count (unread messages) is the web's own `navigator.setAppBadge`, which
+   * works for an app here as it does for one installed in another browser.
+   *
+   * `undefined` in a browser that does not offer it.
+   */
+  setProgress(value: number | 'busy' | null): Promise<void>
+  /**
+   * Opens the browser's own developer tools for this tab, as the person's F12
+   * does, for an app that has a menu item for them. Needs transient user
+   * activation. The app learns nothing of what they show and cannot close or
+   * drive them. Resolves false when nothing was opened: no activation, or
+   * developer tools are off in this browser.
+   *
+   * `undefined` in a browser that does not offer it.
+   */
+  openDevTools(): Promise<boolean>
 }
 
 export interface CapabilityRequest {

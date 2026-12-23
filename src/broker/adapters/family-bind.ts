@@ -16,6 +16,8 @@ export const BIND_ATTEMPTS = 64
 /** What a bind of an IPv6 address answers on a machine that has no IPv6. */
 const NO_IPV6: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT'])
 
+export type OwnsIpv4 = (port: number) => BindScope | undefined
+
 export interface FamilyBind<S> {
   readonly ranges: readonly PortRange[]
   readonly family: IpFamily
@@ -24,8 +26,10 @@ export interface FamilyBind<S> {
   /** Opens one socket on `address`:`port`; rejects with the system's error, holding nothing. */
   readonly open: (address: string, port: number) => Promise<S>
   readonly close: (socket: S) => Promise<void>
-  /** Whether the origin binding already holds `port` on IPv4 itself. Unset answers no. */
-  readonly ownsIpv4?: ((port: number) => boolean) | undefined
+  /** The scope at which the origin binding already holds `port` on IPv4 itself. Unset answers that it does not. */
+  readonly ownsIpv4?: OwnsIpv4 | undefined
+  /** Whether the system keeps others off 127.0.0.1 on a port someone holds on 0.0.0.0. Unset answers no. */
+  readonly anyKeepsLoopback?: boolean
 }
 
 export interface FamilyBound<S> {
@@ -40,20 +44,22 @@ export interface FamilyBound<S> {
 const NO_IPV4: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL'])
 
 /**
- * Before an IPv6-only bind: a port someone else holds on 127.0.0.1 is taken,
- * since a program reaching them by the name `localhost` tries `::1` first.
- * Throws the system's error for one. A probe for a moment, so it cannot see a
- * holder that arrives later; and on macOS and Windows, which let a bind of
- * 127.0.0.1 sit beside one of 0.0.0.0, it does not see a holder of every
- * interface.
+ * Before a bind of an IPv6 address that does not take 127.0.0.1 with it: a
+ * port someone else holds there is taken, since a program reaching them by the
+ * name `localhost` tries `::1` first. Throws the system's error for one. A
+ * probe for a moment, so it cannot see a holder that arrives later; and on
+ * macOS and Windows, which let a bind of 127.0.0.1 sit beside one of 0.0.0.0,
+ * it does not see a holder of every interface.
  */
-async function assertIpv4Unshared<S> (port: number, { open, close, ownsIpv4 }: FamilyBind<S>): Promise<void> {
+async function assertIpv4Unshared<S> (port: number, { open, close, ownsIpv4, anyKeepsLoopback }: FamilyBind<S>): Promise<void> {
   let probe: S
   try {
     probe = await open(LOOPBACK_ADDRESS, port)
   } catch (error) {
     const code = errnoOf(error)
-    if ((code === 'EADDRINUSE' && ownsIpv4?.(port) === true) || (code !== undefined && NO_IPV4.has(code))) return
+    const own = ownsIpv4?.(port)
+    const ours = own === 'local' || (own === 'network' && anyKeepsLoopback === true)
+    if ((code === 'EADDRINUSE' && ours) || (code !== undefined && NO_IPV4.has(code))) return
     throw error
   }
   // Not awaited: the port is given up at once, while a TCP server's close waits for whoever connected in that moment.
@@ -78,6 +84,7 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
   const total = countPorts(ranges)
   if (total === 0) throw fail('internal', 'no granted port ranges to bind within')
   const addresses = bindAddressesFor(scope, family)
+  const probesLoopback = family !== 'ipv4' && !addresses.includes(LOOPBACK_ADDRESS)
 
   let lastError: unknown
   const start = randomStart(total)
@@ -86,7 +93,7 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
     const sockets: S[] = []
     let bound = ''
     let failed = false
-    if (family === 'ipv6') {
+    if (probesLoopback) {
       try {
         await assertIpv4Unshared(port, bind)
       } catch (error) {

@@ -1,0 +1,81 @@
+name: Linux distributions
+
+# Builds the Linux packages and, in the bare image of each distribution, installs one and opens a .eth site in it
+# (scripts/ci/linux-distros.sh). A runner carries a desktop's libraries, so only a bare image shows what a package lacks.
+# It is not a required check: public servers and the IPFS network fail for reasons no change here made.
+on:
+  schedule:
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux-distros.yml
+      - scripts/ci/linux-distros.sh
+      - electron-builder.yml
+      - build/linux/**
+
+concurrency:
+  group: linux-distros-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run package:linux
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-packages
+          path: |
+            release/*.deb
+            release/*.AppImage
+          if-no-files-found: error
+          retention-days: 1
+
+  open:
+    name: ${{ matrix.image }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:26.04', 'debian:12', 'debian:13', 'fedora:latest', 'archlinux:latest']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-packages
+          path: release
+
+      - name: Install the package in a bare image and open vitalik.eth in it
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          node_dir="$(dirname "$(dirname "$(command -v node)")")"
+          docker run --rm --privileged --shm-size=1g -v "$PWD:/repo:ro" -v "$node_dir:/node:ro" "$IMAGE" \
+            bash /repo/scripts/ci/linux-distros.sh /repo/release /node /repo

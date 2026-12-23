@@ -89,10 +89,16 @@ export function createWeighedLane ({ atOnce, maxWaiting, maxWaitingBytes, msPerT
   const lines = new Map<string, Line>()
   const waitingBytes = new Map<string, number>()
 
+  /** How long `line`'s price still keeps the next call. A clock set back leaves `readyAt` further off than any price sets it: then nothing is owed. */
+  function owed (line: Line): number {
+    const wait = line.readyAt - now()
+    return wait > MAX_PRICE_WAIT_MS ? 0 : wait
+  }
+
   /** Forgets the lines with nothing running, waiting or owing, so that one call does not keep a row for good. */
   function reap (): void {
     for (const [key, line] of lines) {
-      if (line.running === 0 && line.waiting.length === 0 && line.readyAt <= now()) lines.delete(key)
+      if (line.running === 0 && line.waiting.length === 0 && owed(line) <= 0) lines.delete(key)
     }
   }
 
@@ -150,7 +156,7 @@ export function createWeighedLane ({ atOnce, maxWaiting, maxWaitingBytes, msPerT
       try {
         const pass = await turn(line, abandoned)
         try {
-          for (let wait = line.readyAt - now(); wait > 0; wait = line.readyAt - now()) await unlessAbandoned(sleep(wait), abandoned)
+          for (let wait = owed(line); wait > 0; wait = owed(line)) await unlessAbandoned(sleep(wait), abandoned)
           if (abandoned.aborted) throw gaveUp()
           release()
           let result: unknown
@@ -160,7 +166,7 @@ export function createWeighedLane ({ atOnce, maxWaiting, maxWaitingBytes, msPerT
             return done
           } finally {
             const price = extraTokens(method, payload, result) * msPerToken
-            if (price > 0) line.readyAt = Math.min(Math.max(now(), line.readyAt) + price, now() + MAX_PRICE_WAIT_MS)
+            if (price > 0) line.readyAt = Math.min(now() + Math.max(0, owed(line)) + price, now() + MAX_PRICE_WAIT_MS)
           }
         } finally {
           pass()

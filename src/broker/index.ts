@@ -58,7 +58,7 @@ import type { Broker, CreateBrokerOptions } from './broker-contracts.js'
 
 export function createBroker (deps: CreateBrokerOptions): Broker {
   const handleTable = new HandleTable({
-    filePool: filePoolFrom(deps.descriptorLimit),
+    filePool: filePoolFrom(deps.fs.descriptorLimit),
     openFileAllowance: (origin) => resourceAllowance(grantedPatternsSync(origin, 'resources'), 'openFiles')
   })
   const ledger = new GrantLedger(deps.ledgerStorage)

@@ -368,7 +368,7 @@ export interface FailableFileHandle extends FileHandle {
  * `FileHandle` -- same escape hatch, same absence of `abort` and for the
  * same reason (a directory has no single stream to mean it either).
  */
-export interface FailableDirectoryHandle extends Omit<DirectoryHandle, 'open'> {
+export interface FailableDirectoryHandle extends Omit<DirectoryHandle, 'open' | 'watch'> {
   fail: (code: OrivonErrorCode, platformCode?: string) => void
   onUnlink: (listener: (reason: CloseReason, code?: OrivonErrorCode) => void) => void
   /**
