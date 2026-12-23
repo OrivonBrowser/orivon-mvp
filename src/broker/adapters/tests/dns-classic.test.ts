@@ -63,6 +63,13 @@ describe('askServers', () => {
     expect(silent.asked.length).toBeLessThanOrEqual(1)
   })
 
+  it('moves past a server the socket cannot be connected to, as every one is with no network', async () => {
+    const good = await serve(TXT)
+    // The system refuses the broadcast address to a socket that did not ask for it: the same failure, on any network.
+    expect((await ask(['255.255.255.255', good.server]))[3]).toBe(0x80)
+    await expect(ask(['255.255.255.255'])).rejects.toMatchObject({ code: 'ECONNREFUSED' })
+  })
+
   it('says so when there is no server to ask', async () => {
     await expect(ask([])).rejects.toMatchObject({ code: 'ECONNREFUSED' })
   })

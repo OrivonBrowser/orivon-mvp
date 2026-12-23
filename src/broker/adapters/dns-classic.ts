@@ -58,10 +58,13 @@ async function exchange (signal: AbortSignal, timeoutMs: number, start: (done: (
 async function overUdp (server: Server, query: Uint8Array, signal: AbortSignal, timeoutMs: number): Promise<Uint8Array> {
   return await exchange(signal, timeoutMs, (done, failed) => {
     const socket = createSocket(isIP(server.host.split('%')[0] ?? '') === 6 ? 'udp6' : 'udp4')
+    let open = true
+    // Heard as events, not through `connect`'s callback: that is called for a failure too, which every server is with no network.
     socket.on('error', () => { failed('ECONNREFUSED') })
     socket.on('message', (reply) => { if (answers(query, reply)) done(Uint8Array.from(reply)) })
-    socket.connect(server.port, server.host, () => { socket.send(query, (error) => { if (error !== null) failed('ECONNREFUSED') }) })
-    return () => { socket.close() }
+    socket.on('connect', () => { if (open) socket.send(query, (error) => { if (error !== null) failed('ECONNREFUSED') }) })
+    socket.connect(server.port, server.host)
+    return () => { open = false; socket.close() }
   })
 }
 
