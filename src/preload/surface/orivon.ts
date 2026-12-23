@@ -291,7 +291,7 @@ function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
-    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection },
+    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, undeclaredResources: LIMITS.undeclaredResources },
     fs: {
       readFile: deniedRejection,
       writeFile: deniedRejection,
@@ -347,6 +347,7 @@ export function buildOrivonBridge (): MainWorldBridge {
   return {
     appManifest,
     appGrants,
+    undeclaredResources: LIMITS.undeclaredResources,
     appRequestGrant,
     appOnOpenUrl,
     appRequestSchemeHandler,

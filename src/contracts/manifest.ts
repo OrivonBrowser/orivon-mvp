@@ -14,7 +14,9 @@
 // hint in HTML already delivered -- the only trigger; there is no separate
 // user action (capability-api.md's 2026-09-03 correction).
 
+import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
+import type { ResourcesCapability } from './resources.js'
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
@@ -28,30 +30,6 @@ export type GrantId = string
  * hostname is still fully defeated by DNS rebinding).
  */
 export type Pattern = string
-
-/**
- * Whether this app's code copes with holding only part of the capabilities it
- * declares. The person chooses either way: the install question has one switch
- * per capability for every app. See `Manifest.consentGranularity`, which is
- * where the default-when-absent and the reason the app (not Orivon) declares it
- * are argued.
- */
-export type ConsentGranularity =
-  /**
-   * The app asked for its capabilities together, and its code may break
-   * without one of them. The install question and the key popup warn that
-   * turning one off may break it, and a person can still keep a subset, so
-   * the app can run holding part of what it declared. It finds out what it
-   * holds from `orivon.app.grants()`.
-   */
-  | 'all-or-nothing'
-  /**
-   * Each declared capability is its own decision, and the app handles a
-   * refused one: no warning shows when a switch is off. The app finds out
-   * what it actually got from `orivon.app.grants()`, which may report less
-   * than its manifest declared.
-   */
-  | 'per-capability'
 
 export interface Manifest {
   /** 0 means UNSTABLE: breaking changes are permitted until it reaches 1. */
@@ -182,44 +160,6 @@ export interface Capabilities {
    * against a strict grammar before it touches any other code (T23).
    */
   readonly protocols?: readonly string[]
-}
-
-/**
- * How many files, programs, threads and bytes of shared memory the app needs.
- * None of the four has a fixed ceiling: each takes any positive whole number.
- * Up to its safe value (`LIMITS.undeclaredResources`) an app uses a resource
- * and nobody is told; above it the manifest says the number and the person is
- * asked, as a warning.
- *
- * A grant's `patterns` for `resources` are the members ABOVE their safe value
- * only, each as `<member>:<number>` in this interface's order, such as
- * `["openFiles:200000", "threads:2000"]`. A manifest whose numbers are all at
- * or below the safe values asks for nothing: no grant, no row, no question. A
- * larger number in an update is a wider grant and is asked again; a smaller
- * one is not.
- *
- * WHAT THE BROWSER COUNTS. `openFiles` is enforced: an app holds that many
- * open `FileHandle`s and picked folders, within what the system gives the
- * browser (see `OrivonFs.open`). `programs`, `threads` and
- * `sharedMemoryBytes` are started by the page's own code, and any website may
- * start workers without asking, so the browser does NOT count them. The grant
- * is what the Node shim reads through `orivon.app.grants()` before it lets a
- * program it runs go above the safe value. The row tells the person what the
- * app says it needs; it is not a wall around the page.
- *
- * A browser that has this capability carries
- * `orivon.app.undeclaredResources`. One that does not refuses a manifest that
- * declares `resources`.
- */
-export interface ResourcesCapability {
-  /** Files open at once, for the whole site. */
-  readonly openFiles?: number
-  /** Programs running at once, for one WebAssembly program a page starts and everything it starts in turn. */
-  readonly programs?: number
-  /** Threads at once, for that same family of programs. */
-  readonly threads?: number
-  /** Bytes of shared memory at once, for that same family of programs. */
-  readonly sharedMemoryBytes?: number
 }
 
 export interface NetCapability {

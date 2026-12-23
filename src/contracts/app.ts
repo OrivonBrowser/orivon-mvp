@@ -5,7 +5,8 @@
 // Held in its own file so capability-api.ts stays under the source-size
 // limit; `Orivon.app` there is the only member that points here.
 
-import type { Grant, Manifest, Pattern, ResourcesCapability } from './manifest.js'
+import type { Grant, Manifest, Pattern } from './manifest.js'
+import type { ResourcesCapability } from './resources.js'
 
 export interface OrivonApp {
   /**

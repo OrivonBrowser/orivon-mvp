@@ -259,7 +259,7 @@ export function widensAuthority (granted: PatternSet, requested: PatternSet): bo
     // correction recorded in capability-api.md A9 SS2.
     if (held === undefined) return true
 
-    // Chosen by kind, never by the string's shape: `threads:2000` is also a legal host and port.
+    // Chosen by kind, never by the string's shape: `threads:1000` is also a legal host and port.
     const coversPattern = kind === 'resources' ? resourceCovers : covers
     for (const pattern of wanted) {
       if (!held.some((grantedPattern) => coversPattern(grantedPattern, pattern))) return true

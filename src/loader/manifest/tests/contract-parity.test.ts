@@ -72,6 +72,7 @@ const KITCHEN_SINK: FullManifest = {
   support: { issues: 'https://github.com/example/kitchen-sink/issues/new?template=problem.yml&app=Kitchen%20Sink' },
   capabilities: {
     protocols: ['magnet'],
+    resources: { openFiles: 200_000, programs: 100, threads: 1000, sharedMemoryBytes: 1_073_741_824 },
     net: {
       concurrentSockets: 64,
       tcp: { connect: ['*:*'], listen: { network: ['1024-65535'] } },

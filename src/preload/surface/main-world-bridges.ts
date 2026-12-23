@@ -195,6 +195,8 @@ export interface MainWorldSocketBridge {
 export interface MainWorldBridge {
   appManifest: () => Promise<unknown>
   appGrants: () => Promise<unknown>
+  /** `LIMITS.undeclaredResources`: a value, since the page world imports nothing. */
+  undeclaredResources?: Readonly<Record<string, number>>
   appRequestGrant: (request: CapabilityRequest) => Promise<boolean>
   /** Registers a page's listener in the isolated world, which runs the poll for links (./open-url.ts); returns the removal. */
   appOnOpenUrl: (listener: (url: string) => void) => () => void

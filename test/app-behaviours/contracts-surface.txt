@@ -1,5 +1,6 @@
 == app.ts
-import type { Grant, Manifest, Pattern, ResourcesCapability } from './manifest.js'
+import type { Grant, Manifest, Pattern } from './manifest.js'
+import type { ResourcesCapability } from './resources.js'
 export interface OrivonApp {
   readonly undeclaredResources?: Readonly<Required<ResourcesCapability>>
   manifest(): Promise<Manifest>
@@ -84,6 +85,10 @@ export interface OrivonSecrets {
   encrypt(plaintext: Uint8Array): Promise<Uint8Array>
   decrypt(ciphertext: Uint8Array): Promise<Uint8Array>
 }
+== consent.ts
+export type ConsentGranularity =
+  | 'all-or-nothing'
+  | 'per-capability'
 == datagram.ts
 import type { OrivonErrorCode } from './errors.js'
 export interface Datagram {
@@ -272,7 +277,6 @@ export type {
 export type {
   Manifest,
   Capabilities,
-  ResourcesCapability,
   NetCapability,
   TcpCapability,
   UdpCapability,
@@ -289,7 +293,6 @@ export type {
   Grant,
   GrantId,
   CapabilityKind,
-  ConsentGranularity,
   Pattern
 } from './manifest.js'
 export type { OrivonFs } from './fs.js'
@@ -317,6 +320,8 @@ export type {
 export type { OrivonApp, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
+export type { ResourcesCapability } from './resources.js'
+export type { ConsentGranularity } from './consent.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
 export type {
@@ -473,8 +478,6 @@ export const DROP_REPORT_MS = 1_000
 export const LIMITS = {
   concurrentSockets: 512,
   defaultConcurrentSockets: 64,
-  concurrentFileHandles: 1024,
-  sharedFileHandles: 4096,
   guaranteedFileHandles: 64,
   maxFileTimeMs: 9_223_372_036_854,
   inFlightOperations: 256,
@@ -504,12 +507,11 @@ export const LIMITS = {
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts
+import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
+import type { ResourcesCapability } from './resources.js'
 export type GrantId = string
 export type Pattern = string
-export type ConsentGranularity =
-  | 'all-or-nothing'
-  | 'per-capability'
 export interface Manifest {
   readonly orivonApiVersion: 0
   readonly id: string
@@ -536,12 +538,6 @@ export interface Capabilities {
   readonly devices?: DevicesCapability
   readonly resources?: ResourcesCapability
   readonly protocols?: readonly string[]
-}
-export interface ResourcesCapability {
-  readonly openFiles?: number
-  readonly programs?: number
-  readonly threads?: number
-  readonly sharedMemoryBytes?: number
 }
 export interface NetCapability {
   readonly tcp?: TcpCapability
@@ -647,6 +643,13 @@ export interface SecureListenOptions {
   readonly requestCert?: boolean
   readonly rejectUnauthorized?: boolean
   readonly alpnProtocols?: readonly string[]
+}
+== resources.ts
+export interface ResourcesCapability {
+  readonly openFiles?: number
+  readonly programs?: number
+  readonly threads?: number
+  readonly sharedMemoryBytes?: number
 }
 == secure-listen.ts
 import type { PeerCertificate, TcpServer, TcpSocket } from './handles.js'
