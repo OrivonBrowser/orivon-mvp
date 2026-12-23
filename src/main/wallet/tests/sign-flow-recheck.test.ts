@@ -3,8 +3,10 @@ import type { AccountRefusal, KeyResult, SignResult } from '../../../wallet/acco
 import { NOT_RATED } from '../../../trust/operation-mix.js'
 import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
-import { confirmed, readRequest } from '../sign-flow.js'
-import type { SignFlowDeps, SignJob, Work } from '../sign-flow.js'
+import { readCryptoRequest } from '../crypto-reading.js'
+import type { ReadingJob } from '../crypto-reading.js'
+import { confirmed } from '../sign-flow.js'
+import type { SignFlowDeps, Work } from '../sign-flow.js'
 import type { Session } from '../wallet-session.js'
 
 const SITE = 'https://shop.example'
@@ -413,24 +415,27 @@ describe('a recheck that throws, in the log', () => {
 
 describe('what a prepared request is shown with', () => {
   const request = { scheme: 'secp256k1-ecdsa', path: "m/44'/60'/0'/0/0", payloadType: 'btc-psbt', payload: Uint8Array.of(1, 2, 3), context: {} }
-  const flow = (facts: string): SignFlowDeps => ({
-    decode: async () => ({ ok: true, facts }),
-    scoreOf: async () => NOT_RATED,
-    say: () => {}
-  }) as unknown as SignFlowDeps
-  const job = (extra: Partial<SignJob> = {}): SignJob => ({ ...rig().work(), code: 'BTC_0_1', verb: 'send', request, style: 'sentences', ...extra }) as unknown as SignJob
+  const flow = { scoreOf: async () => NOT_RATED, say: () => {} } as unknown as SignFlowDeps
+  /** A request whose Crypto answers `chips` of its own. */
+  const job = (chips: ReadonlyArray<{ kind: 'danger' | 'caution', text: string }>, extra: Partial<ReadingJob> = {}): ReadingJob => {
+    const { session, context } = rig()
+    const crypto = { by: { id: 'row-theirs', name: 'Their Crypto' }, read: async () => ({ ok: true, facts: { headline: 'Send 1 BTC', rows: [], chips }, subjects: [], more: false, names: [], conditions: [] }) } as unknown as ReadingJob['crypto']
+    return { session, context, crypto, request, keys: [], about: {}, ...extra }
+  }
+  const theirs = [{ kind: 'danger' as const, text: 'their danger' }, { kind: 'caution' as const, text: 'their caution' }]
 
-  it('puts the cautions of the job after the danger chips and before the decoder\'s own cautions', async () => {
-    const reading = await readRequest(flow('Warning: the decoder is unsure. Send 1 BTC.'), job({ cautions: ['Not proven: Orivon could not check this account itself'] }))
-    const kinds = reading.facts.chips.map((chip) => `${chip.kind}:${chip.text}`)
-    expect(kinds[0]).toMatch(/^danger:/)
-    expect(kinds.slice(-2)).toEqual(['caution:Not proven: Orivon could not check this account itself', 'caution:the decoder is unsure'])
+  it('puts the cautions of the job ahead of every chip of the Crypto\'s', async () => {
+    const reading = await readCryptoRequest(flow, {}, job(theirs, { cautions: ['Not proven: Orivon could not check this account itself'] }))
+    expect(reading.facts.chips).toEqual([
+      { kind: 'caution', text: 'Not proven: Orivon could not check this account itself' },
+      { kind: 'danger', text: 'their danger', quoted: true },
+      { kind: 'caution', text: 'their caution', quoted: true }
+    ])
   })
 
-  it('shows the rows of the job as the shell\'s own, and no chip when it has no cautions', async () => {
-    const plain = await readRequest(flow('Send 1 BTC.'), job({ rows: [{ label: 'Account', value: 'bc1qexample' }] }))
+  it('shows the rows of the job as the shell\'s own, and no chip when it has no cautions and the Crypto none', async () => {
+    const plain = await readCryptoRequest(flow, {}, job([], { rows: [{ label: 'Account', value: 'bc1qexample' }] }))
     expect(plain.facts.rows).toContainEqual({ label: 'Account', value: 'bc1qexample', shell: true })
-    const without = await readRequest(flow('Send 1 BTC.'), job())
-    expect(without.facts.chips.filter((chip) => chip.kind === 'caution')).toEqual([])
+    expect(plain.facts.chips).toEqual([])
   })
 })
