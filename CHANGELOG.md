@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A file of the profile left damaged by a power cut, or a full or read-only disk, no longer stops `.eth` pages from opening: the IPFS node's database is made again (or kept in memory), the Swarm node's keys are set aside, and the log says so. A profile nothing can be written in now says so instead of closing without a word.
 - A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
 
 ### Changed for apps

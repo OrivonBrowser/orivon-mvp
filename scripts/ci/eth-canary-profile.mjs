@@ -15,13 +15,15 @@ import { basename, join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { devToolsPort, evaluate, launchPackaged, stop } from '../release/smoke-packaged.mjs'
 import { PACKAGED_ENV, siteTarget } from './eth-canary-packaged.mjs'
-import { SITES } from './eth-canary-sites.mjs'
+import { OTHER_SITES, SITES } from './eth-canary-sites.mjs'
 
 const WATCH_MS = 120_000
 const POLL_MS = 1000
 /** After a site shows, what is written a moment later (debounced stores, the node's cache) reaches the disk. */
 const SETTLE_MS = 8_000
 const AGE_MS = 21 * 86_400_000
+/** A site on Swarm, for the rows that damage what the Swarm node keeps. */
+const SWARM_SITE = OTHER_SITES.find((site) => site.name === 'swarm.eth')
 /** A setting of the person's own, which a row that damages another file must leave as it was. */
 const MARKER = 'privacy.globalPrivacyControl'
 
@@ -81,10 +83,11 @@ function readOnly (paths) {
   return () => { for (const [path, mode] of modes.reverse()) chmodSync(path, mode) }
 }
 
-/** Holds `files` open with no sharing, as a scanner or a backup does, for `seconds`. Windows only. */
-function hold (files, seconds) {
+/** Holds `files` open with no sharing, as a scanner or a backup does, for `seconds` from when this resolves. Windows only. */
+async function hold (files, seconds) {
   const open = files.filter((file) => existsSync(file)).map((file) => `[IO.File]::Open('${file}', 'Open', 'ReadWrite', 'None')`)
-  const child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$held = @(${open.join(', ')}); Start-Sleep -Seconds ${String(seconds)}; $held | ForEach-Object { $_.Close() }`], { stdio: 'inherit' })
+  const child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$held = @(${open.join(', ')}); Write-Output held; Start-Sleep -Seconds ${String(seconds)}; $held | ForEach-Object { $_.Close() }`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise((done, failed) => { child.stdout.once('data', done); child.once('exit', () => { failed(new Error('the files could not be held')) }) })
   return () => { child.kill() }
 }
 
@@ -116,15 +119,16 @@ export const STATES = [
   { id: 'update-from-old', needsOld: true },
   { id: 'update-from-old-aged-3-weeks', needsOld: true, prepare: (profile) => { age(profile) } },
   ...HOWS.map((how) => ({ id: `verifier-files-${how}`, prepare: (profile) => { for (const file of VERIFIER_FILES) damage(join(profile, file), how) } })),
-  ...NODE_FILES.flatMap((file) => HOWS.map((how) => ({ id: `${basename(file)}-${how}`, prepare: (profile) => { damage(join(profile, file), how) } }))),
+  ...NODE_FILES.flatMap((file) => HOWS.map((how) => ({ id: `${basename(file)}-${how}`, ...(file.startsWith('swarm-node') ? { site: SWARM_SITE } : {}), prepare: (profile) => { damage(join(profile, file), how) } }))),
   ...HOWS.map((how) => ({ id: `settings-${how}`, loses: MARKER, prepare: (profile) => { damage(join(profile, 'settings.json'), how) } })),
   ...HOWS.map((how) => ({ id: `site-settings-${how}`, prepare: (profile) => { damage(join(profile, 'site-settings.json'), how) } })),
   { id: 'node-lock-left', prepare: (profile) => { mkdirSync(join(profile, 'ipfs-node', 'blocks.db.lock'), { recursive: true }) } },
   { id: 'verifier-and-nodes-read-only', when: posix, prepare: (profile) => ({ undo: readOnly(['verifier', 'ipfs-node', 'swarm-node'].map((name) => join(profile, name))) }) },
   { id: 'settings-read-only', when: posix, prepare: (profile) => ({ undo: readOnly([join(profile, 'settings.json')]) }) },
-  { id: 'profile-read-only', when: posix, prepare: (profile) => ({ undo: readOnly([profile]) }) },
-  { id: 'files-held-20-s', when: () => !posix(), prepare: (profile) => ({ undo: hold(['verifier/checkpoint.json', 'verifier/ipfs-node-partition-salt.json', 'ipfs-node/blocks.db', 'settings.json', 'swarm-node/identity.json'].map((name) => join(profile, name)), 20) }) },
+  { id: 'profile-read-only', when: posix, message: 'cannot write to the profile folder', prepare: (profile) => ({ undo: readOnly([profile]) }) },
+  { id: 'files-held-20-s', when: () => !posix(), prepare: async (profile) => ({ undo: await hold(['verifier/checkpoint.json', 'verifier/ipfs-node-partition-salt.json', 'ipfs-node/blocks.db', 'settings.json', 'swarm-node/identity.json'].map((name) => join(profile, name)), 20) }) },
   { id: 'disk-full-at-start', when: linux, prepare: (profile) => onSmallDisk(profile, 0) },
+  { id: 'disk-full-no-database', when: linux, prepare: (profile) => { rmSync(join(profile, 'ipfs-node'), { recursive: true, force: true }); return onSmallDisk(profile, 0) } },
   { id: 'disk-fills-during-load', when: linux, prepare: (profile) => onSmallDisk(profile, 2) },
   { id: 'second-start', running: true },
   { id: 'start-after-kill', killed: true }
@@ -175,14 +179,14 @@ const start = (app, profile, url) => launchPackaged(app.executable, { profile, e
 async function warm (app, profile, required = true) {
   mkdirSync(profile, { recursive: true })
   writeFileSync(join(profile, 'settings.json'), JSON.stringify({ version: 2, values: { [MARKER]: true } }))
-  for (const site of SITES) {
+  for (const site of [...SITES, SWARM_SITE]) {
     const running = start(app, profile, `https://${site.name}/`)
     const result = await watch(running, site)
     console.log(`[eth-canary-profile] warming with ${site.name}: ${JSON.stringify(result)}`)
     await sleep(SETTLE_MS)
     await stop(running.child)
     // An older release that no longer opens the site has still written its profile, which is what those rows need.
-    if (!result.opened && required) throw new Error(`${site.name} did not open in a fresh profile, so no row would mean anything`)
+    if (!result.opened && required && SITES.includes(site)) throw new Error(`${site.name} did not open in a fresh profile, so no row would mean anything`)
   }
 }
 
@@ -199,12 +203,12 @@ async function row (state, from, out) {
   const folder = mkdtempSync(join(tmpdir(), 'orivon-state-'))
   let profile = join(folder, 'profile')
   copyProfile(from, profile)
-  const site = SITES[0]
+  const site = state.site ?? SITES[0]
   const app = sourceApp()
   let undo = () => {}
   let first
   try {
-    const made = state.prepare?.(profile)
+    const made = await state.prepare?.(profile)
     profile = made?.profile ?? profile
     undo = made?.undo ?? undo
     let running
@@ -224,7 +228,9 @@ async function row (state, from, out) {
     const result = await watch(running, site)
     await stop(running.child)
     const logs = said(running.output(), profile)
-    return { id: state.id, ...result, ...(state.loses === MARKER || markerKept(profile) ? {} : { lost: 'the settings file' }), said: logs }
+    // A state nothing can be opened in is passed when the person is told what is wrong.
+    const told = state.message !== undefined && running.output().includes(state.message)
+    return { id: state.id, ...result, ...(told ? { opened: true, saw: 'no page: said that it cannot write to the profile folder' } : {}), ...(state.loses === MARKER || markerKept(profile) ? {} : { lost: 'the settings file' }), said: logs }
   } catch (error) {
     return { id: state.id, opened: false, ms: 0, saw: error.message, said: [] }
   } finally {
@@ -238,7 +244,7 @@ const cell = (text) => String(text).replaceAll('|', '\\|').replace(/\s+/g, ' ')
 
 export function table (system, rows) {
   const lines = rows.map((r) => `| ${system} | ${r.id} | ${r.skipped !== undefined ? 'not run' : r.opened ? `${(r.ms / 1000).toFixed(1)} s` : 'FAILED'}${r.lost === undefined ? '' : `, lost ${r.lost}`} | ${cell(r.skipped ?? r.saw ?? '')} | ${cell((r.said ?? []).slice(0, 4).join(' / ')).slice(0, 500)} |`)
-  return `| System | State | ${SITES[0].name} | What the person saw | What the log said |\n|---|---|---|---|---|\n${lines.join('\n')}\n`
+  return `| System | State | Opened | What the person saw | What the log said |\n|---|---|---|---|---|\n${lines.join('\n')}\n`
 }
 
 if (isInvokedDirectly(import.meta.url)) {
