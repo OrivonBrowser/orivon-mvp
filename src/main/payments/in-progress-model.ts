@@ -216,13 +216,14 @@ export function readHeld (written: unknown, knownExecutors: ReadonlySet<string>)
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
+  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, unchecked, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
   if (seenAt !== undefined && !natural(seenAt)) return undefined
   if (intentAt !== undefined && !natural(intentAt)) return undefined
   if (arrivedLate !== undefined && arrivedLate !== true) return undefined
+  if (unchecked !== undefined && unchecked !== true) return undefined
   if (ending !== undefined && !ENDINGS.includes(ending as never)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
@@ -254,6 +255,7 @@ export function readHeld (written: unknown, knownExecutors: ReadonlySet<string>)
     ...(seenAt === undefined ? {} : { seenAt: seenAt as number }),
     ...(intentAt === undefined ? {} : { intentAt: intentAt as number }),
     ...(arrivedLate === true ? { arrivedLate: true as const } : {}),
+    ...(unchecked === true ? { unchecked: true as const } : {}),
     ...(kept === undefined ? {} : { ending: kept }),
     ...(failure === undefined ? {} : { failure: failure as string }),
     ...(delivered === undefined ? {} : { delivered: delivered as string }),

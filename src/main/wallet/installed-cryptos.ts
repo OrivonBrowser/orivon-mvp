@@ -59,6 +59,8 @@ export interface InstalledCryptosDeps {
   readonly pinnedList: (principal: string, code: string) => string | undefined
   /** Told the answer of each signature of `code` its Crypto named a transaction, with the call it was made in. */
   readonly finished?: (code: string, result: PlainValue, serving: ProviderContext) => void
+  /** The site the call `serving` serves, for what the Crypto is asked about that call once it is over: those reads are the site's, on its route. */
+  readonly siteOf?: (serving: ProviderContext) => string | undefined
   /** The hash of the files the integration of `principal` runs from: what it spelled is remembered for those files alone. Left out, its declaration's hash stands for them. */
   readonly bundleOf?: (principal: string) => string | undefined
   readonly now?: () => number
@@ -92,7 +94,7 @@ export interface InstalledCryptos {
   /** Where the active installed Crypto of the code says its signed transactions go; empty with none. */
   readonly sends: (code: string) => readonly SignedSend[]
   /** `moneyFor` for a Crypto that holds and pays something (its declaration lists `assets`): what numbers the place of a transaction. Undefined for a coin that has none. */
-  readonly placesFor: (code: StandardCode, serving?: ProviderContext) => CryptoMoney | undefined
+  readonly placesFor: (code: StandardCode, serving?: ProviderContext | OnBehalf) => CryptoMoney | undefined
   /** The name of the installed Crypto that answers `code` now, or undefined when none is active. */
   readonly nameOf: (code: StandardCode) => string | undefined
   /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
@@ -132,13 +134,15 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     const { principal } = row
     if (principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, row.key)) return undefined
     const call = deps.call(principal, CRYPTO_RULES_CODE)
+    const site = serving === undefined ? undefined : deps.siteOf?.(serving)
+    const over = site === undefined ? undefined : { onBehalfOf: site, signal: new AbortController().signal }
     return createCryptoClient({
       code: row.key,
       by: { id: row.id, name: row.name },
       requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'],
       ...(remembers ? { spelled: spelledBy(`${principal}\n${deps.bundleOf?.(principal) ?? row.declarationHash ?? ''}`) } : {}),
       call: async (fn, args) => await call(fn, args, serving),
-      callAfter: async (fn, args) => await call(fn, args, undefined),
+      callAfter: async (fn, args) => await call(fn, args, over),
       ...(serving === undefined || deps.finished === undefined ? {} : { finished: (result: PlainValue) => { deps.finished?.(row.key, result, serving) } }),
       strike: (reason) => { deps.strike(principal, reason) }
     })
@@ -384,6 +388,10 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
     pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code],
     finished: (code, result, serving) => { signedBytesOf(ctx).finished(code, result, standards.router.partiesOf(serving)) },
+    siteOf: (serving) => {
+      const parties = standards.router.partiesOf(serving)
+      return parties === undefined ? undefined : rootOf(parties)
+    },
     bundleOf: (principal) => integrations.grants.get(principal)?.bundleHash
   })
   made.set(ctx, cryptos)

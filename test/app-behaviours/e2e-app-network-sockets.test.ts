@@ -10,16 +10,20 @@ import { createSocket } from 'node:dgram'
 import type { Socket as UdpSocket } from 'node:dgram'
 import { connect } from 'node:net'
 import type { AddressInfo } from 'node:net'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, grantApp, startAppServer } from './app-behaviour-support.js'
 import type { AppServer } from './app-behaviour-support.js'
-import type { TcpListen, UdpRefusal, UdpRoundTrip } from './network-sockets-entry.js'
+import type { TcpListen, UdpBurst, UdpRefusal, UdpRoundTrip } from './network-sockets-entry.js'
 import { waitForPageGlobal } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
+import { UDP_RECEIVE_BUFFER_BYTES } from '../../src/broker/adapters/udp-receive-buffer.js'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
 
 const BIND_RANGE = '47000-47100'
@@ -72,6 +76,8 @@ async function openApp (id: string, capabilities: Parameters<typeof appManifest>
 interface Entry {
   readonly roundTrip: UdpRoundTrip
   readonly refusal: UdpRefusal
+  readonly bindForBurst: number
+  readonly burstReceived: UdpBurst
   readonly listenAnywhere: TcpListen
   readonly close: undefined
 }
@@ -138,6 +144,57 @@ it('[app:udp-send-outside-grant-is-dropped] a datagram to a host and port the ud
   expect(refusal.refusal).toEqual({ address: '127.0.0.1', port: ungranted.port, code: 'denied' })
   await new Promise<void>((resolve) => { setTimeout(resolve, ABSENCE_SETTLE_MS) })
   expect(ungranted.received(), 'the raw write reached nobody either').toBe(0)
+}, QA_TEST_TIMEOUT_MS)
+
+/** What a system charges a socket's buffer for one datagram of `BURST_BYTES`: its bytes and the kernel's own record of it, rounded up. */
+const DATAGRAM_CHARGE = 2560
+const BURST_BYTES = 1200
+/** Under the 256 datagrams the page's own queue holds, so what is lost is lost before it. */
+const BURST_MOST = 240
+
+/** The burst a socket of this system can hold when it asks for the buffer Orivon asks for. */
+async function burstHeld (): Promise<number> {
+  const socket = createSocket('udp4')
+  await new Promise<void>((resolve) => { socket.bind(0, '127.0.0.1', resolve) })
+  try { socket.setRecvBufferSize(UDP_RECEIVE_BUFFER_BYTES) } catch { /* over this system's limit: it keeps its own */ }
+  const bytes = socket.getRecvBufferSize()
+  await new Promise<void>((resolve) => { socket.close(() => { resolve() }) })
+  return Math.min(BURST_MOST, Math.floor(bytes / DATAGRAM_CHARGE))
+}
+
+/** Holds the main process still while `run` runs, so nothing it does then reads a socket. */
+async function whileMainIsBusy (run: () => Promise<void>): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), 'orivon-busy-'))
+  const [held, release] = [join(folder, 'held'), join(folder, 'release')]
+  try {
+    const busy = app.evaluate((_electron, [heldFile, releaseFile]) => {
+      const fs = process.getBuiltinModule('node:fs')
+      const cell = new Int32Array(new SharedArrayBuffer(4))
+      fs.writeFileSync(heldFile, '')
+      for (const end = Date.now() + 20_000; !fs.existsSync(releaseFile) && Date.now() < end;) Atomics.wait(cell, 0, 0, 5)
+    }, [held, release] as const)
+    expect(await waitFor(() => existsSync(held)), 'the main process is held').toBe(true)
+    try { await run() } finally { writeFileSync(release, ''); await busy }
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+it('[app:udp-burst-waits-for-a-busy-browser] datagrams that arrive together while the browser is busy are all delivered, as many as the system lets one socket hold', async () => {
+  const view = await openApp('udp-burst',
+    { net: { udp: { bind: { local: [BIND_RANGE] } } } },
+    [{ capability: 'udp.bind.local', patterns: [BIND_RANGE] }])
+  const count = await burstHeld()
+  const port = await call(view, 'bindForBurst', count)
+  const sender = await startEcho()
+  echoes.push(sender)
+  await whileMainIsBusy(async () => {
+    const payload = new Uint8Array(BURST_BYTES)
+    for (let sent = 0; sent < count; sent += 1) {
+      await new Promise<void>((resolve, reject) => { sender.socket.send(payload, port, '127.0.0.1', (error) => { if (error === null) resolve(); else reject(error) }) })
+    }
+  })
+  expect(await call(view, 'burstReceived')).toEqual({ received: count })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:tcp-listen-any-interface-accepts-connections] net.createServer().listen(0) with no host under a network listen grant gets a port in the granted range on every interface and accepts a connection from another program', async () => {

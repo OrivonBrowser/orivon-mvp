@@ -55,6 +55,8 @@ describe('the code a leg ended with, and the stamp of its intent to send', () =>
     expect(readHeld(written({ phase: 'confirming', arrivedLate: true }), KNOWN)).toMatchObject({ phase: 'confirming', arrivedLate: true })
     expect(readHeld(written({ phase: 'confirming' }), KNOWN)).not.toHaveProperty('arrivedLate')
     expect(readHeld(written({ phase: 'confirming', arrivedLate: false }), KNOWN)).toBeUndefined()
+    expect(readHeld(written({ phase: 'done', unchecked: true }), KNOWN)).toMatchObject({ unchecked: true })
+    expect(readHeld(written({ phase: 'done', unchecked: 'yes' }), KNOWN)).toBeUndefined()
     expect(readHeld(written({ phase: 'confirming', arrivedLate: 'yes' }), KNOWN)).toBeUndefined()
   })
 

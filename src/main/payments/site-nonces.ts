@@ -180,15 +180,15 @@ export function createSiteNonces (nonces: PlaceLedger, options: SiteNonceOptions
    * Whether a block has the nonce of `slot`, the chain may still take a transaction signed at it, or its grace is over with no node knowing it. Nothing signed and no way to ask keeps the
    * hold, and so do bytes the Crypto gave no name, which cannot be looked up: only a block, or the hold's own end, lets those go. A read that fails throws, which keeps the hold too.
    */
-  async function verdict (slot: Slot): Promise<'mined' | 'held' | 'gone'> {
+  async function verdict (slot: Slot, signal: AbortSignal): Promise<'mined' | 'held' | 'gone'> {
     const follow = [...slot.entries].reverse().find((entry) => entry.follow !== undefined)?.follow
     if (follow === undefined) return 'held'
-    if (await follow.count() > slot.nonce) return 'mined'
+    if (await follow.count(signal) > slot.nonce) return 'mined'
     for (const entry of slot.entries) {
       if (!entry.signed || entry.later) return 'held'
       if (entry.raw !== undefined) {
         if (entry.txid === undefined || entry.follow === undefined) return 'held'
-        const state = await entry.follow.look(entry.txid, entry.raw)
+        const state = await entry.follow.look(entry.txid, entry.raw, signal)
         if (state === 'mined' || state === 'failed' || state === 'replaced') return 'mined'
         if (state === 'known') return 'held'
       }
@@ -206,7 +206,7 @@ export function createSiteNonces (nonces: PlaceLedger, options: SiteNonceOptions
     let seen: 'mined' | 'held' | 'gone'
     try {
       signal.throwIfAborted()
-      seen = await verdict(slot)
+      seen = await verdict(slot, signal)
       slot.failing = false
     } catch (error) {
       if (!signal.aborted && !slot.failing) {

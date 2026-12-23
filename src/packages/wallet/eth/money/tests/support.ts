@@ -20,6 +20,8 @@ export interface Chain {
   readonly answers: Record<string, Answer>
   /** Whether the node says it checked what it answered; a read asked `only` of a node that does not fails. */
   proves: boolean
+  /** The functions the node answers with no proof though it proves the others: history older than it can check. */
+  readonly unchecked: Set<string>
   /** Codes `use` answers null for. */
   readonly missing: Set<string>
   /** What a code answers in place of `answers`: the nodes of another network. */
@@ -31,6 +33,7 @@ export interface Chain {
 export function chain (answers: Record<string, Answer> = {}): Chain {
   return {
     proves: true,
+    unchecked: new Set(),
     missing: new Set(),
     of: {},
     calls: [],
@@ -60,8 +63,9 @@ export function moneyOver (world: Chain): (fn: string, ...args: unknown[]) => Pr
         if (answer === undefined) throw new Error(`no answer for ${String(name)}`)
         const value = await answer(args)
         if (options?.proof === undefined) return value
-        if (options.proof === 'only' && !world.proves) throw new Error('no provider proves')
-        return { value, proven: world.proves }
+        const proven = world.proves && !world.unchecked.has(String(name))
+        if (options.proof === 'only' && !proven) throw new Error('no provider proves')
+        return { value, proven }
       }
     })
   }) as unknown as OrivonUse

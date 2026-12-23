@@ -12,6 +12,8 @@
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-node-fs-path-os.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -116,6 +118,15 @@ const rootOf = (results: { root?: string }): string => {
   return results.root as string
 }
 
+/** Whether the installed shim makes hard links: the support table of one that does not says `link` fails `EPERM`. */
+function hasHardLinks (): boolean {
+  const path = createRequire(import.meta.url).resolve('@orivon/shim/support.json')
+  const table = JSON.parse(readFileSync(path, 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ note: string, members: string[] }> }> }
+  const row = table.modules.find((entry) => entry.runtime === 'node' && entry.name === 'fs')?.rows.find((entry) => entry.members.includes('link'))
+  if (row === undefined) throw new Error('the shim\'s support table has no row for fs.link')
+  return !row.note.startsWith('Fail with `EPERM`')
+}
+
 it('[app:node-fs-stats-glob-readv-and-cp-answer-as-node-does] fs has every name Node 24 has, and Stats, Dirent, utimes, glob, readv, cp, truncate, exists, link, openAsBlob and constants answer as Node does', () => {
   expect(fsResults.error, detail).toBeUndefined()
   const root = rootOf(fsResults)
@@ -159,13 +170,14 @@ it('[app:node-fs-stats-glob-readv-and-cp-answer-as-node-does] fs has every name 
   })
   expect(fsResults.truncate).toEqual({ shorter: 'abcd', longer: [97, 98, 99, 100, 0, 0], none: 0, missing: 'ENOENT' })
   expect(fsResults.exists).toEqual({ file: true, missing: false, argumentCount: 1 })
-  // Orivon's: Node makes the second name, and the volume here has no hard links. Node refuses an argument that is no path before it looks at a file.
+  // As in Node, the second name is the same file; a shim with no hard links (its support table) fails `EPERM` and makes none. Node refuses an argument that is no path before it looks at a file.
   const notAPath = (name: string): Raised => ({ threw: true, name: 'TypeError', code: 'ERR_INVALID_ARG_TYPE', message: `The "${name}" argument must be of type string or an instance of Buffer or URL. Received type number (5)` })
+  const written = 'written through the second name'
+  const made = hasHardLinks()
+    ? { code: 'no error', syscall: '', names: false, madeNothing: false, shared: { nlink: [2, 2], sameIno: true, throughFirst: written, left: written, linkCountLeft: 2, synchronous: written } }
+    : { code: 'EPERM', syscall: 'link', names: true, madeNothing: true, shared: null }
   expect(fsResults.link).toEqual({
-    code: 'EPERM',
-    syscall: 'link',
-    names: true,
-    madeNothing: true,
+    ...made,
     missingSource: 'ENOENT',
     taken: 'EEXIST',
     badExistingPath: notAPath('existingPath'),

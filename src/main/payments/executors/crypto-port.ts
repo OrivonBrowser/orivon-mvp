@@ -8,7 +8,7 @@ import { isShown } from './chain-port.js'
 import type { ChainPort, Seen } from './chain-port.js'
 import type { Graces, LegState, PendingStep } from './executor.js'
 import { sentLately, SPEND_READ_STEP_MS } from './executor.js'
-import type { EthPort } from './ports.js'
+import type { LineReads } from './ports.js'
 import { signedInputs } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 
@@ -62,7 +62,7 @@ const lineKeyOf = (state: Followed): string | undefined => state.nonce === undef
  * What the holds of an address ask the chain (`place-holds.ts`), for one transaction in its line. What cannot be read throws, so it never reads as a transaction the network dropped; nor does one whose
  * bytes the record does not have, which no Crypto can look for.
  */
-export function lineReads (port: Pick<CryptoPort, 'look' | 'next'>, sent: Followed): Pick<EthPort, 'transactionCount' | 'isKnown'> {
+export function lineReads (port: Pick<CryptoPort, 'look' | 'next'>, sent: Followed): LineReads {
   const unread = (): never => { throw new Error('the chain could not be read') }
   return {
     transactionCount: async (_address, signal) => await port.next(sent, signal) ?? unread(),
@@ -87,7 +87,7 @@ export function createCryptoPort (deps: CryptoPortDeps): CryptoPort {
     const { proven } = looked
     if (looked.state === 'replaced') return { state: believed(deps.unresolved, state, looked.by) ? 'replaced' : 'none', proven }
     // The Crypto's own words are kept under its name, beside the browser's.
-    return { state: looked.state, proven, ...(looked.state === 'failed' && looked.words !== undefined ? { said: { by: by.name, words: looked.words } } : {}) }
+    return { state: looked.state, proven, ...(looked.partlyProven === true && looked.have !== undefined ? { buried: looked.have } : {}), ...(looked.state === 'failed' && looked.words !== undefined ? { said: { by: by.name, words: looked.words } } : {}) }
   }
   const lookAt = async (state: Followed, askSpender: boolean, signal: AbortSignal, spentItself?: Seen['state']): Promise<Seen | undefined> => {
     const money = deps.money(codeOfLeg(state), state.payer, signal)

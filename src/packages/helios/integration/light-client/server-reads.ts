@@ -2,13 +2,13 @@ import { retryAfterMs } from '../../../../protocols/gateways/gateway-health.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
 
-// What the light client cannot prove, asked of the servers it uses: the logs and transactions of blocks older than the 8,191 it
+// What the light client cannot prove, asked of the servers it uses: the logs, transactions and receipts of blocks older than the 8,191 it
 // knows. The request goes through the same failover (`rpc-failover.ts`: hedging, cooldowns, the servers' own order) and the same
 // egress as the light client's, to the same servers, and nothing here names one of them: an error says a status or a code and the
 // words of the server's own answer with every configured address masked. What comes back is the servers' word and proves nothing.
 
 /** The only methods a read of the servers may make: history, which a provider that proves cannot give. State is always the light client's. */
-export const SERVER_READ_METHODS: ReadonlySet<string> = new Set(['eth_getLogs', 'eth_getTransactionByHash'])
+export const SERVER_READ_METHODS: ReadonlySet<string> = new Set(['eth_getLogs', 'eth_getTransactionByHash', 'eth_getTransactionReceipt'])
 
 /**
  * How long one read may take, hedging and the second pass included: a server that hangs holds a read open this long and no longer. The
@@ -42,7 +42,7 @@ export class ServerReadError extends Error {
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /**
- * A provider that sends `eth_getLogs` and `eth_getTransactionByHash` to the execution servers and answers whatever they say.
+ * A provider that sends the `SERVER_READ_METHODS` to the execution servers and answers whatever they say.
  * @param execution the failover over the servers now in use: a function, since a start that finds one server on another chain replaces it
  * @param url the name the light client's execution lane goes by: the failover sends each request to its own servers whatever the url
  * @param clean the words of an error as they may be shown: the lane names read as servers, and no configured address left in them

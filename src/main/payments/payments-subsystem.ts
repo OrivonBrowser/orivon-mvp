@@ -18,7 +18,7 @@ import type { TriageState } from '../../wallet/address-groups.js'
 import type { Subsystem } from '../registry.js'
 import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { paymentsFeed, providePaymentsFeed } from '../wallet/payments-feed.js'
@@ -153,8 +153,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
     const readers = options.readers()
-    const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
-    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses, freshBitcoin: refundAddressOf(options.readers) }
+    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, freshBitcoin: refundAddressOf(options.readers) }
   }
   const portsFor = (origin: string): PaymentPorts => createRouterPorts(routerDeps())(origin)
   const nonces = createPlaceLedger(options.monotonic)

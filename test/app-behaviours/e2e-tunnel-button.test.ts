@@ -1,6 +1,6 @@
 // The tunnel button at the right end of the address pill: grey on a page that goes direct, purple once the person
 // switches the tunnel on for the tab in the popover it opens and confirms the storage notice. The popover lists Nym
-// with its logo and a switch, and leads to Settings > Tunnels at the browser-wide switch. The Nym module is the
+// with a switch, and leads to Settings > Tunnels at the browser-wide switch. The Nym module is the
 // stand-in `e2e-app-routed-nym` uses.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-button.test.ts
@@ -95,7 +95,7 @@ it('is plain on the new tab and grey on a page that goes direct, and the key say
   await shoot(app, chrome, chrome, 'tunnel-button-direct')
 }, 3 * QA_TEST_TIMEOUT_MS)
 
-it('opens a list with Nym and the person\'s proxy, the logo of Nym, both switches off, the two panels and the link to Tunnels settings', async () => {
+it('opens a list with Nym and the person\'s proxy, both switches off, the two panels and the link to Tunnels settings', async () => {
   const popover = await openPopover()
   expect(await popover.locator('.site-origin').textContent()).toBe('Tunnels')
   expect(await popover.locator('[role="tab"]').allTextContents(), 'two panels: the tab\'s own and the whole browser').toEqual(['This tab', 'Browser-wide'])
@@ -105,8 +105,6 @@ it('opens a list with Nym and the person\'s proxy, the logo of Nym, both switche
   expect(await popover.locator('.tunnel-row[data-tunnel="nym"] .tunnel-label').textContent()).toBe('Nym')
   expect(await popover.locator('.tunnel-row[data-tunnel="socks5"] .tunnel-label').textContent()).toBe('Your proxy')
   expect(await popover.locator('#tunnel-switch-socks5').getAttribute('aria-checked')).toBe('false')
-  const logoWidth = await popover.locator('img.tunnel-logo').evaluate((img) => (img as HTMLImageElement).complete ? (img as HTMLImageElement).naturalWidth : 0)
-  expect(logoWidth, 'the logo is loaded').toBeGreaterThan(0)
   expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('false')
   expect(await popover.locator('#tunnel-settings-open').textContent()).toBe('Open Tunnels settings')
   expect(await popover.locator('#tunnel-notice-confirm').count()).toBe(0)
@@ -134,7 +132,7 @@ it('turns purple once the switch is on and the notice is confirmed, and the page
   await shoot(app, chrome, chrome, 'tunnel-button-on')
   const again = await openPopover()
   expect(await again.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('true')
-  expect(await again.locator('.tunnel-row[data-tunnel="nym"] .tunnel-state').textContent()).toContain('This tab\'s traffic goes through Nym')
+  expect(await again.locator('.tunnel-row[data-tunnel="nym"] .tunnel-state').textContent()).toContain('This tab\'s traffic goes through your tunnel.')
   expect(await again.locator('#tunnel-switch-always').getAttribute('aria-checked'), 'the row set the tab, not the website').toBe('false')
   expect(await again.locator('#tunnel-switch-always').isDisabled(), 'and there is a choice to keep now').toBe(false)
   await shoot(app, chrome, again, 'tunnel-button-popover-on')

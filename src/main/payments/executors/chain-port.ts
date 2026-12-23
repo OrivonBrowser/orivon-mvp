@@ -2,7 +2,6 @@
 // here, in what a port answers and in whether a leg took a numbered place in the line of its address.
 import { codeOfLeg } from '../leg-names.js'
 import type { LegState } from './executor.js'
-import { PortError } from './ports.js'
 
 /**
  * What a send came to. `refused`: a node read the bytes and said no to them, which does not say they never left. `unknown`: anything that may have taken them, and a send nobody answered: the bytes
@@ -37,16 +36,13 @@ export interface Seen {
   readonly state: 'none' | 'known' | 'mined' | 'failed' | 'replaced'
   /** The node that answered checked it. A coin whose nodes prove nothing says so with `false`. */
   readonly proven: boolean
+  /** On a transaction in a block whose answer no node checked: how many blocks lie on it, as the coin's Crypto says beside reads that a node proved. */
+  readonly buried?: number
   /** Why it `failed`, in words of the browser's own. */
   readonly failure?: string
   /** What the coin's Crypto says of why it `failed`, with the name its words are shown under; never put in place of the browser's own. */
   readonly said?: { readonly by: string, readonly words: string }
 }
-
-const FAILED_SEND = { rejected: 'refused', unknown: 'unknown', unavailable: 'unsent' } as const
-
-/** The answer a failed send is. A node's port says its failures as `PortError`, so any other error was thrown before a node was reached. */
-export const sendFailure = (error: unknown): SendAnswer => error instanceof PortError ? FAILED_SEND[error.kind] : 'unsent'
 
 export interface ChainPort {
   /** Hands the bytes the leg holds to one node, once. It never signs and never changes them. */

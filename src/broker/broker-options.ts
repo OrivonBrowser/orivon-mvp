@@ -49,6 +49,11 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dial: Dial
   readonly dialSecure: DialSecure
   readonly bind: Bind
+  /**
+   * The dial and bind of a network node, a caller that talks to peers by their bare IPv4 addresses: on a network with only IPv6 they are written inside its translator's
+   * prefix (../adapters/node-nat64.ts). `applies` is read per call; a connection to this computer and every other caller take `dial` and `bind`.
+   */
+  readonly nodeWay?: { readonly applies: (caller: string) => boolean, readonly dial: Dial, readonly bind: Bind }
   readonly listen: Listen
   /** `orivon.net.listenSecure`'s real TLS listener (ADR-0120) -- ../adapters/tls-listen-adapter.ts's `listenSecureTcp`. */
   readonly listenSecure: ListenSecure

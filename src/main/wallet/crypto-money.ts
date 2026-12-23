@@ -83,6 +83,8 @@ export interface Looked {
   readonly proven: boolean
   readonly have?: number
   readonly need?: number
+  /** Set beside `have` on an answer that is not proven when the router saw a proven read among those made for it: what the Crypto leans the rest on. Never the Crypto's claim. */
+  readonly partlyProven?: true
   readonly block?: number
   readonly delivered?: bigint
   readonly by?: string
@@ -289,7 +291,8 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       return {
         ok: true,
         value: {
-          state: state as Looked['state'], proven: proven && provenBy(reads), ...optional('have', have as number | undefined), ...optional('need', need as number | undefined),
+          state: state as Looked['state'], proven: proven && provenBy(reads), ...optional('have', have as number | undefined),
+          ...(have !== undefined && !(proven && provenBy(reads)) && reads.some((read) => read.proof && read.proven) ? { partlyProven: true as const } : {}), ...optional('need', need as number | undefined),
           ...optional('block', block as number | undefined), ...optional('delivered', delivered), ...optional('by', by as string | undefined), ...optional('words', wordsOf(reply['words']))
         }
       }

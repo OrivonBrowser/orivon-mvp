@@ -155,6 +155,17 @@ describe('a spender of a native SegWit coin', () => {
   })
 })
 
+describe('a spender of a native SegWit coin that spends many coins', () => {
+  it('is proved whatever their number, with one transaction read beside it, since its signature commits to the coin alone', async () => {
+    const many = Array.from({ length: 101 }, (_, at) => coinOf(wpkh.script, 1_000n, 500 + at))
+    const spender = spend(many.map((coin) => ({ coin, sats: 1_000n, script: wpkh.script })))
+    const read: string[] = []
+    const parents = parentsOf(...many)
+    expect(await spenderSigns(spender.raw, spender.txid, many[60] as Coin, async (txid) => { read.push(txid); return await parents(txid) })).toBe(true)
+    expect(read).toEqual([many[60]?.txid])
+  })
+})
+
 describe('a spender of a Taproot coin', () => {
   const first = coinOf(taproot.script, 80_000n, 31)
   const second = coinOf(taproot.script, 30_000n, 32)
@@ -174,8 +185,14 @@ describe('a spender of a Taproot coin', () => {
     expect(await spenderSigns(spoiled, spender.txid, first, parentsOf(first))).toBe(false)
   })
 
+  it('is proved for a transaction of as many inputs as a payment may have', async () => {
+    const many = Array.from({ length: 100 }, (_, at) => coinOf(taproot.script, 1_000n, 300 + at))
+    const spender = spend(many.map((coin) => ({ coin, sats: 1_000n, script: taproot.script, taproot: true })))
+    expect(await spenderSigns(spender.raw, spender.txid, many[0] as Coin, parentsOf(...many))).toBe(true)
+  })
+
   it('is not read for a transaction with more inputs than a signature is checked for', async () => {
-    expect(MAX_PROOF_INPUTS).toBeGreaterThan(1)
+    expect(MAX_PROOF_INPUTS).toBe(100)
     const many = Array.from({ length: MAX_PROOF_INPUTS + 1 }, (_, at) => coinOf(taproot.script, 1_000n, 100 + at))
     const spender = spend(many.map((coin) => ({ coin, sats: 1_000n, script: taproot.script, taproot: true })))
     expect(await spenderSigns(spender.raw, spender.txid, many[0] as Coin, parentsOf(...many))).toBe(false)

@@ -28,7 +28,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, readShield } from '../support/e2e-helpers.js'
 import { activeTabInfo } from '../support/smoke-helpers.mjs'
-import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
+import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolvedOnRoute, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
 import { askedForRigContent, startRig, tunnelNamesOf } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
@@ -118,7 +118,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the bro
     const plainTab = await activeTabInfo(chrome)
     const plainShield = await readShield(chrome).catch((error: unknown) => String(error))
     const subresources = await visitSubresources(app, chrome)
-    const sessions = { eth: await resolved(app, 'https://fixture.eth/'), ordinary: await resolved(app, 'https://ordinary.test/') }
+    const sessions = { eth: await resolvedOnRoute(app, 'https://fixture.eth/'), ordinary: await resolvedOnRoute(app, 'https://ordinary.test/') }
     const refused = mainOutput(app).split('\n').filter((line) => line.includes('refused certificate'))
     // The shell reads an app's files from a `.eth` name itself, with `net.fetch` on the default session.
     const fromMain = await app.evaluate(async ({ net }) => { try { const response = await net.fetch('https://fixture.eth/'); return `status ${String(response.status)}` } catch (error) { return String(error) } })
@@ -202,7 +202,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, which 
     const plain = await visitReporting(app, chrome, 'http://plain.eth/', 'served by the proxy as plain.eth')
     const plainTab = await activeTabInfo(chrome)
     const subresources = await visitSubresources(app, chrome)
-    const sessions = { eth: await resolved(app, 'https://fixture.eth/'), ordinary: await resolved(app, 'https://ordinary.test/') }
+    const sessions = { eth: await resolvedOnRoute(app, 'https://fixture.eth/'), ordinary: await resolvedOnRoute(app, 'https://ordinary.test/') }
     facts = { ordinary, eth, decoy, plain, subresources, plainTab, sessions, refusals: refusalLines(app), logged: mainOutput(app) }
     report('desktop proxy, no tunnel', { ...facts, logged: undefined, proxySaw: proxy.seen.filter((line) => !line.includes('gvt1.com')), decoyTlsConnections: tls.connections(), failures: await loadFailures(app) })
   }, SETUP_TIMEOUT_MS)
@@ -336,7 +336,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     const offsite = await visitReporting(app, chrome, 'http://offsite.test:8080/', 'off site via the proxy')
     const directEth = await visitReporting(app, chrome, 'https://direct.eth/', 'verified fixture')
-    const sessions = { eth: await resolved(app, 'https://fixture.eth/'), ordinary: await resolved(app, 'https://ordinary.test/') }
+    const sessions = { eth: await resolvedOnRoute(app, 'https://fixture.eth/'), ordinary: await resolvedOnRoute(app, 'https://ordinary.test/') }
     facts = { ordinary, eth, offsite, directEth, sessions }
     report('environment proxy, tunnel on', { ...facts, proxySaw: proxy.seen.filter((line) => !line.includes('gvt1.com')), socksSaw: socks.requests.map((request) => `${request.destination}:${String(request.port)}`).filter((line) => !line.includes('gvt1.com')), failures: await loadFailures(app) })
   }, SETUP_TIMEOUT_MS)

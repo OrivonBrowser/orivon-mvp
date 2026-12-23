@@ -8,7 +8,7 @@ import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import type { Graces, LegState, PendingStep } from './executor.js'
 import { LegError, REFUSAL_GRACE_MS, sendRecorded, withinGrace } from './executor.js'
 import type { PlaceLedger } from './place-ledger.js'
-import type { EthPort } from './ports.js'
+import type { LineReads } from './ports.js'
 
 /** What a hold lasts past the grace: the leg ends at the first step after its grace, and the address stays held until that step has had its turn. */
 export const HOLD_STEP_MARGIN_MS = 60_000
@@ -36,7 +36,7 @@ export function holdLeg (nonces: PlaceLedger, leg: Pick<LegState, 'chainId' | 'f
  * network dropped it and no longer knows it a grace after the send (then the nonce goes back when it was the last taken). Nothing steps this hold, so a payment
  * that waits for it asks the chain itself, and it stays after the leg has ended. `sending` stamps the send this process is about to try, which a grace counts from.
  */
-export function holdStep (nonces: PlaceLedger, eth: Pick<EthPort, 'transactionCount' | 'isKnown'>, graces: Graces, step: PendingStep, sending = false): void {
+export function holdStep (nonces: PlaceLedger, eth: LineReads, graces: Graces, step: PendingStep, sending = false): void {
   const key = keyOfLeg(step)
   if (sending) graces.sends.set(step.txid, graces.monotonic())
   const settled = async (signal: AbortSignal): Promise<boolean> => {
@@ -49,7 +49,7 @@ export function holdStep (nonces: PlaceLedger, eth: Pick<EthPort, 'transactionCo
 }
 
 /** Takes up, at a launch, an earlier transaction the leg's record says was sent and not shown in a block: its nonce is taken back and its address held again. */
-export function adoptStep (nonces: PlaceLedger, eth: Pick<EthPort, 'transactionCount' | 'isKnown'>, graces: Graces, step: PendingStep): void {
+export function adoptStep (nonces: PlaceLedger, eth: LineReads, graces: Graces, step: PendingStep): void {
   nonces.take(keyOfLeg(step), step.nonce)
   holdStep(nonces, eth, graces, step)
 }
@@ -107,7 +107,7 @@ export async function watchGap (deps: HeldStep, state: LegState, signal: AbortSi
 export interface HeldStep {
   readonly nonces: PlaceLedger
   readonly now: () => number
-  readonly eth: Pick<EthPort, 'transactionCount'>
+  readonly eth: Pick<LineReads, 'transactionCount'>
 }
 
 /**

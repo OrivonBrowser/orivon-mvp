@@ -192,3 +192,13 @@ a node started without `--publish` is `unavailable` with no request made.
 **The lock directory is taken away at each start, on purpose.** SQLite locks the block store with a directory, `blocks.db.lock`, beside it, and the node holds the store exclusively for its whole run, so the directory is made when the store opens and removed only when the node closes it. A node that ends without closing the store (a kill, a quit, the tunnel setting changing under it) always leaves the directory, after which every start fails with "database is locked". `prepareDataDir` removes it at each start, which is safe because the supervisor starts the next process only after the last has exited; the keys file's lock is removed the same way. The store's files are `blocks.db`, a `blocks.db-journal` that is empty between writes and that lock.
 
 **A pin waits out a slow block and ends a stalled one.** `POST /orivon/pin/<cid>` asks again, with a growing wait, for a block that does not arrive, eight blocks in flight in one queue, so a block that a Bitswap shortcut gave up on does not end the pin; a peer that sent forged or oversize bytes is kept out for 10 minutes. The pin ends when no block has landed for 30 s (504 with the count of blocks fetched and the block it could not fetch, or 404 "no provider" when none arrived at all), and at 600 s whatever lands. A fault of the node's own, its store or an address it was given, answers 500 at once; content under a hash the node cannot check (any but sha2-256), or a block it cannot follow, answers 400 at once; a second pin while one runs answers 429; a client that hangs up frees the pin's turn. The node's page tells a site the 404 and the 504 as content the node could not fetch in time, and the 500, the 429 and the 400 each in words of their own ([`../integration/keep-words.ts`](../integration/keep-words.ts)).
+
+## Trusted roots and a network with only IPv6
+
+The node checks certificates against the list compiled into it. Where an antivirus or a company proxy inspects HTTPS, every
+certificate chains to a root only the operating system holds. A page has no system store, so the browser lends this page's host
+the system's extra roots (`../extra-roots-offer.ts`) and the page writes them to `extra-roots.pem` beside its database before
+each start; with none, no file stays from an earlier run.
+
+The node's dials and datagrams to bare IPv4 addresses are written inside the translator's prefix by the broker, for a
+network node only (`src/broker/adapters/node-nat64.ts`): an app's own socket is never rewritten.

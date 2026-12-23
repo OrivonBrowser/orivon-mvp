@@ -7,11 +7,13 @@ import type { MessagePortMain, WebContents } from 'electron'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
 import { publishBroker } from '../../main/registry.js'
 import { createBroker } from '../index.js'
-import type { CreateBrokerOptions } from '../broker-contracts.js'
+import type { Bind, CreateBrokerOptions } from '../broker-contracts.js'
 import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
+import { createNat64 } from '../adapters/nat64.js'
+import { bindThroughNat64, throughNat64 } from '../adapters/node-nat64.js'
 import { createClosedPort } from '../adapters/closed-port.js'
 import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
 import { meterStorageFor } from '../grants/node-meter-storage.js'
@@ -109,6 +111,9 @@ export const brokerIpcSubsystem: Subsystem = {
     // Drawn from the quiet band the browser's own pickers draw from, which the system gives no outgoing connection and no `listen(0)` on its defaults, and those pickers skip it (`keepClear`): a route front or a listener of the browser's never lands on it.
     const closedPort = createClosedPort((port) => verifierPorts().has(port) || heldNodePorts().has(port) || routeFront(port) || declaredListensOf(ctx).some((range) => port >= range.lo && port <= range.hi), { band: QUIET_PORTS })
     keepClear(() => closedPort.current())
+    // A network node's peers are bare IPv4 addresses, which a network with only IPv6 reaches through a translator alone.
+    const nat64 = createNat64()
+    const bind6: Bind = async (ranges, signal, scope, taken) => await bindUdp(ranges, signal, scope, taken, undefined, 'udp6')
     const deps: CreateBrokerOptions = {
       dial: dialTcp,
       // `dialTls` -- ADR-0017's real node:tls stack, no override, no new
@@ -117,6 +122,11 @@ export const brokerIpcSubsystem: Subsystem = {
       // stays the one place that real dialler is wired in.
       dialSecure: dialTls,
       bind: bindUdp,
+      nodeWay: {
+        applies: (caller) => ctx.integrations?.entries().some((entry) => entry.principal === caller && entry.type === 'network-node') === true,
+        dial: throughNat64(dialTcp, nat64),
+        bind: bindThroughNat64(bindUdp, bind6, nat64)
+      },
       listen: listenTcp,
       listenSecure: listenSecureTcp,
       resolve: resolvers.resolveHost,
