@@ -7,6 +7,7 @@
 // install waits on asking one. The wallet goes before the swap services: facilitators are asked in the order their rows were added, and a plain transfer leads. A package's name under `orivon.` is held only by the origin of its listing's address.
 import type { FixtureNodeKind } from '../main/standards/fixture-node.js'
 import type { PacketListing } from '../main/shipped-bundle/packet.js'
+import { AGENT_PACKET } from './agent/listing.js'
 import { ATTILA_PACKET } from './attila/main/index.js'
 import { BOLTZ_PACKET } from './boltz/main/index.js'
 import { CLAUDE_CODE_PACKET, dropEarlierConnection } from './claude-code/main/index.js'
@@ -47,6 +48,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   ENS_PACKET,
   OG_PACKET,
   SEARCH_PACKET,
+  AGENT_PACKET,
   EXTENSIONS_PACKET,
   NYM_PACKET,
   ATTILA_PACKET

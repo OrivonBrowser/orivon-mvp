@@ -27,7 +27,7 @@ import { fail } from '../../broker/errors.js'
 import { isSecurePageOrigin } from '../../broker/policy/origin.js'
 import type { PayBegin, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from '../../broker/transport/pay-host.js'
 import type { PaymentReceipt, PaymentStatus } from '../../contracts/index.js'
-import type { PaymentAsk } from '../../payments/types.js'
+import type { PayeeJudge, PaymentAsk } from '../../payments/types.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import type { OwnSendFacts } from '../wallet/send-door.js'
 import { readOffer } from './pay-offer.js'
@@ -73,6 +73,8 @@ export interface PayRequestDeps {
   readonly watchSwitches?: ((onChange: () => void) => () => void) | undefined
   /** A private window pays nothing; its sheet is a notice. */
   readonly privateSession: boolean
+  /** Who says, for the site at `origin`, whether an address can be paid. */
+  readonly payee: (origin: string) => PayeeJudge
   readonly now: () => number
   /** An unguessable id for a payment. */
   readonly randomId: () => string
@@ -124,6 +126,8 @@ const receiptOk = (receipt: PaymentReceipt, accepts: number): boolean => {
   return typeof preimage === 'string' && /^[0-9a-f]{64}$/.test(preimage)
 }
 
+/** A private window pays nothing and asks no Crypto: its request ends in a notice, whoever it names. */
+const ANY_PAYEE: PayeeJudge = async () => await Promise.resolve('payable')
 const NOTHING = (): void => {}
 
 const answerOf = (record: PayRecord): PayStatusAnswer => record.receipt === undefined ? { status: record.status } : { status: record.status, receipt: record.receipt }
@@ -264,7 +268,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
   return {
     async begin (call: PayBegin) {
       const arrived = tabOf(call.sender, call.origin)
-      const read = readOffer(call.request, deps.now())
+      const read = await readOffer(call.request, deps.now(), deps.privateSession ? ANY_PAYEE : deps.payee(call.origin))
       if (!read.ok) {
         log(`[pay] ${call.origin} asked for a payment that cannot be read: ${read.message}`)
         arrived.giveBack()

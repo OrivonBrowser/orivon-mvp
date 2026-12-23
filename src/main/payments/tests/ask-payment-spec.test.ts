@@ -3,16 +3,16 @@
 import { describe, expect, it } from 'vitest'
 import type { PaymentFrame } from '../../shell/confirm-sheet/payment-body.js'
 import { specOf } from '../ask-payment-spec.js'
-import { readOffer } from '../pay-offer.js'
+import { goodOffer } from './payees.js'
 
 const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
 const frame = { operationScore: 'not rated', risk: 'medium', body: { kind: 'shell' }, confirmLabel: 'Pay' } as unknown as PaymentFrame
 const site = { level: null }
 
+const READ = await goodOffer({ amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT }], reference: 'Order: 1042' }, 1_800_000_000_000)
+
 const offerOf = (amountBy?: string) => {
-  const read = readOffer({ amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT }], reference: 'Order: 1042' }, 1_800_000_000_000)
-  if (!read.ok) throw new Error(read.message)
-  return amountBy === undefined ? read.offer : { ...read.offer, amountBy }
+  return amountBy === undefined ? READ.offer : { ...READ.offer, amountBy }
 }
 const amountOf = (amountBy?: string): string | undefined => specOf('https://shop.example', site, offerOf(amountBy), false, frame).facts.rows.find((row) => row.label === 'Amount')?.value
 

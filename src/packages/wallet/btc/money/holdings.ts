@@ -17,7 +17,7 @@ const sum = (coins: readonly { readonly sats: number }[]): string => coins.reduc
 /** An empty list when the asset was not asked for. Throws when any address cannot be read: that is no answer, never a smaller sum or zero. */
 export async function btcHoldings (node: BtcNode, addresses: readonly string[], assets: readonly string[]): Promise<Holding[]> {
   if (!assets.includes(BTC_ASSET) || addresses.length === 0) return []
-  const coins = await utxosOf(node, addresses, { every: true })
-  const usd = await node.price()
+  // Read side by side, so that a slow price costs the asker no more than a slow coin does.
+  const [coins, usd] = await Promise.all([utxosOf(node, addresses, { every: true }), node.price()])
   return [{ asset: BTC_ASSET, units: sum(coins), spendable: sum(spendable(coins)), ...(usd === undefined ? {} : { usd }), proven: false }]
 }

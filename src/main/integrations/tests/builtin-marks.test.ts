@@ -30,7 +30,6 @@ describe('the marks of the built-in rows', () => {
       'builtin:featured': ORIVON_MARK,
       'builtin:saved-passwords': ORIVON_MARK,
       'builtin:passwords': ORIVON_MARK,
-      'builtin:orivon-agent': ORIVON_MARK
     }
     for (const [id, icon] of Object.entries(own)) expect(mark(id), id).toBe(icon)
   })
@@ -60,7 +59,7 @@ describe('the marks of the built-in rows', () => {
 
 describe('the files that read the marks', () => {
   /** What a file of the registry's built-ins imports from the folders of the services the browser still runs. */
-  const SERVICE_FOLDERS = /from '[^']*\/(?:route|payments|builtin-agent|model-providers)\//u
+  const SERVICE_FOLDERS = /from '[^']*\/(?:route|payments|model-providers)\//u
 
   it('import nothing from a service\'s folder: a row names its own mark, and the file that reads them knows none', () => {
     for (const file of ['marks.ts', '../installed-icons.ts']) {

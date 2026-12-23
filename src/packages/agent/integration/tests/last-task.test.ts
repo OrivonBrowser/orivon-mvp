@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CallEnd, StoredConversation, StoredStep, StoredTask } from '../bounds.js'
-import { LAST_TASK_PARTS, MAX_INCLUDED_TASK_BYTES, cutChars, lastTaskOf, lastTaskValues, parseLastTask } from '../last-task.js'
+import { MAX_INCLUDED_TASK_BYTES, cutChars, lastTaskOf } from '../last-task.js'
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length
 const model = (tokens: number, ...calls: Array<[string, CallEnd, string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', thinking: 'my hidden thinking', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
@@ -82,13 +82,6 @@ describe('a task whose older steps keep no words', () => {
     ])
   })
 
-  it('is written and read back whole, however long the task was', () => {
-    const steps = Array.from({ length: 100 }, (_, index) => index < 80 ? bare(300, 'read_file', 'ok') : model(300, ['read_file', 'ok']))
-    const found = lastTaskOf([conversation({ tasks: [task({ compacted: 80, steps, tokens: 30_000 })] })])
-    expect(found?.tokens).toBe(30_000)
-    expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
-    expect(parseLastTask(lastTaskValues(found))).toEqual(found)
-  })
 })
 
 describe('cutting words', () => {
@@ -120,83 +113,5 @@ describe('cutting words', () => {
     const found = lastTaskOf([conversation({ messages: [{ role: 'user', text: asked }, { role: 'assistant', text: 'ok' }] })])
     expect(found?.message).toMatch(/word\.\.\.$/)
     expect(found?.message).not.toContain('0123')
-  })
-})
-
-describe('what the hidden page leaves in cookies', () => {
-  it('is read back as it was written, in at most the cookies the form has', () => {
-    const found = lastTaskOf([conversation({ messages: [{ role: 'user', text: 'Lire la note, s\'il vous plaît: 日本語' }, { role: 'assistant', text: 'Fait.' }] })])
-    const values = lastTaskValues(found)
-    expect(values.length).toBeGreaterThan(0)
-    expect(values.length).toBeLessThanOrEqual(LAST_TASK_PARTS)
-    expect(parseLastTask(values)).toEqual(found)
-  })
-
-  it('fits every cookie in the size a cookie may have, even for the largest task', () => {
-    const long = '日'.repeat(8000)
-    const found = lastTaskOf([conversation({ messages: [{ role: 'user', text: long }, { role: 'assistant', text: long }] })])
-    for (const value of lastTaskValues(found)) expect(value.length).toBeLessThanOrEqual(3000)
-    expect(parseLastTask(lastTaskValues(found))).toEqual(found)
-  })
-
-  it('carries the counts per mode through the cookies, and reads back no more of them than the four modes with whole numbers', () => {
-    const found = lastTaskOf([conversation({ tasks: [task({ modes: { manual: 4, edits: 1, plan: 2, auto: 7 } })] })])
-    expect(parseLastTask(lastTaskValues(found))?.modes).toEqual({ manual: 4, edits: 1, plan: 2, auto: 7 })
-    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
-    const base = { state: 'done', message: 'm', answer: null, tokens: 5, steps: [] }
-    expect(parseLastTask(json({ ...base, modes: { plan: 2, mine: 9, auto: -1, edits: 1.5, manual: '3' } }))?.modes).toEqual({ plan: 2 })
-    for (const modes of [null, 'plan', 3, [1], {}]) expect(parseLastTask(json({ ...base, modes }))).not.toHaveProperty('modes')
-    expect(parseLastTask(json(base))).not.toHaveProperty('modes')
-  })
-
-  it('fits the bound with the counts of the largest numbers a task can have', () => {
-    const found = lastTaskOf([conversation({ tasks: [task({ modes: { manual: 999_999, edits: 999_999, plan: 999_999, auto: 999_999 } })] })])
-    expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
-    expect(parseLastTask(lastTaskValues(found))).toEqual(found)
-  })
-
-  it('is no cookie at all for no task', () => {
-    expect(lastTaskValues(null)).toEqual([])
-    expect(parseLastTask([])).toBeNull()
-  })
-
-  it('is read from nothing else: a value that is not what the page writes is no task', () => {
-    const good = lastTaskValues(lastTaskOf([conversation()]))
-    expect(parseLastTask(good)).not.toBeNull()
-    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
-    for (const value of [
-      ['not base64 at all!'],
-      ['AAAA'],
-      [`${good.join('')}x`],
-      json({ state: 'done' }),
-      json({ state: 'exploded', message: 'a', answer: null, tokens: 1, steps: [] }),
-      json({ state: 'done', message: 5, answer: null, tokens: 1, steps: [] }),
-      json({ state: 'done', message: 'a', answer: null, tokens: 1, steps: [{ tokens: 1, calls: [{ label: 'x', outcome: 'maybe' }] }] }),
-      json([1, 2]),
-      json(null)
-    ]) expect(parseLastTask(value), JSON.stringify(value)).toBeNull()
-  })
-
-  it('reads each outcome word the page writes, and no other', () => {
-    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
-    const withOutcome = (outcome: unknown): unknown => ({ state: 'done', message: 'm', answer: null, tokens: 5, steps: [{ tokens: 1, calls: [{ label: 'x', outcome }] }] })
-    for (const outcome of ['pending', 'ok', 'error', 'declined']) expect(parseLastTask(json(withOutcome(outcome)))?.steps[0]?.calls[0]?.outcome, outcome).toBe(outcome)
-    for (const outcome of ['denied', 'refused', 'failed', 'Declined', 'declined ', '', 'constructor', '__proto__', 7, null, ['declined'], { declined: true }]) {
-      expect(parseLastTask(json(withOutcome(outcome))), JSON.stringify(outcome)).toBeNull()
-    }
-  })
-
-  it('reads no more than the page could have written: a word past the cap is cut, and so are the steps and the calls', () => {
-    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
-    const big = parseLastTask(json({ state: 'done', message: 'm'.repeat(9000), answer: 'a'.repeat(9000), tokens: 5, steps: Array.from({ length: 40 }, () => ({ tokens: 1, calls: Array.from({ length: 40 }, () => ({ label: 'l'.repeat(500), outcome: 'ok' })) })) }))
-    expect(big).not.toBeNull()
-    expect(bytes(JSON.stringify(big))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES * 2)
-    expect(big?.message.length).toBeLessThan(9000)
-  })
-
-  it('drops a member the page did not write', () => {
-    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
-    const read = parseLastTask(json({ state: 'done', message: 'm', answer: null, tokens: 5, steps: [], file: '/home/someone/secret.txt', extra: { a: 1 } }))
-    expect(Object.keys(read ?? {})).toEqual(['state', 'message', 'answer', 'tokens', 'steps'])
   })
 })

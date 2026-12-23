@@ -60,13 +60,6 @@
       "supported": "read"
     }
   },
-  "CRYPTO_RULES_0_1": {
-    "functions": {
-      "addressFromKey": "rules",
-      "finish": "rules",
-      "prepare": "rules"
-    }
-  },
   "CRYPTO_RULES_0_2": {
     "functions": {
       "addressFromKey": "rules",

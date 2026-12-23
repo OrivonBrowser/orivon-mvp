@@ -59,6 +59,13 @@ export const ANSWERS_ON_CALL_ROUTE: ReadonlySet<IntegrationType> = new Set<Integ
 export const SECRET_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account', 'crypto', 'address-list'])
 
 /**
+ * The types that may use the wallet's codes beside codes that can send data out, which no other type that runs no site may (`keysBesideDataOut` in `reach-checks.ts`). The browser asks
+ * the person about what an AI agent does itself, call by call: each payment and signature is confirmed on a sheet in every mode, and a read of an address the browser did not show it is
+ * asked about unless the person put it in Auto (`../agent-floor/`). It is decided by the type, never by who made the agent, and the install question says it (`install-prompt.ts`).
+ */
+export const HOLDS_WALLET_AND_WEB: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['ai-agent'])
+
+/**
  * The types whose pages a tab loads. A tab is a site with the network, so whatever such a type puts in a page can leave, whatever its capabilities
  * say: a declaration of one counts as carrying data out (`reach-checks.ts`) and is refused every code that reaches keys, as one that declares a network is.
  */
@@ -134,9 +141,6 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_NET_0_1.broadcastTransaction': 'writes',
   'BTC_PRICE_0_1.price': 'free',
   'CRYPTO_ACCESS_0_1.supported': 'free',
-  'CRYPTO_RULES_0_1.addressFromKey': 'free',
-  'CRYPTO_RULES_0_1.prepare': 'free',
-  'CRYPTO_RULES_0_1.finish': 'free',
   'CRYPTO_RULES_0_2.addressFromKey': 'free',
   'CRYPTO_RULES_0_2.prepare': 'free',
   'CRYPTO_RULES_0_2.read': 'free',

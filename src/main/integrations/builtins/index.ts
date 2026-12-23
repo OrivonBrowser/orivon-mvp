@@ -4,7 +4,6 @@ import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { cryptoSource } from '../../wallet/builtins.js'
-import { aiAgentSource } from './ai-agent.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { engineRowsSource } from './engine.js'
@@ -40,7 +39,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   sqliteLibrarySource,
   cryptoSource,
   passwordsSource,
-  aiAgentSource
 ]
 
 /** Every row this build ships, in the order the sources are listed, each with the mark it shows (`marks.ts`). */

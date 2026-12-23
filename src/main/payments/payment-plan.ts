@@ -10,7 +10,7 @@ import type { RankContext, RankedRoute } from '../../payments/rank.js'
 import { feesOf } from '../../payments/rules.js'
 import type { RuleKind } from '../../payments/rules.js'
 import { sameAsset } from '../../payments/types.js'
-import type { AssetRef, FeeShortfall, Holding, PaymentAsk, Route, SupportedAsset, Unpriced } from '../../payments/types.js'
+import type { AssetRef, FeeShortfall, Holding, PaymentAsk, Reach, Route, SupportedAsset, Unpriced } from '../../payments/types.js'
 import type { LegScores } from './leg-scores.js'
 import type { PaymentRulesSource } from './payments-subsystem.js'
 
@@ -19,6 +19,8 @@ export interface PlanServices {
   readonly facilitators: (origin: string) => readonly Facilitator[]
   readonly supportedAssets: () => readonly SupportedAsset[]
   readonly holdings: (origin: string) => Promise<readonly Holding[]>
+  /** The most units one payment can carry from where the person's money lies (`PaymentsServices.most`). */
+  readonly most?: (origin: string, asked: Reach, signal?: AbortSignal) => Promise<bigint | undefined>
   readonly rules: () => PaymentRulesSource
   readonly scores: Pick<LegScores, 'rate'>
   readonly now: () => number
@@ -63,6 +65,7 @@ export async function planRoutes (services: PlanServices, origin: string, ask: P
   const composed = await composeRoutes({
     ask,
     holdings,
+    ...(services.most === undefined ? {} : { most: async (asked: Reach, stop?: AbortSignal) => await services.most?.(origin, asked, stop) }),
     quoters: services.facilitators(origin),
     supported: services.supportedAssets(),
     now: services.now(),

@@ -37,8 +37,6 @@ const isListFile = (each: { name: string, rest: string }): boolean => (each.name
 /** The second file the list of packets may import of a package: its listing, kept apart from a door tied to Electron. */
 const LISTING = 'listing.js'
 
-const fromSrc = (file: string): string => relative(SRC, file).split(sep).join('/')
-
 /** The package a path is inside and the path inside it, or undefined for a path outside every package. */
 function insidePackage (path: string): { name: string, rest: string } | undefined {
   const rel = relative(PACKAGES, path)
@@ -58,24 +56,6 @@ function packageImports (file: string): Array<{ name: string, rest: string, spec
   }
   return found
 }
-
-/**
- * The files of core that reach into the agent package, which has no door yet: what builds its files, installs its row, reads its facts and applies its rules.
- * Each file is named. The list may only shrink: a file that stops importing the agent leaves it, and no file is added.
- */
-const CORE_IMPORTS_OF_THE_AGENT: readonly string[] = [
-  'main/builtin-agent/assemble.ts',
-  'main/builtin-agent/delete-data.ts',
-  'main/builtin-agent/facts-seam.ts',
-  'main/builtin-agent/facts.ts',
-  'main/builtin-agent/first-run.ts',
-  'main/builtin-agent/host-spec.ts',
-  'main/diagnostics/agent-hook.ts',
-  'main/diagnostics/agent-task-text.ts',
-  'main/diagnostics/builtin-agent-reading.ts',
-  'main/diagnostics/report-domain.ts',
-  'main/integrations/builtins/ai-agent.ts'
-]
 
 const PAYMENTS = join(SRC, 'payments')
 
@@ -125,14 +105,9 @@ describe('the boundary of the built-in packages', () => {
 
   it('is reached by core through the main and renderer entry of a package and through nothing else of it', () => {
     const core = sourcesIn(SRC).filter(isCore)
-    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest) && !isListFile(each) && !(file === PACKET_LIST_FILE && each.rest === LISTING) && !(each.name === 'agent' && CORE_IMPORTS_OF_THE_AGENT.includes(fromSrc(file)))).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest) && !isListFile(each) && !(file === PACKET_LIST_FILE && each.rest === LISTING)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
     expect(deep).toEqual([])
   }, WALK_TIMEOUT_MS)
-
-  it('names among the files that reach into the agent only files that still do', () => {
-    const stale = CORE_IMPORTS_OF_THE_AGENT.filter((file) => !packageImports(join(SRC, file)).some((each) => each.name === 'agent'))
-    expect(stale).toEqual([])
-  })
 
   it('keeps every value of `electron` out of what the list of packets imports, since the build reads the list in plain Node', () => {
     // electron.vite.config.ts bundles the list into the build's own config, where `electron` is the npm package and has no named export: a door tied to Electron

@@ -125,39 +125,13 @@ export interface ReportedModelCall {
 export interface AgentReport {
   readonly switchOn: boolean
   readonly inUse: string | null
-  /** `built-in` or `installed`, when an agent is in use. */
-  readonly type?: string
   readonly modelCalls?: readonly ReportedModelCall[]
   /** The questions the browser asked the person about the agent's plans and single calls, and about addresses it composed, by how each ended and the section or kind of the call. */
   readonly asks?: Readonly<Record<'plan' | 'confirm' | 'read', Readonly<Record<'accepted' | 'declined' | 'closed', Readonly<Record<string, number>>>>>> & { readonly read: { readonly malformed?: Readonly<Record<string, number>> } }
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: string, readonly calls: number, readonly secondsAgo: number } | null
-  /** What the report says of the agent that comes with the browser. */
-  readonly builtIn?: {
-    readonly bundle: string
-    readonly bundleHash: string | null
-    readonly conversations: number | null
-    readonly storageBytes: number | null
-    /** The tasks it keeps by how they ended, with their steps and tokens, and the failed ones by how the call to the model ended each (`budget` apart from every other `limit`). */
-    readonly tasks: { readonly done: number, readonly stopped: number, readonly paused: number, readonly stepLimit: number, readonly tokenLimit: number, readonly failed: number, readonly running: number, readonly steps: number, readonly tokens: number, readonly failures?: Readonly<Record<string, number>> } | null
-    /** What its workspace holds and how its tools were called, as counts. */
-    readonly workspace: {
-      readonly files: number
-      readonly bytes: number
-      readonly checkpoints: number
-      readonly restores: number
-      readonly calls: Readonly<Record<string, { readonly ok: number, readonly error: number }>>
-    } | null
-    /** The sites it built, by how each build ended and by template, as counts. */
-    readonly builds?: { readonly endings: Readonly<Record<string, number>>, readonly templates: Readonly<Record<string, number>> } | null
-    /** How its calls of codes ended, by code, and how its plans ended, as counts. */
-    readonly codes: {
-      readonly calls: Readonly<Record<string, { readonly ok: number, readonly invalid: number, readonly denied: number, readonly failed: number, readonly declined: number }>>
-      readonly plans: { readonly allowed: number, readonly declined: number, readonly failed: number }
-    } | null
-    /** How its saves as a folder ended since the browser started. */
-    readonly exports: { readonly saved: number, readonly cancelled: number, readonly refused: number, readonly failed: number }
-  }
+  /** How the saves of an agent's files as a folder ended. */
+  readonly exports?: { readonly saved: number, readonly cancelled: number, readonly refused: number, readonly failed: number }
 }
 
 /** What the bug report page states of the agent now: the page is opened, or loaded again, so the reading is of this moment. */
@@ -180,4 +154,12 @@ export async function reportedAgent (app: ElectronApplication, chrome: Page): Pr
     return last !== undefined
   })).toBe(true)
   return last as AgentReport
+}
+
+/** The facts an integration states of itself in a report (`orivonIntegration.report`), by its name; empty while it has stated none. */
+export async function statedFacts (app: ElectronApplication, chrome: Page, name: string): Promise<Readonly<Record<string, number>>> {
+  await reportedAgent(app, chrome)
+  const page = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
+  const report = JSON.parse((await page.locator('#report-preview').textContent()) ?? '{}') as { diagnostics?: { integrationReports?: ReadonlyArray<{ name: string, facts: Record<string, number> }> } }
+  return report.diagnostics?.integrationReports?.find((each) => each.name === name)?.facts ?? {}
 }

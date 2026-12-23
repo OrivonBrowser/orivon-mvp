@@ -91,7 +91,7 @@ describe('what is held', () => {
 })
 
 describe('what a payment costs before it is built', () => {
-  const cost = async (w: World, moves: unknown[]): Promise<any> => await money(w)['cost']!('BTC_0_1', moves, FROM)
+  const cost = async (w: World, moves: unknown[]): Promise<any> => await money(w)['cost']!('BTC_0_1', moves)
 
   it('is 200 virtual bytes at the rate rounded up, for each move', async () => {
     const w = world()

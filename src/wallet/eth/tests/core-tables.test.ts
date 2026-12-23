@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import * as pins from '../../../../test/support/recorded-coin-pins.js'
-import { MAX_EXPLAINED_PARAMS } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import { MAX_DATA_BYTES as CORE_DATA_BYTES } from '../../../payments/check-quote.js'
 import { CLAIMED_SELECTORS as CORE_SELECTORS, PINNED_CONTRACTS as CORE_PINS } from '../../../trust/claimed-calls.js'
 import * as evm from '../../../trust/evm-address.js'
@@ -13,7 +12,6 @@ import { MAX_DATA_BYTES } from '../../btc/btc-build.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../btc/psbt-inspect.js'
 import { MAX_MESSAGE_BYTES } from '../../sign-payloads/eth.js'
 import { MAX_RESOURCES, SIGN_IN_BOUNDS } from '../eth-siwe.js'
-import { MAX_PARAM_ROWS } from '../explained-draw.js'
 import { CLAIMED_SELECTORS, PINNED_CONTRACTS } from '../claimed-selectors.js'
 import { PERMIT2 } from '../eth-known.js'
 import { MULTICALL3, TRANSFER_TOPIC } from '../eth-token-calls.js'
@@ -40,10 +38,9 @@ describe('the lists core holds as literals', () => {
     expect(CORE_DATA_BYTES).toBe(MAX_DATA_BYTES)
   })
 
-  it('holds the bounds and words the tests of core write down as the library does, and lists as many parameters on the sheet as the drawing gives', () => {
-    expect([pins.MAX_PARAM_ROWS, pins.MAX_RESOURCES, pins.MAX_MESSAGE_BYTES, pins.HASH_TYPE_REFUSAL_WORDS]).toEqual([MAX_PARAM_ROWS, MAX_RESOURCES, MAX_MESSAGE_BYTES, HASH_TYPE_REFUSAL_WORDS])
+  it('holds the bounds and words the tests of core write down as the library does', () => {
+    expect([pins.MAX_RESOURCES, pins.MAX_MESSAGE_BYTES, pins.HASH_TYPE_REFUSAL_WORDS]).toEqual([MAX_RESOURCES, MAX_MESSAGE_BYTES, HASH_TYPE_REFUSAL_WORDS])
     expect(pins.SIGN_IN_BOUNDS).toEqual(SIGN_IN_BOUNDS)
-    expect(MAX_EXPLAINED_PARAMS).toBe(MAX_PARAM_ROWS)
   })
 
   it('reads an approval as the library does', () => {

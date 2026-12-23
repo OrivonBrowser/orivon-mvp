@@ -1,29 +1,23 @@
-// What the wallet makes of an Account's answer to one request, while the sheet is still open: its own check of the payload type
-// (`../../wallet/answer-check.ts`), then the Crypto's finish. Three parties can be wrong, and only one of them is struck: the Account, when
-// its answer was judged and fails the wallet's check. The request is wrong when the wallet cannot judge it (a PSBT it cannot read, an input
-// with no amount), and the Crypto when it refuses an answer that passed; neither strikes anyone. The Crypto is handed what the check made of
-// the answer (a Bitcoin transaction rebuilt from the request, never the Account's bytes) with the keys it was asked for, whoever the Crypto is,
-// and its own `bad-signature` for an answer that passed is its refusal, never a strike on the Account the wallet's own check just cleared. A payload
-// type with no check is refused before any Crypto sees the answer, and blames no party.
+// What the wallet makes of an Account's answer to one request, while the sheet is still open. A request an installed Crypto made is judged by that Crypto's `finish`, which reads the coin's
+// bytes: what it says of the Account is its word, so nobody is struck for it. A request of a coin a site defines itself was made by no Crypto and can only be a digest, so the wallet
+// checks the signature itself, with the key it read for the path, and an answer that fails is the Account's strike. A payload type that is no digest is refused and blames no party.
 import { providerNameShown } from '../../trust/provider-name.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { SignRequest } from '../../wallet/account.js'
-import { answeredKeysOf, answerCheckOf, answerKeysOf } from '../../wallet/answer-check.js'
-import type { AnswerKey } from '../../wallet/answer-check.js'
-import type { AnsweredKey, CryptoOperation, CryptoProvider, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
+import type { AnsweredKey, CryptoOperation, PlainValue } from '../../wallet/crypto.js'
+import { digestSignatureHolds, DIGEST_PAYLOAD_TYPES } from '../../wallet/sign-payloads/digest.js'
 import type { SignedAs } from '../../standards/call-context.js'
 import type { CryptoClient, Finished } from './crypto-client.js'
 import type { Session } from './wallet-session.js'
 
 /**
- * What an answer became: the result the page is given, or which party was wrong. `account`: the answer was judged and fails. `request`: the wallet could not judge the request, so
- * nothing is known of the answer. `crypto`: the Crypto refused an answer that passed. `unchecked`: the wallet has no check for the payload type. Only `account` is a strike.
+ * What an answer became: the result the page is given, or which party was wrong. `account`: the wallet judged the answer and it fails, with `reason` a fixed word a report carries.
+ * `crypto`: the Crypto refused the answer. `unchecked`: the wallet has no check for the payload type. Only `account` is a strike.
  * `said`: a Crypto says the answer is not the Account's, on its word alone, so either of the two may be the one at fault: the person is told who says so and nobody is counted.
- * The `reason` of the first two is a fixed word of the check that refused, which a report carries.
  */
 export type Judged =
   | { readonly ok: true, readonly value: PlainValue }
-  | { readonly ok: false, readonly fault: 'account' | 'request', readonly reason: string }
+  | { readonly ok: false, readonly fault: 'account', readonly reason: string }
   | { readonly ok: false, readonly fault: 'crypto' }
   | { readonly ok: false, readonly fault: 'unchecked' }
   | { readonly ok: false, readonly fault: 'said', readonly by: CryptoClient['by'], readonly of: AnswerOf }
@@ -31,35 +25,8 @@ export type Judged =
 /** What an Account was asked for: a signature, or a private message sealed or opened. */
 export type AnswerOf = 'signature' | 'message'
 
-/**
- * Asks the Account, once, for each key the check of `request` will read, before the person is asked, and has the session remember what it answered. The check reads those keys
- * as remembered and asks nobody, so an Account that refuses a second question never turns a request the person confirmed into one the wallet cannot judge.
- */
-export async function pinKeysFor (session: Pick<Session, 'readKey'>, request: Parameters<typeof answerKeysOf>[0]): Promise<void> {
-  for (const { scheme, path } of answerKeysOf(request)) await session.readKey(scheme, path)
-}
-
 /** Judges the signature an Account answered. It never throws. */
 export type Finish = (signature: Uint8Array) => Promise<Judged>
-
-/**
- * The check of the request's payload type, then the Crypto's finish over what it kept when it prepared the request, the answer the check made of the Account's and the keys
- * the answer was asked for. The check is the wallet's and always runs first, so a Crypto is never handed an answer the wallet has not judged, and only the check strikes.
- */
-export function finishing (crypto: Pick<CryptoProvider, 'finish'>, operation: CryptoOperation, ready: PreparedOperation, key: AnswerKey): Finish {
-  const check = answerCheckOf(ready.request.payloadType)
-  return async (signature) => {
-    if (check === undefined) return { ok: false, fault: 'unchecked' }
-    const checked = await check(ready.request, key, signature)
-    if (!checked.ok) return { ok: false, fault: checked.side === 'request' ? 'request' : 'account', reason: checked.reason }
-    try {
-      const done = await crypto.finish(operation, ready.carry, checked.value, answeredKeysOf(ready.request, key))
-      return done.ok ? { ok: true, value: done.result } : { ok: false, fault: 'crypto' }
-    } catch {
-      return { ok: false, fault: 'crypto' }
-    }
-  }
-}
 
 /** What a Crypto's `finish` makes of an answer: its `bad-signature` is that Crypto's word about the Account; any other refusal, and silence, are nobody's. */
 export function judgedBy (crypto: Pick<CryptoClient, 'by'>, done: Finished, of: AnswerOf): Judged {
@@ -68,7 +35,7 @@ export function judgedBy (crypto: Pick<CryptoClient, 'by'>, done: Finished, of: 
 }
 
 /**
- * The judging of the one path of the crypto codes: the Crypto's `finish` alone, handed the Account's bytes and the keys its `prepare` asked for. `signed` is told how the Crypto named the
+ * The judging of a request an installed Crypto made: the Crypto's `finish` alone, handed the Account's bytes and the keys its `prepare` asked for. `signed` is told how the Crypto named the
  * transaction of an answer it took.
  */
 export function finishingBy (crypto: Pick<CryptoClient, 'finish' | 'by'>, operation: CryptoOperation, carry: string | undefined, keys: readonly AnsweredKey[], of: AnswerOf, signed?: (as: SignedAs) => void): Finish {
@@ -79,13 +46,11 @@ export function finishingBy (crypto: Pick<CryptoClient, 'finish' | 'by'>, operat
   }
 }
 
-/** For a request no Crypto of the wallet made (a coin a site defines): the result is what the check of its payload type makes of the answer. */
-export function finishingAsGiven (request: Pick<SignRequest, 'scheme' | 'path' | 'payloadType' | 'payload'>, key: AnswerKey): Finish {
-  const check = answerCheckOf(request.payloadType)
+/** For a request no Crypto of the wallet made (a coin a site defines): the answer itself, when it is the signature of the request's digest by the key read for its path. */
+export function finishingAsGiven (request: Pick<SignRequest, 'scheme' | 'payloadType' | 'payload'>, key: Pick<Session, 'publicKey'>): Finish {
   return async (signature) => {
-    if (check === undefined) return { ok: false, fault: 'unchecked' }
-    const checked = await check(request, key, signature)
-    return checked.ok ? { ok: true, value: checked.value } : { ok: false, fault: checked.side === 'request' ? 'request' : 'account', reason: checked.reason }
+    if (!DIGEST_PAYLOAD_TYPES.includes(request.payloadType)) return { ok: false, fault: 'unchecked' }
+    return await digestSignatureHolds(request, key.publicKey, signature) ? { ok: true, value: signature } : { ok: false, fault: 'account', reason: 'signature' }
   }
 }
 

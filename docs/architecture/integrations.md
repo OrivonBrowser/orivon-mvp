@@ -180,13 +180,9 @@ the agent in use runs: one added beside it is idle, its host does not start, and
 question after its install) asks 'Replace your AI agent?' first, then makes the old one idle and ends its host. The browser,
 not the agent, decides which of its calls the person confirms.
 
-The agent that comes with the browser is such a row too (`builtin:orivon-agent`, a built-in that carries a principal, an origin and a
-declaration, `NewBuiltIn.hosted`). Its bundle is embedded in the browser when it is built and pinned there; its host is started
-from a `HostSpec` like an installed agent's, with the files served through the loader's own path (the pin is read back and the
-whole tree re-verified before a byte is served). Its principal is an integration principal at an origin no site can be
-published at (`agent.orivon.invalid`), and nothing is granted to it until the person answers the question an install asks.
-Going back to it from an installed agent asks nothing; it is the one already trusted. Where its path differs from an installed
-agent's is listed in [`src/main/builtin-agent/README.md`](../../src/main/builtin-agent/README.md).
+The AI agent the browser brings is an installed agent like any other: the package `orivon.agent`, a site the build carries and adds at a profile's first start
+([`src/packages/agent/`](../../src/packages/agent/README.md)). It is added with the uses that only read switched on, its page says to the bug report what it
+holds through `orivonIntegration.report`, and going back to it from another agent asks the same question as any change of agent.
 
 A row that runs files the browser ships is identified to the Web3 Score providers by those files, as an installed copy of the same bundle is:
 `integration:<bundle hash>#<declaration id>`, the hash the build pinned them under (`NewBuiltIn.hosted.bundleHash`). A release that ships
@@ -556,6 +552,10 @@ use of its own: the browser sends what the person signed, and a page's request r
 `main/integrations/crypto-nodes.ts` holds both to Orivon's codes of a chain's nodes), and no read whose argument picks the party
 it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
 names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
+No type but an AI agent uses a code that reaches keys, addresses or payments beside another that can send data out: an
+agent may, whoever made it, because the browser asks the person about what an agent does call by call, and the question that
+adds one says so ([ADR-TBD](../decisions/ADR-TBD-an-ai-agent-may-hold-the-wallet-beside-the-web.md)). An agent that declares a
+network of its own uses no code that reaches keys.
 A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
 verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
 

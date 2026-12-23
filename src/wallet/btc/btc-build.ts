@@ -4,7 +4,7 @@ import { hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import { decodeAddress, dustLimit, encodeAddress, inputVBytes, outputVBytes, scriptKind, scriptOfKey, xOnlyOf, type BtcNetwork } from './btc-address.js'
 import { btcPath, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, schemeOfPurpose, type BtcPath } from './btc-paths.js'
-import { selectCoins, type Selection } from './coin-select.js'
+import { mostSelectable, selectCoins, type Selection } from './coin-select.js'
 import { attachProof, MAX_PSBT_INPUTS, MAX_PSBT_OUTPUTS, pathSegments } from './psbt-inspect.js'
 
 /**
@@ -74,16 +74,31 @@ export function paymentVBytes (params: { readonly inputs: number, readonly kind:
   return BASE_VBYTES + params.outputScripts.reduce((sum, script) => sum + outputVBytes(script), 0) + params.inputs * inputVBytes(params.kind) + outputVBytes(params.changeScript)
 }
 
+/** What a selection is asked over, whatever the recipients receive. */
+const poolOf = (params: Pick<SpendParams, 'sats' | 'kind' | 'feeRate' | 'outputScripts'>): Parameters<typeof mostSelectable>[0] => ({
+  candidates: params.sats.map((sats) => ({ sats, inputVBytes: inputVBytes(params.kind) })),
+  feeRate: params.feeRate,
+  baseVBytes: BASE_VBYTES + params.outputScripts.reduce((sum, script) => sum + outputVBytes(script), 0),
+  maxInputs: MAX_PSBT_INPUTS
+})
+
+/**
+ * The most satoshis a payment of `params.sats` can send to the first of `outputScripts`, the network fee paid: the target above which `selectSpend` answers that they cannot pay. 0 when that is
+ * less than the payee's own dust limit, since no payment of so little is built.
+ */
+export function mostSpend (params: Omit<SpendParams, 'targetSats' | 'changeScript'>): number {
+  const most = mostSelectable(poolOf(params))
+  const [payee] = params.outputScripts
+  return payee === undefined || most < dustLimit(payee) ? 0 : most
+}
+
 /** The selection a build makes of `params.sats`: which coins, the fee and the change, or why none can pay. */
 export function selectSpend (params: SpendParams): Selection {
   return selectCoins({
-    candidates: params.sats.map((sats) => ({ sats, inputVBytes: inputVBytes(params.kind) })),
+    ...poolOf(params),
     targetSats: params.targetSats,
-    feeRate: params.feeRate,
-    baseVBytes: BASE_VBYTES + params.outputScripts.reduce((sum, script) => sum + outputVBytes(script), 0),
     changeVBytes: outputVBytes(params.changeScript),
-    dustSats: dustLimit(params.changeScript),
-    maxInputs: MAX_PSBT_INPUTS
+    dustSats: dustLimit(params.changeScript)
   })
 }
 

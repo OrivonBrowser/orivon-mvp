@@ -14,12 +14,12 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, panelFits, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
-import { callStep } from '../integrations/builtin-agent-codes-support.js'
-import { finalStep, startAgent } from '../integrations/builtin-agent-task-support.js'
+import { callStep } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import { finalStep, startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
 import {
   CONFIG, CONFIG_PATH, IPFS_WHY, builtFiles, describedSite, keepAndPreview, keptAs, launchJourney, planOf, sendTask, PUBLISH_PLAN, NAME_WHY
-} from '../integrations/builtin-agent-journey-support.js'
-import type { Journey } from '../integrations/builtin-agent-journey-support.js'
+} from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+import type { Journey } from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')

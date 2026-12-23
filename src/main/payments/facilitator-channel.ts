@@ -19,9 +19,10 @@ import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../../payments/
 import type { EthFees } from '../../payments/fees.js'
 import { gasReserve } from '../../payments/gas-reserve.js'
 import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { NO_JUDGE } from './payee-judge.js'
 import { paysByRate, transferLeg, transferTargetOf } from '../../payments/facilitators/transfer.js'
 import { networkFeeOf } from '../../payments/network-fee.js'
-import type { Leg, LegFee, Mechanism, NetworkCost, QuotedLeg } from '../../payments/types.js'
+import type { Leg, LegFee, Mechanism, NetworkCost, PayeeJudge, QuotedLeg } from '../../payments/types.js'
 import { assetKey, sameAsset, sameContracts } from '../../payments/types.js'
 import { withoutTraces } from './executors/log-labels.js'
 
@@ -131,6 +132,8 @@ export interface ChannelFacilitatorDeps {
   readonly ethereumFees?: (signal: AbortSignal | undefined) => Promise<EthFees | null>
   /** What the Bitcoin node says a deposit should pay now, in satoshis per virtual byte, or null, which leaves no deposit leg to offer. Left out, such a leg states no network fee. */
   readonly bitcoinFeeRate?: (signal: AbortSignal | undefined) => Promise<number | null>
+  /** Who says whether the payee of a transfer can be paid. Left out, nobody does and no transfer is made. */
+  readonly payee?: PayeeJudge
   /** Makes the key of a leg that asks for one. Left out, such a leg is not offered. */
   readonly takeKey?: (signal: AbortSignal) => Promise<LegKey>
   /** Whether a declared route can be offered now. Left out, every declared route. */
@@ -272,7 +275,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const memo = await memoOf(leg, signal)
     // The browser sends a transfer, so where it may go is its own rule and holds whatever the integration answers.
     if (memo.shape === 'transfer') {
-      const found = transferTargetOf(leg.from, destination)
+      const found = await transferTargetOf(leg.from, destination, deps.payee ?? NO_JUDGE)
       if (!found.ok) return found.words
     }
     let answer: Record<string, unknown> | undefined
@@ -318,7 +321,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     let target: string
     let deposit: PreparedLeg['deposit']
     if (memo.shape === 'transfer') {
-      const found = transferTargetOf(leg.from, details.destination)
+      const found = await transferTargetOf(leg.from, details.destination, deps.payee ?? NO_JUDGE)
       if (!found.ok) throw new PayeeRefused('a transfer to this payee is not made')
       if (!isTransferStep(answer.steps)) return refuse('answered steps that are not one transfer')
       if (input !== leg.input || output !== leg.output) return refuse('answered a transfer of another amount than was asked')

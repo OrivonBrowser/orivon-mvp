@@ -61,7 +61,7 @@ entry's switch is held to the same, so a group the install would refuse cannot b
 
 ## The install question: what starts off, and what an update lists
 
-Every optional row starts on, except for an item that sets `readsStartOn` (`readsStartOnOf`: every AI agent, in its install question and in its update question, and the built-in agent's first question): there only a group that only reads starts on, and one that writes, spends, changes a name or publishes, or that the browser has no verdict on, starts off. Those questions say which rows start off and where to turn one on later in one fixed line (`READS_START_ON_WORDS`, added by `startsOffNote` when every integration of the question is one of these and a row of it starts off; the built-in agent's first question uses the same constant). An update question lists only what is new, so a group the person allowed before is not asked again and stays as they left it
+Every optional row starts on, except for an item that sets `readsStartOn` (`readsStartOnOf`: every AI agent, in its install question and in its update question): there only a group that only reads starts on, and one that writes, spends, changes a name or publishes, or that the browser has no verdict on, starts off. Those questions say which rows start off and where to turn one on later in one fixed line (`READS_START_ON_WORDS`, added by `startsOffNote` when every integration of the question is one of these and a row of it starts off). An update question lists only what is new, so a group the person allowed before is not asked again and stays as they left it
 
 ## An integration's principal in the broker's ledger
 
@@ -108,7 +108,7 @@ When a standard is installed or removed, `rules-at-start.ts` judges every instal
 
 `own-conditions.ts` holds `createOwnConditions` and `ownConditionsOf(ctx)`: the registry of what a service says of the rows it runs. A service registers `{ matches, read, listed?, onChange }` from its own file (the tunnels in [`../route/tunnel-conditions.ts`](../route/tunnel-conditions.ts), model connections in [`../standards/model-providers/model-conditions.ts`](../standards/model-providers/model-conditions.ts), stuck payments in [`../payments/stuck-conditions.ts`](../payments/stuck-conditions.ts)); the first registration that matches a row and has a word answers, and every registration and every change a registration reports is told to `onChange`, so a service that starts after the first read is still heard.
 
-`row-actions.ts` holds `createRowActions` and `rowActionsOf(ctx)`: what a row's page may do beyond what every row can, registered by the service that runs the row: delete its data (the AI agent, from [`../builtin-agent/delete-data.ts`](../builtin-agent/delete-data.ts)) and restart its node, read by the row's id.
+`row-actions.ts` holds `createRowActions` and `rowActionsOf(ctx)`: what a row's page may do beyond what every row can, registered by the service that runs the row: delete its data (an AI agent, from [`../agent-panel/delete-data.ts`](../agent-panel/delete-data.ts)) and restart its node, read by the row's id.
 
 ## The noun of a health reason
 

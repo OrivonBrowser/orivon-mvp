@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { decodeBuiltin } from '../../../main/standards/builtin-decoders.js'
+import { createBuiltinDecoders } from '../../../main/standards/builtin-decoders.js'
+
 import { hasHidden } from '../../../standards/decoders/hidden-characters.js'
 import { screenEvent } from '../kind-screening.js'
 import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
 import { decodeNostr, nostrCipherFactsPayload, nostrTone, nostrTonePayload } from '../nostr-decoder.js'
 import { npubOf } from '../npub.js'
 
+/** The reader under the bounds the browser holds a decoder's line to. */
+const bounded = createBuiltinDecoders()
+bounded.register('nostr', decodeNostr)
+
 const event = (kind: number, content = 'hello', tags: string[][] = []): Uint8Array =>
   encodeNostrEvent({ created_at: 1_700_000_000, kind, tags, content }) ?? new Uint8Array()
 const facts = (payload: Uint8Array): string => {
-  const outcome = decodeBuiltin('nostr-0-1', payload)
+  const outcome = bounded.decode('nostr', payload)
   if (!outcome.ok) throw new Error(`no facts: ${outcome.reason}`)
   return outcome.facts
 }
@@ -82,7 +87,7 @@ describe('the facts of an event', () => {
   it('are unreadable for a login that does not name exactly one relay, or one method and one address', () => {
     const unreadable = (kind: number, tags: string[][]): void => {
       expect(decodeNostr(event(kind, '', tags)), `${kind} ${JSON.stringify(tags)}`).toBeNull()
-      expect(decodeBuiltin('nostr-0-1', event(kind, '', tags))).toEqual({ ok: false, reason: 'invalid' })
+      expect(bounded.decode('nostr', event(kind, '', tags))).toEqual({ ok: false, reason: 'invalid' })
     }
     unreadable(22_242, [['challenge', 'c']])
     unreadable(22_242, [['relay', ''], ['challenge', 'c']])
@@ -162,7 +167,7 @@ describe('the facts of an event', () => {
   it('are unreadable for bytes that are not exactly an event', () => {
     for (const bytes of [new Uint8Array(), new TextEncoder().encode('hello'), new TextEncoder().encode('{"created_at":1,"kind":1,"tags":[],"content":"x", "pubkey":"a"}'), Uint8Array.of(0xff, 0xfe)]) {
       expect(decodeNostr(bytes)).toBeNull()
-      expect(decodeBuiltin('nostr-0-1', bytes)).toEqual({ ok: false, reason: 'invalid' })
+      expect(bounded.decode('nostr', bytes)).toEqual({ ok: false, reason: 'invalid' })
     }
   })
 })

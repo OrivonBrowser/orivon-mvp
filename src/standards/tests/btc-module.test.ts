@@ -10,11 +10,10 @@ const address = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
 const call = (fn: string, args: unknown[]) => registry.checkCall(CODE, fn, args)
 
 describe('BTC_0_1', () => {
-  it('is a valid crypto module with the decoder it names', () => {
+  it('is a valid crypto module', () => {
     expect(module).toBeDefined()
     expect(validateModule(module).ok).toBe(true)
     expect(module?.kind).toBe('crypto')
-    expect(module?.decoder).toEqual({ kind: 'builtin', id: 'btc-0-1' })
     expect(Object.keys(module?.functions ?? {})).toEqual(['getAddresses', 'getAddressLists', 'buildTransaction', 'signTransaction', 'signMessage', 'legKey', 'signLeafSpend'])
   })
 

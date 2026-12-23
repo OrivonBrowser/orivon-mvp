@@ -21,6 +21,8 @@ import { createPayRequests } from '../pay-request.js'
 import type { PaymentSheetResult } from '../pay-sheet.js'
 import { planRoutes } from '../payment-plan.js'
 import type { PlanServices } from '../payment-plan.js'
+import { PAYEES } from './payees.js'
+import { heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import { offeredAssets, DECLARED } from '../../wallet/tests/send-asset-rows.js'
 
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
@@ -34,7 +36,7 @@ async function throughTheDoor (asset: SendAsset, amount: string): Promise<{ read
   const tab = { name: 'wallet tab' }
   const shown: Array<{ offer: PayOffer, ask: PaymentAsk }> = []
   const requests = createPayRequests({
-    isTab: (sender) => sender === tab,
+payee: () => PAYEES,     isTab: (sender) => sender === tab,
     watchDocument: () => () => {},
     servedUnprotected: async () => false,
     showsWallet: () => true,
@@ -47,7 +49,7 @@ async function throughTheDoor (asset: SendAsset, amount: string): Promise<{ read
     randomId: () => 'pay_1',
     log: () => {}
   })
-  const door = createOwnSends({ requests, now: () => NOW, stillOn: () => true, log: () => {}, ethereumChain: chainReadOf(reads(MAINNET)) })
+  const door = createOwnSends({ payee: () => PAYEES, requests, now: () => NOW, stillOn: () => true, log: () => {}, ethereumChain: chainReadOf(reads(MAINNET)) })
   const began = await door.begin({ tab, asset, amount, account: asset.kind === 'bitcoin' ? BTC_TO : TO, facts: { rows: [], cautions: [], token: 'send-token' }, ends: new AbortController().signal })
   if (!began.ok) return { refused: began.reason }
   await tick()
@@ -84,7 +86,8 @@ function planning (chain: number | null): PlanServices {
   return {
     facilitators: () => [direct],
     supportedAssets: () => supported,
-    holdings: async () => supported.map((each) => hold(each.asset, each.asset.code === 'BTC_0_1' ? 10n ** 12n : 10n ** 30n)),
+    holdings: async () => supported.map((each) => each.asset.code === 'BTC_0_1' ? heldCoins([10 ** 12]) : hold(each.asset, 10n ** 30n)),
+    most: async (_origin, asked) => await mostHeld(asked),
     rules: () => ({ rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: () => 0n }) }),
     scores: { rate: async (routes) => routes },
     now: () => NOW,
@@ -94,7 +97,7 @@ function planning (chain: number | null): PlanServices {
 
 /** The wallet page's send form over the real door, asked what it offers (and asked for assets it does not) while the browser's Ethereum is on `chain`. */
 function form (chain: number | null) {
-  const door = createOwnSends({ requests: {} as never, now: () => NOW, stillOn: () => true, log: () => {}, ethereumChain: chainReadOf(reads(chain)) })
+  const door = createOwnSends({ payee: () => PAYEES, requests: {} as never, now: () => NOW, stillOn: () => true, log: () => {}, ethereumChain: chainReadOf(reads(chain)) })
   const handle = sendRequests({
     assets: () => DECLARED,
     testNetworks: () => true,
@@ -153,9 +156,9 @@ describe('every asset of the send form', () => {
     expect(await form(null).ask({ type: 'send.lookup', text: 'shop.alt', asset: 'ETH' })).toEqual({ ok: false, reason: 'invalid-request' })
   })
 
-  it('leaves a site\'s units as they were: a page cannot ask to be paid in USDT, DAI or WETH', () => {
+  it('leaves a site\'s units as they were: a page cannot ask to be paid in USDT, DAI or WETH', async () => {
     for (const unit of ['USDT', 'DAI', 'WETH']) {
-      expect(readOffer({ amount: { value: '1', unit }, accepts: [{ code: 'ETH_0_1', asset: unit, to: TO }] }, NOW)).toMatchObject({ ok: false })
+      expect(await readOffer({ amount: { value: '1', unit }, accepts: [{ code: 'ETH_0_1', asset: unit, to: TO }] }, NOW, PAYEES)).toMatchObject({ ok: false })
     }
   })
 })

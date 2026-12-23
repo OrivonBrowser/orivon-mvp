@@ -3,7 +3,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } from '../../../wallet/nostr/conformance.js'
-import { NOSTR_SCHEME, NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
+import { NOSTR_SCHEME } from '../../../wallet/nostr/nostr-code.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { cryptoSource } from '../builtins.js'
@@ -140,12 +140,12 @@ describe('the installed Cryptos the wallet reads', () => {
       expect(idle.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
       const { cryptos } = cryptosOf(() => idle)
       expect(cryptos.effective(idle)).toBe(idle)
-      expect(cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
+      expect(cryptos.clientFor('NOSTR_0_1', {} as never)).toBeUndefined()
 
       const active = replaced(idle, NOSTR_ROW, 'NOSTR_0_1')
       const second = cryptosOf(() => active)
-      expect(second.cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)?.code).toBe('NOSTR_0_1')
-      expect(second.cryptos.cryptoFor('ETH_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
+      expect(second.cryptos.clientFor('NOSTR_0_1', {} as never)?.code).toBe('NOSTR_0_1')
+      expect(second.cryptos.clientFor('ETH_0_1', {} as never)).toBeUndefined()
     })
 
     it('hands a Crypto Orivon turned off, or one that keeps failing, back to the build\'s own for the wallet', () => {
@@ -155,7 +155,7 @@ describe('the installed Cryptos the wallet reads', () => {
         const rows = cryptos.effective(active)
         expect(rows.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
         expect(rows.find((row) => row.id === NOSTR_CRYPTO_ID)?.state).toBe('on')
-        expect(cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
+        expect(cryptos.clientFor('NOSTR_0_1', {} as never)).toBeUndefined()
       }
     })
 
@@ -309,12 +309,11 @@ describe('the installed Cryptos the wallet reads', () => {
     const read = await account.accountGetKey(CONFORMANCE_ACCOUNT_ID, { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path })
     if (!read.ok) throw new Error('no key')
     const key = read.publicKey
-    const builtin = NOSTR_SPELLING
-    const candidate = cryptos.candidate(row, builtin)
+    const candidate = cryptos.clientCandidate(row)
     await candidate?.addressFromKey(key, { path: 'm/1' })
     const active = replaced(entries, NOSTR_ROW, 'NOSTR_0_1')
     const context = { signal: new AbortController().signal } as never
-    await cryptosOf(() => active, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } }).cryptos.cryptoFor('NOSTR_0_1', builtin, context)?.addressFromKey(key, { path: 'm/1' })
+    await cryptosOf(() => active, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } }).cryptos.clientFor('NOSTR_0_1', context)?.addressFromKey(key, { path: 'm/1' })
     expect(PRINCIPAL).toBe(row.principal)
     expect(calls.map((call) => [call.principal, call.code, call.serving === undefined])).toEqual([[PRINCIPAL, 'CRYPTO_RULES_0_2', true], [PRINCIPAL, 'CRYPTO_RULES_0_2', false]])
   })

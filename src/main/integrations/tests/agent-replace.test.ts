@@ -11,7 +11,6 @@ const helper: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', en
 const second: Integration = { type: 'ai-agent', id: 'second', name: 'Second', entry: 'agent.html', panel: 'panel.html' }
 const HELPER = { id: `${ORIGIN}#helper`, key: 'ai-agent' }
 const SECOND = { id: `${OTHER_ORIGIN}#second`, key: 'ai-agent' }
-const BUILT_IN = { id: 'builtin:orivon-agent', key: 'ai-agent' }
 const pressed = (response: number): QuestionResult => ({ response, checkboxChecked: false, clicked: true })
 
 function setup (seed: readonly IntegrationEntry[], extra: Partial<AgentReplaceDeps> = {}, answer: QuestionResult = pressed(1), privateSession = false) {
@@ -52,13 +51,6 @@ describe('replacing the AI agent', () => {
     expect(question?.detail).toContain('no network of its own')
   })
 
-  it('names the browser\'s own agent as built in when that is the one that stays', () => {
-    const [own, installedRow] = seeded(builtIn('orivon-agent', 'ai-agent', 'ai-agent'), installed(helper, 'ai-agent')) as [IntegrationEntry, IntegrationEntry]
-    const question = replaceQuestion(installedRow, own)
-    expect(question.buttons).toEqual(['Keep ORIVON-AGENT', 'Replace'])
-    expect(question.message).toContain('take the place of ORIVON-AGENT (built in)')
-  })
-
   it('replaces on the second button and leaves the old one idle, one click back', async () => {
     const { replace, ask, stateOf } = setup(twoAgents())
     expect(await replace.use(SECOND, ask)).toEqual({ ok: true })
@@ -87,18 +79,6 @@ describe('replacing the AI agent', () => {
     const { replace, ask, asked } = setup(twoAgents())
     expect(await replace.use(HELPER, ask)).toEqual({ ok: true })
     expect(asked).toEqual([])
-  })
-
-  it('goes back to the browser\'s own agent with no question', async () => {
-    const { replace, ask, asked, stateOf } = setup(seeded(builtIn('orivon-agent', 'ai-agent', 'ai-agent'), installed(helper, 'ai-agent')))
-    expect(stateOf(BUILT_IN)).toBe('on')
-    await replace.use(HELPER, ask)
-    expect(stateOf(HELPER)).toBe('on')
-    asked.length = 0
-    expect(await replace.use(BUILT_IN, ask)).toEqual({ ok: true })
-    expect(asked).toEqual([])
-    expect(stateOf(BUILT_IN)).toBe('on')
-    expect(stateOf(HELPER)).toBe('idle')
   })
 
   it('refuses a row Orivon turned off, a private window and a row that is not an agent, before any question', async () => {

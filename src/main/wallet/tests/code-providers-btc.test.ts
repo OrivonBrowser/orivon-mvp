@@ -10,9 +10,11 @@ import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { allocateGroup } from '../../../wallet/address-groups.js'
-import { paymentsFreshBitcoin } from '../bitcoin-own-coins.js'
+import { paymentsFreshAddress } from '../fresh-address.js'
 import { BTC_ADDRESS_0, codeOf, INTEGRATION, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
+
+const paymentsFreshBitcoin = (service: Parameters<typeof paymentsFreshAddress>[0]): ReturnType<typeof paymentsFreshAddress> => paymentsFreshAddress(service, 'BTC_0_1', 'Bitcoin')
 
 afterEach(() => { setProblemNoter(() => undefined) })
 

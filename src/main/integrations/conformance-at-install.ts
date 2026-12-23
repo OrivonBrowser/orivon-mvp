@@ -22,11 +22,11 @@ import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { notRunnable } from './install-refusals.js'
 import { declarationWhy, subjectOf } from './name-call-words.js'
 import { ETH_READ_NETWORKS } from '../standards/routed-proven-read.js'
-import type { CheckNetworks, PageIntegration, StartedNode } from './node-hosting.js'
+import type { PageIntegration, StartedNode } from './node-hosting.js'
 import { componentStreams, conformanceFailed, contractDeclarationRefused, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
-/** The chains the browser runs an Ethereum node for, the only ones a declared contract may name. */
+/** The chains the browser runs a node of its own for, the only ones a declared contract may name. */
 const SUPPORTED_CHAINS: readonly number[] = Object.values(ETH_READ_NETWORKS).map((network) => network.chainId)
 
 /** The most bytes a module's file may have. Official ones are a few kilobytes. */
@@ -63,10 +63,9 @@ export interface ConformanceDeps {
   readonly invokeFor?: ((integration: Integration, code: string) => ConformanceInvoke | undefined) | undefined
   /**
    * Starts the host of a page (a node, or a data source that runs as one) or of a component node over the bundle the install pinned for
-   * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts. `networks` is what answers the codes the integration uses
-   * while it is tested, for a test that runs vectors which read a chain.
+   * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
    */
-  readonly startNode?: ((declaration: PageIntegration, networks?: CheckNetworks) => Promise<StartedNode>) | undefined
+  readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
   /**
    * Tests to run beyond the ones a code's module carries, through the same way the integration is reached, for one declaration: the
    * tests of each scheme a protocol serves that Orivon defines. What it reports is counted with the module's own, and a failed test refuses

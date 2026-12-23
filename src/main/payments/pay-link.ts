@@ -7,6 +7,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BuiltInLinkSource } from '../sessions/external-links.js'
 import type { LinkNotice } from '../wallet/shell-places.js'
 import { readLinkAnswer } from './link-answer.js'
+import type { PayeeJudge } from '../../payments/types.js'
 import { readOffer } from './pay-offer.js'
 import { PRIVATE_WORDS } from './pay-request.js'
 import type { PayRequests } from './pay-request.js'
@@ -28,6 +29,8 @@ export type LinkPayer = (from: { readonly tab: unknown, readonly origin: string 
 
 export interface LinkPayerDeps {
   readonly requests: Pick<PayRequests, 'beginInternal'>
+  /** Who says, for the site at `origin`, whether an address can be paid. */
+  readonly payee: (origin: string) => PayeeJudge
   readonly now: () => number
   /** Whether the tab's top frame is still on `origin`. */
   readonly stillOn: (tab: unknown, origin: string) => boolean
@@ -45,7 +48,7 @@ function refusalOf (error: unknown): LinkRefusal {
 export function createLinkPayer (deps: LinkPayerDeps): LinkPayer {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
   return async (from, request, readBy) => {
-    const read = readOffer(request, deps.now())
+    const read = await readOffer(request, deps.now(), deps.payee(from.origin))
     if (!read.ok) {
       log(`[pay] a link's request was not read: ${read.message}`)
       return { kind: 'refused', why: 'unreadable' }

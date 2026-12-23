@@ -7,7 +7,7 @@ import type { LoaderStorage } from '../../../loader/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import type { StandardModule } from '../../../standards/module-format.js'
-import type { CheckNetworks, NodeRegistry } from '../../integrations/node-hosting.js'
+import type { NodeRegistry } from '../../integrations/node-hosting.js'
 import { ORIGIN } from '../../integrations/tests/support.js'
 import type { ChannelHub } from '../channel-hub.js'
 import type { InboundCall, IntegrationChannel } from '../channel.js'
@@ -29,15 +29,12 @@ interface Rig {
   readonly events: string[]
   readonly calls: InboundCall[]
   readonly functionsRead: Array<readonly string[]>
-  /** The networks each expected host was told its test brought. */
-  readonly networksGiven: Array<CheckNetworks | undefined>
 }
 
 function rig (over: { start?: AcquireResult, channel?: () => Promise<IntegrationChannel>, end?: () => Promise<void>, answer?: (call: InboundCall) => Promise<unknown>, left?: readonly string[] } = {}): Rig {
   const events: string[] = []
   const calls: InboundCall[] = []
   const functionsRead: Array<readonly string[]> = []
-  const networksGiven: Array<CheckNetworks | undefined> = []
   const channel: IntegrationChannel = {
     call: async (call) => { calls.push(call); return await (over.answer ?? (async () => 'answer'))(call) },
     receive: () => {},
@@ -46,7 +43,7 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     leftOut: async () => new Set(over.left ?? [])
   }
   const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = {
-    expecting: (who, declared, functionsOf, networks) => { networksGiven.push(networks); events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); functionsRead.push(...declared.provides.map((code) => functionsOf?.(code) ?? [])); return () => { events.push('withdraw') } },
+    expecting: (who, declared, functionsOf) => { events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); functionsRead.push(...declared.provides.map((code) => functionsOf?.(code) ?? [])); return () => { events.push('withdraw') } },
     channelFor: async (who) => { events.push(`channel ${who}`); return await (over.channel ?? (async () => channel))() }
   }
   const hosting = createNodeHosting({
@@ -59,7 +56,7 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     registry,
     now: () => 1_000
   })
-  return { hosting, events, calls, functionsRead, networksGiven }
+  return { hosting, events, calls, functionsRead }
 }
 
 const CALC = 'CALC_0_1@site.example'
@@ -133,16 +130,6 @@ describe('a page node started for the tests of an install', () => {
       `start install-check ${ORIGIN}/node.html egress=false`,
       `channel ${principal}`
     ])
-  })
-
-  it('tells the hub the networks its test brought before the host is forked, and none when the test brought none', async () => {
-    const chain: CheckNetworks = { ETH_NET_0_1_READONLY: async () => 1 }
-    const brought = rig()
-    await brought.hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, networks: chain })
-    expect(brought.networksGiven).toEqual([chain])
-    const none = rig()
-    await none.hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
-    expect(none.networksGiven).toEqual([undefined])
   })
 
   it('is started with the network its declaration declares, so a page that holds the network to run starts', async () => {

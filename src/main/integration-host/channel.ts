@@ -380,7 +380,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           return
         }
         if (outbound.size >= MAX_IN_FLIGHT || !takeToken()) {
-          answer(message.id, { ok: false, code: 'limit' })
+          // A stream has no answer: its refusal is what its first read is told.
+          if (message.type === 'call-code' && message.stream === true) outStreams.refuse(message.id)
+          else answer(message.id, { ok: false, code: 'limit' })
           return
         }
         if (message.type === 'use') {

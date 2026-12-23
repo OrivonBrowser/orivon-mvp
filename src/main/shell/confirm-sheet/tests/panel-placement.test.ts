@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FOOT_PX, LABEL_PX, MIN_BODY_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX, SIDE_PX, bandsOf } from '../panel-layout.js'
+import { FOOT_PX, LABEL_PX, MIN_BODY_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX, SIDE_PX, STRIP_PX, bandsOf } from '../panel-layout.js'
 import { createPanelPlacement } from '../panel-placement.js'
 import type { ConfirmPanelSource, OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
 import { SPEC } from './confirm-support.js'
@@ -203,6 +203,22 @@ describe('the panel in the sheet', () => {
     chooseDevice.mockClear()
     expect(await opened[0]?.opening.hooks.chooseDevice(spec)).toBeNull()
     expect(chooseDevice).not.toHaveBeenCalled()
+  })
+
+  it('grows the sheet while a question about a device stands above the panel, so the panel keeps room, and puts it back once it is answered', async () => {
+    const { placement, opened, chooseDevice, resized } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    opened[0]?.opening.hooks.height(135)
+    const own = bandsOf(SPEC_WITH_PANEL, PANEL_SHEET_HEIGHT, 135)
+    let answer = (_port: string | null): void => {}
+    chooseDevice.mockImplementationOnce(async () => await new Promise<string | null>((resolve) => { answer = resolve }))
+    const asked = opened[0]?.opening.hooks.chooseDevice({} as never)
+    expect(resized.mock.lastCall?.[1]).toEqual({ ...own, height: own.height + STRIP_PX })
+    answer('0')
+    expect(await asked).toBe('0')
+    expect(resized.mock.lastCall?.[1]).toEqual(own)
   })
 
   it('passes the panel\'s camera going on and off to the sheet under the id of the confirmation it is in, and to nobody once that sheet is over', async () => {

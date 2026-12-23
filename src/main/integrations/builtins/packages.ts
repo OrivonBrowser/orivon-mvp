@@ -48,7 +48,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   {
     ...COMPONENTS_PACKAGE,
     mark: 'orivon',
-    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5', 'builtin:orivon-agent'],
+    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5'],
     rowPrefix: STANDARD_ID_PREFIX
   }
 ]

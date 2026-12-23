@@ -92,7 +92,7 @@ reads the list (`riskOfCall` takes the answers alone); a test of each pins that,
 
 **`evmcodeFor` takes the code-shape hash, never the code** ([`operation-subject.ts`](operation-subject.ts)). The identifier of a per-person copy is the keccak-256 of
 the 45 bytes of the minimal proxy a copy starts with, or of the whole code of any other contract. This folder imports no hashing, so
-[`../wallet/eth/code-shape.ts`](../wallet/eth/code-shape.ts) holds the proxy rule and the hash, and a plain contract's account-proof code hash serves as it is, with
+[`code-shape.ts`](../packages/wallet/eth/told/code-shape.ts) holds the proxy rule and the hash, and a plain contract's account-proof code hash serves as it is, with
 no need to fetch the code. `evmcodeFor` is pure over that hash and the 32-byte word of the implementation slot, and fails closed: no identifier for a hash that
 is no code's (none, the hash of no code, zero), for a word that is not an address, or for a chain this build has no subject for.
 

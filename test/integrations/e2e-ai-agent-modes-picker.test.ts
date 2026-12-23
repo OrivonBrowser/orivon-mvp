@@ -20,10 +20,10 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { delay, ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { framedOverlay, reportedAgent, sidePanel, toggleAgent, viewAt } from './ai-agent-panel-support.js'
-import { AGENT_PANEL_URL, AGENT_PRINCIPAL, lastAnswer, say } from './builtin-agent-support.js'
-import { NOTE, WHY, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo } from './builtin-agent-codes-support.js'
-import type { CodesRun } from './builtin-agent-codes-support.js'
-import { cardsOf, finalStep, queueScripts, startAgent } from './builtin-agent-task-support.js'
+import { AGENT_PANEL_URL, AGENT_PRINCIPAL, lastAnswer, say } from '../../src/packages/agent/e2e/builtin-agent-support.js'
+import { NOTE, WHY, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import type { CodesRun } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import { cardsOf, finalStep, queueScripts, startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
 import { holdsAgentWords } from './agent-leak-words-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000

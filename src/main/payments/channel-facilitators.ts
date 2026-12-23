@@ -11,7 +11,7 @@ import { isTestAsset } from '../../payments/facilitators/transfer.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import type { Facilitator, LegKey } from '../../payments/facilitator.js'
 import type { EthFees } from '../../payments/fees.js'
-import type { SupportedAsset } from '../../payments/types.js'
+import type { PayeeJudge, SupportedAsset } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { createChannelFacilitator, createChannelMemory, declaredLegsOf, legKey, readNextStep, stepsKey } from './facilitator-channel.js'
@@ -32,6 +32,8 @@ export interface ChannelFacilitatorsDeps {
   readonly ethereumFees?: (origin: string, signal: AbortSignal | undefined) => Promise<EthFees | null>
   /** The same for a Bitcoin deposit, in satoshis per virtual byte. */
   readonly bitcoinFeeRate?: (origin: string, signal: AbortSignal | undefined) => Promise<number | null>
+  /** Who says, for the site at `origin`, whether the payee of a transfer can be paid. */
+  readonly payee?: (origin: string) => PayeeJudge
   /** Whether the person has test networks on. Left out, off: a route of a test network's asset is not offered. */
   readonly testNetworks?: () => boolean
   /** Makes the key of one leg for the paying site. Left out, a leg that asks for one is not offered. */
@@ -99,6 +101,7 @@ export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): Chann
         offers,
         strike: (reason) => { deps.strike(principal, reason) },
         ...(deps.bitcoinFeeRate === undefined ? {} : { bitcoinFeeRate: async (signal: AbortSignal | undefined) => await deps.bitcoinFeeRate?.(origin, signal) ?? null }),
+        ...(deps.payee === undefined ? {} : { payee: deps.payee(origin) }),
         ...(deps.takeLegKey === undefined ? {} : { takeKey: async (signal: AbortSignal) => await (deps.takeLegKey as NonNullable<ChannelFacilitatorsDeps['takeLegKey']>)(origin, signal) }),
         ...(deps.ethereumFees === undefined ? {} : { ethereumFees: async (signal: AbortSignal | undefined) => await deps.ethereumFees?.(origin, signal) ?? null })
       })

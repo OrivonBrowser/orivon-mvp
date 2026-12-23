@@ -1,5 +1,5 @@
 // What the page of an installed Crypto answers when it speaks `CRYPTO_RULES_0_2`: here the build's own Crypto behind the wire (JSON text for
-// plain data), so a test has an honest Crypto to run the proxy against, and `tweak` turns one answer into what a hostile one would give. `read` is
+// plain data), so a test has an honest Crypto to run the client against, and `tweak` turns one answer into what a hostile one would give. `read` is
 // what the Crypto says of a request, since the build's own Cryptos keep no reading of theirs.
 import type { CoreCrypto, CryptoFacts, CryptoOperation } from '../../../wallet/crypto.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
