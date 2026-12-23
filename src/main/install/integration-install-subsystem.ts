@@ -147,7 +147,6 @@ export const integrationInstallSubsystem: Subsystem = {
       invokeFor: testBuildInvokeFor(standards.view),
       // A protocol row for a scheme Orivon defines (web3) is held to the vectors of that scheme's file, as it is to its module's.
       extraConformance: schemeConformance,
-      // The contracts a name resolver declares are read through the person's own node, and only a proven answer counts.
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedProvidersOf(ctx, standards, hostedWiring).hub, storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told the integration level of the content a node runs from before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
