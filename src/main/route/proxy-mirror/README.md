@@ -144,12 +144,12 @@ later, so the delay a person sees is the mirror's own two-second question.
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` (`ProxyEnable`, `ProxyServer`, `ProxyOverride`, `AutoConfigURL`,
 `AutoDetect`) are what most tools write; the `DefaultConnectionSettings` blob under its `Connections` key (flags 1 direct, 2 proxy, 4 script,
 8 detect, then the three strings) is what Internet Options writes beside them. The values are the manual proxy's when `ProxyEnable` is on (with
-no `ProxyServer` that is no proxy), or off beside a `ProxyServer` (no proxy, whatever the blob holds); without a `ProxyEnable` value, or with
-one that is off and no `ProxyServer`, the blob is, and a `ProxyServer` value alone is ignored. A script comes from the `AutoConfigURL` value or
+no `ProxyServer` that is no proxy), or off beside a `ProxyServer` or an `AutoDetect` value of 0 (no proxy, whatever the blob holds); else the
+blob is (`tests/read-windows.test.ts` holds each form). A script comes from the `AutoConfigURL` value or
 from a blob with flag 4 and an address, and wins over a
 manual proxy in both forms; a blob address under flag 1 is not used. A running session follows a change of either form at its next question.
 Detection is reported from the `AutoDetect` value or the blob's flag 8, which of them Windows honours was not measured (the runners have no
-detection server); beside a manual proxy it changes nothing here, since the manual part is copied and the canary check judges it. `ProxyServer`
+detection server); beside a manual proxy it is marked on it (`detect`), for where no copy agrees (DESIGN.md). `ProxyServer`
 and `ProxyOverride` pass as written, because `setProxy` reads them with the parser that reads them in `system` mode, and the override list is
 split at the separators Chromium's Windows reader splits it at (`;`, `,` and white space), so no entry holds one. The machine policy that
 makes the settings per machine (`ProxySettingsPerUser` 0) is `unsupported`; a blob cut short or of a layout this reader does not know is

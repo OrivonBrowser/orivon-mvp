@@ -32,7 +32,8 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   so that the names it serves always go direct while every other name gets the script's own answer, and gives the sessions the
   wrapped copy under the same check. Chromium also reads `auto_proxy` when GNOME's or KDE's own settings give it no proxy to use
   (GNOME's manual mode with no server, KDE with no `kioslaverc` or no proxy type); a script there is left to the system, as the next paragraph says. Wherever the settings cannot be read or copied exactly, or the check disagrees, the sessions follow
-  the system and the next paragraph applies; KDE's reversed exceptions are one such case, and so are a script that cannot
+  the system and the next paragraph applies (but a manual proxy the check disagrees with, with no detection beside it, has
+  a name asked of the system, which opens unless a proxy would carry it); KDE's reversed exceptions are one such case, and so are a script that cannot
   be fetched (not at an `http:` or `https:` address, over a megabyte, not answering) and one that answers differently at every
   question, by the clock or at random. A name written with a dot at the end (`name.eth.`) is not found behind a copied proxy or script,
   and is refused behind any other. Where a script left to the system, automatic detection that finds one, or settings Orivon could not read or carry
