@@ -15,7 +15,7 @@ export const MAX_HOP_LIMIT = 255
 
 /**
  * The limit the system gives a packet, which `setTTL` cannot ask to have back.
- * Read once per family: Linux says in `/proc`, Windows sends 128 and macOS 64
+ * Read once per socket: Linux says in `/proc`, Windows sends 128 and macOS 64
  * unless an administrator changed it. An IPv6 limit a router advertised for
  * one link is not seen, so a socket that has sent a packet with its own limit
  * sends the system's from then on.
@@ -50,6 +50,8 @@ export function createHopLimitedSend (
   const waiting: Job[] = []
   let running = 0
   let aloneRunning = false
+  // Asked for once: a page sets the pace of limited datagrams, and on Linux asking reads a file.
+  let restored: number | undefined
 
   function pump (): void {
     while (!aloneRunning) {
@@ -77,7 +79,8 @@ export function createHopLimitedSend (
       return await send(datagram)
     } finally {
       try {
-        socket.setTTL(usual())
+        restored ??= usual()
+        socket.setTTL(restored)
       } catch {
         // Only a closed socket refuses, and it sends nothing further.
       }

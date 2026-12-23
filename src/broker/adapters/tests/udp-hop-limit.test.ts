@@ -55,6 +55,13 @@ describe('createHopLimitedSend', () => {
     expect(await Promise.all(all)).toEqual(Array.from({ length: 5 }, () => ({ sent: true })))
   })
 
+  it('asks for the usual limit once for the socket, however many limited datagrams it sends', async () => {
+    let asked = 0
+    const send = createHopLimitedSend({ setTTL: (value) => value }, 'ipv4', async () => ({ sent: true }), () => { asked += 1; return 64 })
+    await Promise.all([send(datagram('a', 3)), send(datagram('b', 4)), send(datagram('c', 5))])
+    expect(asked).toBe(1)
+  })
+
   it('refuses a limit outside 1 to 255 without sending, and one the socket refuses', async () => {
     const socket = fake()
     for (const ttl of [0, 256, -1, 1.5, Number.NaN, '4' as unknown as number]) {
