@@ -119,9 +119,11 @@ function signedInputs (answer: { result: unknown }): boolean[] {
 it('[app:bitcoin-provider-get-addresses-asks-to-connect] the connect question names the payment and the ordinals address, and a connected site is answered both, its balance, and nothing after it disconnects', async () => {
   const fresh = await dapp()
   const said = await connect(fresh)
-  expect(said.facts.filter((fact) => fact.includes(' address: ')).map((fact) => fact.slice(0, fact.indexOf(':')))).toEqual(['Payment address', 'Ordinals address'])
-  expect(said.facts.join(' ')).toContain(`${PAYMENT.slice(0, 8)}…${PAYMENT.slice(-6)}`)
-  expect(said.facts.join(' ')).toContain(`${ORDINALS.slice(0, 8)}…${ORDINALS.slice(-6)}`)
+  // The browser names the address it gives the site; the one the door adds beside it is under the name of the Crypto that added it.
+  const addresses = said.facts.filter((fact) => /[Aa]ddress: /.test(fact))
+  expect(addresses.map((fact) => fact.slice(0, fact.indexOf(':')))).toEqual(['Address', 'Orivon Bitcoin (as it names itself) adds Ordinals address'])
+  expect(addresses[0]).toContain(`${PAYMENT.slice(0, 8)}…${PAYMENT.slice(-6)}`)
+  expect(addresses[1]).toContain(`${ORDINALS.slice(0, 8)}…${ORDINALS.slice(-6)}`)
   expect(await request(fresh, 'getAddresses', { purposes: ['ordinals'] })).toMatchObject({ ok: true, result: { addresses: [ADDRESSES[1]] } })
   expect(await request(fresh, 'getAccounts', BOTH)).toEqual({ ok: true, result: ADDRESSES })
   expect(await request(fresh, 'wallet_connect')).toMatchObject({ ok: true, result: { id: PAYMENT, addresses: ADDRESSES, walletType: 'software' } })

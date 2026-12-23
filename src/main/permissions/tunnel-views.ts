@@ -1,13 +1,13 @@
-// The tunnels a page draws, one `TunnelView` each: the person's SOCKS5 address and every installed tunnel
-// that is on, then each tunnel something chose that is not among them, as off or missing. Read from the routes, the registry and
-// the tunnel health; nothing here changes them.
+// The tunnels a page draws, one `TunnelView` each: every tunnel that is on (the person's SOCKS5 address among them) in the person's
+// order, then each tunnel something chose that is not among them, as off or missing. Read from the routes, the registry and the
+// tunnel health; nothing here changes them.
 
 import type { Principal } from '../../broker/policy/principal.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entriesOf, BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-render.js'
-import { installedTunnelsOn } from '../integrations/builtins/tunnels.js'
+import { SOCKS5_ID } from '../integrations/builtins/tunnels.js'
 import type { SubsystemContext } from '../registry.js'
 import { integrationOf } from '../route/integration-identity.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -29,6 +29,8 @@ export interface TunnelViewSources {
   readonly conditionOf?: (principal: Principal) => HostedCondition | undefined
   /** The one tunnel a window is held to: no other installed one is offered beside it. */
   readonly held?: TunnelKind
+  /** The name of the package whose page the tunnel of `row` opens, if it has one. */
+  readonly pageOf?: (row: IntegrationEntry) => string | undefined
 }
 
 export const PROXY_NAME = 'Your proxy'
@@ -47,13 +49,15 @@ function proxyView (routes: TunnelViewSources['routes']): TunnelView {
   return { key: SOCKS5_KEY, name: PROXY_NAME, connections: 0, ...(set ? { state: 'idle' } : { state: 'no-address', reason: PROXY_UNSET_REASON }) }
 }
 
-function installedView (row: IntegrationEntry & { readonly principal: Principal }, conditionOf: TunnelViewSources['conditionOf']): TunnelView {
-  const condition = conditionOf?.(row.principal)
+function installedView (row: IntegrationEntry & { readonly principal: Principal }, sources: TunnelViewSources): TunnelView {
+  const condition = sources.conditionOf?.(row.principal)
   const site = integrationOf(row.principal)
+  const page = sources.pageOf?.(row)
   return {
     key: tunnelKeyOf(row.principal),
     name: row.name,
     ...(site === undefined ? {} : { from: formatOriginForDisplay(site.origin) }),
+    ...(page === undefined ? {} : { page }),
     ...(condition?.status === 'failing' ? { state: 'failing', reason: condition.reason } : { state: 'idle' }),
     connections: 0
   }
@@ -63,6 +67,7 @@ const withPrincipal = (row: IntegrationEntry): row is IntegrationEntry & { reado
 
 /** A tunnel `key` that is not offered: switched off while the registry still has it, else missing. */
 function absentView (key: TunnelKind, entries: readonly IntegrationEntry[]): TunnelView {
+  if (key === SOCKS5_KEY) return { key, name: PROXY_NAME, state: 'off', reason: goneReason(PROXY_NAME), connections: 0 }
   const row = entriesOf(entries, 'tunnel', BROWSER_SCOPE).find((each) => !each.builtIn && withPrincipal(each) && tunnelKeyOf(each.principal) === key)
   if (row !== undefined && withPrincipal(row)) {
     const site = integrationOf(row.principal)
@@ -76,8 +81,16 @@ function absentView (key: TunnelKind, entries: readonly IntegrationEntry[]): Tun
 export function tunnelViews (sources: TunnelViewSources, chosen: ReadonlyArray<TunnelKind | 'direct' | null | undefined> = []): readonly TunnelView[] {
   const entries = sources.entries?.() ?? []
   const { held } = sources
-  const installed = installedTunnelsOn(entries).filter(withPrincipal).map((row) => installedView(row, sources.conditionOf)).filter((view) => held === undefined || view.key === held)
-  const views = [proxyView(sources.routes), ...installed]
+  const rows = entriesOf(entries, 'tunnel', BROWSER_SCOPE)
+  const views = rows.flatMap((row): TunnelView[] => {
+    if (row.state !== 'on') return []
+    if (row.builtIn) return row.id === SOCKS5_ID ? [proxyView(sources.routes)] : []
+    if (!withPrincipal(row)) return []
+    const view = installedView(row, sources)
+    return held === undefined || view.key === held ? [view] : []
+  })
+  // With no registry, or none that lists the address yet, it is there all the same.
+  if (!rows.some((row) => row.id === SOCKS5_ID)) views.unshift(proxyView(sources.routes))
   for (const view of views) seen.set(view.key, view.name)
   for (const key of chosen) {
     if (key === null || key === undefined || key === 'direct' || views.some((view) => view.key === key)) continue

@@ -291,3 +291,10 @@ describe('the Test of a tunnel', () => {
   })
 
 })
+
+describe('the link to a tunnel\'s page', () => {
+  it('is there for a tunnel that has one, and for no other', () => {
+    const model = tunnelListModel(withTunnel({ tunnels: [{ ...VIEWS[0]!, page: 'com.example.nym' }, VIEWS[1]!] }), noView)
+    expect(model.rows.map((one) => one.openable)).toEqual([true, false])
+  })
+})

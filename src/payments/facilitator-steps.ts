@@ -10,7 +10,7 @@ import { decodeApprove, isTokenContract, MULTICALL3, PERMIT2 } from '../trust/pa
 import { parseAddress, toChecksumAddress } from '../trust/evm-address.js'
 import { readDirectAsset } from './assets.js'
 import type { PreparedDeposit } from './facilitator.js'
-import { MAX_BTC_FEE_RATE } from './fees.js'
+import { MAX_QUOTED_FEE_RATE } from './fees.js'
 import type { AssetRef } from './types.js'
 import { MAX_UNITS } from './units.js'
 
@@ -235,7 +235,7 @@ export interface DepositBounds {
 
 export type DepositRead = { readonly ok: true, readonly deposit: PreparedDeposit, readonly waits: boolean } | { readonly ok: false, readonly reason: DepositRefusal }
 
-const rateOk = (rate: unknown): rate is number => typeof rate === 'number' && Number.isInteger(rate) && rate >= 1 && rate <= MAX_BTC_FEE_RATE
+const rateOk = (rate: unknown): rate is number => typeof rate === 'number' && Number.isInteger(rate) && rate >= 1 && rate <= MAX_QUOTED_FEE_RATE
 
 /**
  * The steps of a leg paid by sending Bitcoin: one deposit of exactly what the leg takes in, then at most one wait. Whether the address is one of

@@ -48,6 +48,7 @@ const EMPTY_INFO: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedNam
 
 function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoController {
   return {
+    tunnelPageOf: vi.fn(() => undefined),
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
     addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
     integrationPathFor: vi.fn((origin: string, id: string) => `/integrations/entry/${encodeURIComponent(`${origin}#${id}`)}`),

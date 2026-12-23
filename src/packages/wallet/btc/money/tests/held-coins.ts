@@ -5,7 +5,7 @@ import { mostOf } from '../../../../../main/payments/holdings.js'
 import { createCryptoMoney } from '../../../../../main/wallet/crypto-money.js'
 import type { CryptoMoney } from '../../../../../main/wallet/crypto-money.js'
 import { BITCOIN_ASSET } from '../../../../../payments/assets.js'
-import type { Holding, Reach } from '../../../../../payments/types.js'
+import type { Holding, NetworkCost, Reach } from '../../../../../payments/types.js'
 import { BTC_REQUIRES } from '../../../../../wallet/btc/btc-code.js'
 import { BIP84, BIP86, ownAddress } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
 import { createBtcMoney } from '../index.js'
@@ -27,9 +27,15 @@ export function btcMoneyOver (read: (fn: string, args: readonly unknown[]) => Pr
 export const heldCoins = (sats: readonly number[], kind: 'p2wpkh' | 'p2tr' = 'p2wpkh'): Holding =>
   ({ asset: BITCOIN_ASSET, balance: BigInt(sats.reduce((sum, one) => sum + one, 0)), sources: [{ path: JSON.stringify(sats), address: ADDRESS[kind] }] })
 
-/** What `composeRoutes` asks of the coin of such a holding. The node's own rate is low, so a payment is priced at the rate it is asked at. */
-export async function mostHeld (asked: Reach): Promise<bigint | undefined> {
+/** What `composeRoutes` asks of the coin of such a holding, while the node's own rate is `fast`. */
+export const mostHeldAt = (fast: number) => async (asked: Reach): Promise<bigint | undefined> => {
   const sats = JSON.parse(asked.sources[0]?.path ?? '[]') as number[]
   const coins = sats.map((value, at) => ({ txid: String(at + 1).padStart(64, '0'), index: 0, sats: value, height: 1 }))
-  return await mostOf(btcMoneyOver(async (fn) => await Promise.resolve(fn === 'estimateFees' ? { fast: 1 } : coins)), asked)
+  return await mostOf(btcMoneyOver(async (fn) => await Promise.resolve(fn === 'estimateFees' ? { fast } : coins)), asked)
 }
+
+/** The same while the node's own rate is low, so that a payment is priced at the rate its facilitator asks. */
+export const mostHeld = mostHeldAt(1)
+
+/** What a leg states of its network fee when its facilitator asks `feeRate` for it, a whole satoshi per virtual byte, of the 200 a payment is allowed for. */
+export const coinsAt = (feeRate: number): NetworkCost => ({ kind: 'coins', amount: BigInt(feeRate) * 200n, feeRate })

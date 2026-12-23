@@ -157,7 +157,7 @@ function resetViewBackground (view: WebContentsView): void {
 
 /** Each of a dozen subsystems watches a tab's `did-navigate` once, which is past Node's limit of ten and would print
  * a leak warning for every tab. A ceiling just above that count, not unlimited, so a listener added per navigation or per move still warns. */
-const TAB_LISTENER_ROOM = 24
+const TAB_LISTENER_ROOM = 26
 
 /** Every event a tab's WebContentsView needs wired -- shared by createTab(),
  * repartitionView() and an adopted popup (Rule 3): each gets EXACTLY the

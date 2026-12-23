@@ -16,6 +16,7 @@ import { spendingPlaces } from '../wallet/paying-source.js'
 import type { PayingSource, SpendingPlaces } from '../wallet/paying-source.js'
 import type { WalletService } from '../wallet/wallet-service.js'
 import type { EthPort } from './executors/ports.js'
+import { depositMove } from './network-cost.js'
 
 /** What the address a payment is paid from holds, by symbol: `ETH` and each pinned token it could be read for. A symbol that could not be read is absent, never zero. */
 export type PayingBalances = Readonly<Record<string, bigint>>
@@ -44,27 +45,38 @@ export interface HoldingsDeps {
   readonly log?: (message: string) => void
 }
 
+/** What `sources` hold of `asset` that a payment can spend, as the Crypto of the coin counts it now; undefined when it cannot be read, never zero. */
+export async function unitsAt (money: Pick<CryptoMoney, 'holdings'>, sources: readonly HeldAt[], asset: string, signal: AbortSignal): Promise<bigint | undefined> {
+  const answer = await untilAborted(money.holdings(sources, [asset]), signal).catch((): undefined => undefined)
+  const held = answer?.ok === true ? answer.value.holdings.find((holding) => holding.asset === asset) : undefined
+  return held === undefined ? undefined : held.spendable ?? held.units
+}
+
+/** What reading the paying address of a coin with chains takes: the chain the wallet's reads of it answer on, the coin's Crypto and where the wallet pays the coin from. */
+export interface PayingReads extends Pick<SpendableReads, 'source'> {
+  readonly chainId: EthPort['chainId']
+  readonly money: (code: string, signal: AbortSignal) => Pick<CryptoMoney, 'holdings'> | undefined
+}
+
 /**
- * What the address `eth` pays from holds on `network`, by the reads an executor makes at its turn: its Ether and each pinned token, in one burst. Undefined when the
- * wallet's Ethereum reads answer on another chain, since a balance read then would be that chain's, and a payment on `network` would be refused for it at Pay.
- * A symbol whose read failed is absent.
+ * What the address the wallet pays from holds on `network`, by the reads an executor makes at its turn: its Ether and each pinned token, side by side and each by itself. Undefined when the
+ * wallet's reads answer on another chain, since a payment on `network` would be refused for it at Pay. A symbol whose read failed is absent.
  */
-export async function payingBalancesOf (eth: Pick<EthPort, 'chainId' | 'address' | 'balance' | 'tokenBalance'>, origin: string, network: EthereumNetwork, signal: AbortSignal, log: (message: string) => void = warn): Promise<PayingBalances | undefined> {
+export async function payingBalancesOf (reads: PayingReads, network: EthereumNetwork, signal: AbortSignal, log: (message: string) => void = warn): Promise<PayingBalances | undefined> {
   const { chainId } = ETHEREUM_NETWORKS[network]
-  if (await eth.chainId(signal) !== chainId) {
+  if (await reads.chainId(signal) !== chainId) {
     log(`[payments] the holdings on ${network} were not read: the wallet's Ethereum reads answer on another chain`)
     return undefined
   }
-  const address = await eth.address({ origin, background: true }, signal)
-  const found: Record<string, bigint> = {}
-  let unread = 0
-  const keep = (symbol: string) => (units: bigint): void => { found[symbol] = units }
-  const missed = (): void => { unread += 1 }
-  await Promise.all([
-    eth.balance(address, signal).then(keep(NATIVE_SYMBOL), missed),
-    ...pinnedTokensOf(chainId).map(async (token) => { await eth.tokenBalance(token.contract, address, signal).then(keep(token.symbol), missed) })
-  ])
-  if (unread > 0) log(`[payments] some balances of the paying address on ${network} could not be read`)
+  const symbols = [NATIVE_SYMBOL, ...pinnedTokensOf(chainId).map((token) => token.symbol)]
+  const assets = symbols.map((symbol) => ethereumAsset(network, symbol))
+  const [{ code }] = assets as [AssetRef]
+  const money = reads.money(code, signal)
+  if (money === undefined) return undefined
+  const source = await reads.source(code, signal)
+  const units = await Promise.all(assets.map(async ({ asset }) => await unitsAt(money, [source], asset, signal)))
+  const found = Object.fromEntries(symbols.flatMap((symbol, at) => units[at] === undefined ? [] : [[symbol, units[at]]]))
+  if (units.includes(undefined)) log(`[payments] some balances of the paying address on ${network} could not be read`)
   return found
 }
 
@@ -76,9 +88,8 @@ const warn = (message: string): void => { console.warn(message) }
  */
 export async function spendableAt (money: Pick<CryptoMoney, 'holdings'>, places: SpendingPlaces, asset: string, signal: AbortSignal): Promise<Spendable | undefined> {
   const read = async (sources: readonly HeldAt[]): Promise<Spendable | undefined> => {
-    const answer = await untilAborted(money.holdings(sources, [asset]), signal).catch((): undefined => undefined)
-    const held = answer?.ok === true ? answer.value.holdings.find((holding) => holding.asset === asset) : undefined
-    return held === undefined ? undefined : { units: held.spendable ?? held.units, sources }
+    const units = await unitsAt(money, sources, asset, signal)
+    return units === undefined ? undefined : { units, sources }
   }
   const [every, paying] = await Promise.all([read(places.every), places.every.length === places.paying.length ? undefined : read(places.paying)])
   return every ?? paying
@@ -102,12 +113,11 @@ export async function readSpendable (reads: SpendableReads, { code, asset }: Ass
 
 /**
  * The most units one payment can carry, as `money` answers `asked`, or undefined when it answers none. A payment made after others is priced at the margin a later leg is reserved at, which the Crypto
- * puts on the rate it reads. The memo is told by its size: a text of that many bytes stands for it.
+ * puts on the rate it reads.
  */
 export async function mostOf (money: Pick<CryptoMoney, 'cost'>, asked: Reach): Promise<bigint | undefined> {
-  const { asset, sources, rate, memoBytes, arriving } = asked
-  const move = { kind: 'deposit', amount: '1', feeRate: String(rate), ...(memoBytes === undefined ? {} : { memo: 'x'.repeat(memoBytes) }) } as const
-  const answer = await money.cost([move], sources, arriving === undefined ? undefined : { arriving, margin: Number(LATER_LEG_FEE_MARGIN_PERCENT) })
+  const { asset, sources, arriving } = asked
+  const answer = await money.cost([depositMove(asked)], sources, arriving === undefined ? undefined : { arriving, margin: Number(LATER_LEG_FEE_MARGIN_PERCENT) })
   if (!answer.ok || !answer.value.ok) {
     console.warn(`[payments] what a payment of ${asset.code} can carry was not answered`)
     return undefined

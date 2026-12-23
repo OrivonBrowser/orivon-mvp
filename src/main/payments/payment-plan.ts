@@ -21,6 +21,8 @@ export interface PlanServices {
   readonly holdings: (origin: string) => Promise<readonly Holding[]>
   /** The most units one payment can carry from where the person's money lies (`PaymentsServices.most`). */
   readonly most?: (origin: string, asked: Reach, signal?: AbortSignal) => Promise<bigint | undefined>
+  /** The most the network may charge a transfer of an asset to an address (`PaymentsServices.transferCost`). */
+  readonly transferCost?: (origin: string, asset: AssetRef, to: string, signal?: AbortSignal) => Promise<bigint | undefined>
   readonly rules: () => PaymentRulesSource
   readonly scores: Pick<LegScores, 'rate'>
   readonly now: () => number
@@ -57,7 +59,8 @@ function outlasts (route: Route, asset: AssetRef, until: number, now: number): b
 
 /**
  * The routes that can be paid from what the person holds, network fee included, every leg rated. Throws when the planner could not run; the caller shows no route.
- * Nothing about the payment goes to a node but, with `payeeOf`, whether the payee holds code, which the network fee of a transfer of Ether to it depends on.
+ * Nothing about the payment goes to a node but, with `payeeOf`, whether the payee holds code, which the network fee of a transfer of Ether to it depends on: it is asked of a node, and of the
+ * coin's Crypto when the payee may be a contract.
  */
 export async function planRoutes (services: PlanServices, origin: string, ask: PaymentAsk, signal: AbortSignal, payeeOf?: PayeeOf): Promise<PlannedRoutes> {
   const holdings = await services.holdings(origin)
@@ -76,6 +79,10 @@ export async function planRoutes (services: PlanServices, origin: string, ask: P
         const payee = payeeOf(asset)
         const direct = readDirectAsset(asset)
         return payee === undefined || direct === undefined || direct.kind === 'bitcoin' ? null : await services.codeAt(origin, payee, direct.network, stop ?? signal)
+      },
+      payeeCost: async (asset: AssetRef, stop?: AbortSignal) => {
+        const payee = payeeOf(asset)
+        return payee === undefined ? undefined : await services.transferCost?.(origin, asset, payee, stop ?? signal)
       }
     })
   })

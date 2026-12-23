@@ -28,6 +28,7 @@ import { createChannelFacilitator, createChannelMemory, legKey, stepsKey } from 
 import type { ChannelCall } from '../../../main/payments/facilitator-channel.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
 import { checkQuotedLeg } from '../../../payments/check-quote.js'
+import { pricesOver } from '../../../main/payments/tests/prices.js'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { LegRequest } from '../../../payments/types.js'
 import { depositLog, transferOutLog } from '../../../wallet/eth/thorchain-calls.js'
@@ -109,7 +110,7 @@ function swapOver (node: ThornodeQuorum) {
   const call: ChannelCall = async (fn, args) => await (row[fn] as (...given: unknown[]) => Promise<unknown>)(context, ...args)
   const entry: IntegrationEntry = { id: SWAP_ROW_ID, type: 'payment', key: 'payment', builtIn: false, name: 'THORChain', origin: THORCHAIN_ORIGIN, scope: 'browser', state: 'on', order: 0, installedAt: 0, declaration: SWAP_DECLARATION }
   const memory = createChannelMemory(Date.now)
-  const facilitator: Facilitator = createChannelFacilitator({ entry: () => entry, call, memory, now: Date.now, strike: (reason) => { throw new Error(`struck: ${reason}`) }, ethereumFees: async () => await eth.port.fees(signal) })
+  const facilitator: Facilitator = createChannelFacilitator({ entry: () => entry, call, memory, now: Date.now, strike: (reason) => { throw new Error(`struck: ${reason}`) }, price: pricesOver({ ethereumFees: async () => await eth.port.fees(signal) })('https://shop.eth') })
   const signs = { count: 0 }
   const ports: PaymentPorts = {
     eth: eth.port,

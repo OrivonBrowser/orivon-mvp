@@ -115,13 +115,8 @@ describe('the path of a group with one row chosen', () => {
     expect(chosen('protocol', 'web3', [row('a', 0, 'protocol', 'web3')])).toEqual(['cause: You open a web3:// address', 'first: A', 'answer: it serves the pages'])
   })
 
-  it('reads a tunnel for one site', () => {
-    expect(chosen('tunnel', 'https://site.example', [row('a', 0, 'tunnel', 'https://site.example')])).toEqual(['cause: You open site.example', 'first: A', 'answer: your traffic goes through it'])
-  })
-
   it('says nothing answers when no row is on, with the words of the type', () => {
     expect(chosen('crypto', 'BTC_0_1', [row('a', 0, 'crypto', 'BTC_0_1', { state: 'idle' })])).toEqual(['cause: A site asks for BTC_0_1', `miss: ${NO_ANSWER_WORDS}`])
-    expect(chosen('tunnel', 'https://site.example', [row('a', 0, 'tunnel', 'https://site.example', { state: 'idle' })])).toEqual(['cause: You open site.example', 'miss: no tunnel is on'])
   })
 
   it('says the AI agents are off when the switch is off, though an agent is chosen', () => {

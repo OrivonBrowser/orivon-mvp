@@ -86,6 +86,8 @@ export interface TunnelCallbacks {
   readonly onCancel: () => void
   /** A link to Settings > Tunnels; `everywhere` lands on the browser-wide switch. */
   readonly onOpenSettings: (everywhere: boolean) => void
+  /** "Open" was pressed on the row of this tunnel. */
+  readonly onOpenPage: (kind: SiteTunnelKind) => void
   /** A panel was chosen. */
   readonly onPanel: (panel: Panel) => void
   /** The nodes switch was moved: `next` is its position. */
@@ -245,6 +247,12 @@ function renderRow (row: TunnelRowModel, scope: string, callbacks: TunnelCallbac
     text.append(from)
   }
   text.append(state)
+  if (row.openable) {
+    const open = link(`tunnel-open-${row.kind.id}`, 'Open', () => { callbacks.onOpenPage(row.kind.id) })
+    open.classList.add('tunnel-open')
+    open.setAttribute('aria-label', `Open ${row.kind.name}`)
+    text.append(open)
+  }
   const control = createSwitch(row.on, row.disabled, (next) => { callbacks.onToggle(row.kind.id, next) })
   control.id = `tunnel-switch-${row.kind.id}`
   control.setAttribute('aria-label', `Use ${row.kind.who} for ${scope}`)

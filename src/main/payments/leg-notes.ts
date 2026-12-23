@@ -1,4 +1,4 @@
-// The members of a stored leg that carry what a payment needs after its signature: the facilitator's note, the leg's key, the deposit's
+// The members of a stored leg that carry what a payment needs after its signature: the coins it spends, the facilitator's note, the leg's key, the deposit's
 // terms and a later step. Each is read against the shape that is written, and a member of any other shape makes the record unreadable,
 // so that it is kept as it is and never acted on without it.
 
@@ -14,6 +14,9 @@ const ADDRESS = /^[A-Za-z0-9._:-]{1,128}$/
 const PATH = /^m(?:\/\d{1,10}'?){1,6}$/
 const HEX = /^(?:[0-9a-f]{2}){1,200000}$/
 const TXID = /^[0-9a-f]{64}$/
+/** The name a Crypto gives a coin a transaction spends, and the most of them one spends. */
+const COIN = /^[\x21-\x7e]{1,256}$/
+const MAX_COINS = 256
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 const natural = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max
@@ -44,11 +47,12 @@ export function readPreparedNotes (value: Json): Pick<PreparedLeg, 'deposit' | '
   return { ...(deposit === undefined ? {} : { deposit }), ...(keep === undefined ? {} : { keep }), ...(key === undefined ? {} : { key }) }
 }
 
-export type HeldNotes = Pick<LegState, 'keep' | 'key' | 'sendBy' | 'depositMined' | 'words' | 'payTo' | 'step'>
+export type HeldNotes = Pick<LegState, 'spends' | 'keep' | 'key' | 'sendBy' | 'depositMined' | 'words' | 'payTo' | 'step'>
 
 /** The same for the executor's state. */
 export function readHeldNotes (value: Json): HeldNotes | undefined {
-  const { keep, sendBy, depositMined, words, payTo, step } = value
+  const { spends, keep, sendBy, depositMined, words, payTo, step } = value
+  if (spends !== undefined && !(Array.isArray(spends) && spends.length > 0 && spends.length <= MAX_COINS && spends.every((coin) => matches(coin, COIN)))) return undefined
   const key = value['key'] === undefined ? undefined : readKey(value['key'])
   if ((value['key'] !== undefined && key === undefined) || (keep !== undefined && !matches(keep, KEEP))) return undefined
   if ((sendBy !== undefined && !natural(sendBy)) || (words !== undefined && !text(words, 160))) return undefined
@@ -59,6 +63,7 @@ export function readHeldNotes (value: Json): HeldNotes | undefined {
   const to = payTo as HeldNotes['payTo']
   const later = step as HeldNotes['step']
   return {
+    ...(spends === undefined ? {} : { spends: [...spends as string[]] }),
     ...(keep === undefined ? {} : { keep }),
     ...(key === undefined ? {} : { key }),
     ...(sendBy === undefined ? {} : { sendBy }),

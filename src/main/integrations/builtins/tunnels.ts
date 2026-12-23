@@ -1,9 +1,8 @@
 // The one tunnel Orivon provides itself, the person's own address, and which row the default tunnel is. Every tunnel row that is on can be picked. The default
-// tunnel is `network.route.kind`, a tunnel's key: Settings, under Tunnels, and Make default on a row of Integrations (`../default-tunnel.ts`) both
-// write it through the settings store.
+// tunnel is `network.route.kind`, a tunnel's key, which Settings (under Tunnels) and the tunnel button's Browser-wide panel write.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, entriesOf, findEntry } from '../../../integrations/registry-model.js'
-import type { EntryState, IntegrationEntry } from '../../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { SOCKS5_KEY, tunnelKeyOf } from '../../route/tunnel-keys.js'
 import { ORIVON_MARK } from './marks.js'
 
@@ -25,10 +24,4 @@ export function installedTunnelsOn (entries: readonly IntegrationEntry[]): reado
 export function defaultTunnelRow (entries: readonly IntegrationEntry[], kind: unknown): IntegrationEntry | undefined {
   if (kind === SOCKS5_KEY) return findEntry(entries, { id: SOCKS5_ID, key: BROWSER_SCOPE })
   return installedTunnelsOn(entries).find((row) => row.principal !== undefined && tunnelKeyOf(row.principal) === kind)
-}
-
-/** The state the Integrations page shows a row of the whole browser's tunnels, so its Default stands on the row the setting names: that row reads on, every other one that is not off reads idle. */
-export function shownTunnelState (entry: IntegrationEntry, defaultId: string | undefined): EntryState {
-  if (defaultId === undefined || entry.type !== 'tunnel' || entry.key !== BROWSER_SCOPE || entry.state === 'off') return entry.state
-  return entry.id === defaultId ? 'on' : 'idle'
 }

@@ -6,8 +6,7 @@ import { readQuotedLeg } from '../../../../payments/facilitator-wire.js'
 import { readRouterDeposit } from '../router.js'
 import { decodeApprove } from '../calls.js'
 import { readKeep } from '../keep.js'
-import { APPROVAL_GAS, DEPOSIT_GAS_LIMIT, TOKEN_DEPOSIT_GAS } from '../../../../payments/fees.js'
-import { MAX_QUOTE_CALLS } from '../swap-row.js'
+import { APPROVAL_GAS, DEPOSIT_GAS_LIMIT, MAX_QUOTE_CALLS, TOKEN_DEPOSIT_GAS } from '../swap-row.js'
 import { NOW, ROUTER, swapRig } from './swap-rig.js'
 
 const BTC = { standard: 'BTC_0_1', asset: 'BTC' }

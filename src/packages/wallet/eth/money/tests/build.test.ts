@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ETH_FEE_PER_GAS } from '../../../../../payments/fees.js'
+import { MAX_ETH_FEE_PER_GAS } from '../fees.js'
 import { encodeTransfer } from '../../../../../wallet/eth/eth-token-calls.js'
 import { decodePlain } from '../../../../../wallet/plain-wire.js'
 import { parseUnsignedTransaction } from '../../../../../wallet/sign-payloads/eth-transaction.js'

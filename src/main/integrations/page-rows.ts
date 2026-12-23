@@ -15,7 +15,6 @@ import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords, listPathWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
-import { defaultTunnelRow, shownTunnelState } from './builtins/tunnels.js'
 import { codeOfStandardId } from './builtins/standards.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import { groupsInOrder } from './group-order.js'
@@ -393,8 +392,7 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   return {
     type,
     key,
-    // The whole browser's tunnels are drawn as one choice, the default tunnel: any number of them is on, and one is the default.
-    kind: type === 'tunnel' && key === BROWSER_SCOPE ? 'exclusive' : kindOf(type, key),
+    kind: kindOf(type, key),
     keepsDefault: DEFAULTED_TYPES.has(type),
     heading: rows[0]?.widget === undefined ? headingFor(type, key, modules) : `Widget on a new tab · ${rows[0].name}`,
     empty: rows.length === 0 && servedBy.length === 0,
@@ -419,11 +417,9 @@ export function pageList (
   modules: readonly ModuleFacts[],
   healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
   turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined,
-  usesSource: UsesSource = { grantOf: () => undefined },
-  tunnelKind?: string
+  usesSource: UsesSource = { grantOf: () => undefined }
 ): PageList {
   const entries = all.filter((entry) => entry.placeholder !== true)
-  const defaultTunnel = tunnelKind === undefined ? undefined : defaultTunnelRow(entries, tunnelKind)?.id
   const seen = new Map<string, { type: IntegrationType, key: string }>()
   for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
   for (const type of INTEGRATION_TYPES) {
@@ -434,10 +430,7 @@ export function pageList (
   const servesScheme = servedBy(claimed)
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
-    // A built-in tunnel is as much in use as the default tunnel says; an installed one is as its own switch left it, so it keeps its own health.
-    // A default that names no row here leaves no row reading as the default.
-    const state = tunnelKind === undefined ? entry.state : shownTunnelState(entry, defaultTunnel ?? '')
-    const health = healthOf(entry.builtIn ? { ...entry, state } : entry)
+    const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
     const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
     const note = entry.note ?? accountKeyWords(entry.declaration) ?? listPathWords(entry, () => usesSource.grantOf(entry))
@@ -464,7 +457,7 @@ export function pageList (
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
       ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
       ...(rowNote === undefined ? {} : { rowNote }),
-      state,
+      state: entry.state,
       order: entry.order,
       isDefault: entry.isDefault === true,
       health: pageHealth(health),

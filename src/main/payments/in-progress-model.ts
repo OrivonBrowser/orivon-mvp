@@ -341,14 +341,14 @@ function legJson (leg: Leg): unknown {
   return { ...leg, network: undefined, contracts: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: feeJson(leg.fee), ...(leg.networkFee === undefined ? {} : { networkFee: feeJson(leg.networkFee) }) }
 }
 
-/** A payment as the file holds it: amounts as decimal text. */
+/** A payment as the file holds it: amounts as decimal text, and no figure of the network's that was read before a signature. */
 function paymentJson (payment: StoredPayment): unknown {
   return {
     ...payment,
     legs: payment.legs.map((stored) => ({
       ...stored,
       leg: legJson(stored.leg),
-      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: feeJson(stored.prepared.fee) } }),
+      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, networkFee: undefined, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: feeJson(stored.prepared.fee) } }),
       ...(stored.held === undefined ? {} : { held: writeNames(stored.held) })
     }))
   }

@@ -20,6 +20,8 @@ export interface InstalledTunnel extends ActiveTunnel {
 export interface ThirdPartyTunnels {
   /** The tunnel integrations that are on. One that was removed, switched off or turned off by Orivon is not among them. Read at each ask. */
   on: () => readonly InstalledTunnel[]
+  /** Whether the person switched their own SOCKS5 address off; it then carries nothing, as an installed tunnel that is off. Read at each ask. */
+  ownOff?: () => boolean
   /** Where the server of `principal` listens now, starting it if need be. Rejects, in words, when the integration cannot carry traffic. */
   endpoint: (principal: string) => Promise<IntegrationTunnelEndpoint>
   /** Called after anything that can change which integrations are on, or whether one can run. Returns the removal. */

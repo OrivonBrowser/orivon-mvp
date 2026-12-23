@@ -41,12 +41,12 @@ describe('the group of each type', () => {
     expect(ofGroup('exclusive')).toEqual(['ai-agent', 'crypto', 'dashboard', 'link-scheme', 'protocol'])
   })
 
-  it('is ordered for network-node, name-resolution, data-gathering and web3-score', () => {
-    expect(ofGroup('ordered')).toEqual(['data-gathering', 'name-resolution', 'network-node', 'web3-score'])
+  it('is ordered for network-node, name-resolution, data-gathering, tunnel and web3-score', () => {
+    expect(ofGroup('ordered')).toEqual(['data-gathering', 'name-resolution', 'network-node', 'tunnel', 'web3-score'])
   })
 
   it('is additive for every other type', () => {
-    expect(ofGroup('additive')).toEqual(['account', 'address-list', 'catalogue', 'extension', 'library', 'payment', 'search', 'standard', 'tunnel'])
+    expect(ofGroup('additive')).toEqual(['account', 'address-list', 'catalogue', 'extension', 'library', 'payment', 'search', 'standard'])
   })
 
   it('names every state a group may use out of the four states, and gives no group a state it cannot have', () => {

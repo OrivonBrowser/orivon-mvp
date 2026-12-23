@@ -155,6 +155,9 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     openTunnelSettings: async (everywhere: boolean): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openTunnelSettings', everywhere } satisfies SiteInfoCommand)
     },
+    openTunnelPage: async (kind: string): Promise<void> => {
+      await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openTunnelPage', kind } satisfies SiteInfoCommand)
+    },
     openExtensions: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openExtensions' } satisfies SiteInfoCommand)
     },

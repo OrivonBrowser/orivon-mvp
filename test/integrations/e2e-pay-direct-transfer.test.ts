@@ -14,7 +14,8 @@ import { bytesToHex as viemHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { BITCOIN_ASSET, ethereumAsset } from '../../src/payments/assets.js'
 import { checkQuotedLeg } from '../../src/payments/check-quote.js'
-import type { LegRequest } from '../../src/payments/types.js'
+import type { LegRequest, PayeeJudge } from '../../src/payments/types.js'
+import { PAYEES } from '../../src/main/payments/tests/payees.js'
 import { confirmedLeg, LegError } from '../../src/main/payments/executors/executor.js'
 import type { ConfirmedLeg, LegState } from '../../src/main/payments/executors/executor.js'
 import { rigSource } from '../../src/main/payments/executors/tests/rig-signer.js'
@@ -149,7 +150,9 @@ const ports: PaymentPorts = {
   }
 }
 
-const facilitator = transferFacilitator({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await ethPorts.fees(signal), bitcoinFeeRate: async () => 2 })
+// The Bitcoin Crypto pays no address of a test network, so the regtest payee is this spec's own to allow; an Ethereum payee is judged as the browser judges it.
+const payee: PayeeJudge = async (asset, address) => asset.code === BITCOIN_ASSET.code ? 'payable' : await PAYEES(asset, address)
+const facilitator = transferFacilitator({ payee, now: NOW, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await ethPorts.fees(signal), bitcoinFeeRate: async () => 2 })
 const executor = (): ReturnType<typeof directExecutor> => directExecutor({ now: NOW, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, source: rigSource(() => ports, secp256k1.getPublicKey(key, true)) })
 
 async function confirm (request: LegRequest, destination: string): Promise<ConfirmedLeg> {

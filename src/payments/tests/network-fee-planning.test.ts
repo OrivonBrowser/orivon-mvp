@@ -3,7 +3,7 @@ import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../assets.j
 import { composeRoutes } from '../compose.js'
 import { transferFacilitator } from '../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { TransferReads } from '../../packages/wallet/transfer/tests/transfer-facilitator.js'
-import { heldCoins, mostHeld } from '../../packages/wallet/btc/money/tests/held-coins.js'
+import { heldCoins, mostHeldAt } from '../../packages/wallet/btc/money/tests/held-coins.js'
 import { fundingOf } from '../network-fee.js'
 import type { AssetRef, Holding, Leg, PaymentAsk } from '../types.js'
 import { BTC, pair, quoted, quoter } from './fixtures.js'
@@ -31,7 +31,7 @@ const bitcoinAsk = (amount: string): PaymentAsk => askOf(BITCOIN_ASSET, amount)
 
 /** The payee is a plain account unless a test says otherwise. */
 async function plan (holdings: readonly Holding[], ask: PaymentAsk, over: Partial<TransferReads> = {}, payeeHasCode: boolean | null = false) {
-  return await composeRoutes({ ask, holdings, quoters: [facilitator(over)], supported: SUPPORTED, now: NOW, payeeHasCode: async () => payeeHasCode, most: mostHeld })
+  return await composeRoutes({ ask, holdings, quoters: [facilitator(over)], supported: SUPPORTED, now: NOW, payeeHasCode: async () => payeeHasCode, payeeCost: async () => 150_000n * MAX_FEE_PER_GAS, most: async (asked) => await mostHeldAt(await over.bitcoinFeeRate?.() ?? 10)(asked) })
 }
 
 const sats = (balance: bigint, coins: readonly number[] = [Number(balance)]): Holding => heldCoins(coins)
@@ -121,7 +121,7 @@ describe('a route is offered only when the holding also covers the network fee',
         quoters: [facilitator()],
         supported: SUPPORTED,
         now: NOW,
-        most: mostHeld
+        most: mostHeldAt(10)
       })
       // The Ether covers its amount and not the gas on top of it; the token's gas comes out of that Ether.
       expect(result.routes.map((route) => route.legs[0]?.from)).toEqual([USDC])
@@ -135,7 +135,7 @@ describe('a route is offered only when the holding also covers the network fee',
         quoters: [facilitator(), quoter('plain', [pair(BTC, BTC)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount })])],
         supported: SUPPORTED,
         now: NOW,
-        most: mostHeld
+        most: mostHeldAt(10)
       })
       expect(result.routes.map((route) => route.legs[0]?.facilitator)).toEqual(['plain'])
       expect(result.feeShort).toEqual([])

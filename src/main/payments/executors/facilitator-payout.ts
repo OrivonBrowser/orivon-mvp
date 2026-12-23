@@ -7,8 +7,7 @@
 import { BITCOIN_CODE } from '../../../payments/assets.js'
 import { settledAt } from '../../../standards/coins/index.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { TRANSFER_TOPIC } from '../../../wallet/eth/eth-token-calls.js'
-import { decodeAddress } from '../../../wallet/btc/btc-address.js'
+import { TRANSFER_TOPIC } from '../../../trust/payment-pins.js'
 import { failed, undelivered } from './executor.js'
 import type { LegState } from './executor.js'
 import type { EthLog, EthPort, EthReceipt, PaymentPorts } from './ports.js'
@@ -73,6 +72,8 @@ export interface StatusAnswer {
 const STATES = ['waiting', 'sent', 'returned', 'failed', 'step'] as const
 const TRANSACTION = /^(?:0x)?[0-9a-f]{64}$/
 const PROOF = /^[0-9a-f]{64}$/
+/** An invoice is kept by its payment hash, which is how a leg that pays one is told from a leg that pays an address: no address of a coin is 64 hexadecimal digits. */
+const PAYMENT_HASH = /^[0-9a-f]{64}$/
 const DELIVERED = /^\d{1,40}$/
 const WORDS = /^[^\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]{1,160}$/
 
@@ -147,7 +148,7 @@ async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, 
 async function sentPayout (ports: PaymentPorts, state: LegState, said: StatusAnswer, ownBlock: number, signal: AbortSignal): Promise<Payout> {
   const { to, amount, kind } = state.expected
   const least = BigInt(amount)
-  if (kind === 'bitcoin' && decodeAddress(to) === null) return said.proof === undefined ? WAITING : { outcome: 'paid', amount: least, preimage: said.proof }
+  if (kind === 'bitcoin' && PAYMENT_HASH.test(to)) return said.proof === undefined ? WAITING : { outcome: 'paid', amount: least, preimage: said.proof }
   const { transaction, delivered } = said
   if (transaction === undefined || delivered === undefined || delivered < least) return WAITING
   if (kind === 'ether') {

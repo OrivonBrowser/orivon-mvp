@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex as viemHex, encodeFunctionData, parseAbi } from 'viem'
 import type { PrivateKeyAccount } from 'viem/accounts'
+import { heldCoins, mostHeld } from '../../src/packages/wallet/btc/money/tests/held-coins.js'
+import { BITCOIN_CODE } from '../../src/payments/assets.js'
 import { composeRoutes } from '../../src/payments/compose.js'
 import { changesOnPrepare } from '../../src/payments/facilitator.js'
 import type { Facilitator } from '../../src/payments/facilitator.js'
@@ -103,7 +105,9 @@ export function ethereumSigner (account: PrivateKeyAccount, asked: EthTransactio
 
 /** The routes the planner composes for `ask` from `holdings`, as the payment sheet asks for them. `payeeHasCode` is the sheet's read of the code at the payee, which a route of several legs to an Ether payee needs. */
 export async function plannedRoutes (ask: PaymentAsk, holdings: readonly Holding[], facilitators: readonly Facilitator[], supported: readonly SupportedAsset[], payeeHasCode?: () => Promise<boolean | null>): Promise<readonly Route[]> {
-  return (await composeRoutes({ ask, holdings, quoters: facilitators, supported, now: Date.now(), ...(payeeHasCode === undefined ? {} : { payeeHasCode }) })).routes
+  // Bitcoin held is one coin, whose Crypto says what a payment of it can carry, as the browser asks it.
+  const held = holdings.map((holding) => holding.asset.code === BITCOIN_CODE && holding.sources === undefined ? heldCoins([Number(holding.balance)]) : holding)
+  return (await composeRoutes({ ask, holdings: held, most: mostHeld, quoters: facilitators, supported, now: Date.now(), ...(payeeHasCode === undefined ? {} : { payeeHasCode }) })).routes
 }
 
 /** The payment of one route as the payment sheet hands it to the runner: each leg's destination, and the first leg prepared for its own. */

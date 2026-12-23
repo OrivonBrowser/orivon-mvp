@@ -1,20 +1,12 @@
 // What the network charges the legs of a route that are paid from the person's holding, and whether the holding covers it. Gas is an amount of the coin of its chain, which the holding covers or does
 // not. A coin whose payment is made of what its addresses hold is asked of its Crypto instead: the most one payment can carry from there (`Reach`), which the planner compares with what the leg takes.
 
-import { btcFeeOf, btcPricedRate, withLaterLegMargin } from './fees.js'
+import { withLaterLegMargin } from './fees.js'
 import type { AssetRef, Holding, Leg, LegFee, NetworkCost, Reach } from './types.js'
 import { assetKey, sameAsset } from './types.js'
 
-/** The bytes of the output that carries a memo of `bytes` bytes: its value, the length of its script, the opcode and the push. */
-const memoOutputBytes = (bytes: number): number => 8 + 1 + (bytes <= 75 ? 2 : 3) + bytes
-
-/** Satoshis for a deposit at `rate` satoshis per virtual byte: of the size a payment is allowed for (`btcFeeOf`), and the output of the memo of `dataBytes` bytes it carries. */
-export const depositFeeOf = (rate: number, dataBytes?: number): bigint =>
-  btcFeeOf(rate) + BigInt(btcPricedRate(rate)) * BigInt(dataBytes === undefined ? 0 : memoOutputBytes(dataBytes))
-
-/** What the network charges for a leg, as the fee a person reads: the most its gas can cost, or what its deposit costs, in the coin `spent` that it sends. */
-export const networkFeeOf = (cost: NetworkCost, spent: AssetRef): LegFee =>
-  cost.kind === 'gas' ? { asset: cost.asset, amount: cost.amount } : { asset: spent, amount: depositFeeOf(cost.rate, cost.dataBytes) }
+/** What the network charges for a leg, as the fee a person reads, in the coin `spent` that the leg sends when it pays the network out of that. */
+export const networkFeeOf = (cost: NetworkCost, spent: AssetRef): LegFee => ({ asset: cost.kind === 'gas' ? cost.asset : spent, amount: cost.amount })
 
 /**
  * `short`: the holding does not cover the first leg's input. `fee`: it covers the input and not the network fee of the route's legs, in `feeAsset`. `unread`: what a payment can carry was not
@@ -31,7 +23,7 @@ const SHORT: Funding = { kind: 'short' }
 const UNREAD: Funding = { kind: 'unread' }
 
 /** One question a plan puts, however many of its routes put it. */
-export const reachKey = (asked: Reach): string => [assetKey(asked.asset), asked.rate, asked.memoBytes ?? '', asked.arriving ?? ''].join('|')
+export const reachKey = (asked: Reach): string => [assetKey(asked.asset), asked.feeRate ?? '', asked.memoBytes ?? '', asked.arriving ?? ''].join('|')
 
 const heldIn = (holdings: readonly Holding[], asset: AssetRef): Holding | undefined => holdings.find((holding) => sameAsset(holding.asset, asset))
 
@@ -42,8 +34,8 @@ const heldIn = (holdings: readonly Holding[], asset: AssetRef): Holding | undefi
 function reachOf (leg: Leg, at: number, holdings: readonly Holding[]): Reach | undefined {
   const { network: cost } = leg
   const sources = heldIn(holdings, leg.from)?.sources
-  if (cost?.kind !== 'bitcoin' || sources === undefined) return undefined
-  return { asset: leg.from, sources, rate: cost.rate, ...(cost.dataBytes === undefined ? {} : { memoBytes: cost.dataBytes }), ...(at === 0 ? {} : { arriving: leg.input }) }
+  if (cost?.kind !== 'coins' || sources === undefined) return undefined
+  return { asset: leg.from, sources, ...(cost.feeRate === undefined ? {} : { feeRate: cost.feeRate }), ...(cost.memoBytes === undefined ? {} : { memoBytes: cost.memoBytes }), ...(at === 0 ? {} : { arriving: leg.input }) }
 }
 
 /** Every question a plan of `routes` must have answered before `fundingOf` can judge them, each once. A route the holding does not start is asked nothing of. */

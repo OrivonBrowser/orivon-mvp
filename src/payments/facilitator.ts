@@ -1,5 +1,3 @@
-import { btcPricedRate } from './fees.js'
-import { networkFeeOf } from './network-fee.js'
 import type { AssetRef, Leg, LegFee, LegRequest, Mechanism, QuotedLeg } from './types.js'
 
 /**
@@ -13,6 +11,14 @@ export class FeeUnreadable extends Error {
 /** What `prepare` throws when the facilitator refused the payee or the leg itself: asking again cannot change the answer, so the leg ends. */
 export class PayeeRefused extends Error {
   override readonly name = 'PayeeRefused'
+}
+
+/**
+ * What `prepare` throws when the facilitator holds no quote of the leg as it is: a relaunch forgets every quote, and the price or the network fee has moved since. The leg can
+ * only go on from a new quote.
+ */
+export class QuoteForgotten extends Error {
+  override readonly name = 'QuoteForgotten'
 }
 
 /**
@@ -66,6 +72,8 @@ export interface PreparedLeg {
   readonly target: string
   /** Set when the leg is one deposit and not a list of signatures. */
   readonly deposit?: PreparedDeposit
+  /** What the network charges the deposit at the rate the facilitator asks, set when that is above what the network itself asks now: the Crypto's figure. Read before the signature and not stored. */
+  readonly networkFee?: LegFee
   /** The facilitator's own note about the leg, which the browser stores before anything is signed and never reads. */
   readonly keep?: string
   /** The key made for the leg, stored so that a restart before the signature needs no second `prepare`. */
@@ -95,12 +103,11 @@ export type Facilitator = FacilitatorQuoter & FacilitatorPreparer
 
 export type PreparedChange = 'input' | 'output' | 'fee' | 'target' | 'network'
 
-/** What the network charges a deposit that asks a dearer rate than its leg was priced at, or undefined when it asks none. */
+/** What the network charges a deposit whose facilitator asks more for it than its leg was priced at, or undefined when it does not. */
 function dearerNetwork(leg: Leg, prepared: PreparedLeg): Pick<Leg, 'network' | 'networkFee'> | undefined {
-  const rate = prepared.deposit?.feeRate
-  if (rate === undefined || leg.network === undefined || leg.network.kind === 'gas' || btcPricedRate(rate) <= leg.network.rate) return undefined
-  const network = { ...leg.network, rate: btcPricedRate(rate) }
-  return { network, networkFee: networkFeeOf(network, leg.from) }
+  const { networkFee, deposit } = prepared
+  if (networkFee === undefined || leg.network?.kind !== 'coins' || networkFee.amount <= leg.network.amount) return undefined
+  return { network: { ...leg.network, amount: networkFee.amount, ...(deposit?.feeRate === undefined ? {} : { feeRate: deposit.feeRate }) }, networkFee }
 }
 
 /** The leg at the amounts, the target and the network fee it was prepared at: what the person is shown when the prepared answer changes anything. */

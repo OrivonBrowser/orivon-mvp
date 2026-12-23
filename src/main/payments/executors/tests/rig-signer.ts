@@ -4,13 +4,16 @@ import { BITCOIN_CODE } from '../../../../payments/assets.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { coinOf } from '../../../../wallet/btc/btc-paths.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
+import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { LegError } from '../executor.js'
 import type { SignOperation, SourceFor } from '../move-signer.js'
 import type { EthTransaction } from '../ports.js'
 import type { RigPorts as PaymentPorts, SignNode as SignPort } from './rig-nodes.js'
-import { signedInputs } from '../unresolved-sends.js'
 import { BTC_KEY } from './rig-keys.js'
+
+/** The coins a signed transaction spends, as the Bitcoin Crypto names them, or undefined for bytes that are not one. */
+export const signedInputs = (raw: Uint8Array): readonly string[] | undefined => readSpendingTransaction(raw)?.inputs.map(({ txid, index }) => `${txid}:${String(index)}`)
 
 /** The path of a rig's Bitcoin address, on the network the address is for. */
 const bitcoinPath = (address: string): string => `m/84'/${String(coinOf(decodeAddress(address)?.network ?? 'mainnet'))}'/0'/0/0`

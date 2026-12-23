@@ -10,7 +10,7 @@ import type { DeclaredLeg } from './declared-legs.js'
 import { covers } from './declared-legs.js'
 import type { FacilitatorQuoter } from './facilitator.js'
 import { checksumOf, MAX_SIGN_STEPS, namesKnownContract, readContracts } from './facilitator-steps.js'
-import { ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, STEP_GAS_LIMIT } from './fees.js'
+import { MAX_QUOTED_FEE_RATE, STEP_GAS_LIMIT } from './fees.js'
 import type { AssetRef, Custody, LegFee, LegRequest, QuotedLeg } from './types.js'
 import { CUSTODIES, MECHANISMS, sameAsset } from './types.js'
 import { MAX_UNITS } from './units.js'
@@ -72,6 +72,9 @@ function readWireFee (value: unknown): LegFee | undefined {
   return asset === undefined || amount === undefined ? undefined : readFee({ asset, amount })
 }
 
+/** The least gas a quote may cap a transaction at: no transaction of the chain costs less. */
+const MIN_STEP_GAS = 21_000
+
 const isCount = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
 
 /** How a leg is paid and what that needs, or the reason it is not one this build can carry out. */
@@ -89,12 +92,12 @@ function readShape (answer: Record<string, unknown>, from: AssetRef): QuoteMemo 
     // A deposit is one payment to an address `prepare` names: it has no contracts, no target and one step. Only Bitcoin is sent that way here.
     if (!sameAsset(from, BITCOIN_ASSET)) return 'not-carried'
     if (!Array.isArray(named) || named.length !== 0 || payee !== undefined || signs !== 1 || gas !== undefined) return 'malformed'
-    if ((memoBytes !== undefined && !isCount(memoBytes, 1, 80)) || (feeRate !== undefined && !isCount(feeRate, 1, MAX_BTC_FEE_RATE))) return 'malformed'
+    if ((memoBytes !== undefined && !isCount(memoBytes, 1, 80)) || (feeRate !== undefined && !isCount(feeRate, 1, MAX_QUOTED_FEE_RATE))) return 'malformed'
     return { shape, contracts: [], signs, key, ...(memoBytes === undefined ? {} : { memoBytes }), ...(feeRate === undefined ? {} : { feeRate }) }
   }
   if (from.code !== ETHEREUM_CODE) return 'not-carried'
   if (memoBytes !== undefined || feeRate !== undefined) return 'malformed'
-  if (gas !== undefined && (!Array.isArray(gas) || gas.length > signs || !gas.every((cap) => isCount(cap, Number(ETHER_TRANSFER_GAS), Number(STEP_GAS_LIMIT))))) return 'malformed'
+  if (gas !== undefined && (!Array.isArray(gas) || gas.length > signs || !gas.every((cap) => isCount(cap, MIN_STEP_GAS, Number(STEP_GAS_LIMIT))))) return 'malformed'
   const contracts = readContracts(named)
   const target = payee === undefined ? undefined : checksumOf(payee)
   if (contracts === undefined || target === undefined || !contracts.includes(target)) return 'bad-contract'

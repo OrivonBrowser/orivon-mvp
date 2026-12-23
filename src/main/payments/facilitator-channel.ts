@@ -8,19 +8,21 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import { isOrivonErrorLike } from '../../broker/errors.js'
-import { changesOnPrepare, FeeUnreadable, PayeeRefused } from '../../payments/facilitator.js'
+import { changesOnPrepare, FeeUnreadable, PayeeRefused, QuoteForgotten } from '../../payments/facilitator.js'
 import type { Facilitator, LegKey, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
 import { checksumOf, readDeposit, readSteps } from '../../payments/facilitator-steps.js'
 import type { DepositRefusal, StepRefusal } from '../../payments/facilitator-steps.js'
 import { readQuotedLeg, readWireAsset, readWireUnits, wireAsset, wireLeg, wireRequest } from '../../payments/facilitator-wire.js'
 import type { QuotedWire, QuoteMemo } from '../../payments/facilitator-wire.js'
 import { readText } from '../../payments/check-quote.js'
-import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../../payments/fees.js'
-import type { EthFees } from '../../payments/fees.js'
-import { gasReserve } from '../../payments/gas-reserve.js'
+import { STEP_GAS_LIMIT } from '../../payments/fees.js'
 import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
 import { NO_JUDGE } from './payee-judge.js'
-import { paysByRate, transferLeg, transferTargetOf } from '../../payments/facilitators/transfer.js'
+import { transferLeg, transferTargetOf } from '../../payments/facilitators/transfer.js'
+import type { Priced } from '../../payments/facilitators/transfer.js'
+import type { PricedMove } from '../wallet/crypto-money.js'
+import { depositMove } from './network-cost.js'
+import type { PriceMoves } from './network-cost.js'
 import { networkFeeOf } from '../../payments/network-fee.js'
 import type { Leg, LegFee, Mechanism, NetworkCost, PayeeJudge, QuotedLeg } from '../../payments/types.js'
 import { assetKey, sameAsset, sameContracts } from '../../payments/types.js'
@@ -128,10 +130,8 @@ export interface ChannelFacilitatorDeps {
   readonly now: () => number
   /** Counts against the integration; the reason is a fixed word of this file, never taken from an answer. */
   readonly strike: (reason: string) => void
-  /** What the Ether node says a transaction should pay now, or null, which leaves the integration with no leg to offer. Left out, a leg states no network fee and is offered on its input alone. */
-  readonly ethereumFees?: (signal: AbortSignal | undefined) => Promise<EthFees | null>
-  /** What the Bitcoin node says a deposit should pay now, in satoshis per virtual byte, or null, which leaves no deposit leg to offer. Left out, such a leg states no network fee. */
-  readonly bitcoinFeeRate?: (signal: AbortSignal | undefined) => Promise<number | null>
+  /** What the moves of a leg cost now, as the Crypto of their coin prices them; an answer that has none leaves the integration with no leg to offer. Left out, a leg states no network fee and is offered on its input alone. */
+  readonly price?: PriceMoves
   /** Who says whether the payee of a transfer can be paid. Left out, nobody does and no transfer is made. */
   readonly payee?: PayeeJudge
   /** Makes the key of a leg that asks for one. Left out, such a leg is not offered. */
@@ -158,18 +158,20 @@ function quotedOf (leg: Leg): QuotedLeg {
 }
 
 /**
- * What the executor will need on top of a leg's input. A calls leg is reserved the most gas it may be signed with, at the fee cap, in the Ether of the leg's chain: the facilitator
- * says how many signatures and may state a lower cap for each; the browser's ceiling and the going fee are the rest, so an answer cannot raise what is signed nor reserve less than it.
- * A deposit is paid at the Bitcoin node's rate or the least the facilitator takes, whichever is higher, with the memo's data output.
+ * What the executor will sign for a leg, for the Crypto of its coin to price. Each call is priced at the most gas it may be signed with: the facilitator says how many there are and may state a lower
+ * cap for each, and the browser's ceiling is the rest, so an answer cannot raise what is signed nor reserve less than it. A deposit goes at the least rate the facilitator takes, with its memo.
  */
-function networkOf (quoted: QuotedWire, fees: EthFees | undefined, rate: number | undefined): NetworkCost | undefined {
-  if (quoted.shape === 'deposit') {
-    return rate === undefined ? undefined : { kind: 'bitcoin', rate: btcPricedRate(Math.max(rate, quoted.feeRate ?? 0)), ...(quoted.memoBytes === undefined ? {} : { dataBytes: quoted.memoBytes }) }
-  }
-  if (fees === undefined) return undefined
-  const caps = quoted.gas?.map(BigInt)
-  return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: quoted.signs, ...(caps === undefined ? {} : { caps }) }, fees) }
+function movesOf (quoted: QuotedWire): readonly PricedMove[] {
+  const { leg } = quoted
+  if (quoted.shape === 'transfer') return [{ kind: 'transfer', asset: leg.from.asset, amount: '1' }]
+  if (quoted.shape === 'deposit') return [depositMove(quoted)]
+  return Array.from({ length: quoted.signs }, (_, at) => ({ kind: 'call', ...(leg.target === undefined ? {} : { to: leg.target }), gas: String(quoted.gas?.[at] ?? STEP_GAS_LIMIT) }))
 }
+
+/** What the network charges for a leg beside its input, once its moves are priced. */
+const networkOf = ({ shape, feeRate, memoBytes }: QuotedWire, { fee, reserve }: Priced): NetworkCost => shape === 'deposit'
+  ? { kind: 'coins', amount: fee, ...(feeRate === undefined ? {} : { feeRate }), ...(memoBytes === undefined ? {} : { memoBytes }) }
+  : { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: reserve }
 
 function feeOf (value: unknown): LegFee | undefined {
   const fields = record(value)
@@ -226,16 +228,15 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       if (read.quoted.key && deps.takeKey === undefined) continue
       reads.push(read.quoted)
     }
-    // A going fee that cannot be read, or that the browser would not pay, leaves nothing to reserve and no leg to offer: the direct transfer hides a route the same way. Each fee is read only for an answer that pays it.
-    const byRate = (read: QuotedWire): boolean => read.shape === 'transfer' ? paysByRate(read.leg.from) : read.shape === 'deposit'
-    const fees = deps.ethereumFees === undefined || reads.every(byRate) ? undefined : await deps.ethereumFees(signal).catch((): null => null)
-    if (fees !== undefined && !ethFeesInBounds(fees)) throw new FeeUnreadable()
-    const rate = deps.bitcoinFeeRate === undefined || !reads.some(byRate) ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
-    if (rate !== undefined && !btcRateInBounds(rate)) throw new FeeUnreadable()
-    return reads.flatMap((read) => {
+    // A fee that nobody can say, or that the coin's Crypto would not pay, leaves nothing to reserve and no leg to offer.
+    const { price } = deps
+    const prices = price === undefined ? [] : await Promise.all(reads.map(async (read) => await price(read.leg.from.code, movesOf(read), signal).catch((): undefined => undefined)))
+    if (prices.includes(undefined)) throw new FeeUnreadable()
+    return reads.flatMap((read, at) => {
       const { leg: answered, ...memo } = read
+      const priced = prices[at]
       // The browser sends a transfer itself, so one it cannot price is not offered.
-      const leg = read.shape === 'transfer' ? transferLeg(answered, fees ?? undefined, rate ?? undefined) : answered
+      const leg = read.shape !== 'transfer' ? answered : priced === undefined ? undefined : transferLeg(answered, priced)
       if (leg === undefined) return []
       deps.memory.remember(legKey(self.id, leg), memo, leg.expiresAt)
       // A leg that no longer says which contracts it was quoted with is found by the rest. While a quote of it is remembered, one that names other contracts does not replace it.
@@ -243,7 +244,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       const first = deps.memory.recall(legKey(self.id, unnamed))
       if (first === undefined || sameContracts(first.contracts, memo.contracts)) deps.memory.remember(legKey(self.id, unnamed), memo, leg.expiresAt)
       // A transfer's fee is the network's already (`transferLeg`); any other leg states what the network charges beside what it takes itself.
-      const network = read.shape === 'transfer' ? undefined : networkOf(read, fees, rate)
+      const network = read.shape === 'transfer' || priced === undefined ? undefined : networkOf(read, priced)
       return [network === undefined ? leg : { ...leg, network, networkFee: networkFeeOf(network, leg.from) }]
     })
   }
@@ -256,7 +257,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       await quote({ from: leg.from, to: leg.to, amount: leg.output }, signal).catch((): undefined => undefined)
       memo = deps.memory.recall(key)
     }
-    if (memo === undefined) throw new Error('the facilitator no longer offers this leg')
+    if (memo === undefined) throw new QuoteForgotten('the facilitator no longer offers this leg')
     return memo
   }
 
@@ -292,6 +293,18 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     return withoutTraces(words.replace(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'the destination'))
   }
 
+  /**
+   * What the network charges a prepared deposit at the `rate` its facilitator asks, with a memo of the size its quote was priced with, when that is above what the network asks of itself: only then is the facilitator's word what the person pays. Undefined
+   * when it asks none, or no more than that. A price nobody says ends the preparing, since the leg could not be shown at it.
+   */
+  async function askedFee (leg: Leg, memoBytes: number | undefined, rate: number | undefined, signal: AbortSignal | undefined): Promise<LegFee | undefined> {
+    const { price } = deps
+    if (price === undefined || rate === undefined) return undefined
+    const [asked, own] = await Promise.all([rate, undefined].map(async (feeRate) => await price(leg.from.code, [depositMove({ feeRate, memoBytes })], signal)))
+    if (asked === undefined || own === undefined) throw new FeeUnreadable()
+    return asked.fee > own.fee ? { asset: leg.from, amount: asked.fee } : undefined
+  }
+
   async function prepare (leg: Leg, details: PrepareDetails, signal: AbortSignal | undefined): Promise<PreparedLeg> {
     if (!usable()) throw new Error('the facilitator is not on')
     const key = legKey(self.id, leg)
@@ -320,6 +333,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     }
     let target: string
     let deposit: PreparedLeg['deposit']
+    let networkFee: LegFee | undefined
     if (memo.shape === 'transfer') {
       const found = await transferTargetOf(leg.from, details.destination, deps.payee ?? NO_JUDGE)
       if (!found.ok) throw new PayeeRefused('a transfer to this payee is not made')
@@ -334,6 +348,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       if (answer.target !== read.deposit.to) return refuse(DEPOSIT_WORDS['deposit-address'])
       deposit = read.deposit
       target = read.deposit.to
+      networkFee = await askedFee(leg, memo.memoBytes, deposit.feeRate, signal)
     } else {
       const named = checksumOf(answer.target)
       if (named === undefined || !memo.contracts.includes(named)) throw new Error('the facilitator answered a leg that is not well formed')
@@ -349,7 +364,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       deps.memory.remember(changed, memo, leg.expiresAt)
       deps.memory.keep(stepsKey(changed, details.destination), { ...memo, steps: answer.steps }, leg.expiresAt)
     }
-    return { input, output, fee, target, ...(deposit === undefined ? {} : { deposit }), ...(keep === undefined ? {} : { keep }), ...(legKeyMade === undefined ? {} : { key: legKeyMade }) }
+    return { input, output, fee, target, ...(deposit === undefined ? {} : { deposit }), ...(networkFee === undefined ? {} : { networkFee }), ...(keep === undefined ? {} : { keep }), ...(legKeyMade === undefined ? {} : { key: legKeyMade }) }
   }
 
   return {

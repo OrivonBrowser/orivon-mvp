@@ -4,11 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../../../../payments/assets.js'
 import { composeRoutes } from '../../../../payments/compose.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
-import { laterLegRate } from '../../../../payments/fees.js'
 import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
 import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
 import { encodeAddress } from '../../../../../test/support/recorded-coin-bytes.js'
-import { heldCoins, mostHeld } from '../../../../packages/wallet/btc/money/tests/held-coins.js'
+import { heldCoins, mostHeldAt } from '../../../../packages/wallet/btc/money/tests/held-coins.js'
 import { FeeNotCovered, LegError } from '../executor.js'
 import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
 import { channelRig, quoteFor, DAI_INPUT, ETH_INPUT, OUTPUT } from './channel-rig.js'
@@ -34,7 +33,7 @@ const refusalOf = async (promise: Promise<unknown>): Promise<LegError | undefine
 }
 
 async function offered (r: Rig, holdings: readonly Holding[], plan: PaymentAsk): Promise<boolean> {
-  return (await composeRoutes({ ask: plan, holdings, quoters: [r.facilitator], supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, most: mostHeld })).routes.length > 0
+  return (await composeRoutes({ ask: plan, holdings, quoters: [r.facilitator], supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, most: mostHeldAt(r.btc.world.rate ?? 1) })).routes.length > 0
 }
 
 /** The sats the Bitcoin world holds, as the planner and the executor are each given them. */
@@ -101,12 +100,14 @@ describe('Bitcoin: the planner and the executor agree on the fee', () => {
 
 describe('Bitcoin after a swap: the planner reserves the payment at a rate above the one it read', () => {
   const RATE = 10
+  /** What the plan priced the payment at: half again the rate it read. */
+  const LATER = 15
   const swap = quoter('swap', [pair(ETH, BITCOIN_ASSET)], (request) => [quoted(request, { input: 10n ** 16n, network: { kind: 'gas', asset: ETH, amount: 1_000n } })])
   const offeredAfterSwap = async (r: Rig, own: readonly number[]): Promise<boolean> => {
     r.btc.world.rate = RATE
     const holding = holdSats(r, own)
     const quoters = [swap as unknown as Facilitator, r.facilitator]
-    const routes = (await composeRoutes({ ask: bitcoinAsk, holdings: [{ asset: ETH, balance: 10n ** 18n }, holding], quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, most: mostHeld })).routes
+    const routes = (await composeRoutes({ ask: bitcoinAsk, holdings: [{ asset: ETH, balance: 10n ** 18n }, holding], quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, most: mostHeldAt(r.btc.world.rate ?? 1) })).routes
     return routes.some((route) => route.legs.length === 2)
   }
 
@@ -123,11 +124,10 @@ describe('Bitcoin after a swap: the planner reserves the payment at a rate above
   }
 
   it('is paid by the executor at a rate that rose within the margin, and refused at one far above it, with that holding', async () => {
-    expect(laterLegRate(RATE), 'the payment is priced above the rate read').toBeGreaterThan(RATE)
     const need = await least()
     expect(need).toBeGreaterThan(0)
     expect(await offeredAfterSwap(rig(), [need - 1])).toBe(false)
-    for (const [rate, paid] of [[RATE, true], [laterLegRate(RATE), true], [RATE * 4, false]] as const) {
+    for (const [rate, paid] of [[RATE, true], [LATER, true], [RATE * 4, false]] as const) {
       const r = rig()
       r.btc.world.rate = RATE
       // The coin the swap delivered is the payment's amount, beside the coins the person held.
