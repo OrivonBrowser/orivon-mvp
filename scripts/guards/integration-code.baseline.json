@@ -141,7 +141,7 @@
     "src/main/payments/runner-types.ts": 3,
     "src/main/payments/runner-watch.ts": 7,
     "src/main/payments/runner.ts": 2,
-    "src/main/payments/site-nonces.ts": 3,
+    "src/main/payments/site-nonces.ts": 1,
     "src/main/permissions/site-trust-reader.ts": 1,
     "src/main/permissions/site-uses.ts": 2,
     "src/main/privacy/clear-data.ts": 2,

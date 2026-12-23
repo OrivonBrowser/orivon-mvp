@@ -62,7 +62,8 @@ executors of the direct transfer and of an installed facilitator's legs and the 
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
 | `channel-facilitators.ts` | `createChannelFacilitators`: a facilitator for each installed payment row (never a built-in one) while the browser can check a receipt, the assets a row can start a route from, and the steps and status the executor asks for |
 | `facilitator-channel.ts` | `createChannelFacilitator`: the quote carries a pair and an amount, `prepare` the destination and refund address, and every answer is read as untrusted; a refused answer strikes the integration with fixed words |
-| `executors/facilitator-channel.ts` | `createChannelExecutor`: signs Ethereum calls within the quote, or one Bitcoin deposit, and sends neither past `sendBy` |
+| `executors/facilitator-channel.ts` | `createChannelExecutor`: signs Ethereum calls within the quote, or one Bitcoin deposit, and sends neither past `sendBy`; a plain transfer is the browser's own send |
+| `leg-names.ts` | the two spellings of a stored leg, each kept |
 | `executors/facilitator-payout.ts` | how such a leg ends: a payout proved on the chain, an invoice by its proof |
 | `executors/bitcoin-deposit-check.ts` | what a deposit must be before it is signed |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`, `abandon` on an executor that holds bytes to send, and `watch` on one whose failed legs keep a send to read the chain for), the words a Bitcoin send is ended or given up with (`SUPERSEDED_FAILURE`, `MAY_ARRIVE_FAILURE`), the `ending` code a leg keeps beside them, which is what a hold or a watch is keyed on (with the codes of endings an earlier version kept, told and never watched), `SUPERSEDED_CONFIRMATIONS` and `WATCH_INTERVAL_MS` (*provisional*, each), `LegState` (its `delivered` is what the leg put in the payee's or the next leg's hands, set by the executor when the leg is done), `ConfirmedLeg`, `LegError` |
@@ -341,8 +342,8 @@ refuses before a step is sent sends nothing and ends the leg at once as a failed
 begun again (`interrupted`) is logged and listed among the problems, so a report shows why a payment stopped after a transaction of it went out.
 
 **A send whose outcome is not known is not a send that did not happen.** A send that timed out (`PortError` kind `unknown`, which the router's `closed`
-at a quit and an answer it could not read also map to) may have reached the node, so the shared steps of the direct transfers
-(`executors/numbered-transfer.ts`, `executors/coins-transfer.ts`) stamp every send they try or the node takes on the leg as `broadcastAt`, and the grace
+at a quit and an answer it could not read map to) may have reached the node, so the two senders
+stamp every send they try or the node takes on the leg as `broadcastAt`, and the grace
 counts from the stamp (`sentLately`): the next send being refused ("already known") while the node's index does not list the bytes yet neither ends the leg as
 refused or dropped, nor gives its nonce back, nor lets `abandon` end it as never sent, until a grace has passed since the last send recorded. The same holds
 for a resend of a leg already sent: one that timed out is stamped, and so is one the node took, since a lagging index then says the bytes are unknown while a
