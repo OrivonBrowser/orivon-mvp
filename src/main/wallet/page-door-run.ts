@@ -1,7 +1,7 @@
 // One request of a page door, or one look at what its page is owed: the Crypto's `page` answers a step, the browser does it as the page and calls again, until the Crypto answers or
 // fails. The Crypto says what; the browser does it through the origin's own `CompatTools`, so a grant, a decline, a deadline and a confirmation sheet are the ones `orivon.use` has.
-// Nothing runs once the page left or gave up, and bytes signed in the request and not yet sent are then told to the nonce ledger as never sent. A send is known by what it does (its
-// function writes, in the reach tables) and by the bytes it is handed, never by a function's name.
+// Nothing runs once the page left or gave up, and bytes signed in the request and not yet sent are then told to the nonce ledger as never sent. A send is known by the bytes it is handed, never by a
+// function's name: any function the reach tables do not call free, a function they do not list included, so a send is never taken for something else.
 import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatTools } from '../../broker/transport/control-ctx.js'
 import type { StandardCode } from '../../contracts/index.js'
@@ -138,7 +138,7 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
     const args = typeof text === 'string' ? decodePlain(text, MAX_TEXT) : undefined
     if (typeof code !== 'string' || !env.codes.includes(code) || typeof fn !== 'string' || fn.length > 64 || !Array.isArray(args)) return undefined
     const [given] = args as unknown[]
-    const sending = OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] === 'writes' && given instanceof Uint8Array ? signed.find((each) => bytesEqual(each.raw, given)) : undefined
+    const sending = OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] !== 'free' && given instanceof Uint8Array ? signed.find((each) => bytesEqual(each.raw, given)) : undefined
     const ended = (outcome: 'sent' | 'not-sent' | 'unknown'): void => {
       if (sending === undefined) return
       signed.splice(signed.indexOf(sending), 1)
