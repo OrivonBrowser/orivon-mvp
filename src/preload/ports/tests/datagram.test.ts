@@ -241,6 +241,32 @@ describe('createDatagramPort -- terminal states', () => {
     await expect(dp.closed).rejects.toMatchObject({ code: 'timeout' })
   })
 
+  it('does not call a port silent that keeps answering, however long something is in flight', () => {
+    vi.useFakeTimers()
+    try {
+      const port = fakePort()
+      const onFatal = vi.fn()
+      const dp = createDatagramPort({ handleId: 'h1', port, silenceTimeoutMs: 100 })
+      dp.onFatal(onFatal)
+      dp.closed.catch(() => {})
+
+      void dp.send(datagram())
+      for (let sent = 0; sent < 10; sent++) {
+        vi.advanceTimersByTime(60)
+        void dp.send(datagram())
+        port.emit(sent % 2 === 0
+          ? { kind: 'send-ack', handleId: 'h1', datagramsAccepted: 1 }
+          : { kind: 'send-failed', handleId: 'h1', address: '93.184.216.34', port: 6881, code: 'unreachable', dropped: 1 })
+      }
+      expect(onFatal).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(101)
+      expect(onFatal).toHaveBeenCalledWith('timeout')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not arm the silence timer when nothing is outstanding', async () => {
     const port = fakePort()
     const onFatal = vi.fn()

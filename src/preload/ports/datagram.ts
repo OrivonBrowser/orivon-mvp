@@ -155,7 +155,9 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
 
   function settleOutstanding (count: number): void {
     outstanding = Math.max(0, outstanding - count)
-    if (outstanding === 0) disarmSilence()
+    // Any answer ends a silence: a steady sender always has something outstanding.
+    disarmSilence()
+    if (outstanding > 0) armSilence()
     drainWaiting()
   }
 
