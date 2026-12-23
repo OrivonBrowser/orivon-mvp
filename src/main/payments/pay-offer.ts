@@ -1,7 +1,8 @@
 // What a page asked for with `orivon.pay`, read once in main into the offer the sheet shows and the ask the planner reads. The wire shape was
-// checked by the control channel; this is the meaning: the unit the browser lists, the chains it pays on, the address, which the active
-// Crypto of the coin says can be paid, and the invoice, so nothing the sheet shows or a route pays came from a string nobody read. A refusal is a message for the log and for
-// the page's `invalid`; it says nothing of the person.
+// checked by the control channel; this is the meaning: the unit the browser lists, the chains it pays on, the address and the invoice, so
+// nothing the sheet shows or a route pays came from a string nobody read. The reading has two halves. The browser's own asks nobody and
+// says nothing of the person, so a page is told what it refuses. Whether an address is one of its coin is the active Crypto's to say,
+// which a private window does not ask: a page is never told what came of that.
 
 import type { PaymentRequest } from '../../contracts/index.js'
 import { PAY_LIMITS } from '../../contracts/index.js'
@@ -55,9 +56,19 @@ export interface PayOffer {
   readonly amountBy?: string
 }
 
-export type Offer = { readonly ok: true, readonly offer: PayOffer, readonly ask: PaymentAsk } | { readonly ok: false, readonly message: string }
+/** Why a request has no offer: the browser cannot read it, a Crypto refused an address of it, or nobody could say of any that it can be paid. The message is for the log. */
+export interface NoOffer { readonly ok: false, readonly why: 'unreadable' | 'refused' | 'unjudged', readonly message: string }
+export type Offer = { readonly ok: true, readonly offer: PayOffer, readonly ask: PaymentAsk } | NoOffer
 
-const refuse = (message: string): Offer => ({ ok: false, message })
+/** A request as the browser reads it by itself: every way to be paid it names, each with what planning needs of it, whoever they pay. */
+export interface ReadRequest {
+  readonly ok: true
+  readonly terms: Omit<PayOffer, 'accepts' | 'amountBy'>
+  readonly ways: readonly { readonly accept: OfferAccept, readonly priced: readonly PaymentAskAccept[] }[]
+}
+
+const no = (why: NoOffer['why'], message: string): NoOffer => ({ ok: false, why, message })
+const refuse = (message: string): NoOffer => no('unreadable', message)
 
 /** The asset a request names for one accept, or why it names none. */
 function assetOf (code: string, asset: string | undefined, chain: string | undefined): AssetRef | string {
@@ -74,8 +85,6 @@ function assetOf (code: string, asset: string | undefined, chain: string | undef
 
 const outOfForm = (code: string): string => `an address that is not in the form of ${code}`
 
-const isZeroAddress = (to: string): boolean => parseAddress(to)?.every((byte) => byte === 0) === true
-
 /** The coin of the chain a payee is on, which its address is judged for: the asset a page names may be one no Crypto lists, which is no fault of the address. */
 const coinOf = ({ code, asset }: AssetRef): AssetRef => ({ code, asset: code === BITCOIN_CODE ? asset : asset.replace(/^[^@]*/, NATIVE_SYMBOL) })
 
@@ -85,12 +94,12 @@ function invoiceSats (invoice: Bolt11Invoice): bigint | undefined {
 }
 
 /**
- * Reads `request`, or says why not. The offer is exactly what was asked, normalised; the ask is what planning needs of it: an accept's amount
+ * Reads `request` as far as the browser can by itself, or says why not. What is read is exactly what was asked, normalised; the ask is what planning needs of it: an accept's amount
  * stated in its own asset, which a price in that asset or in USD for USDC states without a price feed (provisional: one USDC is one USD, and
  * every other fiat price waits for a price source, so such an accept gets no route). The Lightning accept joins only when the invoice agrees
- * with a price in BTC. An address the active Crypto of its coin refuses refuses the request; a way to be paid that no Crypto here can judge is left out, and the request is refused when none is left. A page's request is priced in the units above; main alone passes `units`, for the send the person made in the wallet page, which is priced in the asset it sends.
+ * with a price in BTC. An address whose form the browser knows is held to it, as a transfer's is. A page's request is priced in the units above; main alone passes `units`, for the send the person made in the wallet page, which is priced in the asset it sends.
  */
-export async function readOffer (request: PaymentRequest, now: number, judge: PayeeJudge, units: UnitTable = UNITS): Promise<Offer> {
+export function readRequest (request: PaymentRequest, now: number, units: UnitTable = UNITS): ReadRequest | NoOffer {
   const { value, unit } = request.amount
   const named = Object.hasOwn(units, unit) ? units[unit] : undefined
   if (named === undefined) return refuse('a unit the browser does not list')
@@ -105,23 +114,16 @@ export async function readOffer (request: PaymentRequest, now: number, judge: Pa
   }
   if (request.reference !== undefined && (request.reference.length > MAX_REFERENCE || hasHidden(request.reference.replace(PRESENTATION, '')))) return refuse('a reference that is long or holds a character that draws as nothing or as a blank')
 
-  const accepts: OfferAccept[] = []
-  const priced: PaymentAskAccept[] = []
+  const ways: Array<ReadRequest['ways'][number]> = []
   const unitAsset: AssetRef | undefined = named.asset
-  const read: { readonly index: number, readonly accept: PaymentRequest['accepts'][number], readonly asset: AssetRef }[] = []
   for (const [index, accept] of request.accepts.entries()) {
     if (accept.code !== ETHEREUM_CODE && accept.code !== BITCOIN_CODE) return refuse(`a code with no address form (${accept.code.slice(0, 32)})`)
     const asset = assetOf(accept.code, accept.asset, accept.chain)
     if (typeof asset === 'string') return refuse(asset)
+    const account = accept.code === ETHEREUM_CODE ? parseAddress(accept.to) : undefined
+    if (account === null) return refuse(outOfForm(accept.code))
     // Named in words of its own, whatever a Crypto says of it: nobody holds it.
-    if (accept.code === ETHEREUM_CODE && isZeroAddress(accept.to)) return refuse('the zero address as a payee, where funds could not be taken back')
-    read.push({ index, accept, asset })
-  }
-  const verdicts = await Promise.all(read.map(async ({ asset, accept }) => await judge(coinOf(asset), accept.to)))
-  let unjudged: string | undefined
-  for (const [at, { index, accept, asset }] of read.entries()) {
-    const verdict = verdicts[at]
-    if (verdict === 'refused') return refuse(outOfForm(accept.code))
+    if (account?.every((byte) => byte === 0) === true) return refuse('the zero address as a payee, where funds could not be taken back')
     if (accept.lightning !== undefined && accept.code !== BITCOIN_CODE) return refuse('a Lightning invoice on a code that is not Bitcoin')
     let lightning: string | undefined
     let lapsesAt: number | undefined
@@ -132,23 +134,32 @@ export async function readOffer (request: PaymentRequest, now: number, judge: Pa
       const agrees = sats !== undefined && unit === 'BTC' && invoice.network === 'bitcoin' && invoice.expiresAt * 1000 > now && sats === price.units
       if (agrees) { lightning = accept.lightning; lapsesAt = invoice.expiresAt * 1000 }
     }
-    if (verdict !== 'payable') {
-      unjudged ??= accept.code
-      continue
-    }
-    accepts.push({ index, asset, to: accept.to, ...(lightning === undefined ? {} : { lightning }) })
+    const priced: PaymentAskAccept[] = []
     // Stated in its own asset when the price is in that asset, or a dollar price for a dollar coin.
     const sameAsUnit = unitAsset !== undefined && unitAsset.code === asset.code && unitAsset.asset === asset.asset
     const dollarCoin = unit === 'USD' && asset.code === ETHEREUM_CODE && asset.asset === 'USDC'
     if (sameAsUnit || dollarCoin) priced.push({ asset, amount: value })
     if (lapsesAt !== undefined) priced.push({ asset: LIGHTNING, amount: formatUnits(price.units, decimals), until: lapsesAt })
+    ways.push({ accept: { index, asset, to: accept.to, ...(lightning === undefined ? {} : { lightning }) }, priced })
   }
-  if (unjudged !== undefined && accepts.length === 0) return refuse(outOfForm(unjudged))
-  const offer: PayOffer = {
-    amount: { value, unit, decimals },
-    accepts,
-    ...(request.reference === undefined ? {} : { reference: request.reference }),
-    ...(deadlineAt === undefined ? {} : { deadlineAt })
-  }
-  return { ok: true, offer, ask: { unit: { symbol: unit, decimals }, accepts: priced } }
+  return { ok: true, terms: { amount: { value, unit, decimals }, ...(request.reference === undefined ? {} : { reference: request.reference }), ...(deadlineAt === undefined ? {} : { deadlineAt }) }, ways }
+}
+
+/**
+ * What a request offers once its payees are judged. An address the active Crypto of its coin refuses refuses the request; a way to be paid that no Crypto here can judge is left out, and nothing is
+ * offered when none is left, which says nothing of the addresses.
+ */
+export async function judgeOffer ({ terms, ways }: ReadRequest, judge: PayeeJudge): Promise<Offer> {
+  const verdicts = await Promise.all(ways.map(async ({ accept }) => await judge(coinOf(accept.asset), accept.to)))
+  const refused = ways.find((_, at) => verdicts[at] === 'refused')
+  if (refused !== undefined) return no('refused', outOfForm(refused.accept.asset.code))
+  const payable = ways.filter((_, at) => verdicts[at] === 'payable')
+  if (payable.length === 0) return no('unjudged', `an address that no Crypto of ${ways.map(({ accept }) => accept.asset.code).join(' or ')} said anything of`)
+  return { ok: true, offer: { ...terms, accepts: payable.map(({ accept }) => accept) }, ask: { unit: { symbol: terms.amount.unit, decimals: terms.amount.decimals }, accepts: payable.flatMap(({ priced }) => priced) } }
+}
+
+/** Both halves at once, for a request main reads for itself and tells no page of. */
+export async function readOffer (request: PaymentRequest, now: number, judge: PayeeJudge, units: UnitTable = UNITS): Promise<Offer> {
+  const read = readRequest(request, now, units)
+  return read.ok ? await judgeOffer(read, judge) : read
 }

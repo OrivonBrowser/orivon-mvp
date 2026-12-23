@@ -105,7 +105,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
       const offer = await readOffer(requestOf(call), deps.now(), deps.payee(OWN_SEND_ORIGIN), unitsOf(call.asset))
       if (!offer.ok) {
         log(`[pay] a send was not read as a payment: ${offer.message}`)
-        return { ok: false, reason: 'invalid' }
+        return { ok: false, reason: offer.why === 'unjudged' ? 'unavailable' : 'invalid' }
       }
       const gone = new AbortController().signal
       if (call.ends.aborted) return { ok: false, reason: 'denied' }

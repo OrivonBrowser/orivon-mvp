@@ -4,6 +4,7 @@ import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import type { OwnSendCall } from '../../wallet/send-door.js'
 import { createOwnSends } from '../own-send.js'
 import type { InternalBegin, PayRequests } from '../pay-request.js'
+import type { PayeeJudge } from '../../../payments/types.js'
 import { PAYEES } from './payees.js'
 import { offeredAssets } from '../../wallet/tests/send-asset-rows.js'
 
@@ -15,7 +16,7 @@ const FACTS = { rows: [{ label: 'Account', value: TO }], cautions: [], token: 's
 
 type Answer = { status: string, receipt?: { accepted: number, txid?: string } }
 
-function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>, statuses?: Answer[] } = {}) {
+function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>, statuses?: Answer[], payee?: PayeeJudge } = {}) {
   const tab = { name: 'wallet tab' }
   const begun: InternalBegin[] = []
   const waits: Array<{ origin: string, id: string, since?: string }> = []
@@ -33,7 +34,7 @@ function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>
     })
   } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
   const showing = { on: true }
-  const door = createOwnSends({ payee: () => PAYEES, requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 }, ethereumChain: async () => await Promise.resolve(1) })
+  const door = createOwnSends({ payee: () => over.payee ?? PAYEES, requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 }, ethereumChain: async () => await Promise.resolve(1) })
   const call = (over: Partial<OwnSendCall> = {}): OwnSendCall => ({ tab, asset: asset('ETH'), amount: '0.5', account: TO, facts: FACTS, ends: new AbortController().signal, ...over })
   return { tab, door, begun, requests, waits, lines, showing, call }
 }
@@ -72,6 +73,12 @@ describe('begin', () => {
   it('ends an amount readOffer refuses `invalid` and shows no sheet', async () => {
     const w = setup()
     for (const amount of ['0', '-1', '1e3', '0.0000000000000000001', '']) expect(await w.door.begin(w.call({ amount }))).toEqual({ ok: false, reason: 'invalid' })
+    expect(w.requests.beginInternal).not.toHaveBeenCalled()
+  })
+
+  it('ends a send whose account nobody could judge `unavailable`, which says nothing of the account', async () => {
+    const w = setup({ payee: async () => await Promise.resolve('unjudged') })
+    expect(await w.door.begin(w.call())).toEqual({ ok: false, reason: 'unavailable' })
     expect(w.requests.beginInternal).not.toHaveBeenCalled()
   })
 

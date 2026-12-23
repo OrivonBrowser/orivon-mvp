@@ -125,15 +125,13 @@ describe('an own send at the gate', () => {
     expect(await w.requests.status({ origin: OWN_SEND_ORIGIN, id, abandoned: new AbortController().signal })).toEqual({ status: 'denied' })
   })
 
-  it('takes the sheet down at once when the send was ended after the page was answered and before the sheet\'s turn: the end is not missed, and the person is told why', async () => {
+  it('draws no sheet when the send was ended after the page was answered and before the sheet\'s turn: the end is not missed, and the person is told why', async () => {
     const w = setup()
     const ends = new AbortController()
     await w.own({ grant: async () => ({ signal: ends.signal, release: vi.fn() }) })
     ends.abort('This name was looked up too long ago: look it up again.')
     await tick()
-    expect(w.shown[0]?.signal.aborted).toBe(true)
-    w.opened[0]?.({ kind: 'closed' })
-    await tick()
+    expect(w.shown).toEqual([])
     expect(w.notices).toEqual([{ origin: OWN_SEND_ORIGIN, words: 'This name was looked up too long ago: look it up again.' }])
   })
 

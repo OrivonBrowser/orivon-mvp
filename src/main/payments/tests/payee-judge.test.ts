@@ -45,9 +45,9 @@ describe('a request whose payees no Crypto here can judge', () => {
     expect(read.ok && read.ask.accepts).toEqual([])
   })
 
-  it('is refused when none is left, in the words of an address that cannot be paid, and for a refused address whatever else it lists', async () => {
-    expect(await readOffer(priced(btc), NOW, noBitcoin)).toEqual({ ok: false, message: 'an address that is not in the form of BTC_0_1' })
-    expect(await readOffer(priced(btc, { code: 'BTC_0_1', to: ETH_TO }), NOW, PAYEES)).toEqual({ ok: false, message: 'an address that is not in the form of BTC_0_1' })
+  it('offers nothing when none is left, in words that say nothing of the address, and is refused for an address a Crypto refuses whatever else it lists', async () => {
+    expect(await readOffer(priced(btc), NOW, noBitcoin)).toEqual({ ok: false, why: 'unjudged', message: 'an address that no Crypto of BTC_0_1 said anything of' })
+    expect(await readOffer(priced(btc, { code: 'BTC_0_1', to: ETH_TO }), NOW, PAYEES)).toEqual({ ok: false, why: 'refused', message: 'an address that is not in the form of BTC_0_1' })
   })
 
   it('asks for the coin of the chain, not for the asset the page names, and nothing of a chain the browser does not pay on', async () => {
