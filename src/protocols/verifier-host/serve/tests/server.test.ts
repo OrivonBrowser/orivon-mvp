@@ -12,8 +12,9 @@ import { IPFS } from '../../../ipfs/descriptor.js'
 import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
 import { CID } from 'multiformats/cid'
 import { createRunCertificate } from '../certificate.js'
-import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, OWN_READ_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../../loader/fetch/content-root.js'
+import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, OWN_READ_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, ROUTE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { ShellRelay } from '../shell-relay.js'
+import { DIRECT_ROUTE } from '../../../route-pace.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
@@ -140,9 +141,10 @@ const OWN_TOKEN = 'a-secret-chosen-for-this-run'
 let server: Server
 let port: number
 const ethPages: EthPageLoad[] = []
+let proxyAsks = false
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }), (load) => { ethPages.push(load) })
+  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE, proxyAsks: () => proxyAsks }, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }), (load) => { ethPages.push(load) })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -397,6 +399,23 @@ describe('the .eth loopback server', () => {
     expect((await get('/bad.js')).headers['x-orivon-failure']).toBe('unverifiable')
     expect((await get('/', { host: 'syncing.eth' })).headers['x-orivon-failure']).toBeUndefined()
     expect((await get('/missing.js')).headers['x-orivon-failure']).toBeUndefined()
+  })
+
+  it('says that the proxy asks for a sign-in while it does, only for a failure that is its doing, and never for a tunnel\'s website', async () => {
+    const page = async (host: string, headers: Record<string, string> = {}): Promise<{ status: number, text: string }> => await get('/', { host, headers }).then(({ status, body }) => ({ status, text: body.toString() }))
+    proxyAsks = true
+    try {
+      const asks = await page('syncing.eth')
+      expect(asks.status).toBe(503)
+      expect(asks.text).toContain('id="sign-in-to-proxy"')
+      expect(asks.text).not.toContain('refresh')
+      expect((await page('syncing.eth', { [ROUTE_HEADER]: 'nym' })).text).not.toContain('sign-in-to-proxy')
+      expect((await page('nowhere.eth')).text).toContain('Nothing here')
+      expect((await page('site.eth')).status).toBe(200)
+    } finally {
+      proxyAsks = false
+    }
+    expect((await page('syncing.eth')).text).not.toContain('sign-in-to-proxy')
   })
 
   it('keeps its error page for a source that lied, and does not say the content failed: no gateway delivered the real bytes', async () => {

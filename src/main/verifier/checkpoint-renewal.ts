@@ -153,6 +153,12 @@ export class CheckpointRenewal {
     if (this.startedWith === undefined) void this.renewForHost() // orivon:floating-ok -- it catches its own failure
   }
 
+  /** A proxy that refused every request has been signed in to, or is about to ask: what failed at it says nothing of the servers, so nothing is waited out. */
+  proxyAnswers (): void {
+    this.fetcher.reset()
+    this.networkReturned()
+  }
+
   /**
    * For a running host with no usable checkpoint: asks the servers when they may be asked, and restarts the host only when
    * that gave it another checkpoint to start from. Returns the attempt under way, which a load of a name waits for; undefined

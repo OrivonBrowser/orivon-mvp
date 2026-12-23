@@ -113,6 +113,10 @@ function main (): void {
       host?.then((running) => { running.networkBack() }, () => {})
       return
     }
+    if (message.type === 'proxy-asks') {
+      host?.then((running) => { running.proxyAsks(message.asks) }, () => {})
+      return
+    }
     if (message.type === 'light-client-off') {
       if (started !== undefined) noteStillOff(started, message)
       return

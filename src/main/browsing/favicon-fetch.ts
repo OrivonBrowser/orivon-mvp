@@ -258,7 +258,8 @@ async function requestOnce (url: string, signal: AbortSignal, session: Session |
     request.on('error', () => { settle({ kind: 'failed' }) })
     if (signal.aborted) { settle({ kind: 'failed' }); return }
     // An app's front, and a pinned endpoint, ask the request itself for the secret made for it: no web contents is there to raise `login` for the application.
-    request.on('login', (info, callback) => { answerRouteChallenge(info, callback) })
+    const asked = { url }
+    request.on('login', (info, callback) => { answerRouteChallenge(info, callback, asked) })
     signal.addEventListener('abort', onAbort, { once: true })
     request.end()
   })

@@ -92,6 +92,8 @@ export interface RunningHost {
   ipfsLookup: (allowed: boolean) => void
   /** The computer is back online: a light client that failed tries again now. */
   networkBack: () => void
+  /** Whether the system's proxy asks for a sign-in nobody has given: a page that fails meanwhile says so. */
+  proxyAsks: (asks: boolean) => void
   /** What the shell says about the hosts it serves from a copy it keeps: the set of them, or the answer to a request it was handed. */
   shell: (message: ShellServes | RelayToHost) => void
 }
@@ -126,7 +128,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const certificate = createRunCertificate()
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, shell, deps.post)
+  let proxyAsks = config.proxyAsks === true
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, proxyAsks: () => proxyAsks }, consent, shell, deps.post)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -158,6 +161,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
     networkBack: () => { lightClient?.retryNow?.(true) },
+    proxyAsks: (asks) => { proxyAsks = asks },
     shell: (message) => {
       if (message.type === 'shell-serves') shell.setServed(message.origins)
       else shell.receive(message)

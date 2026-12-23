@@ -77,7 +77,7 @@ node to connect anywhere it can name. The rules, each proved by a test in `tests
 | limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup, 64 files | `limit`; a connection accepted past its limit is closed at once |
 
 **With a proxy in the system's settings, a node asks main about each connection** and makes it that way (`proxied: true` in the start
-config, [`node-proxy.ts`](node-proxy.ts)); the rules above do not change: [`DESIGN.md`](DESIGN.md).
+config, [`node-proxy.ts`](node-proxy.ts); [`node-sign-in.ts`](node-sign-in.ts) signs in where that proxy asks); the rules above do not change: [`DESIGN.md`](DESIGN.md).
 
 **With the whole browser on the tunnel, a node runs through it, or does not run** (`routed: true`,
 [`node-route.ts`](node-route.ts)): [`DESIGN.md`](DESIGN.md).

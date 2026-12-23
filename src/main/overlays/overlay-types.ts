@@ -75,6 +75,8 @@ export interface OverlayHandler {
   moved?: () => void
   /** True while what is open must not be closed by a toggle (an unanswered question a button shares a name with): the toggle then does nothing. */
   holdsOnToggle?: () => boolean
+  /** True while what is open is about more than the page under it: a new page then leaves it open, whatever `closeOn.navigation` says. */
+  staysOnNavigation?: () => boolean
   /** Runs once when the window is gone, whether or not the overlay was open: the place to drop a subscription to anything that outlives the window. */
   disposed?: () => void
 }
