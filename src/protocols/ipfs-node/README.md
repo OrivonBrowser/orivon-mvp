@@ -62,14 +62,26 @@ the record a peer returned for it: the walk keeps that address, which is what le
 relay. The walk ends 250 milliseconds after the first provider it has an address for. These numbers are the node's own
 defaults; its `ORIVON_IPFS_DHT_*` variables replace them for a measurement and Orivon sets none of them.
 
+**A server that fails is asked again soon.** A page is dozens of blocks from a few servers, so one lost connection must not
+cost the page. A server that times out, resets or answers 5xx is passed over for 1 second, then 2, 5, 15 and at most 60 as it
+goes on failing; only one that sent wrong bytes is left alone for ten minutes. A transfer is given up after 20 seconds with no
+headers or no further byte, and after 120 seconds in all, so a slow line that still moves is not cut off. A server is never
+asked for a block it is still being asked for, and of two servers asked at once the second is dropped when the first sends its
+headers. A lookup that did not finish is not "nobody has it": the node answers 503 with `Retry-After: 1`, as it does for a
+block still arriving after 35 seconds, and the transfer goes on for the next request to join.
+
+**The computer's own trusted roots.** The node checks certificates against the list compiled into it. Where an antivirus or a
+company proxy inspects HTTPS, every certificate chains to a root only the operating system holds, so the host writes the
+system's extra roots to `extra-roots.pem` in the data directory before each start, and the node trusts those as well.
+
 **Ready means the health endpoint answers.** The node reports `listening` and `ready` together when
 `GET /health` first answers (as soon as its listener is up; lookups happen on first use): it holds no peer set
 to count, so there is nothing to wait for beyond that.
 
 **What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
 one TCP listener on its loopback address, no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
-data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, its cache capped at 256 MB inside the node). Its own bounds on connections: at most 64
+data directory `blocks.db` with its
+`-wal` and `-shm` files (SQLite, its cache capped at 256 MB inside the node) and, to read, `extra-roots.pem`. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
 HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
 are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
