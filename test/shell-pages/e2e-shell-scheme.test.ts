@@ -214,8 +214,7 @@ it('gives a loopback page no way to load, frame, navigate to or fetch a page of 
     await site.evaluate((target) => { location.href = target }, `${SHELL}newtab/index.html`)
     await delay(ABSENCE_SETTLE_MS)
     expect(await shellContents()).toEqual([])
-    const [view] = tabViews(app, chrome)
-    expect(view?.url()).toBe(`${origin}/a`)
+    expect(site.url()).toBe(`${origin}/a`)
 
     await site.evaluate(() => { location.href = '/redirect' })
     await delay(ABSENCE_SETTLE_MS)

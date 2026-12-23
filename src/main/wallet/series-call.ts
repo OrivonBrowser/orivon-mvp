@@ -10,10 +10,15 @@ import { memoized } from './sign-plan.js'
 import { seriesWireOver, MAX_KEPT_PER_OWNER } from './series-store.js'
 import type { SeriesProgress, SeriesStore } from './series-store.js'
 import { SERIES_GROUP, signMany } from './sign-many.js'
-import type { ManyDeps, ManyJob } from './sign-many.js'
+import type { ManyDeps, ManyJob, PlaceStep } from './sign-many.js'
 import { signSeries } from './sign-series.js'
 import { addressAwaitsAnswer, addressInTheWay, placeTransaction, placingOf } from './site-transaction.js'
+import { lineFrom, takePlace, Unplaceable } from './places.js'
+import type { Line } from './places.js'
+import type { Session } from './wallet-session.js'
 import { openSession } from './wallet-session.js'
+import type { CryptoMoney, MoneySource } from './crypto-money.js'
+import type { StandardCode } from '../../contracts/index.js'
 
 const CODE = 'ETH_0_1'
 
@@ -91,7 +96,36 @@ export async function seriesCall (deps: WalletProvidersDeps, context: ProviderCo
 }
 
 /** What the calls about several transactions use beside the sheet's own parts. */
-export type ManyCallDeps = ManyDeps & Pick<WalletProvidersDeps, 'series' | 'seriesGrants' | 'reads' | 'nonces' | 'log'>
+export type ManyCallDeps = ManyDeps & Pick<WalletProvidersDeps, 'cryptos' | 'series' | 'seriesGrants' | 'reads' | 'nonces' | 'log'>
+
+/**
+ * Where the steps of a run from `session`'s address take their places: the first asks the Crypto for the line, and the others stand in a row behind it on the same count of the
+ * address. A step the Crypto cannot place ends the call: nothing is signed that another could be signed at.
+ */
+function stepPlacer (deps: ManyCallDeps, job: ManyJob): PlaceStep {
+  const { session, context, crypto } = job
+  const serving = deps.cryptos?.placesFor?.(crypto.code as StandardCode, context)
+  const later = (): CryptoMoney | undefined => deps.cryptos?.placesFor?.(crypto.code as StandardCode)
+  let line: Promise<Line | undefined> | undefined
+  return async (operation, given) => {
+    if (serving === undefined) return undefined
+    const asked = async (): Promise<Line | undefined> => {
+      line ??= lineFrom(serving, later, operation, fromOf(session)).then((first) => {
+        if (first === undefined) return undefined
+        let count: Promise<number> | undefined
+        return { ...first, next: async () => await (count ??= first.next()) }
+      })
+      return await line
+    }
+    try {
+      return await takePlace(placingOf(deps), { session, context, line: asked, sendsLater: true, ...(given === undefined ? {} : { given }) })
+    } catch (error) {
+      throw error instanceof Unplaceable ? error.reason : error
+    }
+  }
+}
+
+const fromOf = (session: Session): MoneySource => ({ ...session.source, address: session.text, ...(session.address.format === undefined ? {} : { format: session.address.format }) })
 
 /**
  * A call a Crypto's `prepare` answered as several transactions (`many`): signed after one confirmation and handed to the store that sends them in order. The group of the
@@ -114,8 +148,7 @@ export async function manyCall (deps: ManyCallDeps, job: ManyJob): Promise<Serie
   // One series or plan at a time sends from an address: its nonces follow one another from the next one, and a second would sign the ones the first still holds.
   const release = takeAddress(store, session.text)
   try {
-    const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
-    const signed = await signMany(deps, job, place, async () => await net('chainId', []))
+    const signed = await signMany(deps, job, stepPlacer(deps, job), async () => await net('chainId', []))
     const wire = deps.reads.series(parties)
     // What the person confirmed is read here and not before, once every signature is made: a grant that cannot be read is not held, so the sending stops at its first step
     // rather than go on for a caller that may have lost its permission. One that ended with the site's last page does not stop it; one the person removed does (`series-grant.ts`).

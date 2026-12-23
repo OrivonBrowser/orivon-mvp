@@ -25,7 +25,7 @@ import { BTC_READ_CODE, ETH_READ_CODE } from '../wallet/net-reads.js'
 import { createIntegrationAddressList, declaredListCall, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
 import type { AddressListCall } from '../wallet/integration-address-list.js'
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
-import { conformanceFailed, listNotDeclared, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
+import { addressMoved, addressUnchecked, conformanceFailed, listNotDeclared, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { accountOnTheFly, keysOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -144,6 +144,11 @@ async function checkAddresses (declaration: CryptoIntegration, code: StandardCod
   if (wrong.length > 0) {
     console.warn(`[integrations] ${declaration.name} did not spell the published addresses of ${code}: ${wrong.join('; ')}`)
     return { refusal: conformanceFailed(declaration.name, code, wrong.length, rows.length) }
+  }
+  for (const { site, publicKey, path, format, address } of deps.heldAddresses?.(code) ?? []) {
+    const spelled = await call('addressFromKey', [code, publicKey.slice(), path, format ?? null]).catch(() => null)
+    if (typeof spelled !== 'string') return { refusal: addressUnchecked(declaration.name, site) }
+    if (spelled !== address) return { refusal: addressMoved(declaration.name, site) }
   }
   return { passed: rows.length, answered: rows.length, ran: rows.length, skipped: 0, failed: [] }
 }

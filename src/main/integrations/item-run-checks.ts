@@ -40,6 +40,8 @@ export interface CheckDeps {
   readonly chain?: ConformanceDeps['chain']
   /** See `ConformanceDeps.onePath`. */
   readonly onePath?: ConformanceDeps['onePath']
+  /** The addresses the connected sites of an item have now, by the item's id and the coin (`ConformanceDeps.heldAddresses`). Given by an update alone. */
+  readonly heldAddresses?: ReadonlyMap<string, NonNullable<ConformanceDeps['heldAddresses']>> | undefined
   /** The installed integrations, whose declared contracts a new declaration may not repeat and whose Address lists it may not collide with. */
   readonly integrations?: Pick<IntegrationsService, 'entries' | 'grants'>
   /** The declarations the build carries, which start no test host (`ConformanceDeps.carried`). Given only to the pre-install's runner; absent, every declaration is checked as a person's install checks it. */
@@ -129,7 +131,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
     const carried = isCarriedByBuild(deps.carriedByBuild, plan.origin, item.declaration.id)
-    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carried ? { carried } : {}) } })
+    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], heldAddresses: deps.heldAddresses?.get(item.id), ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carried ? { carried } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
     claims.push(...claimsOf(item.declaration))
     if (checked.module !== undefined) {

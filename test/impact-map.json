@@ -32,6 +32,7 @@
     { "prefix": "src/packages", "run": ["integrations", "shell-pages", "qa", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/og", "packages/extensions"] },
     { "prefix": "src/packages/featured-apps.ts", "run": ["integrations", "shell-pages", "qa", "packages/boltz", "packages/ens", "packages/ethfs", "packages/helios", "packages/ipfs", "packages/nodes", "packages/search", "packages/swarm", "packages/thorchain", "packages/wallet", "packages/web3", "packages/og", "packages/extensions", "window"] },
     { "prefix": "src/packages/boltz", "run": ["integrations", "shell-pages", "qa", "packages/boltz"] },
+    { "prefix": "src/packages/claude-code", "run": ["integrations", "shell-pages", "qa", "packages/claude-code"] },
     { "prefix": "src/packages/ens", "run": ["integrations", "shell-pages", "qa", "packages/ens"] },
     { "prefix": "src/packages/ethfs", "run": ["integrations", "shell-pages", "qa", "packages/ethfs"] },
     { "prefix": "src/packages/extensions", "run": ["integrations", "shell-pages", "qa", "packages/extensions"] },

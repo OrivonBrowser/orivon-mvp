@@ -23,7 +23,7 @@ import { pinOfList } from '../../src/wallet/address-list.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
-import { packetDeclarations, recordedOutcome, writeListing } from './preinstalled-support.js'
+import { addedByNoStart, packetDeclarations, recordedOutcome, writeListing } from './preinstalled-support.js'
 import type { PacketDeclaration } from './preinstalled-support.js'
 
 const TEST_TIMEOUT_MS = 240_000
@@ -80,7 +80,8 @@ async function firstStart (env: Record<string, string>): Promise<Start> {
 async function triedPackets (): Promise<ReadonlyArray<{ readonly packet: PacketListing, readonly host: string, readonly origin: string }>> {
   const tried: Array<{ packet: PacketListing, host: string, origin: string }> = []
   for (const packet of PREINSTALLED_PACKETS) {
-    if (listsOnlyExtensions(await packetDeclarations(packet))) continue
+    const declared = await packetDeclarations(packet)
+    if (listsOnlyExtensions(declared) || addedByNoStart(declared)) continue
     const origin = originOf(packet)
     tried.push({ packet, host: new URL(origin).host, origin })
   }

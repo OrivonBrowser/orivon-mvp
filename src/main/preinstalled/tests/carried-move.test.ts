@@ -245,7 +245,7 @@ describe('a copy that provides the Crypto a coin uses', () => {
       pinned.push(await made.bundles.pinnedHash(ORIGIN))
       return async () => {
         pinned.push(await made.bundles.pinnedHash(ORIGIN))
-        return { site: 'dapp.example', kind: 'moved' as const }
+        return { moved: 'dapp.example', unchecked: [] }
       }
     })
     await laterStart(made, listed, extras({ addressesKept }))
@@ -255,9 +255,26 @@ describe('a copy that provides the Crypto a coin uses', () => {
     expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
   })
 
+  it('moves all the same when a connected site\'s address cannot be compared, names the site, and is not looked at again', async () => {
+    const { made, listed } = await activeCoin()
+    const addressesKept = vi.fn(async () => async () => ({ unchecked: ['dapp.example', 'other.example'] }))
+    expect(await laterStart(made, listed, extras({ addressesKept }))).toBe(true)
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
+    expect(noted).toEqual([expect.objectContaining({ code: 'carried-copy-uncompared', detail: `${ORIGIN}: dapp.example, other.example` })])
+    await laterStart(made, listed, extras({ addressesKept }))
+    expect(addressesKept).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves when its own files cannot be read any more, and says it could not be put back when a site\'s address is another one', async () => {
+    const { made, listed } = await activeCoin()
+    vi.spyOn(made.deps.bundles, 'readFile').mockResolvedValue(undefined)
+    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ moved: 'dapp.example', unchecked: [] }) }))).toBe(true)
+    expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example would change under this version\'s copy, and the earlier copy could not be put back')])
+  })
+
   it('stays moved when every connected site keeps its address', async () => {
     const { made, listed } = await activeCoin()
-    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => undefined }))).toBe(true)
+    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ unchecked: [] }) }))).toBe(true)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
   })
 

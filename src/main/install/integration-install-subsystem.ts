@@ -28,6 +28,7 @@ import { createTurns } from '../integrations/turns.js'
 import { withFirstPassWrites } from '../preinstalled/first-pass-writes.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
 import { addsOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
+import { listedIconOf } from '../preinstalled/listed-icon.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
@@ -87,6 +88,9 @@ export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/prefe
 const FIRST_LOOK_MS = 60_000
 
 const CONNECTION_WAIT_MS = 3_000
+
+/** Whose address could not be compared when the wallet that knows the connected sites is not running. */
+const EVERY_SITE = 'each connected site'
 
 /** The longest web pages wait for the installed integrations to be put back; a host's start waits for it without a bound. Provisional. */
 export const PUT_BACK_WEB_WAIT_MS = 20_000
@@ -197,6 +201,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const updateExtras: UpdateExtras = {
       hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
       relaunch: async () => { await ctx.integrationHost?.launch() },
+      addressesHeld: async (row) => await (seatedCryptoReplace()?.addressesHeld(row) ?? { addresses: [], unchecked: [EVERY_SITE] }),
       publisher,
       kept: createUpdateKept({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') }),
       paused: (origin) => watchPaused(origin),
@@ -242,7 +247,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, updateExtras, moves: { hosts: updateExtras.hosts, relaunch: updateExtras.relaunch, addressesKept: async (row) => await seatedCryptoReplace()?.addressesKept(row) } })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, updateExtras, moves: { hosts: updateExtras.hosts, relaunch: updateExtras.relaunch, addressesKept: async (row) => await (seatedCryptoReplace()?.addressesKept(row) ?? (async () => ({ unchecked: [EVERY_SITE] }))) } })
     // Only the two starts that add what the build carries ask for the way that starts no test host for a package it carries (`testHosts`): the pass of this start and its background rounds. Any other start, a person's Try again among them, makes every check.
     const notForCarried = (sites: typeof listed.packets): StartPreinstallsDeps => ({ ...preinstallOf(sites), testHosts: 'not-for-carried' })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
@@ -315,7 +320,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
     const declarations = (await reading).declarations
     const firstPass = addPackets()
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, resolverRows, rowCarries: rowCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, listedIcon: listedIconOf(listed.packets), resolverRows, rowCarries: rowCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     // Nothing is released when putting back failed: what the rows and records say is then in doubt.

@@ -1,5 +1,5 @@
-// A door an installed Crypto declares, in the real shell, with the fixture Account and the fixture Nostr Crypto and its door `testCoin`. A call of it is answered one step of the Crypto at a
-// time while the browser keeps the question and the sheet: a site that says no is told so, a signature needs the press, a step that asks for a code the Crypto does not declare ends the call,
+// A door an installed Crypto declares, in the real shell, with the fixture Account and the fixture Nostr Crypto and its door `TestProviders.CoinProvider`. A call of it is answered one step of the Crypto at a
+// time while the browser keeps the question and the sheet: a site that says no is told so, a signature needs the press, a step that asks for a code the door does not name is refused,
 // a page that leaves gets no further step, and a request takes at most 64 steps. The Crypto is struck for each broken step and stops at the third, so those come last.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-page-door.test.ts
@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, questionGone, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay } from '../support/smoke-helpers.mjs'
 import { allowOnThisSite } from './ethereum-support.js'
@@ -34,10 +34,10 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The page's own `window.testCoin.request`, settled as a client library would read it. */
+/** The page's own `window.TestProviders.CoinProvider.request`, settled as a client library would read it. */
 async function door (where: Where, method: string, value: unknown = null): Promise<DoorReply> {
   return await pageCall(where.server, where.view, async (name: string, given: unknown): Promise<DoorReply> => {
-    const coin = (window as unknown as { testCoin: { request: (name: string, value: unknown) => Promise<unknown> } }).testCoin
+    const coin = (window as unknown as { TestProviders: { CoinProvider: { request: (name: string, value: unknown) => Promise<unknown> } } }).TestProviders.CoinProvider
     try {
       return { ok: true, result: await coin.request(name, given) }
     } catch (error) {
@@ -89,7 +89,7 @@ it('[app:page-door-sign] signs through the door only after the press on the shee
 it('[app:page-door-left] gives no further step to a request whose page left', async () => {
   const before = await nostrCryptoState(rig.app)
   await pageCall(site.server, site.view, async (): Promise<boolean> => {
-    void (window as unknown as { testCoin: { request: (name: string, value: unknown) => Promise<unknown> } }).testCoin.request('wait', 3_000).catch(() => {})
+    void (window as unknown as { TestProviders: { CoinProvider: { request: (name: string, value: unknown) => Promise<unknown> } } }).TestProviders.CoinProvider.request('wait', 3_000).catch(() => {})
     return true
   })
   await delay(1_000)
@@ -107,10 +107,12 @@ it('[app:page-door-steps] takes a request of 64 steps and answers it', async () 
   expect(steps).toBe(MAX_STEPS)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:page-door-undeclared] ends a request whose step asks for a code the Crypto does not declare', async () => {
+it('[app:page-door-undeclared] refuses a step that asks for a code the door does not name, with no question', async () => {
+  // The person is asked nothing, the step ends as a refusal, and the Crypto words what the page reads of it.
   const { reply, steps } = await counted('forbidden')
-  expect(reply).toEqual({ ok: false, code: -32603 })
-  expect(steps).toBe(1)
+  expect(reply).toEqual({ ok: false, code: 'denied' })
+  expect(steps).toBe(2)
+  expect(await questionGone(rig.app)).toBe(true)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:page-door-too-long] ends a request of 65 steps without taking the 65th', async () => {

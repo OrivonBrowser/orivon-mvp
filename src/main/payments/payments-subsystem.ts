@@ -265,7 +265,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    siteNonces: createSiteNonces(nonces, { reads: (origin) => portsFor(origin).eth }),
+    siteNonces: createSiteNonces(nonces),
     holds: nonces,
     heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }

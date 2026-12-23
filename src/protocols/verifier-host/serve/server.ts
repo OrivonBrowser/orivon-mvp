@@ -43,6 +43,8 @@ import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import { reheldOnWord } from './scheme-mount.js'
+import { ReloadSchedule } from './reload-schedule.js'
+import { failedLoadingContent, timedOutLoadingContent } from './sites.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
@@ -133,7 +135,7 @@ export function pageFetcher (claim: SchemeClaim | undefined, served: ServedFrom 
 }
 
 /** `servedRoot` is the root the name resolved to, when the failure was reached after it, and `readFacts` how that root was checked, for a read made for a page (`errorPageHeaders` says what a page does with them). */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, readFacts?: Pick<PageFacts, 'checkedBy' | 'loadedUnder'>): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, readFacts?: Pick<PageFacts, 'checkedBy' | 'loadedUnder'>, again?: () => number | undefined): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
     res.writeHead(status, errorPageHeaders('opens-only')).end(html)
@@ -148,7 +150,11 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
   const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
   const retryInMs = error instanceof ResolutionError ? error.retryInMs : undefined
-  const reloadAfter = retryInMs === undefined ? undefined : reloadSeconds(retryInMs)
+  // A failure that says when it passes reloads then. Content that did not arrive may arrive, so its page tries a few more
+  // times (`again`); one that offers a source only when time ran out, not when the source answered that it cannot serve it.
+  const content = servedRoot !== undefined || failedLoadingContent(error)
+  const passes = content && page === 'unavailable' && !(error instanceof ResolutionError && error.lasting === true) && (offer === undefined || timedOutLoadingContent(error))
+  const reloadAfter = retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
   const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed, reloadAfter)
   res.writeHead(status, errorPageHeaders(page, { ...(reloadAfter === undefined ? {} : { reloadAfter }), sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
 }
@@ -219,7 +225,7 @@ async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: Sche
   }
 }
 
-async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, readerCounts: ((row: string) => Promise<boolean>) | undefined, readerCountsNow: ((row: string) => Promise<boolean>) | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, readerCounts: ((row: string) => Promise<boolean>) | undefined, readerCountsNow: ((row: string) => Promise<boolean>) | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   // Before anything of the request is read: the route is the one its connection arrived on, which no request can name (`route-of.ts`).
   const route = routeOf(req, routes.listeners)
   if (route === undefined) {
@@ -305,6 +311,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   const unspaced = partition !== undefined && namedPartition(req.headers) === undefined && shell?.isOwnRead(req.headers) === true // a read the shell makes for itself, no page named: `Sites.get` mounts it in no space when there is none to join
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
+  const reloadKey = `${partition ?? ''} ${host}${url.pathname}`
   try {
     if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
     // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
@@ -460,7 +467,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), ...(error.through?.row !== undefined && { resolverRow: error.through.row }), ...(error.through !== undefined && error.through.nodes.length > 0 && { readThrough: error.through.nodes }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? { ...(checkedBy === undefined ? {} : { checkedBy }), ...(loadedUnderWord === undefined ? {} : { loadedUnder: loadedUnderWord }) } : undefined)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? { ...(checkedBy === undefined ? {} : { checkedBy }), ...(loadedUnderWord === undefined ? {} : { loadedUnder: loadedUnderWord }) } : undefined, isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined)
     }
   } finally {
     const unsent = failed || res.statusCode >= 400
@@ -471,16 +478,18 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else if (unsent) counted?.failed()
     else counted?.done()
     if (!redirected) loading?.end(unsent ? 'failed' : 'loaded')
+    if (!unsent && !redirected) reloads.done(reloadKey)
   }
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
 export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay, canonical?: CanonicalOf, budget: BufferBudget = new BufferBudget(), readerCounts?: (row: string) => Promise<boolean>, readerCountsNow?: (row: string) => Promise<boolean>): Server {
+  const reloads = new ReloadSchedule()
   // `budget` is one for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
   return createServer({ key: certificate.keyPem, cert: certificate.certPem }, (req, res) => {
     // A rejection left unobserved would end the host process, and with it every protocol's page.
-    handle(registry, sites, routes, consent, onHeld, shell, canonical, readerCounts, readerCountsNow, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
+    handle(reloads, registry, sites, routes, consent, onHeld, shell, canonical, readerCounts, readerCountsNow, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
       console.error('[verifier] request failed:', error)
       if (res.headersSent) res.destroy()
       else res.writeHead(500, { 'content-type': 'text/plain' }).end('the verifier failed on this request')

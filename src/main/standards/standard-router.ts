@@ -6,7 +6,7 @@ import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
-import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext } from '../../standards/call-context.js'
+import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext, OVERDUE } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
 import { type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
@@ -17,7 +17,7 @@ import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, handedArguments, refusedArguments, startLookupCount } from './call-rules.js'
 import { createAdmission, lackingProvider } from './admission.js'
 import { answeredRefusal, confirmedCall } from './confirmed-call.js'
-import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer } from './error-marks.js'
+import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer, isAnsweredByRow } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
@@ -85,12 +85,12 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         clearTimeout(timer)
         abandoned.removeEventListener('abort', onAbandoned)
       }
-      const stop = (code: OrivonErrorCode): void => {
+      const stop = (code: OrivonErrorCode, reason?: unknown): void => {
         cleanup()
-        controller.abort()
+        controller.abort(reason)
         reject(fail(code, wordsFor(code)))
       }
-      const onAbandoned = (): void => { stop('closed') }
+      const onAbandoned = (): void => { if (abandoned.reason === OVERDUE) stop('timeout', OVERDUE); else stop('closed') }
       const timer = armDeadline(context.deadlineAt, now(), () => { stop('timeout') })
       abandoned.addEventListener('abort', onAbandoned, { once: true })
       void work.then(
@@ -155,13 +155,13 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * unavailable; throws to end the call.
    */
   function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): string | undefined {
-    if (abandoned.aborted) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
+    const overdue = abandoned.aborted && abandoned.reason === OVERDUE // the caller gave up on a silent provider early: it missed its deadline, nobody left
+    if (abandoned.aborted && !overdue) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
     const kind = unreachable(error)
     // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
-    // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
-    // A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
-    const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
-    if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
+    // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears. A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
+    const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && (overdue || now() + CLOCK_SLACK_MS >= deadlineAt)
+    if (late && (overdue ? now() : deadlineAt) - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
     // A provider that said why it ended the call (`failedSaying`) is told as it said it. A page may also be told how to narrow a log query that cannot be answered, or why a server refused its transaction, in the few words of `page-words.ts`; any other `limit` or `invalid` reads as every one does.
     if (kind !== 'unavailable') {
@@ -172,9 +172,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
-  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk): { handed: ProviderContext, controller: AbortController } {
+  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk, passedOver?: boolean): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(context.hostAsked === undefined ? {} : { hostAsked: context.hostAsked }) }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }), ...(passedOver === true ? { passedOver } : {}), ...(context.row === undefined ? {} : { row: context.row }), ...(context.hostAsked === undefined ? {} : { hostAsked: context.hostAsked }) }
     parents.set(handed, context)
     // The first call of a chain says its lines to the step as they are; a provider answering a call made inside it says them under its own name.
     if (context.lines !== undefined) sinks.set(handed, context.depth <= 1 ? context.lines : nestedLines(context.lines, provider.name))
@@ -210,16 +210,19 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const lookup = startLookupCount(found.moduleCode, fn, context.background === true, noteLookup?.())
     let words: string | undefined
     let crashed = false
+    /** A row asked before the one now asked could not be: what that one is told (`ProviderContext.passedOver`). */
+    let passedOver = false
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
+        if (only === undefined && provider.belowSetAside === true) passedOver = true
+        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; if (alone) break; continue }
         const asked = lookup.reached(now())
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
-        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof)
+        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof, passedOver)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, given, handed))
         })
@@ -232,6 +235,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         } catch (error) {
           if (mark !== undefined) mark.open = false
           if (!isOrivonErrorLike(error)) crashed = true
+          if (!isAnsweredByRow(error)) passedOver = true
           unspentIfRefused(metered, unreachable(error))
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
@@ -311,14 +315,17 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     let handedOver = false
+    let passedOver = false
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (outcomes?.()?.asked(provider.id) === false) continue
+        if (only === undefined && provider.belowSetAside === true) passedOver = true
+        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; continue }
         const asked = now()
         metered?.begin(provider.meterOverhead)
-        const { handed, controller } = handOut(context, endAt, internal, provider)
+        const { handed, controller } = handOut(context, endAt, internal, provider, undefined, undefined, passedOver)
+        let answeredItself = false
         const session = openStream({
           open: () => provider.call(found.moduleCode, fn, args, handed),
           checker: streamChecker(found.spec) as NonNullable<ReturnType<typeof streamChecker>>,
@@ -328,7 +335,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           endAt,
           now,
           refuse: (kind) => fail(kind, wordsFor(kind)),
-          kindOf: (error) => unspentIfRefused(metered, unreachable(error)),
+          kindOf: (error) => { answeredItself = isAnsweredByRow(error); return unspentIfRefused(metered, unreachable(error)) },
           abandonedAs: () => abandonedAs(abandoned)
         })
         hold(heldKey, session.finished, endAt, abandoned) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
@@ -337,6 +344,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           head = await session.stream.next()
         } catch (error) {
           afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
+          if (!answeredItself) passedOver = true
           metered?.unspent()
           continue
         }

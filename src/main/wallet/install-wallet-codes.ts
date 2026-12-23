@@ -2,7 +2,6 @@
 // provider is in the book only while an Account can answer for the active Crypto of its code: with none (a private window whose
 // Allow in private windows switch is off for the built-in Account, a keyring that is locked, a phrase never made), the code has no provider
 // and a site that was allowed it reads `null`. The switch of each Crypto and of each list is the registry row's.
-import type { WeblnHandler } from '../../broker/transport/control-ctx.js'
 import type { ShellPlaces } from './shell-places.js'
 import { createCopyReader } from '../browsing/contract-copy-read.js'
 import { countNameJudgement } from '../diagnostics/name-change-hook.js'
@@ -32,17 +31,18 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { originOf } from './asking-place.js'
 import { createSendBook } from './send-book.js'
 import { seatSendBook } from './send-book-seat.js'
-import { installCompat, whyUnavailable } from './compat-slot.js'
 import { createDoorAlso } from './page-door-also.js'
-import type { PageDoorInstallDeps } from './page-door-install.js'
 import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
-import { createConnectNotes } from './connect-notes.js'
+import { installPageDoors, whyUnavailable } from './page-door-install.js'
+import type { PageDoorInstallDeps } from './page-door-install.js'
 import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
 import { nameChangeForgetter } from './name-change-forget.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
-import { addressChecker, addressKeeper } from './crypto-address-check.js'
+import { addressChecker, connectedAddresses } from './crypto-address-check.js'
+import { addressKeeper, pinnedKeysOf } from './carried-addresses.js'
+import { accountKeyPinsOf } from './account-key-pins.js'
 import { createCryptoReplace } from './crypto-replace.js'
 import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
@@ -53,6 +53,7 @@ import { seatAccountDoor } from './account-door-seat.js'
 import { createAccountSpecificSeat } from './account-specific-wiring.js'
 import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.js'
 import { askCaller } from '../consent/ask-caller.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { softeningLookupFromContext } from '../consent/score-softening.js'
 import { exposeNameChangesForTests } from '../dev/dev-name-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
@@ -73,9 +74,7 @@ export interface WalletCodesDeps extends ShellPlaces {
   /** What the wallet subsystem started (`walletServices()`). */
   readonly wallet: WalletServices
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
-  /** Pays the invoice of a page's `window.webln.sendPayment` through the payment sheet. Read when a page asks, because the payments start after the wallet does. */
-  readonly webln?: WeblnHandler
-  /** Pays what a page door's `pay` step orders; read like `webln`. */
+  /** Pays what a page door's `pay` step orders; read when a page asks, because the payments start after the wallet does. */
   readonly doorPay?: PageDoorInstallDeps['pay']
   /** The network the payments of a test build run on; absent in every other build. */
   readonly testNetwork?: string | undefined
@@ -113,20 +112,20 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const service = createWalletService({
     entries: () => cryptos.effective(integrations.entries()),
     installed: cryptos.offers,
+    speller: (code) => cryptos.speller(code),
     accounts: () => installedAccountsOf(ctx).sources(),
     firstReadsEnd: installedAccountsOf(ctx).firstReadsEnd,
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
   })
-  const notes = createConnectNotes()
   const also = createDoorAlso()
   /** The network reads the active Cryptos declare they use, which a site may be given with a coin's address at a silent connect. */
   const readOnlyNetworks = (): ReadonlyMap<string, string> => {
     const rows = cryptos.effective(integrations.entries())
     return readOnlyNetworksOf(rows.flatMap((row) => row.type === 'crypto' && activeFor(rows, 'crypto', row.key) === row && row.declaration !== undefined && 'uses' in row.declaration ? row.declaration.uses ?? [] : []))
   }
-  const connecting = { service, triage: wallet.triage, connections: wallet.connections, notes, also }
+  const connecting = { service, triage: wallet.triage, connections: wallet.connections, also }
   publishWallet({ connect: createWalletConnect({ ...connecting, ...(ONE_CRYPTO_PATH ? { readOnlyNetworks } : {}), accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
   const { scoreOf, scoreSubject } = createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: createRoutedProvenRead(standards.router), caller: WALLET_PRINCIPAL }) })
   const flow: SignFlowDeps = {
@@ -182,7 +181,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   // What a request that finds no Account waits for: the Accounts' first reads, and the wallet's following of them (`refresh`), both of which a host still starting has not given yet. Set below, once `refresh` is made.
   let followed: () => Promise<void> = async () => {}
-  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln, async () => { await followed() }, { wallet: { service, triage: wallet.triage }, also, ...(deps.doorPay === undefined ? {} : { pay: deps.doorPay }), ...(deps.testNetwork === undefined ? {} : { testNetwork: deps.testNetwork }) })
+  const doors = installPageDoors(ctx, wallet, { wallet: { service, triage: wallet.triage }, settled: async () => { await followed() }, also, ...(deps.doorPay === undefined ? {} : { pay: deps.doorPay }), ...(deps.testNetwork === undefined ? {} : { testNetwork: deps.testNetwork }) })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
@@ -195,7 +194,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       else if (!wanted && held) standards.providers.remove(provider.id)
       else continue
       // A page that listens hears an Account come or go, though no connection row changed.
-      compat.touched()
+      doors.touched()
     }
   }
   /** The passes of `settle` that are queued or running. */
@@ -239,14 +238,27 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     service,
     connections: wallet.connections,
     callersOf: (code: string) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal),
-    speller: (row: IntegrationEntry) => cryptos.clientCandidate(row)
+    speller: (row: IntegrationEntry) => cryptos.clientCandidate(row),
+    accountOn: () => integrations.entries().some((entry) => entry.type === 'account' && entry.state === 'on')
   }
   seatCryptoReplace(createCryptoReplace({
     service: integrations,
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
     onePath: ONE_CRYPTO_PATH,
     changesAddressOf: addressChecker({ ...addresses, cryptos, ...(ONE_CRYPTO_PATH ? { onePath: { activeRow: (code) => activeFor(cryptos.effective(integrations.entries()), 'crypto', code), speller: addresses.speller } } : {}) }),
-    addressesKept: addressKeeper(addresses)
+    addressesKept: addressKeeper({
+      ...addresses,
+      pinned: pinnedKeysOf({ service, triage: () => wallet.triage.state(), entries: () => integrations.entries(), pins: accountKeyPinsOf(ctx) }),
+      rowNow: (moved) => integrations.entries().find((entry) => entry.id === moved.id && entry.key === moved.key),
+      onChange: service.onChange,
+      tell: (row, site) => {
+        const words = `${row.name} spells the address of ${site} differently from the copy it took the place of. Look at the address ${site} shows you before you are paid to it.`
+        console.warn('[wallet] a connected site has another address since the browser moved a coin to its own copy')
+        noteProblem({ area: 'wallet', summary: 'A connected site has another address since this version of Orivon moved the coin support to its own copy.', code: 'carried-address-moved', detail: `${row.id}: ${site}` })
+        void askCaller(undefined, { kind: 'notice', title: 'An address changed', message: words, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[wallet] a changed address could not be told:', error) })
+      }
+    }),
+    addressesHeld: connectedAddresses(addresses)
   }))
   return { service }
 }

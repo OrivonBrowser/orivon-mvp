@@ -47,7 +47,7 @@ import type { InstalledCryptos } from './installed-cryptos.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface WalletProvidersDeps extends SessionDeps, OnePathDeps {
-  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
+  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes' | 'sources'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction' | 'series'>
   readonly flow: SignFlowDeps
   /** Where a site's own transaction takes its nonce among the payments of its address; the door the payments provide when left out. */
@@ -55,7 +55,7 @@ export interface WalletProvidersDeps extends SessionDeps, OnePathDeps {
   /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
   readonly log?: (message: string) => void
   /** The Crypto the person installed in place of the build's, or the one that answers for a coin the build ships none of, when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
-  readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'> & Partial<Pick<InstalledCryptos, 'clientFor' | 'nameOf'>>
+  readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'> & Partial<Pick<InstalledCryptos, 'clientFor' | 'nameOf' | 'placesFor'>>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   /** The sends the wallet's own page is making, for the one signature each asks. Left out, a signature asked for the wallet's own send is denied. */
   readonly sends?: SendBook

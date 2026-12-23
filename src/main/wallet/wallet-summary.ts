@@ -15,15 +15,15 @@ import type { ChainBalance, HeldAsset, HoldingsQuery, WalletHoldings } from './h
 import { WALLET_PRINCIPAL } from './net-reads.js'
 import { ACCOUNTS_ADDRESS } from './wallet-notice.js'
 import { accountName } from './address-views.js'
-import { createDeriver, codesServedBy } from './wallet-addresses.js'
+import type { WalletService } from './wallet-service.js'
+import { provenByOf } from '../../standards/coins/index.js'
+import { WALLET_CODES, createDeriver, codesServedBy } from './wallet-addresses.js'
 import type { AccountRef, WalletCode } from './wallet-addresses.js'
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE, dollarsOf, formatUnits, shortAddress, shown } from './wallet-popover-view.js'
 import type { AccountView, ActivityView, BalanceView, NetworkOption, PopoverChain, PopoverView, RowView, WalletNetwork, WalletTarget } from './wallet-popover-view.js'
 
 const RECENT = 5
 const LOG_WINDOW = 100
-/** The code the built-in Ethereum light client reads for: its rows say that it is syncing, or that the node is off. */
-const LIGHT_CLIENT_CODE = 'ETH_0_1'
 const MAINNET = 'mainnet'
 
 export interface SummaryDeps {
@@ -33,6 +33,7 @@ export interface SummaryDeps {
   readonly allowedInPrivate: () => boolean
   readonly sources: () => Promise<TriageSources>
   readonly accountOf: (entryId: string) => AccountProvider | undefined
+  readonly speller: WalletService['speller']
   readonly triage: () => TriageState
   readonly holdings: Pick<WalletHoldings, 'peek' | 'read'>
   /** What the active Cryptos declare can be held. */
@@ -43,8 +44,8 @@ export interface SummaryDeps {
   readonly recent: (limit: number) => readonly SigningLogEntry[]
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
   readonly testnets: () => boolean
-  /** How the built-in Ethereum light client is: running, starting or syncing, or off. */
-  readonly ethNode: () => 'on' | 'starting' | 'off'
+  /** How the node that answers the network module `module` is: running, starting or syncing, or off. */
+  readonly nodeWord: (module: string) => 'on' | 'starting' | 'off'
   readonly now: () => number
 }
 
@@ -145,12 +146,14 @@ function nodeLabel (title: string, name: string, level: number | null): string {
   return level === null ? `${plain}, not rated` : `${plain} L${String(level)}`
 }
 
-function balanceView (code: StandardCode, title: string, coin: CoinAsset, { balance, usd }: HeldAsset, mainnet: boolean, deps: Pick<SummaryDeps, 'ethNode'>): BalanceView {
-  const light = code === LIGHT_CLIENT_CODE
-  const syncing = light && deps.ethNode() === 'starting'
+function balanceView (code: StandardCode, title: string, coin: CoinAsset, { balance, usd }: HeldAsset, mainnet: boolean, deps: Pick<SummaryDeps, 'nodeWord'>): BalanceView {
+  // A code whose reads can be proven waits on the node that proves them: its rows say that the node is syncing, or off.
+  const provenBy = provenByOf(code)
+  const node = provenBy === undefined ? undefined : deps.nodeWord(provenBy)
+  const syncing = node === 'starting'
   if (balance.state === 'pending') return { state: 'loading', words: syncing ? 'verifying...' : 'reading...' }
-  // A read waits a few seconds for the light client and gives up long before it has synced: the row keeps waiting and is read again.
-  if (balance.state === 'none') return syncing ? { state: 'loading', words: 'verifying...' } : light && deps.ethNode() === 'off' ? { state: 'node-off' } : { state: 'unavailable' }
+  // A read waits a few seconds for a proving node and gives up long before it has synced: the row keeps waiting and is read again.
+  if (balance.state === 'none') return syncing ? { state: 'loading', words: 'verifying...' } : node === 'off' ? { state: 'node-off' } : { state: 'unavailable' }
   const price = mainnet ? usd : undefined
   const dollars = price === undefined || balance.units === 0n ? null : dollarsOf(balance.units, coin.decimals, price)
   return {
@@ -176,7 +179,7 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
 
     const sources = await deps.sources()
     const offers = new Map<string, { readonly ref: AccountRef, readonly label: string, readonly backedUp: boolean }>()
-    for (const code of ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']) {
+    for (const code of WALLET_CODES) {
       for (const { offer } of compatibleAccounts(sources, code)) {
         const ref = { entryId: offer.entryId, accountId: offer.summary.id }
         if (!offers.has(refOf(ref))) offers.set(refOf(ref), { ref, label: shown(accountName(offer.summary), 60), backedUp: offer.summary.backedUp })
@@ -193,7 +196,7 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
     const networks = deps.testnets() ? networksOf(assets, deps.title) : [{ id: MAINNET, label: 'Mainnet', title: 'Mainnet' }]
     const network = networks.find((each) => each.id === selection.network)?.id ?? MAINNET
     const triage = deps.triage()
-    const derive = provider === undefined ? undefined : createDeriver(sources, chosen.ref, provider)
+    const derive = provider === undefined ? undefined : createDeriver(sources, chosen.ref, provider, deps.speller)
     const served = codesServedBy(sources, chosen.ref)
 
     const rows: RowView[] = []

@@ -53,4 +53,77 @@ describe('the events of a door', () => {
     expect(await first).toBeNull()
     expect(await second).toBeNull()
   })
+
+  it('ends when the page stops waiting, and at its own clock when nothing happens', async () => {
+    const w = world()
+    const abandoned = new AbortController()
+    const waiting = w.poll({ abandoned: abandoned.signal })
+    await sleep(5)
+    abandoned.abort()
+    expect(await waiting).toBeNull()
+    const from = Date.now()
+    expect(await w.poll()).toBeNull()
+    expect(Date.now() - from).toBeGreaterThanOrEqual(50)
+  })
+
+  it('drops the page when the tab is destroyed', async () => {
+    const w = world()
+    const waiting = w.poll()
+    await sleep(5)
+    w.tab.emit('destroyed')
+    expect(await waiting).toBeNull()
+    expect(w.tab.listenerCount('did-start-navigation')).toBe(0)
+  })
+
+  it('wakes a touched origin\'s pages alone, in every tab that waits, each with its own state', async () => {
+    const w = world()
+    w.tick.mockResolvedValue(undefined)
+    const other = Object.assign(new EventEmitter(), { mainFrame: {} })
+    const changed = { connected: false }
+    const watch = vi.fn(async (told: unknown) => ({ events: (told !== null && changed.connected ? [{ name: 'accountsChanged', value: [] }] : []) as never[], told: { at: 1 } }))
+    const first = w.poll({ watch })
+    const second = w.poll({ watch, tab: other, frame: other.mainFrame })
+    await sleep(5)
+    changed.connected = true
+    w.events.touched('https://elsewhere.example')
+    await sleep(5)
+    expect(watch).toHaveBeenCalledTimes(2)
+    w.events.touched('https://a.example')
+    expect(await first).toEqual([{ name: 'accountsChanged', value: [] }])
+    expect(await second).toEqual([{ name: 'accountsChanged', value: [] }])
+  })
+
+  it('never hands a tab\'s next document what was told to the one before', async () => {
+    const w = world()
+    const seen: unknown[] = []
+    const watch = async (told: unknown) => { seen.push(told); return { events: [] as never[], told: { at: 1 } } }
+    w.events.told(w.tab, 'https://a.example', 'fixture', { accounts: ['one'] })
+    await w.poll({ watch, origin: 'https://b.example' })
+    expect(seen[0]).toBeNull()
+  })
+
+  it('does not believe a look made before an answer told the page more, and measures the next change against that answer', async () => {
+    const w = world()
+    w.tick.mockResolvedValue(undefined)
+    const seen: unknown[] = []
+    w.events.told(w.tab, 'https://a.example', 'fixture', { accounts: [] })
+    w.events.touched('https://a.example')
+    const watch = async (told: unknown) => {
+      seen.push(told)
+      if (seen.length === 1) w.events.told(w.tab, 'https://a.example', 'fixture', { accounts: ['one'] })
+      return { events: (seen.length === 1 ? [{ name: 'accountsChanged', value: ['stale'] }] : []) as never[], told: {} }
+    }
+    expect(await w.poll({ watch })).toBeNull()
+    expect(seen).toEqual([{ accounts: [] }, { accounts: ['one'] }])
+  })
+
+  it('answers none when it could not look, and looks again at the next wait', async () => {
+    const w = world()
+    const watch = vi.fn(async () => undefined)
+    w.events.told(w.tab, 'https://a.example', 'fixture', { accounts: [] })
+    w.events.touched('https://a.example')
+    expect(await w.poll({ watch })).toBeNull()
+    expect(await w.poll({ watch })).toBeNull()
+    expect(watch).toHaveBeenCalledTimes(2)
+  })
 })

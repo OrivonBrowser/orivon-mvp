@@ -32,6 +32,7 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
+import { doorReadRefusals } from './door-reads.js'
 import { cryptoNodeRefusals } from './crypto-nodes.js'
 import { serverUnread } from './unread-server.js'
 import { readsAsTheBrowser } from '../../protocols/resolution/records.js'
@@ -200,6 +201,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...namespaceRefusals(declaration),
     ...schemeRefusals(declaration),
     ...linkSchemeRefusals(declaration, context),
+    ...doorReadRefusals(declaration, standards.view),
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
     ...cryptoNodeRefusals(declaration, standards.view),

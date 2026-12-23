@@ -63,7 +63,7 @@ test hands it fakes.
 **What it depends on.** [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts) and
 [`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts) for the types `builtin-providers/` is given (and `../browsing/mixed-score-client.ts` for the connection ratings `install-standards.ts` is given),
 [`../../protocols/verifier-host/protocol.ts`](../../protocols/verifier-host/protocol.ts) (its reply types and the read limit) and
-[`resolution/coin-types.ts`](../../protocols/resolution/coin-types.ts) (the coins a name can be paid on and the account of a coin, `call-rules.ts` only), `../registry.ts` (`publishWebsiteScore`),
+[`pay-accounts.ts`](../../standards/pay-accounts.ts) (the coin types a name can be paid on and the shape of an account of each, `call-rules.ts` only), `../registry.ts` (`publishWebsiteScore`),
 [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
 decoders, the call context, the one spelling of a content id), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
 [`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts), [`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) and [`../consent/daily-budget.ts`](../consent/daily-budget.ts) (the bounds of a daily budget and its words, `budget-rows.ts` only),
@@ -156,11 +156,11 @@ that is off, idle or asking answers no call, and a provider bound to a row the r
 stands for (the Web3 Score provider) answers after the rows. A row of a namespace or a record type answers only that key. An integration
 that named a row for a code in its record is answered by that row alone, and by the person's order again when the row is off or gone.
 
-**A row that keeps failing is left out of the order, and the router says how each call went.** The table is given `skip`, which names a
-provider the lifetime manager has struck out (three strikes inside ten minutes, until a call is let through a minute after the last).
-A skipped row in an ordered group is not asked; in an exclusive group the built-in beside it answers in its place, or, when there is
-none, the code has no provider and the call ends `unavailable`. Because `providersFor` is the table everyone reads, `hasProvider` and the
-consent facts see the same order, so an installed integration that uses a code only a failing row answered shows as needing setup. The
+**A row that keeps failing is left out of the order, and the router says how each call went.** The table's `skip` names a
+provider struck out (three strikes in ten minutes, until a call is let through a minute after the last).
+A skipped row in an ordered group is not asked, and those below are told (`passedOver`); in an exclusive group the built-in beside it answers in its place, or, when there is
+none, the code has no provider and the call ends `unavailable`. `hasProvider` and the consent facts read the
+same `providersFor`, so an installed integration that uses a code only a failing row answered shows as needing setup. The
 router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
 and counts a miss only when the call had at least a second and ended at its deadline, whether the router's timer or the provider's own won.
 

@@ -1,5 +1,5 @@
 // What one window's wallet popover is built from: this process's wallet, read when the popover is asked for and not before, so a window
-// made ahead of the wallet still opens. The window's own facts (is it private, are test networks on, how is the Ethereum node) come in
+// made ahead of the wallet still opens. The window's own facts (is it private, are test networks on, how is a chain's node) come in
 // as functions.
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
@@ -14,7 +14,8 @@ import { walletServices } from './wallet-subsystem.js'
 export interface WindowFacts {
   readonly isPrivate: boolean
   readonly testnets: () => boolean
-  readonly ethNode: () => 'on' | 'starting' | 'off'
+  /** How the node that answers a network module is. */
+  readonly nodeWord: (module: string) => 'on' | 'starting' | 'off'
   /** Puts text on the clipboard. */
   readonly copy: (text: string) => void
 }
@@ -28,6 +29,7 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.type === 'account' && allowedInPrivateWindows(entry)) ?? false,
     sources: async () => await (walletReaders()?.service.sources() ?? Promise.reject(new Error('the wallet has not started'))),
     accountOf: (entryId) => walletReaders()?.service.accountOf(entryId),
+    speller: (code) => walletReaders()?.service.speller(code),
     triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
     holdings: {
       peek: (query) => walletReaders()?.holdings.peek(query) ?? { balance: { state: 'none' } },
@@ -37,7 +39,7 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     title: (code) => walletReaders()?.title(code) ?? code,
     recent: (limit) => walletServices()?.signingLog.recent(limit) ?? [],
     testnets: facts.testnets,
-    ethNode: facts.ethNode,
+    nodeWord: facts.nodeWord,
     now
   })
   return {

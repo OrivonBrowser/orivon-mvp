@@ -4,6 +4,7 @@
 // the module that defines it, and the contracts a name resolver declares are the ones its node shows. Nothing here writes;
 // the caller installs what passed.
 import { createHash } from 'node:crypto'
+import type { HeldAddress } from '../wallet/crypto-address-check.js'
 import type { Integration, NameResolutionIntegration, StandardIntegration } from '../../contracts/index.js'
 import { mayDefine } from '../../broker/policy/standard-code.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
@@ -77,6 +78,8 @@ export interface ConformanceDeps {
    * Left out, a Crypto is tested with its coin's signing vectors and the node is asked.
    */
   readonly onePath?: boolean | undefined
+  /** The address each connected site of a coin has under the Crypto these files take the place of: the new ones are held to them as to the published ones. Absent for a Crypto that takes no place. */
+  readonly heldAddresses?: ((code: string) => readonly HeldAddress[]) | undefined
   /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked, and the signing sheet checks them each time. */
   readonly chain?: NameChain | undefined
   /** Of the groups a declaration covers for `code`, the ones its integration gave, which are the ones its vectors are held to: a node that left a group out whole leaves its vectors to whoever answers it. Absent, every group the declaration covers. */

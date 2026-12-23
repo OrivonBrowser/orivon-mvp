@@ -227,7 +227,7 @@ describe('what prepare says of a series', () => {
 
   it('is one transaction for each step, built from the fields the site gave, with no nonce, fee or sender', async () => {
     const reply = await prepare('sendSeries', ask, chain({ estimateGas: 50_000 }))
-    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'send 2 transactions, one after another', confirm: 'Send all' })
+    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'send 2 transactions, one after another' })
     expect(steps(reply)).toEqual([
       { name: 'signTransaction', args: [{ to: TO, gas: 100_000, chainId: 1, data: hexToBytes('12345678') }], label: 'first', title: 'Swap and stake' },
       { name: 'signTransaction', args: [{ to: TO, gas: 75_000, chainId: 1, value: '0x1' }], estimated: true }
@@ -272,7 +272,7 @@ describe('what prepare says of a storage plan', () => {
   it('is one transaction for each step, with the data contract each creates', async () => {
     const reply = await prepare('sendPlan', await planArgument())
     const [chunk] = await planOf('site/a.txt', 'hello')
-    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'store 1 file on Ethereum (EthFS)', confirm: 'Sign and send' })
+    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'store 1 file on Ethereum (EthFS)' })
     expect(reply.many).toHaveLength(2)
     expect((reply.checks ?? []).map((each) => (decodePlain(each, 262_144) as { pointer: string | null }).pointer)).toEqual([chunk!.pointer.toLowerCase(), null])
   })

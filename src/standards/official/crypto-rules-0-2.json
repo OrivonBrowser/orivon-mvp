@@ -329,10 +329,6 @@
             "kind": "string",
             "maxLength": 80
           },
-          "confirm": {
-            "kind": "string",
-            "maxLength": 24
-          },
           "keys": {
             "kind": "array",
             "items": {
@@ -429,7 +425,6 @@
           "request",
           "carry",
           "asks",
-          "confirm",
           "keys",
           "value",
           "cipher",
@@ -731,7 +726,7 @@
                     },
                     "value": {
                       "kind": "string",
-                      "maxLength": 262144
+                      "maxLength": 327685
                     }
                   }
                 },
@@ -1250,7 +1245,7 @@
                     },
                     "value": {
                       "kind": "string",
-                      "maxLength": 262144
+                      "maxLength": 327685
                     }
                   }
                 },

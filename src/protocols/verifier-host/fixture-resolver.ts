@@ -9,7 +9,7 @@ import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../standards/record-
 import { ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
-import { isPayableCoinType, recipientText } from '../resolution/coin-types.js'
+import { isPayableCoinType, recipientText } from '../../standards/pay-accounts.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../resolution/record-keys.js'
 import { spellHost } from './host-spelling.js'
 import { NAMES_CODE } from './name-resolver-protocol.js'

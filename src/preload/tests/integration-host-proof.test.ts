@@ -273,3 +273,13 @@ describe('a function told what its caller asked of the proof', () => {
     expect(port.sent.filter((message) => message['id'] === 4)).toEqual([])
   })
 })
+
+describe('a row above that was passed over, in the main world', () => {
+  it('is on the context only when the browser said so', async () => {
+    const seen: unknown[] = []
+    const { dispatch } = standing((context) => { seen.push('passedOver' in context ? (context as { passedOver?: unknown }).passedOver : 'absent'); return 1 })
+    await dispatch(1, 'chainId', 1, Date.now() + 60_000, [], undefined, undefined, undefined, undefined, true)
+    await run(dispatch, 2)
+    expect(seen).toEqual([true, 'absent'])
+  })
+})

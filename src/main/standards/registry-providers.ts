@@ -224,13 +224,20 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
       const taken = new Set<string>()
       const alone = hasAloneFunction(code)
       const rows = alone ? placedRows(code) : rowsFor(code, code === LOAD_CODE && caller === 'internal:verifier' ? ['on', 'ask'] : ['on'])
+      // A row passed over for failing is one the rows below it are told of; the rows of a keyed code serve different keys, so it says nothing of theirs.
+      const keyed = registry.lookup(code)?.keyedBy !== undefined
+      let aside = false
+      const below = (provider: CodeProvider): CodeProvider => aside ? { ...provider, belowSetAside: true } : provider
       const answering = rows.flatMap((listed): Placed[] => {
         const providerOf = (row: IntegrationEntry): CodeProvider | undefined => hostedFor(row) ?? available.find((candidate) => candidate.id === (bound.get(row.id) ?? sharedFor(row)))
         // A row one provider answers alone for stays on the list when it cannot answer: the call ends at it, and no row below it decides in its place.
         const holdsPlace = (): Placed[] => alone ? [{ entry: listed, provider: standInFor(listed, code, providerOf(listed)), standIn: true }] : []
         if (alone && (listed.state !== 'on' || integrations.revocationOf(listed) !== undefined)) return holdsPlace()
         let entry: IntegrationEntry | undefined = listed
-        if (isSkipped(listed)) entry = GROUP_BY_TYPE[listed.type] === 'exclusive' ? builtInBeside(listed, code) : undefined
+        if (isSkipped(listed)) {
+          entry = GROUP_BY_TYPE[listed.type] === 'exclusive' ? builtInBeside(listed, code) : undefined
+          if (entry === undefined && !alone && !keyed) aside = true
+        }
         if (entry === undefined) return holdsPlace()
         const hostedProvider = hostedFor(entry)
         // A declaration with several rows answers once for each key it serves, not once for each row.
@@ -240,14 +247,17 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
           taken.add(once)
         }
         const provider = hostedProvider ?? available.find((candidate) => candidate.id === (bound.get(entry.id) ?? sharedFor(entry)))
-        return provider === undefined ? holdsPlace() : [{ entry, provider: restrictedTo(entry, provider, registry), standIn: false }]
+        return provider === undefined ? holdsPlace() : [{ entry, provider: below(restrictedTo(entry, provider, registry)), standIn: false }]
       })
       // A row an integration named for its own calls answers them alone; one that is off or gone leaves the person's order.
       const chosen = overrideFor(caller, code)
       const own = chosen === undefined ? undefined : answering.find(({ entry, standIn }) => !standIn && entry.id === chosen)
-      if (own !== undefined) return [own.provider]
+      if (own !== undefined) {
+        const { belowSetAside: _, ...alone } = own.provider
+        return [alone]
+      }
       const governed = governedIds()
-      return [...answering.map(({ provider }) => provider), ...available.filter((provider) => !governed.has(provider.id)), ...scoped?.(code, caller, (key) => answeredBrowserWide(code, key)) ?? []]
+      return [...answering.map(({ provider }) => provider), ...available.filter((provider) => !governed.has(provider.id)).map(below), ...(scoped?.(code, caller, (key) => answeredBrowserWide(code, key)) ?? []).map(below)]
     },
     coreFor
   }

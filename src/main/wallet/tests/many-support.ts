@@ -7,6 +7,7 @@ import { riskLevelOf } from '../../consent/risk-scale.js'
 import type { ProviderContext, ServedParties } from '../../standards/standard-router.js'
 import { createCryptoClient } from '../crypto-client.js'
 import type { CryptoClient } from '../crypto-client.js'
+import { ethMoneyOver } from './many-support-money.js'
 import type { CryptoCall } from '../integration-crypto.js'
 import { manyCall } from '../series-call.js'
 import type { ManyCallDeps } from '../series-call.js'
@@ -51,8 +52,10 @@ export function depsOf (fixture: WalletFixture, asked: Asked, parties: ServedPar
     if (reading === null) throw new Error('unread')
     return { reading: { facts: { headline: reading.facts.headline, rows: reading.facts.rows, chips: [] }, risk: riskLevelOf(reading.risk ?? 8), score: 'not rated', conditions: reading.conditions } }
   }
+  const money = ethMoneyOver((fn, args) => fixture.reply.eth(fn, args), (reason) => { asked.struck.push(reason) })
   return {
     ...fixture.providerDeps,
+    cryptos: { ...fixture.providerDeps.cryptos!, placesFor: () => money },
     partiesOf: () => parties,
     readStep,
     rate: async () => 'not rated'
@@ -86,7 +89,7 @@ export async function sendMany (sending: Sending, fn: 'sendSeries' | 'sendPlan',
   if (!answer.ok || answer.kind !== 'many') throw new Error(`the Crypto answered ${answer.ok ? answer.kind : answer.reason}`)
   const job: ManyJob = {
     session, context, parties, crypto, about, many: answer.many, checks: answer.checks ?? [], group: fn === 'sendSeries' ? 'series' : 'plan',
-    ...(answer.asks === undefined ? {} : { asks: answer.asks }), ...(answer.confirm === undefined ? {} : { confirm: answer.confirm })
+    ...(answer.asks === undefined ? {} : { asks: answer.asks })
   }
   return await manyCall(deps, job)
 }

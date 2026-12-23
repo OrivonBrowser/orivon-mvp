@@ -15,8 +15,7 @@ provider in the person's order that explains the selector, checks that the signa
 calldata itself with that signature, and shows the result in a framed block headed "<provider> explains". The title stays
 Orivon's. The risk label stays Orivon's too, derived by Orivon's rule from what the providers say: Low when every
 provider the person uses explains the function with the same signature, none flags it, the call sends no coin and the
-lowest level is 3 or more; Medium when they agree but a flag is set or the level is 2; High otherwise. A kind Orivon
-reads itself keeps the risk its own decoder sets. An operation identifier is written
+lowest level is 3 or more; Medium when they agree but a flag is set or the level is 2; High otherwise. A kind the Crypto reads itself keeps the risk the Crypto sets. An operation identifier is written
 `caip10:eip155:<chain>:0x<40 lowercase hex>`, as every other identifier carries its type.
 
 Three further parts of the format are optional and read only on `operation` evaluations. A contract that one factory
@@ -68,8 +67,8 @@ source, so they hold the ABI the explanation needs.
 The provider already carries the trust for the level; the words are the same provider's claim, from the same evidence,
 named the same way, and mixed by the same rule as everything else a provider says: one voice for words, the lowest voice
 for the level, the union for flags. Lowering the label needs every provider the person uses to agree, as loosening a
-page's colour does, and never reaches below what Orivon's own decoder says of a kind it reads. Orivon decoding the
-arguments itself keeps the values the browser's, whatever the provider wrote. The field is optional in version 1, so an
+page's colour does, and never reaches below what the Crypto says of a kind it reads. The Crypto decoding the
+arguments itself keeps the values its own, whatever the provider wrote. The field is optional in version 1, so an
 older client and a provider that omits it keep today's behaviour.
 
 ## Consequences

@@ -13,7 +13,7 @@ in (`page`), and `pageScript` the code that answers them: `test/integrations/fix
 that answers.
 
 It also lies late and in words, for the specs that hold the browser to what a Crypto may not do: `wrongReading` words a note as something else, `foreignWords` explains a call under the name of a
-score provider that gave it none, `latePrepareMs` and `lateFinishMs` answer late. `testCoin` is a door of its own (`TEST_DOOR` in `site.mjs`) whose requests walk into the browser's limits
+score provider that gave it none, `latePrepareMs` and `lateFinishMs` answer late. `TestProviders.CoinProvider` is a door of its own (`TEST_DOOR` in `site.mjs`) whose requests walk into the browser's limits
 (`files/crypto.js` says each), and `window.cryptoState()` counts its steps (`pageCalls`) and keeps the bytes `read` was handed (`readPayloads`).
 
 `site.mjs` returns the files as a map and as the files of a site that offers the Crypto, with the options a spec varies: the starting

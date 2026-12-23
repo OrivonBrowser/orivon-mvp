@@ -197,7 +197,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   await allowWithAccount(app)
   const sheet = await waitConfirm(app)
   const read = await readSeries(sheet)
-  // One sheet reads the whole series: the shell's totals, then each step with the site's words apart from the shell's and its condition in the shell's.
+  // One sheet reads the whole series: the totals, then each step with the site's words apart, and its condition in the box that names the Crypto that worded it.
   expect(read.totals.headline).toBe('Send 3 transactions in a row')
   expect(read.totals.rows).toEqual(expect.arrayContaining(['Steps: 3', `Nonces: ${String(first)} to ${String(first + 2)}`]))
   expect(read.title?.words).toBe('List my offer on the exchange')
@@ -206,6 +206,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   expect(read.steps.map((step) => step.checks.length)).toEqual([0, 1, 0])
   expect(read.steps[1]?.checks[0]).toMatch(/^Sent only if .+ still answers /)
   expect(read.steps.some((step) => step.checksInSiteBox)).toBe(false)
+  expect(read.steps[1]?.checksSaidIn).toBe('Said by Test Ethereum')
   expect(read.steps[1]?.gas).toContain('90,000')
   expect(read.closing).toContain('sent only after the one before is in a block and succeeded')
   expect((await chain.sent()).length).toBe(before)
@@ -247,8 +248,10 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   expect(sent.slice(1).map((transaction) => transaction.gas)).toEqual([90_000n, 70_000n])
   const counts = (await chain.snapshot()).sendCounts
   expect(sent.every((transaction) => counts.get(transaction.raw) === 1)).toBe(true)
-  // The installed Crypto built each step, and the installed Account was asked once for the three of them and for none one at a time.
-  expect((await ethCryptoState(app)).prepared.slice(preparedBefore), 'the installed Crypto built each step of the series').toEqual(['signTransaction', 'signTransaction', 'signTransaction'])
+  // The installed Crypto said what the series is, then built each step once, and was asked nothing else but how it stands; the installed Account was asked once for the three of them and for none one at a time.
+  const prepared = (await ethCryptoState(app)).prepared.slice(preparedBefore)
+  expect(prepared[0], 'the installed Crypto says what the series is first').toBe('sendSeries')
+  expect(prepared.filter((name) => name !== 'sendSeries' && name !== 'seriesStatus'), 'the installed Crypto built each step of the series').toEqual(['signTransaction', 'signTransaction', 'signTransaction'])
   expect((await askedMany(app, MANY_PRINCIPAL)).slice(askedOfDevice).map((list) => list.length), 'the Account was asked once for the whole series').toEqual([3])
   expect(await askedOne(app, MANY_PRINCIPAL), 'the Account was asked for no signature one at a time').toEqual([])
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationImplementation } from '../../contracts/index.js'
+import { answeredByRow } from '../../main/standards/error-marks.js'
 import { declined, limited } from '../../integrations/condition-report.js'
 import { createIntegrationProvider } from '../../main/standards/integration-provider.js'
 import type { IntegrationProviderOptions } from '../../main/standards/integration-provider.js'
@@ -12,6 +13,7 @@ import { SOURCE_WAIT_MS } from '../../main/standards/site-models/site-face.js'
 import { MODEL, SITE, modelsOf, respondOf, rig as routerRig } from '../../main/standards/site-models/tests/face-support.js'
 import type { Rig } from '../../main/standards/site-models/tests/face-support.js'
 import { createOfficialRegistry } from '../../standards/official/index.js'
+import { fail } from '../../broker/errors.js'
 import { createClaudeProvider } from '../claude-code/integration/provider.js'
 import { createSettings } from '../claude-code/integration/settings.js'
 import { fakeNative } from '../claude-code/tests/fake-native.js'
@@ -34,12 +36,27 @@ afterEach(async () => {
 const host = { refusal: (reason: string) => declined(new Error(reason)), limit: (reason: string) => limited(new Error(reason)), condition: () => {} }
 
 /** The provider the router holds of a package's page: the page's functions behind the adapter every installed integration has. */
-function installed (name: string, page: () => Promise<IntegrationImplementation>, router: () => Rig['router']): ReturnType<typeof createIntegrationProvider> {
-  const channel = { call: async ({ fn, args, signal, deadlineAt }: { fn: string, args: readonly unknown[], signal: AbortSignal, deadlineAt: number }) => await ((await page())[fn] as (context: unknown, ...args: readonly unknown[]) => unknown)(context({ signal, deadlineAt }), ...args) }
+function installed (name: string, page: () => Promise<IntegrationImplementation>, router: () => Rig['router'], over: Partial<IntegrationProviderOptions> = {}): ReturnType<typeof createIntegrationProvider> {
+  // As the real channel does, what a function of the page throws is marked as the row's own answer; a page that cannot be reached throws before this.
+  const own = (error: unknown): unknown => answeredByRow(error as Error)
+  const marked = (stream: AsyncGenerator<unknown, unknown>): AsyncIterable<unknown> => ({
+    [Symbol.asyncIterator]: () => ({ next: async () => await stream.next().catch((error: unknown) => { throw own(error) }), return: async (value?: unknown) => await stream.return(value) })
+  })
+  const channel = {
+    call: async ({ fn, args, signal, deadlineAt, passedOver }: { fn: string, args: readonly unknown[], signal: AbortSignal, deadlineAt: number, passedOver?: true }) => {
+      const run = (await page())[fn] as (context: unknown, ...args: readonly unknown[]) => unknown
+      try {
+        const value = await run(context({ signal, deadlineAt, ...(passedOver === undefined ? {} : { passedOver }) }), ...args)
+        return fn === 'respond' ? marked(value as AsyncGenerator<unknown, unknown>) : value
+      } catch (error) {
+        throw own(error)
+      }
+    }
+  }
   return createIntegrationProvider({
     principal: integrationPrincipal(`https://${name}.example`, name) as Principal, name, where: 'a hidden page', codes: [MODEL],
     channelFor: async () => channel as unknown as Awaited<ReturnType<IntegrationProviderOptions['channelFor']>>,
-    partiesOf: (asked) => router().partiesOf(asked), registry: createOfficialRegistry().asView(), strike: () => {}
+    partiesOf: (asked) => router().partiesOf(asked), registry: createOfficialRegistry().asView(), strike: () => {}, ...over
   })
 }
 
@@ -47,8 +64,8 @@ function installed (name: string, page: () => Promise<IntegrationImplementation>
 const modelsPage = (r: ReturnType<typeof modelsRig>): IntegrationImplementation => createProvider({ ...r.shared, errors: host, now: Date.now })
 
 /** Claude Code first and an API key second, each offering the same two models, with the paid switch of both packages off. */
-async function setup (over: { readonly page?: (answers: IntegrationImplementation) => Promise<IntegrationImplementation> } = {}) {
-  const fake = fakeNative({ models: LISTED })
+async function setup (over: { readonly page?: (answers: IntegrationImplementation) => Promise<IntegrationImplementation>, readonly first?: Partial<IntegrationProviderOptions>, readonly setAside?: () => boolean, readonly program?: Record<string, unknown>, readonly billing?: 'none' } = {}) {
+  const fake = fakeNative({ models: LISTED, ...over.program })
   made.push(fake)
   const stored = new Map<string, string>()
   const settings = createSettings({ getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => { stored.set(key, value) }, removeItem: (key) => { stored.delete(key) } })
@@ -57,12 +74,12 @@ async function setup (over: { readonly page?: (answers: IntegrationImplementatio
 
   const paid = modelsRig()
   Object.assign(paid.engine, { knownOf: async (_kind: unknown, id: string) => ({ id, name: id }) })
-  await paid.add({ models: [model(OPUS), model('claude-haiku-4-5')] })
+  await paid.add({ models: [model(OPUS), model('claude-haiku-4-5'), model('key-only-model')], ...(over.billing === undefined ? {} : { baseUrl: 'http://127.0.0.1:11434/v1', billing: 'none' as const }) })
 
   const rigged: Rig = routerRig([
-    installed('claude-code', async () => over.page === undefined ? claude : await over.page(claude), () => rigged.router),
+    installed('claude-code', async () => over.page === undefined ? claude : await over.page(claude), () => rigged.router, over.first),
     installed('models', async () => modelsPage(paid), () => rigged.router)
-  ], { sites: [SITE, AGENT] })
+  ], { sites: [SITE, AGENT], setAside: (id) => id.includes('claude-code') && over.setAside?.() === true })
   return { fake, settings, rigged, billed: () => paid.engine.calls.length, restart: () => { claude = start() } }
 }
 
@@ -117,6 +134,52 @@ describe('a call the plan above cannot answer, with paying per request off', () 
     s.restart()
     for (const call of [1, 2]) expect((await respondOf(s.rigged, { model: 'claude-haiku-4-5' }, AGENT)).error?.code, `call ${String(call)}`).toBe('limit')
     expect(s.billed()).toBe(0)
+  })
+})
+
+describe('a call the plan above was never able to say a word about, with paying per request off', () => {
+  /** A call naming the maker's id by a site, then by an agent: each ends `limit` and nothing is billed. */
+  async function heldBack (s: Awaited<ReturnType<typeof setup>>): Promise<void> {
+    for (const caller of [SITE, AGENT]) expect((await respondOf(s.rigged, { model: OPUS }, caller)).error?.code, caller).toBe('limit')
+    expect(s.billed()).toBe(0)
+  }
+  const gone = async (): Promise<never> => await Promise.reject(fail('unavailable', 'the host is gone'))
+
+  it('ends with `limit` when the Claude Code page crashes', async () => {
+    await heldBack(await setup({ first: { channelFor: gone as unknown as IntegrationProviderOptions['channelFor'] } }))
+  })
+
+  it('ends with `limit` when the Claude Code page is set aside for failing', async () => {
+    await heldBack(await setup({ setAside: () => true }))
+  })
+
+  it('ends with `limit` when the site is on a route Claude Code refuses', async () => {
+    await heldBack(await setup({ first: { serves: () => { throw fail('unavailable', 'no tunnel for it') } } }))
+  })
+
+  it('ends with `limit` when Claude Code never listed its models', async () => {
+    await heldBack(await setup({ program: SIGNED_OUT }))
+  })
+
+  it('ends with `limit` for an agent that names a model of a usable program that never listed its own, whose aliases are still offered', async () => {
+    const s = await setup({ program: { models: undefined } })
+    expect((await modelsOf(s.rigged, AGENT) as Array<{ id: string }>).map((each) => each.id)).toContain('sonnet')
+    expect((await respondOf(s.rigged, { model: OPUS }, AGENT)).error?.code).toBe('limit')
+    expect(s.billed()).toBe(0)
+  })
+
+  it('lets a connection that costs nothing answer, whatever was passed over', async () => {
+    const s = await setup({ first: { channelFor: gone as unknown as IntegrationProviderOptions['channelFor'] }, billing: 'none' })
+    expect((await respondOf(s.rigged, { model: OPUS })).final?.stopReason).toBe('end')
+    expect(s.billed()).toBe(1)
+  })
+})
+
+describe('a model the plan says it does not offer', () => {
+  it('is answered by the key for a site and for an agent', async () => {
+    const s = await setup()
+    for (const caller of [SITE, AGENT]) expect((await respondOf(s.rigged, { model: 'key-only-model' }, caller)).final?.stopReason, caller).toBe('end')
+    expect(s.billed()).toBe(2)
   })
 })
 

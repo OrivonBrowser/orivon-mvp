@@ -134,11 +134,16 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
 
   /**
    * The list for a listing: the one the program gave last, at once and whatever the check would say, renewed behind the answer. A plan that is signed out or slow to start still says which
-   * models are its own, so a call for one reaches `respond`, which ends it, and does not pass to a provider that bills.
+   * models are its own, so a call for one reaches `respond`, which ends it, and does not pass to a provider that bills. A program that never gave a list and fails its check has none to say, and the listing fails.
    */
   async function listing (): Promise<ClaudeModelList> {
     const known = detector.known()
-    if (known === undefined) return await models()
+    // The fallback list is the browser's: from a program that also fails its check, answering with it would say the program does not offer a model it never said anything of.
+    if (known === undefined) {
+      const list = await models()
+      if (list.source !== 'detected' && last?.ok !== true) throw failureError('connection')
+      return list
+    }
     renewing ??= models().catch(() => undefined).finally(() => { renewing = undefined })
     return known
   }
@@ -170,7 +175,7 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
     let lease: Lease | undefined
     let readToEnd = false
     let waited = false
-    /** The program's list holds the model asked for: from here on a failure is the plan's, a model it then refuses included. */
+    /** The program may offer the model asked for: from here on a failure is the plan's, a model it then refuses included. */
     let offered = false
     const items: ModelItem[] = []
     const stop = (): void => { controller.abort() }
@@ -193,9 +198,11 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
         waited = true
         throw failureError('usage-limit')
       }
-      const chosen = runsFrom(await whileWanted(models()), request.model, deps.settings.model())
+      const list = await whileWanted(models())
+      const chosen = runsFrom(list, request.model, deps.settings.model())
+      // A program that never gave a list has said of no model that it does not offer it. Where none can be started at all, as in the host that tests a package at its install, an id nobody knows is just unknown.
+      offered = chosen !== undefined || (list.source !== 'detected' && !(last?.ok === false && (last.code === 'not-granted' || last.code === 'not-started')))
       if (chosen === undefined) throw failureError('model-unavailable')
-      offered = true
       // A program that cannot be used says so before a session is started for it.
       if (last?.ok !== true) throw failureError(kindOfCheck(last?.code ?? 'not-started'))
       const unfit = capabilityProblem(request, chosen.entry)

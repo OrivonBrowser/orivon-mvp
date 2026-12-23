@@ -30,9 +30,10 @@ import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITE
 export type { ProgressPost, TunnelOfTable }
 export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-source.js'
 export { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, MAX_MOUNTS_PER_PRINCIPAL, MAX_CONCURRENT_CODE_MOUNTS } from './site-limits.js'
-
-/** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
-const ABORT_GRACE_MS = 200
+import { watchMount } from '../mount-progress.js'
+import { MountDeadline, walkTimeOf } from './mount-deadline.js'
+import { ABORT_GRACE_MS, expiryOf, noteFailedContent } from './mount-end.js'
+export { failedLoadingContent, timedOutLoadingContent } from './mount-end.js'
 
 /** Why the wait of a mount for the others' places was ended: a page asked for the name it is for. */
 const PROMOTED = new Error('a page asked for this name')
@@ -435,17 +436,21 @@ export class Sites {
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
     const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
     const order = this.order
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let expired = false
     let stage: MountStage = 'waiting for a free slot'
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
-    const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
+    const { out, expire } = expiryOf(host, () => stage, () => { expired = true; controller.abort() }, () => work)
+    const watch = new MountDeadline(timeoutMs, expire)
+    const time = walkTimeOf(watch, ABORT_GRACE_MS)
+    const work = this.steps.asLoad(progress, async () => await watchMount(watch, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
       stopped.throwIfAborted()
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
       // A typed DNS name is the record it leaves for the host to look up, loaded through the rows as any name's record is: the row is never asked about the DNS name.
       const named = claimed === undefined ? undefined : dnsRecordOf(this.registry.addresses, claimed.claim, claimed.name)
       if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
         stage = 'loading its content'
-        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
+        watch.loadingContent()
+        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, time, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
@@ -454,10 +459,12 @@ export class Sites {
         throw error
       })
       stage = 'loading its content'
+      watch.loadingContent()
       const { site, candidates, askAfter } = await this.registry.walk(resolved.name, resolved.records, {
         order,
         signal: stopped,
         deadlineAt,
+        time,
         progress,
         ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const, ...(fixed.readerCounts !== undefined && { readerCounts: fixed.readerCounts }) }),
         ...(choice.from !== undefined && { prefer: choice.from }),
@@ -473,24 +480,15 @@ export class Sites {
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, choice) : undefined
       return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(askAfter !== undefined && { askAfter }), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
-    }, toPage)))
-    const deadline = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        console.error(`[verifier] a name was not verified within ${String(timeoutMs / 1000)} s while ${stage}`)
-        controller.abort()
-        // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
-        work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
-        setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${String(timeoutMs / 1000)} s`)) }, ABORT_GRACE_MS).unref()
-      }, timeoutMs)
-    })
+    }, toPage))))
     try {
-      const mounted = await Promise.race([deadline, work])
-      return mounted
+      return await Promise.race([out, work])
     } catch (error) {
       progress.end('failed')
+      if ((stage as MountStage) === 'loading its content') noteFailedContent(error, expired)
       throw error
     } finally {
-      clearTimeout(timer)
+      watch.stop()
       this.steps.finished(progress, stopConnecting)
     }
   }

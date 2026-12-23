@@ -50,6 +50,13 @@ const RECORD_CALLS: Readonly<Record<string, { readonly do: 'status' | 'cancel', 
 
 const answer = (value: PlainValue): Record<string, unknown> => ({ ok: true, kind: 'answer', value: encodePlain(value, MAX_TEXT) as string })
 
+/** A transaction the caller gave no nonce, at the place in line the browser took for it. */
+function atPlace (operation: CryptoOperation, place: unknown): CryptoOperation {
+  const transaction = record(operation.args[0])
+  if (operation.name !== 'signTransaction' || typeof place !== 'number' || transaction === undefined || transaction['nonce'] !== undefined) return operation
+  return { name: operation.name, args: [{ ...transaction, nonce: place } as PlainValue] }
+}
+
 /** A request a Crypto was asked about, or undefined for one that is not a request of an Account. */
 function requestOf (value: unknown): { readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array } | undefined {
   const asked = record(value)
@@ -140,7 +147,7 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
           const other = await prepareOther(operation, source, asking['internal'] === true, () => reader(context.use))
           if (other !== undefined) return other
         }
-        const prepared = await createEthCrypto({ net: asking?.['internal'] === true ? (await nodes(context.use, chainNamedBy(operation))).net : reader(context.use) }).prepare(operation, source)
+        const prepared = await createEthCrypto({ net: asking?.['internal'] === true ? (await nodes(context.use, chainNamedBy(operation))).net : reader(context.use) }).prepare(atPlace(operation, asking?.['place']), source)
         if (!prepared.ok) return refused(prepared.reason)
         const carry = prepared.carry === undefined ? undefined : encodePlain(prepared.carry, MAX_TEXT)
         if (carry === null) return refused('failed')

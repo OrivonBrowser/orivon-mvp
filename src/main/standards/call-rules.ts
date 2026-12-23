@@ -1,7 +1,7 @@
 // The rules the router keeps for a function whose call or answer the shape language cannot judge: a coin type refused before any provider is asked, one provider
 // that answers, an answer rewritten to its canonical text, and the namespace a keyed call routes by. One entry per `module.function`. Plain TypeScript; the router asks, nothing here asks a provider.
 import { domainToASCII } from 'node:url'
-import { isPayableCoinType, recipientText } from '../../protocols/resolution/coin-types.js'
+import { isPayableCoinType, recipientText } from '../../standards/pay-accounts.js'
 import { withoutCcipRead } from '../integration-host/channel-ccip.js'
 import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/resolution/offchain-words.js'

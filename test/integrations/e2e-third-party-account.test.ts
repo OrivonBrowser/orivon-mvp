@@ -12,7 +12,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, readByLine, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
@@ -181,7 +181,7 @@ it('draws the Account\'s own panel in the sheet it signs on, and the page is giv
   expect((await accountState(app, KEYS_PRINCIPAL)).operations).toHaveLength(1)
 }, QA_TEST_TIMEOUT_MS)
 
-it('ends the call when the Account answers a signature that does not match its key, says so on the sheet, and gives the page nothing', async () => {
+it('ends the call when the Account answers a signature that does not match its key, names on the sheet who says so, counts nobody, and gives the page nothing', async () => {
   const site = await newSite('accounts-lie')
   const connecting = await connectAs(site, 1)
   await connecting.run
@@ -191,7 +191,8 @@ it('ends the call when the Account answers a signature that does not match its k
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
   const failure = await sheet.locator('.cs-failure').textContent({ timeout: 15_000 })
-  expect(failure).toContain('does not match its key')
+  expect(failure).toMatch(/^.+ says the signature does not match the key of your account\.$/)
+  expect(mainOutput(app)).not.toContain('answered a signature that does not match its key')
   await sheet.locator('.cs-close').click({ timeout: 2_000 }).catch(() => {})
   expect((await pending).steps).toEqual([{ ok: false, code: 'unavailable' }])
   await misbehave(app, KEYS_PRINCIPAL, { lieAboutSignature: false })

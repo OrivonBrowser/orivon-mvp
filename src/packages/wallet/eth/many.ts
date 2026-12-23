@@ -25,7 +25,6 @@ export interface Many {
   readonly many: readonly string[]
   readonly checks: readonly string[]
   readonly asks: string
-  readonly confirm: string
 }
 
 const refuse = (reason: 'bad-arguments' | 'failed' | 'unavailable', words?: string): never => { throw new Refusal(reason, words) }
@@ -71,8 +70,7 @@ export async function prepareSeries (argument: unknown, from: SigningSource, net
       ...(step.gas === undefined ? { estimated: true } : {})
     })),
     checks: ask.steps.map((step) => stepText(step.checks, null)),
-    asks: count === 1 ? 'send 1 transaction' : `send ${String(count)} transactions, one after another`,
-    confirm: 'Send all'
+    asks: count === 1 ? 'send 1 transaction' : `send ${String(count)} transactions, one after another`
   }
 }
 
@@ -102,7 +100,6 @@ export async function preparePlan (argument: unknown, from: SigningSource, net: 
     kind: 'many',
     many: ask.steps.map((step) => operationText({ to: step.to, gas: step.gas, chainId: ask.chainId, ...(step.data.length === 0 ? {} : { data: step.data }) })),
     checks: ask.steps.map((_step, at) => stepText([], reading.pointers[at] ?? null)),
-    asks: reading.verb,
-    confirm: 'Sign and send'
+    asks: reading.verb
   }
 }

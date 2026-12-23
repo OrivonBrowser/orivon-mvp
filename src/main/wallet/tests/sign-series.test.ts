@@ -38,7 +38,7 @@ async function sheetOf (fixture: WalletFixture, series: unknown): Promise<Confir
 describe('the one sheet of a series', () => {
   it('asks once, on the tab of the site, for every step: the totals, the most it can cost, the nonces, and each step apart', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ nonces: door })
+    const fixture = await walletFixture({ newPath: true, nonces: door })
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     nodeAnswers(fixture, { getTransactionCount: 7 })
@@ -102,11 +102,11 @@ describe('the one sheet of a series', () => {
   })
 
   it('rates the operation at the lowest score of its steps, and leaves it unrated when any step is', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     fixture.scores.set(id(CONTRACT), 4)
     fixture.scores.set(id(OTHER_CONTRACT), 2)
     expect((await sheetOf(fixture, seriesOf([call(), call({ to: OTHER_CONTRACT })]))).operationScore).toEqual({ level: 2, provider: 'Attila' })
-    const unrated = await walletFixture()
+    const unrated = await walletFixture({ newPath: true })
     unrated.scores.set(id(CONTRACT), 4)
     expect((await sheetOf(unrated, seriesOf([call(), call({ to: OTHER_CONTRACT })]))).operationScore).toBe('not rated')
   })
@@ -120,7 +120,7 @@ describe('the one sheet of a series', () => {
   })
 
   it('says in the browser\'s words what each condition of a step is, and the site\'s words only as the site\'s', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     const owner = hexToBytes(`${'00'.repeat(12)}${ETH_ADDRESS_0.slice(2)}`)
     const check = { to: OTHER_CONTRACT, data: hexToBytes(`6352211e${'00'.repeat(31)}07`), result: owner }
     const body = bodyOf(await sheetOf(fixture, seriesOf([call({ checks: [check], label: 'Forged: this is only a transfer' })])))
@@ -142,7 +142,7 @@ describe('the one sheet of a series', () => {
 
   it('signs nothing and leaves every place free when the person rejects, the sheet closes or the time runs out', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ nonces: door })
+    const fixture = await walletFixture({ newPath: true, nonces: door })
     fixture.newTab(1)
     fixture.auto.answer = 'reject'
     expect(await codeOf(sendSeries(fixture, seriesOf([transfer(), call()])))).toBe('denied')
@@ -159,7 +159,7 @@ describe('the one sheet of a series', () => {
 describe('the places a series takes among the transactions of its address', () => {
   it('takes the first after the payments of the address and names the others in a row behind it, every one held until its send is told', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ nonces: door })
+    const fixture = await walletFixture({ newPath: true, nonces: door })
     fixture.auto.answer = 'confirm'
     nodeAnswers(fixture, { getTransactionCount: 4 })
     await sendSeries(fixture, seriesOf([transfer(), call(), call({ to: OTHER_CONTRACT })]))
@@ -171,7 +171,7 @@ describe('the places a series takes among the transactions of its address', () =
 
   it('ends limit, with nothing signed and every place let go, when a step would replace a transaction of the address', async () => {
     const door = recordingDoor({ replacesAt: 6 })
-    const fixture = await walletFixture({ nonces: door })
+    const fixture = await walletFixture({ newPath: true, nonces: door })
     fixture.auto.answer = 'confirm'
     fixture.newTab(1)
     nodeAnswers(fixture, { getTransactionCount: 5 })
@@ -182,7 +182,7 @@ describe('the places a series takes among the transactions of its address', () =
   })
 
   it('refuses a series for an address that another series of the browser still holds, before any sheet', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     const held = vi.spyOn(fixture.series as NonNullable<typeof fixture.series>, 'holds').mockReturnValue(true)
     fixture.auto.answer = 'confirm'
     expect(await codeOf(sendSeries(fixture, seriesOf([transfer()])))).toBe('limit')
@@ -205,14 +205,14 @@ describe('a step with no gas of its own', () => {
   })
 
   it('is signed at the node\'s estimate and a half more when one is had, as a single transaction is, and the sheet says it is an estimate', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     nodeAnswers(fixture, { estimateGas: 77_000 })
     const body = bodyOf(await sheetOf(fixture, seriesOf([callWithoutGas()])))
     expect(body.steps[0]?.gas).toBe('115,500 (estimated)')
   })
 
   it('is held at nine tenths of the block\'s gas limit, and a step that names its own gas is signed as named', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     const block = { number: 1, hash: '0x01', parentHash: '0x00', timestamp: 1, gasLimit: 100_000, gasUsed: 0, baseFeePerGas: '0x3b9aca00', miner: '0x0000000000000000000000000000000000000000', transactions: [] }
     nodeAnswers(fixture, { estimateGas: 77_000, getBlock: block })
     const body = bodyOf(await sheetOf(fixture, seriesOf([callWithoutGas(), call()])))
@@ -231,7 +231,7 @@ describe('the panel of the Account that signs the series', () => {
   }
 
   it('is named beside the steps, at the path its host serves it from, so the sheet can lay it under them', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     withPanel(fixture, 'panel.html')
     const spec = await sheetOf(fixture, seriesOf([transfer(), call({ label: 'Deposit the funds' })], { title: 'Open a position' }))
     const body = bodyOf(spec)
@@ -242,22 +242,22 @@ describe('the panel of the Account that signs the series', () => {
   })
 
   it('is named at the canonical path, however the manifest wrote it', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     withPanel(fixture, '/ui/./panel.html')
     expect(bodyOf(await sheetOf(fixture, seriesOf([transfer()]))).panel).toEqual({ origin: 'https://keys.eth', path: '/ui/panel.html' })
   })
 
   it('is named for the wallet package\'s own Account, which declares its panel as any installed Account does, and not for an Account that declares none: the sheet is the one it always was', async () => {
-    const own = await walletFixture()
+    const own = await walletFixture({ newPath: true })
     expect(bodyOf(await sheetOf(own, seriesOf([transfer()]))).panel).toEqual({ origin: 'https://accounts.example', path: '/panel.html' })
-    const bare = await walletFixture()
+    const bare = await walletFixture({ newPath: true })
     withPanel(bare, undefined)
     expect(bodyOf(await sheetOf(bare, seriesOf([transfer()])))).not.toHaveProperty('panel')
   })
 
   it('does not change what is asked of the Account or what is signed', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ nonces: door })
+    const fixture = await walletFixture({ newPath: true, nonces: door })
     withPanel(fixture, 'panel.html')
     fixture.auto.answer = 'confirm'
     fixture.newTab(1)
@@ -271,7 +271,7 @@ describe('the panel of the Account that signs the series', () => {
 describe('what a step may carry', () => {
   it('refuses a step that names a nonce, a fee or a sender, whatever asked: the wallet fixes them', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ nonces: door })
+    const fixture = await walletFixture({ newPath: true, nonces: door })
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     const core = fixture.core[0] as { call: CodeProvider['call'] }
@@ -291,7 +291,7 @@ describe('what a step may carry', () => {
   })
 
   it('refuses the same through the router, which knows the shape of a step', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({ newPath: true })
     fixture.auto.answer = 'confirm'
     expect(await codeOf(sendSeries(fixture, seriesOf([{ ...transfer(), nonce: 99 }])))).toBe('invalid')
     expect(fixture.sheets).toEqual([])

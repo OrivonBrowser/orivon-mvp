@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readCoinAssets } from '../../../../../loader/manifest/crypto-members.js'
 import { directSupportedAssets } from '../../../../../payments/assets.js'
-import { coinTypeOfChain } from '../../../../../protocols/resolution/coin-types.js'
 import { ETH_CRYPTO_DECLARATION } from '../../../integration/declaration.js'
 import { ETH_ASSETS, ETH_VIEW_ASSETS } from '../assets.js'
 import { chain, moneyOver, USDC, USDC_SEPOLIA } from './support.js'
@@ -20,6 +19,10 @@ const MAINNET_CONTRACTS = [['USDC', USDC], ['USDT', '0xdAC17F958D2ee523a22062069
 const MAINNET_BITCOIN = ['bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', '3CNHUhP3uyB9EUtRLsmvFUmvGdjGdkTxJw']
 const TESTNET_BITCOIN = ['tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx', 'mrCDrCybB6J1vRfbwM5hemdJz73FwDBC8r', '2N3vVYSK5XRgVSGWy21PnsRmBUywSQNdCsf']
 const ASSETS = ['ETH', 'USDC', 'ETH@sepolia', 'USDC@sepolia']
+/** ENSIP-9 and ENSIP-11: Ethereum mainnet is 60, another EVM chain its id with the high bit set. */
+const ETHEREUM_COIN = 60
+const SEPOLIA_COIN = 0x80000000 + 11155111
+const HOODI_COIN = 0x80000000 + 560048
 const miscased = (text: string): string => {
   const at = text.slice(2).search(/[a-fA-F]/) + 2
   const letter = text.charAt(at)
@@ -36,13 +39,13 @@ describe('the assets the Ethereum Crypto lists', () => {
 
   it('declare beside them the coin of Hoodi, shown and never offered by a transfer', () => {
     expect(ETH_CRYPTO_DECLARATION.assets).toEqual([...ETH_ASSETS, ...ETH_VIEW_ASSETS])
-    expect(ETH_VIEW_ASSETS.map((each) => [each.asset, each.title, each.test, each.coinType])).toEqual([['ETH@hoodi', 'Hoodi', true, coinTypeOfChain(560048)]])
+    expect(ETH_VIEW_ASSETS.map((each) => [each.asset, each.title, each.test, each.coinType])).toEqual([['ETH@hoodi', 'Hoodi', true, HOODI_COIN]])
   })
 
   it('name the coin type of their chain, mark Sepolia a test network and read as a manifest member', () => {
     for (const each of declared) {
       const test = each.asset.endsWith('@sepolia')
-      expect(each.coinType, each.asset).toBe(coinTypeOfChain(test ? 11155111 : 1))
+      expect(each.coinType, each.asset).toBe(test ? SEPOLIA_COIN : ETHEREUM_COIN)
       expect(each.test, each.asset).toBe(test ? true : undefined)
       expect(each.title, each.asset).toBe(test ? 'Sepolia' : 'Ethereum')
     }

@@ -65,6 +65,7 @@ export function gnosisCheckpoints (deps: GnosisCheckpointDeps): Checkpoints {
   }
 
   return {
+    clockLeadMs: () => leadMs,
     start: async () => {
       const root = await fresh()
       if (root === undefined) throw new ResolutionError('unavailable', `no recent ${chain.name} checkpoint could be had`)

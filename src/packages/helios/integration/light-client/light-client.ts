@@ -101,6 +101,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   if (makeClient === undefined) throw new Error(`this build has no light client for ${chain.name}`)
   installTimerScope()
   installHeliosClock()
+  if (config.clockLeadMs !== undefined) setHeliosClockLead(config.clockLeadMs, network)
   const dates = certificateDates()
   const fetch = dates.watch(plainFetch)
   const names = laneNames(route, network)

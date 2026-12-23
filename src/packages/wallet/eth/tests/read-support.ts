@@ -14,7 +14,6 @@ export interface Reply {
   readonly kind?: string
   readonly value?: string
   readonly asks?: string
-  readonly confirm?: string
   readonly keys?: readonly { readonly scheme: string, readonly path: string }[]
   readonly many?: readonly string[]
   readonly checks?: readonly string[]

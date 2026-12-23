@@ -4,26 +4,28 @@
 // Crypto was handed to read. What a plan or series is allowed to carry is the Crypto's to say in `prepare`; that it is all or none, one confirmation and sent in order is core's.
 import { fail } from '../../broker/errors.js'
 import { USE_LIMITS } from '../../contracts/index.js'
-import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
+import type { SignRequest } from '../../wallet/account.js'
 import type { AnsweredKey, CryptoFacts, PlainValue } from '../../wallet/crypto.js'
 import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
 import { providerNameShown } from '../../trust/provider-name.js'
 import { riskLevelOf } from '../consent/risk-scale.js'
 import type { ConfirmFacts, ConfirmSpec, OperationScore, ReadBy } from '../shell/confirm-sheet/confirm-spec.js'
 import { panelOf } from '../shell/confirm-sheet/panel-body.js'
-import { MAX_SERIES_STEPS, MAX_STEP_CHECKS } from '../shell/confirm-sheet/series-body.js'
+import { MAX_SERIES_STEPS, MAX_STEP_CHECKS, MAX_STEP_ROWS } from '../shell/confirm-sheet/series-body.js'
 import type { SeriesBody, SeriesStepView } from '../shell/confirm-sheet/series-body.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { failedSaying } from '../standards/failure-words.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { judgedBy } from './answer-finish.js'
 import { chunksOf } from './batch-chunks.js'
+import { withAsks, withinRows } from './confirm-facts.js'
 import type { About, CryptoClient, Reading, Subject } from './crypto-client.js'
 import { MAX_RULES_TEXT } from './integration-crypto.js'
 import type { SeriesCheck } from './series-checks.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
-import type { RequestReading, SignFlowDeps } from './sign-flow.js'
-import { addressInTheWay } from './site-transaction.js'
-import type { PlacedTransaction } from './site-transaction.js'
+import type { Failed, RequestReading, SignFlowDeps } from './sign-flow.js'
+import { addressInTheWay } from './places.js'
+import type { TakenPlace } from './places.js'
 import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
@@ -48,9 +50,8 @@ export interface ManyJob {
   /** One operation text for each transaction, as `prepare` wrote them, and one text of conditions and data contract for each, or none for any. */
   readonly many: readonly string[]
   readonly checks: readonly string[]
-  /** What the person is asked to do, finishing "asks you to", and the button, in the Crypto's words. */
+  /** What the Crypto says the person is asked to do, drawn among its own words. */
   readonly asks?: string
-  readonly confirm?: string
   readonly group: string
 }
 
@@ -68,15 +69,11 @@ export interface StepReading {
 export interface ManyDeps {
   readonly flow: SignFlowDeps
   /** Reads one prepared step as a call sent alone is read (`read`, what is told, the score); `rows` are the shell's own lines. */
-  readonly readStep: (job: { readonly session: Session, readonly context: ProviderContext, readonly crypto: CryptoClient, readonly request: SignRequest, readonly keys: readonly AnsweredKey[], readonly about: About, readonly rows: PlacedTransaction['rows'] }) => Promise<StepReading>
+  readonly readStep: (job: { readonly session: Session, readonly context: ProviderContext, readonly crypto: CryptoClient, readonly request: SignRequest, readonly keys: readonly AnsweredKey[], readonly about: About, readonly rows: TakenPlace['rows'] }) => Promise<StepReading>
   /** The level of the contracts a reading named, the lowest of them, or 'not rated'. */
   readonly rate: (subjects: readonly Subject[]) => Promise<OperationScore>
 }
 
-/** Takes the place of one transaction among those of the address, held until its send is told; undefined when it is not one a place can be taken for. */
-export type PlaceMember = (args: readonly unknown[]) => Promise<PlacedTransaction | undefined>
-
-/** The transactions the person confirmed and the Account signed, whose places the caller still holds until the record that sends them has taken them over. */
 export interface SignedMany {
   readonly chainId: number
   readonly signer: string
@@ -85,7 +82,7 @@ export interface SignedMany {
   readonly checks: readonly (readonly SeriesCheck[])[]
   /** The data contract each one creates, or null. */
   readonly pointers: readonly (string | null)[]
-  readonly placed: readonly PlacedTransaction[]
+  readonly placed: readonly TakenPlace[]
 }
 
 /** One transaction the Crypto asked for: its fields, what the sheet says of it in the site's words, and what core keeps with it. */
@@ -174,9 +171,13 @@ async function chainOfSteps (job: ManyJob, steps: readonly Step[], chain: () => 
   return first
 }
 
+/** Takes the place of one step, with the number it signs at when it follows another of the same run: undefined for a step that has none. */
+export type PlaceStep = (operation: Member['operation'], given?: number) => Promise<TakenPlace | undefined>
+
 /** The Crypto's request for one step at its number, with the keys it asked for, which the Account is asked for here and no earlier than it asked. */
-async function prepareStep (job: ManyJob, operation: Member['operation'], keys: Map<string, AnsweredKey>): Promise<Member> {
-  const { session, context, crypto, about } = job
+async function prepareStep (job: ManyJob, operation: Member['operation'], keys: Map<string, AnsweredKey>, place: number): Promise<Member> {
+  const { session, context, crypto } = job
+  const about = { ...job.about, place }
   const source = session.source
   for (let round = 0; round <= MAX_KEY_ROUNDS; round += 1) {
     const asked = await crypto.prepare(operation, source, keys.size === 0 ? null : [...keys.values()], about)
@@ -197,17 +198,17 @@ async function prepareStep (job: ManyJob, operation: Member['operation'], keys: 
 }
 
 /** Takes a place for each step, the first after every payment of the address and the others in a row behind it, and has the Crypto prepare each at it. `placed` holds each place as it is taken, so that the caller can let every one go. */
-async function prepareSteps (job: ManyJob, steps: readonly Step[], place: PlaceMember, placed: PlacedTransaction[], keys: Map<string, AnsweredKey>): Promise<Member[]> {
+async function prepareSteps (job: ManyJob, steps: readonly Step[], place: PlaceStep, placed: TakenPlace[], keys: Map<string, AnsweredKey>): Promise<Member[]> {
   const members: Member[] = []
   let first = 0
   for (const [at, step] of steps.entries()) {
-    const taken = await place(at === 0 ? [step.transaction] : [{ ...step.transaction, nonce: first + at }])
+    const operation = { name: 'signTransaction', args: [step.transaction] }
+    const taken = await place(operation, at === 0 ? undefined : first + at)
     if (taken === undefined) return refused()
     placed.push(taken)
-    const nonce = (taken.args[0] as { readonly nonce: number }).nonce
-    if (at === 0) first = nonce
+    if (at === 0) first = taken.place
     else if (taken.replaces) throw addressInTheWay()
-    members.push(await prepareStep(job, { name: 'signTransaction', args: [{ ...step.transaction, nonce }] }, keys))
+    members.push(await prepareStep(job, operation, keys, taken.place))
   }
   return members
 }
@@ -276,7 +277,7 @@ const gasWords = (step: Step): string => {
 }
 
 /** The sheet of the steps and what the Account does once the person confirmed: every step signed and finished, or none kept. */
-async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[], members: readonly Member[], placed: readonly PlacedTransaction[], keys: readonly AnsweredKey[]): Promise<Uint8Array[]> {
+async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[], members: readonly Member[], placed: readonly TakenPlace[], keys: readonly AnsweredKey[]): Promise<Uint8Array[]> {
   const { session, context, crypto, about, group } = job
   const series = group === SERIES_GROUP
   const readings: StepReading[] = series
@@ -287,12 +288,12 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
   if (whole === null || readings.some((each) => each.reading.unread === true)) return unshown(UNREAD_WORDS, 'series-not-read')
   // The sender holds each step to its conditions, so the person is shown the words of every one.
   if (readings.some((each, at) => each.reading.conditions.length !== (steps[at] as Step).checks.length)) return unshown(UNSHOWN_WORDS, 'series-condition-not-shown')
-  const facts = drawnFacts(whole.facts)
+  const facts = withinRows(withAsks(drawnFacts(whole.facts), job.asks))
   const risk = worstRisk([riskOf(whole), ...readings.map((each) => each.reading.risk)])
   const score = series ? lowestScore(readings.map((each) => each.reading.score)) : whole.subjects.length === 0 ? 'not rated' : await deps.rate(whole.subjects)
   mustBeWanted(context)
-  const verb = job.asks ?? (members.length === 1 ? 'send 1 transaction' : `send ${String(members.length)} transactions, one after another`)
-  const framed = await frame(deps.flow, { session, context, code: crypto.code, verb, confirmLabel: job.confirm ?? 'Sign and send' }, facts, risk, score, undefined, readByOf(deps, crypto))
+  const verb = members.length === 1 ? 'send 1 transaction' : `send ${String(members.length)} transactions, one after another`
+  const framed = await frame(deps.flow, { session, context, code: crypto.code, verb, confirmLabel: 'Sign and send' }, facts, risk, score, undefined, readByOf(deps, crypto))
 
   let spec = framed.spec
   if (series) {
@@ -300,7 +301,7 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
       const step = steps[at] as Step
       return {
         number: at + 1,
-        facts: reading.facts,
+        facts: withinRows(reading.facts, MAX_STEP_ROWS),
         risk: reading.risk,
         score: reading.score,
         ...(reading.explained === undefined ? {} : { explained: reading.explained }),
@@ -332,29 +333,27 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
   })
 }
 
-type Ended = { readonly ok: false, readonly reason: AccountRefusal }
-
 /**
  * What the Account does once the person confirmed: every step signed in order and finished by the Crypto, or an end with the signed ones left to the caller to let go. The
  * Account is asked for the steps in calls of at most `MAX_BATCH_REQUESTS` (`accountOperateMany`, when it offers it, and a step alone in its call goes as one request), else one
  * at a time, and one at a time when its first call to sign several answers `unsupported`. All or none: every answer is finished before any is kept, and no place is marked
  * signed until every step has passed. The work stops where it is when `signal` fires: an answer that comes after it is neither finished nor kept.
  */
-async function signAll (deps: ManyDeps, job: ManyJob, members: readonly Member[], placed: readonly PlacedTransaction[], keys: readonly AnsweredKey[], signal: AbortSignal): Promise<{ readonly ok: true, readonly value: Uint8Array[] } | Ended> {
+async function signAll (deps: ManyDeps, job: ManyJob, members: readonly Member[], placed: readonly TakenPlace[], keys: readonly AnsweredKey[], signal: AbortSignal): Promise<{ readonly ok: true, readonly value: Uint8Array[] } | Failed> {
   const { session, context, crypto } = job
   const kept: Uint8Array[] = []
+  /** What `finish` names each step's signed bytes, for the ledger to look them up by. */
+  const ids: (string | undefined)[] = []
   /** Has the Crypto finish the signature of step `at`, and keeps the result; the end of the work when it is not kept. */
-  const keep = async (at: number, signature: Uint8Array): Promise<Ended | undefined> => {
+  const keep = async (at: number, signature: Uint8Array): Promise<Failed | undefined> => {
     const { operation, carry } = members[at] as Member
     const done = await crypto.finish(operation, carry, signature, keys)
     if (signal.aborted) return CUT_SHORT
-    const judged = done.ok
-      ? { ok: true as const, value: done.result }
-      : done.reason === 'bad-signature' ? { ok: false as const, fault: 'account' as const, reason: 'the signature does not match its key' } : { ok: false as const, fault: 'crypto' as const }
-    const finished = answered(deps.flow, session, judged)
+    const finished = answered(deps.flow, session, judgedBy(crypto, done, 'signature'))
     if (!finished.ok) return finished
     if (!(finished.value instanceof Uint8Array)) return { ok: false, reason: 'failed' }
     kept.push(finished.value)
+    ids.push(done.ok ? done.sent?.id : undefined)
     return undefined
   }
   const { accountId } = session.address
@@ -393,12 +392,12 @@ async function signAll (deps: ManyDeps, job: ManyJob, members: readonly Member[]
       if (ended !== undefined) return ended
     }
   }
-  for (const [at, signature] of kept.entries()) placed[at]?.signed(signature)
+  for (const [at, signature] of kept.entries()) placed[at]?.signed(signature, ids[at])
   return { ok: true, value: kept }
 }
 
 /** The signed transactions, once the person confirmed all of them. Nothing is signed for a call that ends first, and every place is let go when they are not all signed. */
-export async function signMany (deps: ManyDeps, job: ManyJob, place: PlaceMember, chain: () => Promise<unknown>): Promise<SignedMany> {
+export async function signMany (deps: ManyDeps, job: ManyJob, place: PlaceStep, chain: () => Promise<unknown>): Promise<SignedMany> {
   const { session, context } = job
   // A series or a plan is a site's to ask, or an integration's for its site: the browser's own callers never ask one.
   if (session.parties.internal === true) throw fail('denied', 'this call is not allowed')
@@ -406,7 +405,7 @@ export async function signMany (deps: ManyDeps, job: ManyJob, place: PlaceMember
   const steps = stepsOf(job)
   const chainId = await chainOfSteps(job, steps, chain)
   mustBeWanted(context)
-  const placed: PlacedTransaction[] = []
+  const placed: TakenPlace[] = []
   try {
     const keys = new Map<string, AnsweredKey>()
     const members = await prepareSteps(job, steps, place, placed, keys)
@@ -416,7 +415,7 @@ export async function signMany (deps: ManyDeps, job: ManyJob, place: PlaceMember
     return {
       chainId,
       signer: session.text,
-      nonces: placed.map((each) => (each.args[0] as { readonly nonce: number }).nonce),
+      nonces: placed.map((each) => each.place),
       bytes,
       checks: steps.map((step) => step.checks),
       pointers: steps.map((step) => step.pointer),

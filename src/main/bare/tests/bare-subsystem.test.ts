@@ -55,7 +55,7 @@ function parts (changes: Partial<BareLaneParts> = {}): BareLaneParts & { started
 function context (changes: Record<string, unknown> = {}): SubsystemContext {
   return {
     app: { getPath: () => userData },
-    routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false },
+    routes: { hub: { routeFor: () => undefined, onChange: () => () => undefined }, everywhere: () => false },
     broker: { app: { manifest: async () => ({ capabilities: { bare: { worker: { pack: 'pack/', entries: ['main.js'] } } } }) }, bare: { counts: () => ({ held: 3, exitedAwaitingPage: 1 }) } },
     ...changes
   } as unknown as SubsystemContext
@@ -85,7 +85,7 @@ describe('the Bare worker subsystem', () => {
 
   it('refuses at the route gate when the whole browser is on a tunnel, and when a proxy applies', async () => {
     const subsystem = createBareSubsystem(() => parts())
-    await subsystem.afterReady?.(context({ routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => true } }))
+    await subsystem.afterReady?.(context({ routes: { hub: { routeFor: () => undefined, onChange: () => () => undefined }, everywhere: () => true } }))
     expect(asRefusal(await startBareWorker(LOOPBACK, 'main.js', [], undefined))).toMatchObject({ code: 'unavailable', gate: 'route' })
     await subsystem.beforeQuit?.()
     const other = createBareSubsystem(() => parts())

@@ -178,8 +178,9 @@ function nonDefaultPortOffComputer (endpoint: string): boolean {
 export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
   crypto: (raw, path) => {
     const own = codes(raw, path)
+    const listed = own.codes as readonly string[] | undefined ?? []
     const assets = readCoinAssets(raw, path)
-    return compact({ ...own, page: readPageDoors(raw, path), assets, sends: readSignedSends(raw, path, own.codes as readonly string[] | undefined ?? [], assets ?? []) })
+    return compact({ ...own, page: readPageDoors(raw, path, listed), assets, sends: readSignedSends(raw, path, listed, assets ?? []) })
   },
   'address-list': (raw, path) => {
     const own = codes(raw, path)

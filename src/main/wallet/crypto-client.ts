@@ -27,6 +27,8 @@ export interface About {
   readonly own?: readonly number[]
   readonly lists?: readonly { readonly id: string, readonly label: string, readonly format?: string }[]
   readonly names?: readonly string[]
+  /** The place in line the browser took for this transaction, which the Crypto signs at when the caller named none. */
+  readonly place?: number
   readonly checks?: string
 }
 
@@ -35,9 +37,9 @@ export type Asked =
   | { readonly ok: false, readonly reason: CryptoRefusal, readonly words?: string }
   | { readonly ok: true, readonly kind: 'answer', readonly value: PlainValue }
   | { readonly ok: true, readonly kind: 'keys', readonly keys: readonly KeyAsk[] }
-  | { readonly ok: true, readonly kind: 'sign', readonly request: SignRequest, readonly carry?: string, readonly asks?: string, readonly confirm?: string, readonly keys: readonly KeyAsk[] }
-  | { readonly ok: true, readonly kind: 'cipher', readonly request: SignRequest, readonly cipher: CipherRequest, readonly asks?: string, readonly confirm?: string }
-  | { readonly ok: true, readonly kind: 'many', readonly many: readonly string[], readonly checks?: readonly string[], readonly asks?: string, readonly confirm?: string }
+  | { readonly ok: true, readonly kind: 'sign', readonly request: SignRequest, readonly carry?: string, readonly asks?: string, readonly keys: readonly KeyAsk[] }
+  | { readonly ok: true, readonly kind: 'cipher', readonly request: SignRequest, readonly cipher: CipherRequest, readonly asks?: string }
+  | { readonly ok: true, readonly kind: 'many', readonly many: readonly string[], readonly checks?: readonly string[], readonly asks?: string }
   | { readonly ok: true, readonly kind: 'record', readonly do: 'status' | 'cancel', readonly id: string }
 
 export interface Subject {
@@ -273,11 +275,11 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
   }
 
   const REPLY: Readonly<Record<string, readonly string[]>> = {
-    sign: ['ok', 'kind', 'request', 'carry', 'asks', 'confirm', 'keys'],
+    sign: ['ok', 'kind', 'request', 'carry', 'asks', 'keys'],
     answer: ['ok', 'kind', 'value'],
     keys: ['ok', 'kind', 'keys'],
-    cipher: ['ok', 'kind', 'request', 'cipher', 'asks', 'confirm'],
-    many: ['ok', 'kind', 'many', 'checks', 'asks', 'confirm'],
+    cipher: ['ok', 'kind', 'request', 'cipher', 'asks'],
+    many: ['ok', 'kind', 'many', 'checks', 'asks'],
     record: ['ok', 'kind', 'record']
   }
 
@@ -287,7 +289,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
     const kind: unknown = reply['kind'] ?? 'sign'
     const allowed = typeof kind === 'string' && Object.hasOwn(REPLY, kind) ? REPLY[kind] as readonly string[] : undefined
     if (allowed === undefined || !onlyKeys(reply, allowed)) return broke('answered a field the standard does not give that kind of answer')
-    const words = { ...optional('asks', line(reply['asks'], 80)), ...optional('confirm', line(reply['confirm'], 24)) }
+    const words = optional('asks', line(reply['asks'], 80))
     const malformed = (): Asked => broke('answered a call with a shape the standard does not allow')
     switch (kind) {
       case 'answer': {

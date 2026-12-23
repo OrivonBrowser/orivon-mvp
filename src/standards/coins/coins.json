@@ -2,10 +2,14 @@
   {
     "format": "orivon-coin/1",
     "code": "ETH_0_1",
+    "provenBy": "ETH_NET_0_1",
     "payloadTypes": [
       "eth-transaction",
       "eth-personal-message",
       "eth-typed-data"
+    ],
+    "names": [
+      "ethereum"
     ],
     "requires": {
       "scheme": "secp256k1-ecdsa",
@@ -26,6 +30,12 @@
       "btc-bip137",
       "btc-swap-refund"
     ],
+    "names": [
+      "webln"
+    ],
+    "lists": [
+      "btc_providers"
+    ],
     "formats": [
       "p2wpkh",
       "p2tr",
@@ -34,6 +44,11 @@
       "p2wpkh-regtest",
       "p2tr-regtest"
     ],
+    "invoices": {
+      "form": "bolt11",
+      "code": "LN_0_1",
+      "asset": "BTC"
+    },
     "requires": {
       "scheme": "secp256k1-ecdsa",
       "capabilities": [
@@ -56,6 +71,9 @@
     "code": "NOSTR_0_1",
     "payloadTypes": [
       "nostr-event"
+    ],
+    "names": [
+      "nostr"
     ],
     "requires": {
       "scheme": "secp256k1-schnorr",

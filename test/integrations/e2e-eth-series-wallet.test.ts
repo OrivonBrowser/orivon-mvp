@@ -65,7 +65,7 @@ const DEVICE = { principal: MANY_PRINCIPAL }
 async function send (where: SeriesSite, steps: Parameters<typeof sendSeries>[2], extra: Record<string, unknown> = {}): ReturnType<typeof sendSeries> {
   const preparedBefore = (await ethCryptoState(app)).prepared.length
   const sent = await sendSeries(app, where, steps, extra, DEVICE)
-  expect((await ethCryptoState(app)).prepared.slice(preparedBefore), 'the installed Crypto built each step of the series').toEqual(steps.map(() => 'signTransaction'))
+  expect((await ethCryptoState(app)).prepared.slice(preparedBefore).filter((name) => name !== 'sendSeries' && name !== 'seriesStatus'), 'the installed Crypto built each step of the series, once').toEqual(steps.map(() => 'signTransaction'))
   return sent
 }
 

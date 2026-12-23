@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { formatTransactionReceipt } from 'viem'
 import { ETHEREUM_ENDPOINTS } from '../../endpoints.js'
 import { NET_FUNCTIONS } from '../../eth-answers.js'
-import { readResult } from '../../../../../wallet/compat/eip1193-reads.js'
 import { allowlisted } from '../../../../../protocols/verifier-host/egress.js'
 import { answerEthRpc } from '../../eth-rpc.js'
 import type { EthSource } from '../../eth-rpc.js'
@@ -51,7 +49,7 @@ describe.skipIf(!LIVE)('a transaction read through the light client, live', () =
   }, 240_000)
   afterAll(async () => { await client.stop?.() })
 
-  it('gives the receipt of a mined transaction that reverted as a node does, and the page reads it as reverted', async () => {
+  it('gives the receipt of a mined transaction that reverted as a node does, and the module answers it as reverted', async () => {
     const head = BigInt(await node('eth_blockNumber', []) as string) - 20n
     let reverted: { transactionHash: string, blockNumber: string } | undefined
     for (let at = head; reverted === undefined && at > head - 40n; at -= 1n) {
@@ -62,8 +60,7 @@ describe.skipIf(!LIVE)('a transaction read through the light client, live', () =
     const reply = await ask('eth_getTransactionReceipt', [reverted?.transactionHash])
     expect(reply).toMatchObject({ ok: true, result: { status: '0x0', transactionHash: reverted?.transactionHash, blockNumber: reverted?.blockNumber } })
     if (!reply.ok) return
-    const page = readResult('receipt', NET_FUNCTIONS['getTransactionReceipt']?.answer(reply.result))
-    expect(formatTransactionReceipt(page as never)).toMatchObject({ status: 'reverted', blockNumber: BigInt(reverted?.blockNumber ?? 0) })
+    expect(NET_FUNCTIONS['getTransactionReceipt']?.answer(reply.result)).toMatchObject({ status: 0, blockNumber: Number(reverted?.blockNumber) })
   }, 120_000)
 
   it('says a transaction that is still pending, and one no server knows, in words `notYetInABlock` takes for a transaction not in a block yet', async () => {

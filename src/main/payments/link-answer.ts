@@ -49,20 +49,19 @@ function writes (texts: readonly string[], value: string): boolean {
   })
 }
 
-/** Whether `text` is an invoice that asks `msat` millisatoshis. A text that is not an invoice states no amount. */
-function asks (text: unknown, msat: bigint): boolean {
-  if (typeof text !== 'string') return false
+/** The millisatoshis `text` asks as an invoice, null for an invoice that names no amount, or undefined for a text that is not one. */
+export function invoiceAmountOf (text: string): bigint | null | undefined {
   try {
-    return decodeBolt11(text).amountMsat === msat
+    return decodeBolt11(text).amountMsat
   } catch {
-    return false
+    return undefined
   }
 }
 
 /** Whether a text of `ways` (each is written in the link) is an invoice that asks exactly `amount`: an invoice states its amount in BTC, and in no other unit. */
 function invoiceAsks (ways: readonly PaymentAccept[], amount: { readonly value: string, readonly unit: string }): boolean {
   const price = amount.unit === 'BTC' ? parseUnits(amount.value, 8) : undefined
-  return price?.ok === true && ways.some((way) => Object.values(way).some((text) => asks(text, price.units * 1000n)))
+  return price?.ok === true && ways.some((way) => Object.values(way).some((text) => typeof text === 'string' && invoiceAmountOf(text) === price.units * 1000n))
 }
 
 function acceptOf (raw: unknown, texts: readonly string[]): PaymentAccept | string {

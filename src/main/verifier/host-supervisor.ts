@@ -26,7 +26,7 @@ export interface SupervisorEvents extends ProcessEvents {
   /** The host asks a source that runs as a page for one step of a load (`gather-call`); the answer goes back with `send`. */
   gatherCall?: (message: Extract<FromHost, { type: 'gather-call' }>) => void
   /** The host no longer waits for the answer to a `gather-call`. */
-  gatherCancel?: (id: number) => void
+  gatherCancel?: (id: number, overdue?: true) => void
   /** The host asks the active row of an address scheme for one step of a load (`protocol-call`); the answer goes back with `send`. */
   protocolCall?: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
   /** The host no longer waits for the answer to a `protocol-call`. */
@@ -191,7 +191,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       }
       case 'code-cancel': events.codeCancel?.(message.id); break
       case 'gather-call': events.gatherCall?.(message); break
-      case 'gather-cancel': events.gatherCancel?.(message.id); break
+      case 'gather-cancel': events.gatherCancel?.(message.id, message.overdue); break
       case 'protocol-call': events.protocolCall?.(message); break
       case 'protocol-cancel': events.protocolCancel?.(message.id); break
       case 'address-lookup': events.addressLookup?.(message.id, message.host); break

@@ -7,7 +7,9 @@ import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AddressProblem } from './crypto-address-check.js'
-import type { addressKeeper } from './crypto-address-check.js'
+import type { connectedAddresses } from './crypto-address-check.js'
+import type { AddressesKept } from './carried-addresses.js'
+import { CRYPTO_SEES } from '../integrations/door-words.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -29,7 +31,8 @@ export interface CryptoReplaceDeps {
   readonly changesAddressOf: (row: IntegrationEntry) => Promise<AddressProblem | undefined>
   /** The installed Crypto alone reads and checks its coin: an address that would move is told against the Crypto being replaced. */
   readonly onePath?: boolean
-  readonly addressesKept: ReturnType<typeof addressKeeper>
+  readonly addressesKept: AddressesKept
+  readonly addressesHeld: ReturnType<typeof connectedAddresses>
 }
 
 const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
@@ -44,7 +47,7 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
     kind: 'consent',
     title: `Replace your ${coin} support from ${nameOf(current)} with ${next.name}?`,
     message: `${current.name} stays installed but idle, so you can go back in one click (Integrations > Crypto).`,
-    detail: `${next.name} would decide what your account is asked to sign for every site that uses ${coin}. You still read and approve each thing it signs.`,
+    detail: `${next.name} would decide what your account is asked to sign for every site that uses ${coin}. You still read and approve each thing it signs. ${CRYPTO_SEES}`,
     warning: true,
     risk: 'high',
     buttons: [`Keep ${current.name}`, 'Replace'],
@@ -58,6 +61,8 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
 export interface CryptoReplace {
   /** Spells the addresses of the connected sites before a move of the Crypto's files that asks the person nothing; what it answers spells them again after it (`addressKeeper`). */
   readonly addressesKept: CryptoReplaceDeps['addressesKept']
+  /** The address each connected site has under the Crypto of a row now: what an update of its files is held to before it is written. */
+  readonly addressesHeld: CryptoReplaceDeps['addressesHeld']
   /** Makes the Crypto of `ref` the one that answers its coin, asking first when it is an installed one. */
   readonly use: (ref: EntryRef, ask: Ask) => Promise<DomainReply>
   /** Asks about each coin the installed items could answer, once they are added and idle beside the one that answers now. */
@@ -90,6 +95,7 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
 
   return {
     addressesKept: deps.addressesKept,
+    addressesHeld: deps.addressesHeld,
     use,
     async offer (rows, ask) {
       for (const ref of rows) {

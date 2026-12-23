@@ -203,7 +203,9 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
             if (typeof reply !== 'object' || reply === null || reply.kind === 'stop') return
             if (reply.kind === 'events' && Array.isArray(reply.events)) {
               for (const event of reply.events) if (typeof event === 'object' && event !== null) deliver(event.name, event.value)
-            } else if (reply.kind === 'wait' || Date.now() - started < REPEAT_AFTER_MS) await pause()
+            }
+            // After events as well: what answers may always have one more.
+            if (reply.kind === 'wait' || Date.now() - started < REPEAT_AFTER_MS) await pause()
           }
         } finally {
           waiting = false

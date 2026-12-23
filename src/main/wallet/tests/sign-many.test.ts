@@ -18,7 +18,7 @@ import { call, callWithoutGas, nodeAnswers, recordingDoor, seriesOf, storagePlan
 import { codeOf, INTEGRATION, nextSheet, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
-const WORDS = 'Your account returned a signature that does not match its key.'
+const WORDS = 'Fixture coin says the signature does not match the key of your account.'
 const steps = (count: number): unknown[] => Array.from({ length: count }, (_unused, at) => at % 2 === 0 ? transfer(`0x${(at + 1).toString(16)}`) : call())
 const series = (count: number, extra: Record<string, unknown> = {}): PlainValue => seriesOf(steps(count), extra) as PlainValue
 const nonceOf = (raw: Uint8Array): number => parseTransaction(`0x${bytesToHex(raw)}`).nonce as number
@@ -69,7 +69,7 @@ describe('a series signed over what the Crypto answered', () => {
     const body = fixture.sheets[0]?.spec.body
     expect(body).toMatchObject({ kind: 'series', title: 'Join the pool' })
     expect(body?.kind === 'series' ? body.steps.map((step) => step.gas) : []).toEqual(['21,000', expect.stringMatching(/ \(estimated\)$/), '100,000'])
-    expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'send 3 transactions, one after another', confirmLabel: 'Send all', readBy: { name: 'Fixture coin', quoted: true } })
+    expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'send 3 transactions, one after another', confirmLabel: 'Sign and send', readBy: { name: 'Fixture coin', quoted: true } })
     expect(fixture.sheets[0]?.spec.facts.headline).toBe('Send 3 transactions in a row')
     expect(raws.map(nonceOf)).toEqual([0, 1, 2])
     expect(door.signed.map((raw) => raw !== undefined)).toEqual([true, true, true])
@@ -136,7 +136,7 @@ describe('a series signed over what the Crypto answered', () => {
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['rejected', 'rejected', 'rejected'])
   })
 
-  it('counts an Account whose signature is not its own, signs no place and sends nothing', async () => {
+  it('signs no place and sends nothing for a signature the Crypto says is not the Account\'s, says who judged it, and counts nobody', async () => {
     const { door, fixture, raws, asked } = await setUp()
     const made: Uint8Array[] = []
     fixture.account.accountOperateMany = async (accountId, requests, scope): Promise<SignManyResult> => {
@@ -147,7 +147,7 @@ describe('a series signed over what the Crypto answered', () => {
       return { ok: true, signatures: [made[0] as Uint8Array, made[1] as Uint8Array, made[0] as Uint8Array] }
     }
     expect(await codeOf(sendMany({ fixture, asked }, 'sendSeries', series(3)))).toBe('unavailable')
-    expect(fixture.struck.map((each) => each.reason)).toEqual(['answered a signature that does not match its key'])
+    expect(fixture.struck).toEqual([])
     expect(door.signed).toEqual([])
     expect([...door.unsigned].sort()).toEqual([0, 1, 2])
     expect(fixture.sheets[0]?.failures).toEqual([WORDS])

@@ -3,7 +3,7 @@
 
 import type { CapabilityRequest, InstalledPackage, MarkResult, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
-import type { CompatEvent, CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
+import type { CompatEvent, CompatReply } from './compat-validation.js'
 import type { DoorRequest, DoorWait } from './door-validation.js'
 import type { InstallHost } from './install-host.js'
 import type { PayCtx, PayGrant } from './pay-host.js'
@@ -128,7 +128,7 @@ export interface SchemeCtx {
 }
 
 /**
- * What a compatibility shim's request is handed to act as its page: the page's own code calls, never anyone else's. Every
+ * What a page door's call is handed to act as its page: the page's own code calls, never anyone else's. Every
  * one is made for the origin the transport derived from the sending frame; a handler names no origin, caller or deadline.
  */
 export interface CompatTools {
@@ -156,22 +156,10 @@ export interface CompatTools {
   readonly payGrant: () => Promise<PayGrant>
 }
 
-/** Answers one request of a shim. It throws nothing the page should read: an error of the shim is a reply with `ok: false`. */
-export type CompatHandler = (origin: string, request: CompatRequest, tools: CompatTools) => Promise<CompatReply>
-
-/** Answers one request of `window.webln`, as a handler does: a failure is a reply with `ok: false`. */
-export type WeblnHandler = (origin: string, request: WeblnRequest, tools: CompatTools) => Promise<CompatReply>
-
-/** Who is waiting for an event: the frame the wait came from, which the shim keeps at most one wait for. */
+/** Who is waiting for an event: the frame the wait came from, of which each door keeps at most one wait. */
 export interface CompatWait {
   readonly frame: object | null
 }
-
-/**
- * Waits for the next events of a shim for one page (`compat.awaitEvent`) and answers them, or null when the wait ended with none: main
- * ends each wait at its own deadline, when the page navigates or goes, or when the same frame starts another wait.
- */
-export type CompatWaiter = (origin: string, wait: CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
 
 /** Main's answer to the page doors (`door.request`, `door.wait`): a reply for a call, and for a wait the events owed to the page, or null when it ended with none. */
 export interface DoorHost {
@@ -179,13 +167,8 @@ export interface DoorHost {
   readonly wait: (origin: string, wait: DoorWait & CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
 }
 
-/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.bitcoin` is `bitcoin`, `compat.nostr` is `nostr`, `compat.webln` is `webln`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
+/** What main has installed to answer the page doors. Read live, like the rest of the context. */
 export interface CompatHost {
-  readonly ethereum?: CompatHandler | undefined
-  readonly webln?: WeblnHandler | undefined
-  readonly bitcoin?: CompatHandler | undefined
-  readonly nostr?: CompatHandler | undefined
-  readonly ethereumEvents?: CompatWaiter | undefined
   readonly doors?: DoorHost | undefined
 }
 

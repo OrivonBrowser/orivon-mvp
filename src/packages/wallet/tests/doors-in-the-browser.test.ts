@@ -8,6 +8,7 @@ import type { CompatTools } from '../../../broker/transport/control-ctx.js'
 import type { CryptoIntegration, IntegrationCallContext, PageDoor } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { setProblemNoter } from '../../../main/diagnostics/problem-hook.js'
+import { isRead } from '../../../main/integrations/door-reads.js'
 import { createDoorEvents } from '../../../main/wallet/page-door-events.js'
 import { createDoorTick, createPageDoorHost } from '../../../main/wallet/page-door.js'
 import type { HeldDoor } from '../../../main/wallet/page-doors.js'
@@ -56,6 +57,8 @@ function hostOf (declaration: CryptoIntegration, door: PageDoor) {
     notice: async () => {},
     keys: async (_origin, _code, asks) => await btc.keysOf({ given: async () => btc.GIVEN, network: async () => 'mainnet' }, asks as never) as never,
     pay: async () => ({ preimage: 'ab'.repeat(32) }),
+    reads: (each, fn) => isRead(each, fn, registry),
+    quietRead: async () => 1,
     events: createDoorEvents({ tick: createDoorTick(shared), waitMs: 1_000, tickMs: 10 })
   })
   return { strike, ask: async (method: string, args: readonly unknown[], tools: CompatTools): Promise<CompatReply> => await host.request(ORIGIN, { door: door.name, method, args: [...args] }, tools) }
@@ -110,8 +113,9 @@ describe('the requests below', () => {
 })
 
 describe.each(CASES)('$door.name', ({ declaration, door, requests }) => {
-  it.each(requests)('%s names no code its door does not, and is no fault of the Crypto, from a page that holds nothing and from one that holds everything', async (_name, method, args) => {
-    for (const held of [[], everyRow(declaration, door)]) {
+  it.each(requests)('%s names no code its door does not, and is no fault of the Crypto, from a page that holds nothing, one that holds one row of the coin and one that holds everything', async (_name, method, args) => {
+    // The program is asked by the last two alone: a page that holds nothing is answered from the door's data, but for a request that asks.
+    for (const held of [[], everyRow(declaration, door).slice(0, 1), everyRow(declaration, door)]) {
       const { strike, ask } = hostOf(declaration, door)
       await ask(method, args, worldFor(declaration, held).tools)
       expect(strike).not.toHaveBeenCalled()
@@ -129,6 +133,12 @@ describe('through the names pages know', () => {
     expect(world.held.size).toBeGreaterThan(2)
     const [, method, args] = requests.find(([each]) => each === name)!
     expect(await host.ask(method, args, world.tools)).toEqual({ ok: true, result: null })
+    expect([...world.held]).toEqual([])
+  })
+
+  it.each([[ETH_CRYPTO_DECLARATION, ETHEREUM_DOOR, [{ method: 'wallet_revokePermissions', params: PERMISSION }], 'ETH_NET_0_1_READONLY/read'], [BTC_CRYPTO_DECLARATION, BITCOIN_DOOR, ['wallet_disconnect'], 'BTC_NET_0_1_READONLY/read']] as const)('$name: a disconnect of a site the person took the coin from takes back the nodes it was left with', async (declaration, door, args, left) => {
+    const world = worldFor(declaration, [left])
+    expect(await hostOf(declaration, door).ask('request', args, world.tools)).toEqual({ ok: true, result: null })
     expect([...world.held]).toEqual([])
   })
 

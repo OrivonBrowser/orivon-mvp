@@ -9,6 +9,7 @@ import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
+import { announceNodeStarting } from '../../verifier/node-signals.js'
 import { recordLoadProgress } from '../load-progress-store.js'
 import { loadingScreenOverlay, REOPENED_WITHIN_MS } from '../loading-screen-overlay.js'
 
@@ -708,5 +709,22 @@ describe('the loading-screen overlay', () => {
       recordLoadProgress('site.sol', 'https://site.sol', 'direct', steps(12_000))
       expect(send).toHaveBeenCalledTimes(1)
     })
+  })
+})
+
+const SWARM_READS = { network: 'Swarm', schemes: ['bzz:'] }
+
+describe('the loading screen while a node is starting', () => {
+  afterEach(() => { announceNodeStarting('swarm-node', false, SWARM_READS) })
+
+  it('says Orivon is connecting to Swarm over an address that node serves, until it is ready', () => {
+    const { handler, send } = rig()
+    handler.show?.({ url: 'https://name.eth/' })
+    announceNodeStarting('swarm-node', true, SWARM_READS)
+    expect(send).not.toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
+    learn({ 'name.eth': 'bzz' })
+    expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
+    announceNodeStarting('swarm-node', false, SWARM_READS)
+    expect(send).not.toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
   })
 })

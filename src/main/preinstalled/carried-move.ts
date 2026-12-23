@@ -22,6 +22,7 @@ import type { Turns } from '../integrations/turns.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { UPDATE } from '../integrations/update-prompt.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
+import type { AddressesAfter } from '../wallet/carried-addresses.js'
 import { listedFiles, manifestOf } from '../shipped-bundle/listed-files.js'
 import { answerAsDrawn } from './as-drawn.js'
 import type { ListedSite } from './listed.js'
@@ -33,8 +34,8 @@ export const CARRIED_MOVES_FILE = 'preinstalled-moves.json'
 
 /** What a move needs beyond the install's own parts. */
 export interface MoveExtras extends Pick<UpdateExtras, 'hosts' | 'relaunch'> {
-  /** Reads the address of each site connected to the coin of `row` before its files move; what it answers says, of the row after the move, whether a site would meet another address, or could not be checked. */
-  readonly addressesKept?: (row: IntegrationEntry) => Promise<((moved: IntegrationEntry) => Promise<{ readonly site: string, readonly kind: 'moved' | 'unchecked' } | undefined>) | undefined>
+  /** Reads the address of each site connected to the coin of `row` before its files move; what it answers says, of the row after the move, which site meets another address and which could not be compared. */
+  readonly addressesKept?: (row: IntegrationEntry) => Promise<(moved: IntegrationEntry) => Promise<AddressesAfter>>
 }
 
 export interface CarriedMoveDeps {
@@ -68,6 +69,12 @@ function readSettled (path: string): Map<string, string> {
 
 function note (origin: string, why: string): void {
   noteProblem({ area: 'integration', code: 'carried-copy-kept', summary: 'A package this browser carries stays at the version your profile held, because it could not be moved to this version\'s copy. It keeps working, and it is tried again at the next start.', detail: `${origin}: ${why}` })
+}
+
+/** Says which sites moved with a copy whose addresses could not be compared: a copy this browser cannot use is not kept for them. */
+function noteUncompared (origin: string, sites: readonly string[]): void {
+  console.warn(`[preinstalled] ${origin} moved to this version's copy, and the addresses of ${sites.join(', ')} could not be compared with the ones they had`)
+  noteProblem({ area: 'integration', code: 'carried-copy-uncompared', summary: 'A package this browser carries moved to this version\'s copy, and the addresses some connected sites had could not be compared with the ones it gives. Look at the address a site shows you before you are paid to it.', detail: `${origin}: ${sites.join(', ')}` })
 }
 
 /** The pinned files of `origin`, as `filesFetch` serves a site; undefined unless they are the whole bundle the pin records. */
@@ -142,20 +149,22 @@ async function move (deps: CarriedMoveDeps, listed: ListedSite, origin: string):
   const cryptos = integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.type === 'crypto' && row.state === 'on')
   const { addressesKept } = deps.moves
   const earlier = cryptos.length === 0 || addressesKept === undefined ? undefined : await pinnedFiles(deps.install, origin)
-  if (cryptos.length > 0 && addressesKept !== undefined && earlier === undefined) return 'the files it runs from could not be read, so it could not be put back if a site\'s address moved'
   // Spelled by the copy in place: after the move nothing is left to ask what a site's address was.
-  const checks = earlier === undefined ? [] : await Promise.all(cryptos.map(async (row) => ({ row, kept: await addressesKept?.(row) })))
+  const checks = addressesKept === undefined ? [] : await Promise.all(cryptos.map(async (row) => ({ row, kept: await addressesKept(row) })))
   const outcome = await moveTo(deps, listed, origin, files)
   if (outcome.outcome === 'none') return undefined
   if (outcome.outcome !== 'updated') return outcome.outcome === 'refused' ? outcome.words.join(' ') : `the update ended as ${outcome.outcome}`
-  if (earlier === undefined) return undefined
+  const uncompared = new Set<string>()
   for (const { row: before, kept } of checks) {
     const row = integrations.entries().find((entry) => entry.id === before.id && entry.key === before.key)
-    const problem = row === undefined ? undefined : await kept?.(row)
-    if (problem?.kind !== 'moved') continue
-    const back = await moveTo(deps, listed, origin, earlier)
-    return `the address of ${problem.site} would change under this version's copy${back.outcome === 'updated' ? '' : ', and the earlier copy could not be put back'}`
+    const after = row === undefined ? undefined : await kept(row)
+    if (after?.moved !== undefined) {
+      const back = earlier === undefined ? undefined : await moveTo(deps, listed, origin, earlier)
+      return `the address of ${after.moved} would change under this version's copy${back?.outcome === 'updated' ? '' : ', and the earlier copy could not be put back'}`
+    }
+    for (const site of after?.unchecked ?? []) uncompared.add(site)
   }
+  if (uncompared.size > 0) noteUncompared(origin, [...uncompared])
   return undefined
 }
 

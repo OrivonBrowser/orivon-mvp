@@ -542,7 +542,7 @@ provider of a code answers every function of it and a resolver of another name s
 `NAMES_PAY_0_1` holds `payTo` alone and is a sibling of the lookups, not a function of one of them: `provide` refuses an implementation that lacks a function the module defines, so
 a function added to `NAMES_0_3` would break every provider of it. `coinType` is a whole number from 0 to 4294967295 in the shape; the browser takes `0` (Bitcoin), `60`
 (Ethereum) and `0x80000000` with a chain id from 2 (an EVM chain), and refuses every other number, `0x80000000` and `0x80000001` included. A `recipient` is an account of that coin in the form the browser
-checks (`src/protocols/resolution/coin-types.ts`): an EVM account is `0x` and 40 hexadecimal digits, written in EIP-55 case, with the zero account read as `null`; a Bitcoin account is a mainnet address in lower case. `null` is the
+checks (`src/standards/pay-accounts.ts`): an EVM account is `0x` and 40 hexadecimal digits, written in EIP-55 case, with the zero account read as `null`; a Bitcoin account is a mainnet address in lower case. `null` is the
 answer when the name holds no account for the coin, and nothing fills it from another resolver, coin or chain. The first resolver of the namespace in the person's order answers, and an installed resolver's answer is proven as the resolver says, though a send that moves money keeps its caution for it, since its sheet shows no level beside the answer.
 `NAMES_OWNER_0_1` holds `owner` alone, for the same reason: a sibling of the lookups, listed by a resolver beside one of them. `owner` is the account that controls the name, never the holder of a token that stands for it elsewhere, and it is `null` for a name with no owner, which nothing fills from another resolver.
 

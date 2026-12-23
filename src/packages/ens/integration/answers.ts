@@ -1,5 +1,5 @@
 import type { IntegrationCallContext } from '../../../contracts/index.js'
-import { isPayableCoinType } from '../../../protocols/resolution/coin-types.js'
+import { isPayableCoinType } from './coin-types.js'
 import { writeContenthash } from '../../../standards/record-writing.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-words.js'

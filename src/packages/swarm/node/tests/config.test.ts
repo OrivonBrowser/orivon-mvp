@@ -65,7 +65,7 @@ describe('nodeArguments', () => {
     ['deploys and tops up no chequebook by itself', '--no-auto-chequebook'],
     ['starts no upload job found on disk', '--no-resume-uploads'],
     ['scans no wallet history (an empty logs RPC address)', '--gnosis-logs-rpc-url='],
-    ['keeps 250 peers', '--target-peers=250']
+    ['keeps 100 peers', '--target-peers=100']
   ])('%s', (_what, argument) => {
     expect(nodeArguments({ secret: KEPT })).toContain(argument)
   })

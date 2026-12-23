@@ -2,6 +2,7 @@
 // replaced by a test to answer what a wrong or hostile Crypto would.
 import type { CodeHandle, IntegrationCallContext, IntegrationImplementation, OrivonUse } from '../../../contracts/index.js'
 import { createChainReader } from '../../../packages/wallet/eth/net.js'
+import { createBtcRules } from '../../../packages/wallet/btc/provider.js'
 import { createEthRules } from '../../../packages/wallet/eth/provider.js'
 import { createNostrRules } from '../../../packages/wallet/nostr/provider.js'
 import { CRYPTO_REQUIRES } from '../builtins.js'
@@ -23,15 +24,18 @@ export interface FixtureCrypto {
   readonly struck: string[]
 }
 
-export function fixtureCrypto (replace: Readonly<Record<string, Replaced>> = {}): FixtureCrypto {
+/** What the network a Crypto reads through answers; left out, the chain is number 1 and every other read is empty. */
+export type ChainAnswers = (code: string, fn: string, args: readonly unknown[]) => unknown
+
+export function fixtureCrypto (replace: Readonly<Record<string, Replaced>> = {}, chain?: ChainAnswers): FixtureCrypto {
   const asked: FixtureCrypto['asked'] = []
   const struck: string[] = []
-  const handle = new Proxy({}, { get: (_target, name) => name === 'then' ? undefined : async () => await Promise.resolve(name === 'chainId' ? 1 : null) }) as unknown as CodeHandle
-  const use = (async () => await Promise.resolve(handle)) as unknown as OrivonUse
+  const handleOf = (code: string): CodeHandle => new Proxy({}, { get: (_target, name) => name === 'then' ? undefined : async (...args: unknown[]) => await Promise.resolve(chain !== undefined ? chain(code, String(name), args) : name === 'chainId' ? 1 : null) }) as unknown as CodeHandle
+  const use = (async (code: string) => await Promise.resolve(handleOf(code))) as unknown as OrivonUse
   const context = { depth: 1, deadlineAt: Number.POSITIVE_INFINITY, signal: new AbortController().signal, use, progress: () => {}, prove: () => {} } as unknown as IntegrationCallContext
 
   const clientFor = (code: string): CryptoClient | undefined => {
-    const rules: IntegrationImplementation | undefined = code === 'ETH_0_1' ? createEthRules({ reader: createChainReader(() => 0) }) : code === 'NOSTR_0_1' ? createNostrRules() : undefined
+    const rules: IntegrationImplementation | undefined = code === 'ETH_0_1' ? createEthRules({ reader: createChainReader(() => 0) }) : code === 'BTC_0_1' ? createBtcRules() : code === 'NOSTR_0_1' ? createNostrRules() : undefined
     if (rules === undefined) return undefined
     return createCryptoClient({
       code,
