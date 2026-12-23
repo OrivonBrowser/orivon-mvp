@@ -134,8 +134,8 @@ So `connect`, `connectSecure`, `lookup`, `listen`, `listenSecure` and `udpBind` 
 whose answers must all pass the patterns, a dial of the checked addresses only, then a second check of the address the socket ended up connected to. A caller on a route sends names unresolved to the
 route, so no lookup leaves this machine outside the tunnel. A private or loopback address is reached only when a pattern names it (T12).
 
-`revokeIntegrations(match)` (`assemble-teardown.ts`'s `endIntegrationSockets`) ends the sockets and calls in flight of the integration principals it matches, `revoked`, and leaves their grants: it is for
-a change under a live socket that no grant made, the route its traffic leaves by moving or the integration being turned off. The next connect is served by the grant as before; sites are never touched.
-`src/main/route/route-service.ts` calls it when the route of the site that offers an integration moves.
+`revokeIntegrations(match, cause)` (`assemble-teardown.ts`'s `endIntegrationSockets`) ends the sockets and calls in flight of the integration principals it matches, `revoked`, and leaves their grants: it is for
+a change under a live socket that no grant made. Turned off, everything ends; when the route moves (`'route-moved'`, `src/main/route/route-service.ts`) a loopback listener stays,
+since no route carries it. The next connect is served by the grant as before; sites are never touched.
 
 A test build may stand a loopback port in for a name a held `https.connect` pattern names (`CreateBrokerOptions.testServer`): `connectSecure` asks it only after the name's own pattern check, so it never widens a pattern.

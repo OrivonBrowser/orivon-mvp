@@ -364,7 +364,6 @@ export const verifierSubsystem: Subsystem = {
         },
         idle: () => {
           pageLoads.hostLost()
-          pageLoads.hostLost()
           resetFirstContacts()
           fingerprint = undefined
           hostDown = undefined
