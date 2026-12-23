@@ -10,7 +10,7 @@ import type { ServerCounts, ServerRole } from '../../protocols/verifier-host/lig
 /** What main knows, before it is cut to words and numbers. */
 export interface EthNamesReading {
   /** Roots the system's store holds that Node's list lacks; undefined when they were not read. */
-  readonly extraRoots?: number | undefined
+  readonly extraRoots?: number | null | undefined
   readonly lightClient: { readonly state: string, readonly failure: string | undefined, readonly failedStarts: number, readonly msToFirstSync: number | undefined }
   readonly checkpoint: { readonly source: string | undefined, readonly ageSeconds: number | undefined, readonly problem: string | undefined, readonly fetchProblem: string | undefined }
   /** How far this computer's clock is behind the servers', negative when ahead; undefined when it was not measured. */

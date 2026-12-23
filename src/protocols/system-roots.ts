@@ -34,6 +34,8 @@ async function readStore (): Promise<readonly string[]> {
 export interface SystemRoots {
   /** The roots the system trusts and Node's list lacks, as PEM; none when they could not be read in time. */
   readonly extra: () => Promise<readonly string[]>
+  /** How many those are, without waiting: null while the store is still being read. Asking starts the read. */
+  readonly count: () => number | null
   /** Makes this thread's connections (`tls`, `https` and `fetch`) trust them as well, and returns them. A read that outlasts the wait is applied when it ends. */
   readonly trust: () => Promise<readonly string[]>
   /** For one connection in a process whose default stays Node's list: undefined when the system adds nothing. */
@@ -44,10 +46,14 @@ export function createSystemRoots (read: () => Promise<readonly string[]> = read
   let reading: Promise<readonly string[]> | undefined
   let trusted: Promise<readonly string[]> | undefined
   let context: SecureContext | undefined
+  let found: number | null = null
   const all = async (): Promise<readonly string[]> => {
     reading ??= read().catch((error: unknown) => {
       console.warn('[system-roots] the system\'s certificate store could not be read:', error)
       return []
+    }).then((extra) => {
+      found = extra.length
+      return extra
     })
     return await reading
   }
@@ -63,6 +69,10 @@ export function createSystemRoots (read: () => Promise<readonly string[]> = read
   const withBundled = (extra: readonly string[]): string[] => [...getCACertificates('default'), ...extra]
   return {
     extra: async () => await inTime(all()),
+    count: () => {
+      void all()
+      return found
+    },
     trust: async () => {
       trusted ??= all().then((extra) => {
         if (extra.length > 0) setDefaultCACertificates(withBundled(extra))

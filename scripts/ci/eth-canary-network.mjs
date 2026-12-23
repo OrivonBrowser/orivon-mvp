@@ -53,7 +53,7 @@ const NARROW = 'the page is there to read, and its files are still arriving when
  */
 export const ROWS = [
   { id: 'plain' },
-  { id: 'tls-inspection', inspect: 'trusted' },
+  { id: 'tls-inspection', inspect: 'trusted', known: 'the pinned IPFS node does not read the computer\'s own roots, so its gateways are refused: the name is proven and no file arrives' },
   { id: 'tls-inspection-untrusted', inspect: 'untrusted', known: 'a program answers in place of every server and the computer does not trust it: no page can open, and Orivon says why' },
   { id: 'drop-quad9', block: { drop: ['dns.quad9.net'] } },
   { id: 'drop-doh', block: { drop: DOH_HOSTS, ips: DOH_IPS } },

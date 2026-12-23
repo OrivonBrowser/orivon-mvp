@@ -63,6 +63,15 @@ describe('the system\'s trusted roots', () => {
     expect(await createSystemRoots(async () => await new Promise<string[]>(() => {}), 10).trust()).toEqual([])
   })
 
+  it('count without waiting for the store: null until it is read', async () => {
+    let done: (roots: string[]) => void = () => {}
+    const roots = createSystemRoots(async () => await new Promise<string[]>((resolve) => { done = resolve }))
+    expect(roots.count()).toBeNull()
+    done([root])
+    await roots.extra()
+    expect(roots.count()).toBe(1)
+  })
+
   it('read the store once, on a thread, and keep only what Node lacks', async () => {
     const known = new Set(before.map((pem) => pem.replace(/\s/g, '')))
     const extra = await createSystemRoots(undefined, 30_000).extra()
