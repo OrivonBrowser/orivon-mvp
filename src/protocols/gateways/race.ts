@@ -103,7 +103,9 @@ export async function racePass<T> (
   run: (candidate: string, signal: AbortSignal) => Promise<AttemptOutcome<T>>,
   hedgeDelayMs: number | ((leader: string) => number),
   callerSignal: AbortSignal,
-  settle?: Settle<T>
+  settle?: Settle<T>,
+  /** Asked when the delay is up: false puts the hedge off for as long again. */
+  mayHedge?: (leader: string, next: string) => boolean
 ): Promise<PassResult<T>> {
   // With nothing to start, nothing would ever answer the wait below.
   if (candidates.length === 0) return { kind: 'exhausted', lied: false, retryable: false, reasons: [] }
@@ -190,6 +192,7 @@ export async function racePass<T> (
         } catch {
           if (callerSignal.aborted) throw callerSignal.reason
           if (graceOver()) return settled()!
+          if (mayHedge !== undefined && !mayHedge(candidates[nextIndex - 1]!, candidates[nextIndex]!)) continue
           start() // the hedge delay elapsed with nothing yet -- start the next candidate too
           continue
         } finally {

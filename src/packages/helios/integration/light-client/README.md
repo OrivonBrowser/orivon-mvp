@@ -12,7 +12,7 @@ What an address may be, and how one is shown masked, are rules every process sha
 
 **What it must never import.** [`../../../../main`](../../../../main) beyond type-only imports, `electron`, or a Node module at load: the files here are bundled into the package's page.
 
-**A beacon request that fails is asked of a second server, and none is hedged** (`beacon-failover.ts`; the rules are in [`DESIGN.md`](DESIGN.md)).
+**A beacon request that fails is asked of a second server, and so is one the first has sent nothing for in 2 s; a first server found unreachable is held back for an hour** (`beacon-failover.ts`, `beacon-reach.ts`; the rules are in [`DESIGN.md`](DESIGN.md)).
 
 **Owner stream.** `ens-ipfs`.
 
