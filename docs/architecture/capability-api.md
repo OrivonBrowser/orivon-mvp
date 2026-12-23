@@ -1159,10 +1159,11 @@ running listener, and session-ticket and resumption options.
 ### `orivon.bare`: a Pear desktop app's worker as a process (provisional)
 
 `orivon.bare` starts the Bare worker of a Pear desktop app as a process of this computer, under a Bare runtime Orivon
-pins, until the WebAssembly worker replaces it.
+pins, for an app of a listed publisher that needs a real process's speed or a native add-on. Any site may ship its worker as a
+WebAssembly program instead, which needs no part of this and which the Node shim starts wherever the site ships one.
 [`ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process`](../decisions/ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process.md)
 holds the decision and its cost. **Everything here is provisional**: the member, the `bare.worker` capability and its
-three limits are called only by the Node shim, and go away on the day the WebAssembly worker is the default. An app
+three limits are called only by the Node shim, and go away when no listed app needs a process. An app
 written for Orivon never needs it. `handle-contracts.md` section BareWorker defines the handle `run` returns.
 
 ```ts
