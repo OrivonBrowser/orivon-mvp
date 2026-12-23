@@ -102,6 +102,7 @@ export interface MainWorldDatagram {
   readonly address: string
   readonly port: number
   readonly family: 'IPv4' | 'IPv6'
+  readonly ttl?: number
 }
 
 /**
@@ -251,6 +252,8 @@ export interface MainWorldBridge {
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  /** `net.localAddresses`, plain data as `netLookup`. */
+  netLocalAddresses: () => Promise<readonly LookupAddress[]>
 }
 
 /** The four `CallSite.prototype` methods `./main-world-socket.ts`'s `mapFrames` needs, saved once at install rather than read live (that file's README.md Design notes) -- moved here for the same Rule 2 reason as everything else in this file: an `interface` produces no JS. */

@@ -203,6 +203,7 @@ export function fakeBridge (
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -252,7 +253,8 @@ export function fakeBridge (
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
-    netLookup: async () => []
+    netLookup: async () => [],
+    netLocalAddresses: async () => []
   }
 }
 

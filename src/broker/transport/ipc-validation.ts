@@ -10,9 +10,9 @@
 // trusted because the preload is well-behaved -- not the payload, and not
 // the envelope carrying it.
 
-import type { BindScope, CapabilityRequest, Pattern, RequestEnvelope, WebsiteScore } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, IpFamily, Pattern, RequestEnvelope, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
-import { isBindScope } from '../policy/bind-scope.js'
+import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
 
 /**
@@ -37,7 +37,7 @@ export type ControlMethod =
   | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
-  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel'
+  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel' | 'net.localAddresses'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
@@ -58,7 +58,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
-    method === 'net.lookup' || method === 'net.cancel' ||
+    method === 'net.lookup' || method === 'net.cancel' || method === 'net.localAddresses' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
@@ -121,7 +121,7 @@ export interface WebSetEmbedScriptParams { readonly source: string }
 export interface NetConnectParams { readonly host: string, readonly port: number }
 /**
  * Shared by net.udpBind and net.listen -- both take `{ port }` and an optional
- * `scope` (ADR-0034), and
+ * `scope` (ADR-0034) and `family`, and
  * `isNetUdpBindParams` below validates either call's payload
  * (code-guidelines.md Rule 3: same shape, same reason).
  *
@@ -129,7 +129,7 @@ export interface NetConnectParams { readonly host: string, readonly port: number
  * file where zero is not a shape error. policy/bind.ts decides what it is
  * allowed to resolve to; this only checks it is an integer in range.
  */
-export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope }
+export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily }
 export interface NetCloseParams { readonly id: string }
 /** `net.cancel` (ADR-0071): the id of the page's own pending `net.connect` or `net.connectSecure` request, not a handle id. */
 export interface NetCancelParams { readonly requestId: string }
@@ -222,11 +222,11 @@ export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams
 
 export function isNetUdpBindParams (payload: unknown): payload is NetUdpBindParams {
   if (typeof payload !== 'object' || payload === null) return false
-  const { port, scope } = payload as { port?: unknown, scope?: unknown }
+  const { port, scope, family } = payload as { port?: unknown, scope?: unknown, family?: unknown }
   // `scope` is exactly 'local', 'network' or absent (an explicit `undefined`
   // is absent: it is what a caller that omitted it looks like after a
   // structured clone). Anything else is a shape error, never a default.
-  if (scope !== undefined && !isBindScope(scope)) return false
+  if ((scope !== undefined && !isBindScope(scope)) || (family !== undefined && !isIpFamily(family))) return false
   return typeof port === 'number' && Number.isInteger(port) && port >= 0 && port <= 65535
 }
 

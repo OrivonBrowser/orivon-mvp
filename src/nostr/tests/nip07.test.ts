@@ -28,6 +28,7 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
     },
     net: {
       connect: notImplemented('net.connect'),
+      localAddresses: notImplemented('net.localAddresses'),
       connectSecure: notImplemented('net.connectSecure'),
       listen: notImplemented('net.listen'),
       listenSecure: notImplemented('net.listenSecure'),

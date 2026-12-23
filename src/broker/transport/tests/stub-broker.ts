@@ -144,6 +144,7 @@ export function stubBroker (
       pickedPaths: async () => []
     },
     net: {
+      localAddresses: async (origin) => { calls.push({ method: 'net.localAddresses', origin, args: undefined }); return [] },
       connect: async (origin, opts) => {
         calls.push({ method: 'net.connect', origin, args: withoutSignal(opts) })
         return await (overrides.connect?.(origin, opts) ?? notStubbed())
