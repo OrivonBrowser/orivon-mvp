@@ -3,12 +3,11 @@
 
 import { connect as netConnect } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { startSocks5Fixture } from '../../../../broker/route/tests/socks5-fixture.test-helpers.js'
-import { createRunCertificate } from '../../../../protocols/verifier-host/serve/certificate.js'
-import type { ProxyEntry } from '../proxied-lookup.js'
-import { connectDirect, connectThroughProxy, UpstreamFailure } from '../upstream.js'
-import type { UpstreamEffect } from '../upstream.js'
-import { closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4Proxy } from './upstream-fixtures.test-helpers.js'
+import { startSocks5Fixture } from './socks5-fixture.test-helpers.js'
+import { createRunCertificate } from '../../../protocols/verifier-host/serve/certificate.js'
+import { connectDirect, connectThroughProxy, nextAddressAfterSocks, nextAddressAfterStatus, UpstreamFailure } from '../proxy-upstream.js'
+import type { ProxyEntry, UpstreamEffect } from '../proxy-upstream.js'
+import { closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4Proxy } from './proxy-upstream-fixtures.test-helpers.js'
 
 afterEach(closeAll)
 
@@ -217,5 +216,17 @@ describe('with no proxy', () => {
   it('goes on to the next address when this one is refused', async () => {
     const port = await closedPort()
     expectFailure(await failure(connectDirect('127.0.0.1', port, signal())), 'address', 'unreachable')
+  })
+})
+
+describe('when the next address is worth a try', () => {
+  it('is after a proxy that says the address could not be reached, not after one that refuses or asks for a sign-in', () => {
+    for (const status of [502, 503, 504]) expect(nextAddressAfterStatus(status)).toBe(true)
+    for (const status of [400, 401, 403, 404, 407, 500, 501, 200]) expect(nextAddressAfterStatus(status)).toBe(false)
+  })
+
+  it('is after a SOCKS reply of unreachable or refused', () => {
+    for (const reply of ['NetworkUnreachable', 'HostUnreachable', 'ConnectionRefused', 'Failed']) expect(nextAddressAfterSocks(reply)).toBe(true)
+    for (const reply of ['Failure', 'NotAllowed', 'CommandNotSupported', 'AddressNotSupported', 'Rejected', '']) expect(nextAddressAfterSocks(reply)).toBe(false)
   })
 })

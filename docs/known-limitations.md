@@ -45,7 +45,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   hosts that bypass it), or turn a tunnel on. Windows has "Automatically detect settings" ticked in a new installation, and the names open there while
   detection finds no script: Orivon asks Chromium which proxy it would use for two ordinary addresses, and detection counts as finding
   none while both answers are DIRECT, taken after the settings were last read and no more than ten seconds ago. A missing, late or
-  other answer means detection may have found a script, and the names are refused as above. Where nothing can be told yet (a read still under way or failed once, no recent answer), a name waits up to twenty seconds, and a page refused for that reason loads by itself once it can be told. Where the settings program cannot run at all (blocked by policy, missing), the names stay refused: turn the proxy off in a way Orivon can read, or use a tunnel. What that leaves open: a hostile network
+  other answer means detection may have found a script, and the names are refused as above. Where nothing can be told yet (a read still under way or failed once, no recent answer), a name waits up to twenty seconds, and a page refused for that reason loads by itself once it can be told. Windows' registry tools blocked by policy are read through PowerShell instead. Where neither that nor the settings program can run, the names stay refused: turn the proxy off in a way Orivon can read, or use a tunnel. What that leaves open: a hostile network
   that serves a detection script answering DIRECT for every address is never noticed, and the script sees the names; each session runs
   its own detection, so between two samples a session may already have found a script the probe has not seen. A name asked for over plain `http:` is refused whatever the proxy is,
   except the developer names of a run that serves them. The settings are read every thirty seconds, and at once when Chromium's
@@ -66,6 +66,13 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   through the proxy and may not connect, and a page that is open when a proxy turns on is loaded again so that no call it began
   before keeps your address; sites the system sends outside the proxy, and a proxy script your system uses, are still
   looked up on this computer; for about two seconds after a proxy is turned on the sessions still follow the system.
+- **Behind a proxy, the IPFS and Swarm nodes reach what the proxy lets through.** They connect through the proxy your system names, each
+  connection the way its settings or its script say. A proxy that carries secure websites alone (port 443, as many company
+  proxies do) leaves the IPFS node its lookup servers and the servers that hold a site, and no peers; the Swarm node
+  needs peers on other ports, so `bzz://` pages do not open there, nor on any other network that lets out only web traffic: the page says that no peer answered. A proxy that asks for a sign-in is not
+  signed in to: the node stops and its page says so. The nodes look names up by DNS-over-HTTPS at Cloudflare and Google and ask the proxy to
+  connect to the address, so a proxy that blocks those services, or any connection made by address, leaves the IPFS node with nobody to ask, and the
+  page offers public gateways. For about two seconds after a proxy is turned on, a node keeps the connections it had; for a script that sends ordinary sites direct, for thirty at most.
 - **The default secure DNS tells Quad9 the names you open.** Orivon looks site names up at Quad9
   over HTTPS, so the network you are on no longer sees them, and Quad9 does. When Quad9 cannot be
   reached the lookup goes to this computer's own DNS, so a network that blocks Quad9 still loads

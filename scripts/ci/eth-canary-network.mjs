@@ -17,27 +17,29 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { blockAges, nameOf, table, verdict } from './eth-canary-network-table.mjs'
 import { startInspector } from './eth-canary-inspect.mjs'
+import { WEB_PORTS_ROWS, portsNotApplied, webPortRules } from './eth-canary-ports.mjs'
 import { SLEEP_ROWS, sleeper, sleptAttempt } from './eth-canary-sleep.mjs'
 import { clockCommands, clockRestoreCommands } from './eth-canary.mjs'
-import { NAT64_PREFIX, OUTER_V6, deadDials, dualStack, hostsIn, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
+import { OUTER_V6, deadDials, dualStack, hostsIn, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
 import { CONTROL_HOST, addressesOf, probe } from './eth-canary-probe.mjs'
+import { PROXY_ROWS, probeProxy, startRowProxy } from './eth-canary-proxy.mjs'
+import { OUTER, TABLE, goneRules, netemArgs, notApplied, rowRed, ruleset } from './eth-canary-network-rules.mjs'
 import { removeCgroup, sampleCgroup, setUpCgroup, standIn } from './eth-canary-weak.mjs'
 
-export { blockAges, nameOf, table, verdict }
+export { blockAges, nameOf, netemArgs, notApplied, rowRed, ruleset, table, verdict }
+export { goneRules }
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
 /** How long a row waits for its page to be whole on a slowed line; the spec's own wait is 120 s. */
 const SLOW_WATCH_MS = 300_000
 /** Longest one row may take, the longest wait among it. */
-const ROW_TIMEOUT_MS = 9 * 60_000
+const ROW_TIMEOUT_MS = 11 * 60_000
 export const ROWS_PER_JOB = 2
 
 const NS = 'ethnet'
-const OUTER = 'veth-eth'
 const INNER = 'veth-ns'
 const OUTER_IP = '10.213.0.1'
 const INNER_IP = '10.213.0.2'
-const TABLE = 'ethnet'
 const DOH_HOSTS = ['dns.quad9.net', 'cloudflare-dns.com', 'mozilla.cloudflare-dns.com', 'chrome.cloudflare-dns.com', 'one.one.one.one', 'dns.google']
 const DOH_IPS = ['9.9.9.9', '149.112.112.112', '1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4']
 const BEACON_1 = 'ethereum-beacon-api.publicnode.com'
@@ -52,8 +54,9 @@ const CHECKPOINTS = [BEACON_1, BEACON_2, 'mainnet-checkpoint-sync.stakely.io']
  * `known` why a row is expected to fail today, `limit` a weaker computer and its use measured (eth-canary-weak.mjs),
  * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs). `onDemand` rows measure, and run only when asked for.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
- *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string,
+ *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number, webPortsOnly?: 'drop' | 'reject' }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string,
  *   limit?: { cpu?: number, memoryMb?: number, swapMb?: number, diskMBs?: number }, ipv6?: boolean,
+ *   proxy?: { system: string, direct?: boolean, connectPorts?: number[], auth?: boolean },
  *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number, awake?: boolean }, onDemand?: boolean }>}
  */
 export const ROWS = [
@@ -87,8 +90,8 @@ export const ROWS = [
   { id: 'site-id', site: 'id.orivon.eth' },
   { id: 'site-virgil', site: 'virgil.eth' },
   { id: 'site-swarm', site: 'swarm.eth' },
-  { id: 'site-evmnow', site: 'evmnow.eth', known: 'the few hosts that have its files seldom answer' },
-  { id: 'site-olivida', site: 'olivida.eth', known: 'the few hosts that have its files seldom answer' },
+  { id: 'site-evmnow', onDemand: true, site: 'evmnow.eth', known: 'a fresh ordinary IPFS node does not find it: nobody serves its files' },
+  { id: 'site-olivida', onDemand: true, site: 'olivida.eth', known: 'a fresh ordinary IPFS node does not find it: nobody serves its files' },
 
   // A weak computer. `measured` limits nothing: it is what the others are read against.
   { id: 'measured', onDemand: true, limit: {} },
@@ -103,6 +106,12 @@ export const ROWS = [
   { id: 'ipv6-nat64', ipv6: true },
   { id: 'ipv6-nat64-id', ipv6: true, site: 'id.orivon.eth' },
   { id: 'ipv6-nat64-swarm-docs', ipv6: true, site: 'docs.swarm.eth' },
+
+  // Only DNS and the web's two ports are let out.
+  ...WEB_PORTS_ROWS,
+
+  // The system has a proxy.
+  ...PROXY_ROWS,
 
   // The computer sleeps and wakes.
   ...SLEEP_ROWS
@@ -137,60 +146,8 @@ export function groupsOf (rows, size = ROWS_PER_JOB) {
   return groups.map((group) => group.map(nameOf).join(','))
 }
 
-/**
- * netem arguments for what leaves the namespace (`up`) and what arrives (`down`): the delay is added one way.
- * @param {{ delayMs?: number, lossPct?: number, rateKbit?: number }} netem
- */
-export function netemArgs ({ delayMs, lossPct, rateKbit }) {
-  const shape = [...(lossPct === undefined ? [] : ['loss', `${lossPct}%`]), ...(rateKbit === undefined ? [] : ['rate', `${rateKbit}kbit`])]
-  const limit = rateKbit === undefined ? '10000' : '100'
-  const up = [...(delayMs === undefined ? [] : ['delay', `${delayMs}ms`]), ...shape]
-  return { up: up.length === 0 ? [] : [...up, 'limit', limit], down: shape.length === 0 ? [] : [...shape, 'limit', limit] }
-}
-
-const fromInside = `iifname "${OUTER}"`
-
-/**
- * The nftables ruleset of a row, on the forwarding hook, so a block is silent as a firewall's is and only the
- * namespace's traffic meets it. `drop` and `reject` are IPv4 addresses; `resolver` is the one DNS server UDP may reach.
- * @param {{ drop?: string[], reject?: string[], udp?: boolean, resolver: string }} blocks
- */
-export function ruleset ({ drop = [], reject = [], udp = false, resolver }) {
-  const rules = []
-  if (drop.length > 0) rules.push(`${fromInside} ip daddr { ${drop.join(', ')} } counter drop`)
-  if (reject.length > 0) {
-    rules.push(`${fromInside} ip daddr { ${reject.join(', ')} } meta l4proto tcp counter reject with tcp reset`)
-    rules.push(`${fromInside} ip daddr { ${reject.join(', ')} } counter reject with icmpx admin-prohibited`)
-  }
-  if (udp) rules.push(`${fromInside} ip daddr ${resolver} udp dport 53 accept`, `${fromInside} meta l4proto udp counter drop`)
-  return `table inet ${TABLE} {\n  chain forward {\n    type filter hook forward priority -10; policy accept;\n${rules.map((rule) => `    ${rule}\n`).join('')}  }\n}\n`
-}
-
-export const goneRules = () => [`${fromInside} counter drop`, `oifname "${OUTER}" counter drop`]
-
 /** The line the live spec writes when the page asks for its first file: the page itself has been read. */
 export const readingFiles = (line) => line.includes('the page\'s files are being asked for')
-
-/** What a row's blocks did, from the probe run inside the namespace; `undefined` says they took. */
-export function notApplied (row, probe) {
-  if (probe.control !== 'connected') return `${CONTROL_HOST} could not be reached from inside either (${probe.control})`
-  if (row.ipv6 === true && (probe.v4Literal !== 'ENETUNREACH' || !String(probe.synthesized).startsWith(NAT64_PREFIX))) return `not IPv6 only: an IPv4 address ${probe.v4Literal}, ipv4only.arpa ${probe.synthesized}`
-  const through = (probe.blocked ?? []).filter(({ got, refused }) => got === 'connected' || (refused === true && got !== 'ECONNREFUSED'))
-  if (through.length > 0) return `not blocked as asked: ${through.map(({ address, got }) => `${address} ${got}`).join(', ')}`
-  if (row.block?.udp === true && (probe.udpOther !== 'no answer' || probe.udpResolver !== 'answered')) return `UDP: another server ${probe.udpOther}, the resolver ${probe.udpResolver}`
-  const expected = row.filtered === undefined ? undefined : Object.values(row.filtered)[0] ?? 'ENOTFOUND'
-  if (expected !== undefined && probe.filtered !== expected) return `the DNS filter did not answer: ${probe.filtered}`
-  if (row.inspect !== undefined && probe.inspected !== 'inspected') return `the connections were not inspected: ${probe.inspected}`
-  const delay = row.netem?.delayMs
-  if (delay !== undefined && probe.controlMs < delay * 0.8) return `a connection took ${probe.controlMs} ms, under the ${delay} ms added`
-  return undefined
-}
-
-/** A job is red for a row that should open and did not, and for a row that could not be tried as asked. */
-export function rowRed (row, outcome) {
-  const got = verdict(outcome)
-  return got === 'not applied' || got === 'broken' || (got === 'failed' && row.known === undefined)
-}
 
 // Everything below changes the computer.
 
@@ -255,8 +212,8 @@ const inNamespace = (command, env = {}, assignments = []) => {
   return ['ip', 'netns', 'exec', NS, 'setpriv', `--reuid=${uid}`, `--regid=${gid}`, '--init-groups', 'env', ...passedOn({ ...process.env, ...env }), ...assignments, ...command]
 }
 
-function probeInside (spec) {
-  const out = sudo(inNamespace([process.execPath, 'scripts/ci/eth-canary-network.mjs', '--probe', JSON.stringify(spec)]))
+function probeInside (spec, assignments) {
+  const out = sudo(inNamespace([process.execPath, 'scripts/ci/eth-canary-network.mjs', '--probe', JSON.stringify(spec)], {}, assignments))
   return JSON.parse(out.trim().split('\n').at(-1))
 }
 
@@ -308,6 +265,7 @@ async function runRow (row, out) {
   const startedAt = Date.now()
   let stopFilter = () => {}
   let inspector
+  let proxy
   const started = performance.now()
   const trueNow = () => startedAt + (performance.now() - started)
   const offBy = () => Math.round(Number(sh([process.execPath, '-p', 'Date.now()'])) - trueNow() - row.clockSeconds * 1000)
@@ -318,15 +276,19 @@ async function runRow (row, out) {
     const drop = [...new Set([...await addressesOf(block.drop ?? []), ...(block.ips ?? [])])]
     const reject = await addressesOf(block.reject ?? [])
     const asked = ['src/main/verifier/endpoints.ts', 'src/protocols/ipfs-node/config.ts'].map((file) => readFileSync(file, 'utf8'))
-    setUp(resolver, row.ipv6 === true ? await dualStack([...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST], resolver) : undefined)
-    sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
+    const known = [...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST]
+    setUp(resolver, row.ipv6 === true ? await dualStack(known, resolver) : undefined)
+    sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver, webPortsOnly: block.webPortsOnly, proxy: row.proxy }) })
     if (row.filtered !== undefined) stopFilter = await startFilter({ names: row.filtered, upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)
     if (row.inspect !== undefined) inspector = await startInspector({ listen: OUTER_IP, link: OUTER, trusted: row.inspect === 'trusted', sudo, sh })
-    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
+    mkdirSync(folder, { recursive: true })
+    if (row.proxy !== undefined) proxy = await startRowProxy({ row, folder, sudo, sh })
+    const reached = row.proxy !== undefined ? probeInside({ proxy: row.proxy, control: CONTROL_HOST }, proxy.assignments) : probeInside({ drop, reject, udp: block.udp === true, webPortsOnly: block.webPortsOnly, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
     outcome.probe = reached
     outcome.notApplied = notApplied(row, reached)
     if (outcome.notApplied !== undefined) return outcome
+    proxy?.reset()
     if (row.clockSeconds !== undefined) {
       // Stopping a time service takes seconds, so the time to set is read after it.
       for (const [file, args] of clockCommands('linux', 0).slice(0, -1)) sh([file, ...args])
@@ -350,7 +312,6 @@ async function runRow (row, out) {
     // An error page shown while the network is away is not what the person is left with.
     const awayS = block.liftAfterS ?? row.gone ?? row.sleep?.lateS
     if (awayS !== undefined) env.ORIVON_ETH_LIVE_ERROR_SETTLED_MS = String((awayS + 30) * 1000)
-    mkdirSync(folder, { recursive: true })
     let asleep
     if (row.sleep !== undefined) {
       env.ORIVON_ETH_LIVE_SLEEP = JSON.stringify(row.sleep)
@@ -362,7 +323,7 @@ async function runRow (row, out) {
       asleep = sleeper({ sleep: row.sleep, wakeFile: env.ORIVON_ETH_LIVE_WAKE_FILE, net: sleepNet })
     }
     const trace = row.ipv6 === true ? join(folder, 'connect.txt') : undefined
-    const assignments = []
+    const assignments = [...proxy?.assignments ?? []]
     if (row.limit !== undefined) setUpCgroup(row.limit, { sudo, sh })
     if (row.limit !== undefined || trace !== undefined) assignments.push(standIn(join(folder, 'stand-in'), { cgroup: row.limit !== undefined, trace }))
     if (row.limit !== undefined) sampler = sampleCgroup()
@@ -395,6 +356,11 @@ async function runRow (row, out) {
     if (block.liftAfterS !== undefined && (outcome.dropped ?? dropped()) === 0) outcome.notApplied = 'no packet met the outage'
     if (row.clockSeconds !== undefined) outcome.clockOffByMs.push(offBy())
     if (trace !== undefined) outcome.deadDials = deadDials(readFileSync(trace, 'utf8'))
+    if (proxy !== undefined) {
+      const { unasked, ...said } = await proxy.end(known)
+      outcome.proxy = said
+      outcome.notApplied = unasked
+    }
     const result = JSON.parse(readFileSync(join(folder, 'result.json'), 'utf8'))
     if (sampler !== undefined) {
       const { timeline, ...usage } = sampler.stop(new Map((result.processes ?? []).map(({ pid, name }) => [pid, name])))
@@ -417,6 +383,7 @@ async function runRow (row, out) {
       for (const [restore, restoreArgs] of clockRestoreCommands('linux')) sh([restore, ...restoreArgs], { optional: true })
     }
     inspector?.stop()
+    proxy?.stop()
     stopFilter()
     tearDown()
   }
@@ -447,7 +414,8 @@ if (isInvokedDirectly(import.meta.url)) {
     console.error('[eth-canary-network] this changes the computer\'s network and clock, so it runs only on a Linux GitHub runner')
     process.exit(2)
   } else if (argv.includes('--probe')) {
-    console.log(JSON.stringify(await probe(JSON.parse(flag('--probe')))))
+    const spec = JSON.parse(flag('--probe'))
+    console.log(JSON.stringify(await (spec.proxy === undefined ? probe(spec) : probeProxy(spec))))
     process.exit(0)
   } else {
     const out = resolve(flag('--out') ?? join('qa-artifacts', 'eth-network'))

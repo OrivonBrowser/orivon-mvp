@@ -22,6 +22,13 @@ function reasonOf (error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** The offer a node's failure ends in: its page says what happened in words, and the log keeps the node's answers. */
+function offered (lead: string, error: unknown): GatewaysOffered {
+  const offer = new GatewaysOffered(`${lead}: ${reasonOf(error)}`)
+  if (error instanceof ResolutionError && error.plain !== undefined) offer.plain = { page: `${lead}. ${error.plain.page}`, log: error.plain.log }
+  return offer
+}
+
 export function createNodeFirstGatherer (sources: NodeFirst): DataGatherer {
   const viaGateways = async (name: string, records: readonly NameRecord[], signal: AbortSignal, partition: string | undefined, reason: string): Promise<MountedSite> => {
     const site = await sources.gateways.mount(name, records, signal, partition)
@@ -46,7 +53,7 @@ export function createNodeFirstGatherer (sources: NodeFirst): DataGatherer {
         if (signal.aborted) throw new GatewaysOffered("Orivon's IPFS node did not find this site in time")
         // Only "could not get it" is cured by another source: a lie, or a name with nothing behind it, is the same everywhere.
         if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') throw error
-        throw new GatewaysOffered(`Orivon's IPFS node could not load this site: ${reasonOf(error)}`)
+        throw offered("Orivon's IPFS node could not load this site", error)
       }
     }
   }

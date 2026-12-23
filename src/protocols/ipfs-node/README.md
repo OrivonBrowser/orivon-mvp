@@ -75,6 +75,11 @@ the same hosts. A lookup ends at the first answer that names one this build can 
 When the named hosts say nothing for 8 seconds the directories are asked again beside them, and when all have failed every
 directory and the network are asked, and whoever was not tried yet is, before the block is given up.
 
+**A peer is dialled over both kinds of address, and believed when it lacks a block.** A computer often has no way to IPv6 (or
+to IPv4), so each has its own five dials and a peer keeps an address of each. A peer that says it does not have a block has
+answered: the fetch goes on without it at once, and it is asked for the next block. One that says nothing is passed over for
+1 second, then 2, 5, 15 and at most 60 if it answered anything in the last minute, and for 30 if it never did.
+
 **The computer's own trusted roots.** The node checks certificates against the list compiled into it. Where an antivirus or a
 company proxy inspects HTTPS, every certificate chains to a root only the operating system holds, so the host writes the
 system's extra roots to `extra-roots.pem` in the data directory before each start, and the node trusts those as well.

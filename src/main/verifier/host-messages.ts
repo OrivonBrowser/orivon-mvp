@@ -185,6 +185,8 @@ export function isFromHost (message: unknown): message is FromHost {
   }
 }
 
+/** The longest host a node may ask a way for: a DNS name. */
+const MAX_WAY_HOST = 253
 const FAILURE_STAGES: ReadonlySet<unknown> = new Set(['artifact', 'compile', 'start', 'run', 'port'])
 
 /** Whether `message` is one the Swarm node's process may ever post. */
@@ -200,6 +202,9 @@ export function isFromNode (message: unknown): message is FromNode {
     case 'ready': return Number.isInteger(message['peers']) && (message['peers'] as number) >= 0
     case 'failed': return FAILURE_STAGES.has(message['stage']) && typeof message['message'] === 'string' && message['message'].length <= MAX_FAILURE_MESSAGE
     case 'route-ask': return isCount(message['id'])
+    case 'way-ask': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'].length <= MAX_WAY_HOST && Number.isInteger(message['port']) && (message['port'] as number) >= 1 && (message['port'] as number) <= 65_535
+    case 'no-peer-reached':
+    case 'proxy-sign-in': return true
     default: return false
   }
 }

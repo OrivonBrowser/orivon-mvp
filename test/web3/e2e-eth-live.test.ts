@@ -232,7 +232,7 @@ async function readable (app: ElectronApplication, host: string): Promise<boolea
 }
 
 async function pageWords (app: ElectronApplication, host: string): Promise<string> {
-  const text = await app.evaluate(async ({ webContents }, wanted) => {
+  const asked = app.evaluate(async ({ webContents }, wanted) => {
     for (const contents of webContents.getAllWebContents()) {
       if (contents.isDestroyed()) continue
       let hostname = ''
@@ -241,6 +241,8 @@ async function pageWords (app: ElectronApplication, host: string): Promise<strin
     }
     return ''
   }, host).catch(() => '')
+  // A page still loading may never answer, and the result must be written all the same.
+  const text = await Promise.race([asked, new Promise<string>((done) => setTimeout(done, 10_000, 'the page did not answer'))])
   return text.replace(/\s+/g, ' ').trim().slice(0, 600)
 }
 
@@ -463,4 +465,4 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
   }
   console.log(`[eth live] seen: ${JSON.stringify(result.seen)}`)
   expect(waiting.map((site) => site.name), `${SETTING}: sites that did not show; ${join(OUT, 'result.json')} says what did`).toEqual([])
-}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 120_000) + (SLEEP === undefined ? 0 : SLEEP.forS * 1000 + 3 * WATCH_MS))
+}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 180_000) + (SLEEP === undefined ? 0 : SLEEP.forS * 1000 + 3 * WATCH_MS))

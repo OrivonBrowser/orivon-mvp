@@ -7,6 +7,7 @@ import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInfo, verifierView } from '../verifier/verifier-subsystem.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
+import { systemProxyKnown } from '../route/system-ways.js'
 import { nymSourceFor } from './nym-watch.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
@@ -34,6 +35,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     swarm: swarmNode,
     traffic: nodeTraffic,
     nym: nymSourceFor(ctx),
+    systemProxy: systemProxyKnown,
     metrics: readMetrics
   })
 }

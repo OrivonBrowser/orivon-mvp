@@ -6,7 +6,7 @@ loopback port; the protocol that uses it reads from that endpoint and verifies w
 here is trusted for content. [`entry.ts`](entry.ts) is the one process entry and [`kinds.ts`](kinds.ts)
 finds the kind a start message names; [`service.ts`](service.ts) is the work, [`component.ts`](component.ts)
 loads jco's output from a directory (it reads each file through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net.ts`](node-net.ts) and [`node-fs.ts`](node-fs.ts) are the only
-network and files the component reaches ([`node-dns.ts`](node-dns.ts) is how `node-net.ts` finds a name's addresses; `name-certificate.ts` checks the system resolver's answers ([`DESIGN.md`](DESIGN.md)); [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and this process say to
+network and files the component reaches ([`node-dns.ts`](node-dns.ts) is how `node-net.ts` finds a name's addresses; `name-certificate.ts` checks the system resolver's answers ([`DESIGN.md`](DESIGN.md)); [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel; [`node-proxy.ts`](node-proxy.ts), [`way-source.ts`](way-source.ts) and [`dns-datagrams.ts`](dns-datagrams.ts) that of a node on a computer whose settings carry a proxy), and [`protocol.ts`](protocol.ts) is what main and this process say to
 each other. The main process's side (starting on demand, the pinned-file check, the idle stop, the backoff and
 the refusal memory) is [`../../main/verifier/local-node-controller.ts`](../../main/verifier/local-node-controller.ts)
 and its neighbours.
@@ -46,7 +46,7 @@ imports `electron`).
 
 **What it depends on.** `@orivon/shim/wasi-p2/` (the WASI 0.2 host, which is
 durable), [`../../broker/adapters/`](../../broker/adapters/) (the Node socket adapters, which make no
-decision), [`../../broker/route/`](../../broker/route/) (the SOCKS5 provider a routed node dials through) and [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the address
+decision), [`../../broker/route/`](../../broker/route/) (the SOCKS5 provider a routed node dials through, and the connection through a proxy the system names) and [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the address
 classifier) and [`../gateways/`](../gateways/) (the DNS-over-HTTPS query and the allowlisted fetch, which the verifier host uses too). `node-net.ts` is where the decisions are made. `kinds.ts` imports each kind's `kind.ts`, and is
 the only file here that names a kind.
 
@@ -76,26 +76,11 @@ node to connect anywhere it can name. The rules, each proved by a test in `tests
 | datagram received | One whose source is a public unicast address on port 53 | Dropped and counted in `droppedInbound` |
 | limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup, 64 files | `limit`; a connection accepted past its limit is closed at once |
 
-A system proxy configured in the shell: a node does not start, because its sockets would go around the proxy
-(`docs/architecture/security-model.md`, T20). That check is main's, in
-[`../../main/verifier/local-node-controller.ts`](../../main/verifier/local-node-controller.ts).
+**With a proxy in the system's settings, a node asks main about each connection** and makes it that way (`proxied: true` in the start
+config, [`node-proxy.ts`](node-proxy.ts)); the rules above do not change: [`DESIGN.md`](DESIGN.md).
 
-**With the whole browser on the tunnel, a node runs through it, or does not run.** The start config carries
-`routed: true` and the process builds its network from [`node-route.ts`](node-route.ts) instead of the direct adapters; the
-rules in the table above (which address, which port, how many) are still `node-net.ts`'s and do not change. Every `connect`
-is a SOCKS5 CONNECT to the checked literal address through the tunnel (IPv4 first, the next address tried when one fails,
-at most thirty-two openings in flight so a mixnet tunnel is not handed hundreds together). Every datagram goes through UDP
-ASSOCIATE: the only datagram socket in the process is the SOCKS5 client's own, bound on loopback for a tunnel on this computer, and the node can send nothing through it that the tunnel's relay does not carry. A name is looked up by DNS-over-HTTPS over a TLS connection
-the tunnel carries (a CONNECT to the endpoint's name, its certificate checked for that name; the connection is kept for the
-next query), and there is no system resolver to fall back to: a name the endpoints cannot answer stays unresolved. The API
-listener stays on loopback, as for a direct node. A routed node whose process has no way to ask for a route gets no network.
-[`route-source.ts`](route-source.ts) is how the process learns where the tunnel is: it posts `route-ask` on its parent port and main answers with
-the tunnel's port, the secret the tunnel's host made for its start and the node's own user name (never an argument or a log line); the answer is kept until main says
-`route-reset` (the tunnel's process restarted on another port) or the proxy refuses a connection outright, and a refusal from
-main (the tunnel cannot run) is not kept. The sign-in is a user name of the node's own, so Nym gives the node a mixnet client
-and an exit of its own (ADR-0086). With the person's own SOCKS5 address as the tunnel the same path works, minus what that
-address lacks: Tor's SOCKS5 has no UDP ASSOCIATE, so a routed node there has no datagrams and the Swarm node cannot resolve `/dnsaddr` bootnode names
-by UDP; everything else (streams, names by DNS-over-HTTPS, the IPFS node's resolver, which speaks TCP) goes through it.
+**With the whole browser on the tunnel, a node runs through it, or does not run** (`routed: true`,
+[`node-route.ts`](node-route.ts)): [`DESIGN.md`](DESIGN.md).
 
 A website that has its tunnel on by itself, with the browser-wide setting off, reads IPFS through the gateways over its tunnel and
 never through a node: the node is one process for the whole browser, so it cannot be direct for the pages that are not tunnelled
@@ -117,7 +102,7 @@ near 270 MB.
 bind it, the process says so (`failed`, stage `port`), main chooses another for the next start, and whoever
 fixed the old endpoint in place (the verifier host holds it from its start) is put to sleep and rebuilds it from
 the new port when its next request wakes it. That is the smaller change: telling a running host its endpoint
-would mean a gatherer whose pool of endpoints can change. A start that cannot succeed (a proxy, files that are not the
+would mean a gatherer whose pool of endpoints can change. A start that cannot succeed (files that are not the
 pinned ones, a compile failure, a taken port) is not retried on the backoff; it waits for the next ask, and a
 refusal is answered from memory for ten seconds, so a page reading chunks does not hash the files again for each
 read. A crash restarts on the backoff.
