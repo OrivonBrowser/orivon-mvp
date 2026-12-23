@@ -20,6 +20,7 @@ import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPort
 import { assertSocketRoom } from './socket-room.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
+import { sameWay } from './net-reroute.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
@@ -187,6 +188,13 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         throw heldPortRefusal()
       }
 
+      // A datagram socket can send anywhere, so it is closed when the way changes, whatever its scope.
+      const stillRouted = sameWay(deps.routeFor, key, route)
+      if (stillRouted?.() === false) {
+        await bound.destroy('revoked')
+        throw fail('revoked', 'the way this origin reaches the network changed while binding')
+      }
+
       const routing = route === undefined ? undefined : routeBoundUdp(bound)
       let forget = (): void => {}
       const socket = routing?.socket ?? bound
@@ -198,7 +206,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         // port stays taken and held against the datagrams of the integration that declared it. A teardown that fails forgets it too, so no path leaves a port recorded that nothing holds.
         destroy: async (reason) => { try { await socket.destroy(reason) } finally { forget() } },
         socketLimit: socketAllowance(key),
-        stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed
+        stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed,
+        ...(stillRouted === undefined ? {} : { stillRouted })
       })
       forget = sockets.add(key, bound.localPort)
 

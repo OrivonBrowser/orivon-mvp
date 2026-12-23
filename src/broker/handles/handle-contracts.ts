@@ -157,6 +157,8 @@ export interface AcquireRequest {
    * only when the new patterns cover the old ones entirely.
    */
   readonly stillCovered?: (patterns: readonly Pattern[]) => boolean
+  /** For a socket that leaves this computer: whether the way it was opened is still the way the origin's traffic goes (`HandleTable.dropRerouted`). */
+  readonly stillRouted?: () => boolean
 }
 
 /**

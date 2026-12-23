@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
+import type { EmbedRoute } from '../embed-host.js'
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings(); vi.restoreAllMocks() })
@@ -52,11 +53,11 @@ const ORIGIN = 'https://a.example'
 const flush = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
 
 /** The listener the embed session was given, and the session itself, once a webview for `ORIGIN` is about to attach. */
-function configuredSession (): { session: FakeSession, listener: (details: { url: string, resourceType: string }, callback: (response: { cancel: boolean }) => void) => void } {
+function configuredSession (route?: EmbedRoute): { session: FakeSession, listener: (details: { url: string, resourceType: string }, callback: (response: { cancel: boolean }) => void) => void } {
   fakeApp.removeAllListeners()
   sessionsByPartition.clear()
   const broker = { embed: { originsSync: () => ['*'], holdsListenerSync: () => false, onListenerClosed: () => () => {}, scriptSync: () => undefined, attach: vi.fn(), setScript: async () => {} } } as unknown as Broker
-  installEmbedHost(broker, '/preload/embed.js')
+  installEmbedHost(broker, '/preload/embed.js', route)
   const embedder = Object.assign(new EventEmitter(), { mainFrame: { url: `${ORIGIN}/tab`, send: vi.fn() }, getType: () => 'window', isDestroyed: () => false })
   fakeApp.emit('web-contents-created', {}, embedder)
   embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})
@@ -91,6 +92,28 @@ describe('the embedded-page session\'s own request listener', () => {
     await flush()
     expect(session.resolveHost).not.toHaveBeenCalled()
     expect(callback).toHaveBeenCalledWith({ cancel: true })
+  })
+
+  it('waits, before it looks a host up, until the session leaves the way the origin that shows the page does, and cancels when it cannot', async () => {
+    let settle!: { readonly resolve: () => void, readonly reject: (error: Error) => void }
+    const follow = vi.fn(async (_appOrigin: string, _session: Session) => { await new Promise<void>((resolve, reject) => { settle = { resolve, reject } }) })
+    const { session, listener } = configuredSession({ isRouted: () => false, follow, askRouteOf: () => ({ route: undefined }) })
+    const first = vi.fn()
+    listener({ url: 'https://good.example/', resourceType: 'mainFrame' }, first)
+    await flush()
+    expect(follow).toHaveBeenCalledWith(ORIGIN, session)
+    expect(session.resolveHost).not.toHaveBeenCalled()
+    expect(first).not.toHaveBeenCalled()
+    settle.resolve()
+    await flush()
+    expect(first).toHaveBeenCalledWith({ cancel: false })
+
+    const second = vi.fn()
+    listener({ url: 'https://good.example/', resourceType: 'mainFrame' }, second)
+    await flush()
+    settle.reject(new Error('no front'))
+    await flush()
+    expect(second).toHaveBeenCalledWith({ cancel: true })
   })
 
   it('holds nothing for a session the route never began to hold', async () => {

@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
+import type { EmbedRoute } from '../embed-host.js'
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings() })
@@ -65,10 +66,10 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
   })
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-  function attachAndGetSession (appOrigin: string): FakeSession {
+  function attachAndGetSession (appOrigin: string, route?: EmbedRoute): FakeSession {
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
     const broker = fakeBroker(new Set([appOrigin]), attach)
-    installEmbedHost(broker, '/preload/embed.js')
+    installEmbedHost(broker, '/preload/embed.js', route)
     const embedder = embedderOf(`${appOrigin}/tab`)
     fakeApp.emit('web-contents-created', {}, embedder)
     embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})
@@ -91,6 +92,19 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       frame: { top: { url: 'https://shown.eth/' } }
     }, callback)
     expect(callback).toHaveBeenCalledWith({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth' } })
+  })
+
+  it('stamps by the decision of the front the session leaves by: a host another route\'s front decided is somebody else\'s server here', () => {
+    const session = attachAndGetSession(ORIGIN_A, { isRouted: () => true, follow: async () => {}, askRouteOf: () => ({ route: 't-0123456789abcdef' }) })
+    const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
+    const stampOf = (): unknown => {
+      const callback = vi.fn()
+      onBeforeSendHeaders({ url: 'https://shown.eth/', resourceType: 'mainFrame', requestHeaders: {}, frame: { top: { url: 'https://shown.eth/' } } }, callback)
+      return callback.mock.calls[0]?.[0]
+    }
+    expect(stampOf()).toEqual({ requestHeaders: {} })
+    NAME_ROUTER.record('shown.eth', 'content', 't-0123456789abcdef')
+    expect(stampOf()).toEqual({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth' } })
   })
 
   it('strips the header from a subframe request with no top frame to ask, rather than keeping what it sent', () => {
