@@ -3,6 +3,7 @@ import { validInvoice } from '../../../payments/tests/invoice-builder.js'
 import { readOffer } from '../../../main/payments/pay-offer.js'
 import { parseBitcoinUri } from '../links/bip321.js'
 import { NO_AMOUNT_WORDS, NO_ROUTE_WORDS, NOT_MAINNET_WORDS, planOf } from '../links/plan.js'
+import { PAYEES } from '../../../main/payments/tests/payees.js'
 import { bech32Of } from './links/encode.js'
 
 const ADDRESS = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -51,7 +52,7 @@ describe('what a bitcoin: link asks', () => {
     expect(said.kind === 'pay' ? said.request.reference : undefined).toBe('pay \\u{202e}1000')
   })
 
-  it('ends a reference it cut with a mark, inside the length a reference may have, and the payment reader still reads it', () => {
+  it('ends a reference it cut with a mark, inside the length a reference may have, and the payment reader still reads it', async () => {
     for (const message of [`${'a'.repeat(115)}%E2%A0%80TAIL`, '%E2%9D%A4%EF%B8%8F'.repeat(60)]) {
       const said = plan(`bitcoin:${ADDRESS}?amount=0.001&message=${message}`)
       if (said.kind !== 'pay') throw new Error('expected a payment')
@@ -59,7 +60,7 @@ describe('what a bitcoin: link asks', () => {
       expect(reference.endsWith('...')).toBe(true)
       expect(reference.length).toBeLessThanOrEqual(120)
       expect(reference).not.toMatch(/\\(?:u(?:\{[0-9a-f]*)?)?\.\.\.$/)
-      expect(readOffer(said.request, NOW).ok).toBe(true)
+      expect((await readOffer(said.request, NOW, PAYEES)).ok).toBe(true)
     }
     const afterBlank = plan(`bitcoin:${ADDRESS}?amount=0.001&message=${'a'.repeat(115)}%E2%A0%80TAIL`)
     expect(afterBlank.kind === 'pay' ? afterBlank.request.reference : undefined).toBe(`${'a'.repeat(115)}...`)

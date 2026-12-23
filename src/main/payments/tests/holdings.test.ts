@@ -1,20 +1,21 @@
-import { encodeAddress } from '../../../../test/support/recorded-coin-bytes.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
-import type { SpendableBitcoin } from '../../wallet/bitcoin-own-coins.js'
 import { MNEMONIC, accountOffer, freshSources } from '../../../wallet/tests/fixtures.js'
-import { createHoldings, mainAccountName, payingBalancesOf } from '../holdings.js'
+import { createHoldings, mainAccountName, mostOf, payingBalancesOf, spendableAt } from '../holdings.js'
+import type { Spendable } from '../holdings.js'
+import type { CryptoMoney } from '../../wallet/crypto-money.js'
 import type { EthPort } from '../executors/ports.js'
 
 const SITE = 'https://shop.eth'
-function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, paying?: Record<string, Record<string, bigint> | undefined> | Error, testNetworks?: boolean } = {}) {
+const SOURCES = [{ path: 'm/1', address: 'one' }, { path: 'm/2', address: 'two' }]
+function rig (over: { spendable?: bigint | Error | null | Spendable, paying?: Record<string, Record<string, bigint> | undefined> | Error, testNetworks?: boolean } = {}) {
   const payings: string[] = []
   const spendables: string[] = []
   const logs: string[] = []
   const holdings = createHoldings({
     log: (message) => { logs.push(message) },
     testNetworks: () => over.testNetworks === true,
-    bitcoinSpendable: async (origin) => { spendables.push(origin); if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, coins: [] } : over.spendable ?? undefined },
+    bitcoinSpendable: async (origin) => { spendables.push(origin); if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, sources: SOURCES } : over.spendable ?? undefined },
     ethereumPaying: async (origin, network) => { payings.push(`${origin} ${network}`); if (over.paying instanceof Error) throw over.paying; return over.paying?.[network] }
   })
   return { holdings, payings, spendables, logs }
@@ -27,7 +28,7 @@ describe('what the person holds, for the planner', () => {
       { asset: ethereumAsset('mainnet', 'ETH'), balance: 3n * 10n ** 15n },
       { asset: ethereumAsset('mainnet', 'USDC'), balance: 7n },
       { asset: ethereumAsset('mainnet', 'DAI'), balance: 9n },
-      { asset: BITCOIN_ASSET, balance: 57_000n }
+      { asset: BITCOIN_ASSET, balance: 57_000n, sources: SOURCES }
     ])
     expect(r.payings).toEqual([SITE + ' mainnet'])
     expect(r.spendables).toEqual([SITE])
@@ -50,17 +51,43 @@ describe('what the person holds, for the planner', () => {
     expect(await rig({ spendable: 0n }).holdings(SITE)).toEqual([])
   })
 
-  it('carries the coins a payment would spend, so the planner can price its inputs, and holds none of a set the wallet\'s build would refuse', async () => {
-    const segwit = encodeAddress(Uint8Array.from([0x00, 0x14, ...new Array<number>(20).fill(1)]), 'mainnet') ?? ''
-    const taproot = encodeAddress(Uint8Array.from([0x51, 0x20, ...new Array<number>(32).fill(2)]), 'mainnet') ?? ''
-    const coin = (sats: number, address: string) => ({ txid: 'aa'.repeat(32), index: sats, sats, address })
-    const same = await rig({ spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, segwit)] } }).holdings(SITE)
-    expect(same).toEqual([{ asset: BITCOIN_ASSET, balance: 30_000n, coins: { sats: [20_000, 10_000], kind: 'p2wpkh' } }])
-    const tapped = await rig({ spendable: { units: 5_000n, coins: [coin(5_000, taproot)] } }).holdings(SITE)
-    expect(tapped).toEqual([{ asset: BITCOIN_ASSET, balance: 5_000n, coins: { sats: [5_000], kind: 'p2tr' } }])
-    // Coins of two kinds are no holding: the wallet's build spends only from addresses of the kind of the one it pays from, and refuses a mix.
-    const mixed = await rig({ spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, taproot)] } }).holdings(SITE)
-    expect(mixed).toEqual([])
+  describe('the Bitcoin a payment can spend, by the count of its Crypto', () => {
+    const place = (address: string) => ({ path: 'm', address })
+    const places = { paying: [place('paying'), place('change')], every: [place('paying'), place('change'), place('refund')] }
+    const never = new AbortController().signal
+    type Held = Awaited<ReturnType<CryptoMoney['holdings']>>
+    const money = (answer: (addresses: string) => bigint | undefined | Promise<Held>) => ({
+      holdings: async (sources: Parameters<CryptoMoney['holdings']>[0]): Promise<Held> => {
+        const units = answer(sources.map((source) => source.address).join(' '))
+        if (typeof units === 'object') return await units
+        return units === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, value: { reads: [], holdings: [{ asset: 'BTC', units: units + 5n, spendable: units, proven: false }] } }
+      }
+    })
+
+    it('is what is spendable at every place, with the places the planner asks about again', async () => {
+      expect(await spendableAt(money((at) => at === 'paying change refund' ? 90n : 40n), places, 'BTC', never)).toEqual({ units: 90n, sources: places.every })
+    })
+
+    it('is what the paying places hold when a receiving address cannot be read, or not before the budget ends, and nothing when they cannot', async () => {
+      expect(await spendableAt(money((at) => at === 'paying change' ? 40n : undefined), places, 'BTC', never)).toEqual({ units: 40n, sources: places.paying })
+      expect(await spendableAt(money((at) => at === 'paying change' ? 40n : new Promise(() => {})), places, 'BTC', AbortSignal.timeout(20))).toEqual({ units: 40n, sources: places.paying })
+      expect(await spendableAt(money(() => undefined), places, 'BTC', never)).toBeUndefined()
+    })
+
+    it('asks what a payment can carry with the memo by its size, and a later one with what is on its way and the margin it is reserved at', async () => {
+      const asked: unknown[] = []
+      const cost = (answer: Awaited<ReturnType<CryptoMoney['cost']>>): Pick<CryptoMoney, 'cost'> => ({ cost: async (...given) => { asked.push(given); return await Promise.resolve(answer) } })
+      const yes = cost({ ok: true, value: { ok: true, fee: 1n, reserve: 1n, most: 77n } })
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12, memoBytes: 3 })).toBe(77n)
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12, arriving: 500n })).toBe(77n)
+      expect(asked).toEqual([
+        [[{ kind: 'deposit', amount: '1', feeRate: '12', memo: 'xxx' }], SOURCES, undefined],
+        [[{ kind: 'deposit', amount: '1', feeRate: '12' }], SOURCES, { arriving: 500n, margin: 50 }]
+      ])
+      expect(await mostOf(cost({ ok: false, reason: 'unavailable' }), { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12 })).toBeUndefined()
+      expect(await mostOf(cost({ ok: true, value: { ok: false, reason: 'fee-unreadable' } }), { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12 })).toBeUndefined()
+      expect(await mostOf(cost({ ok: true, value: { ok: true, fee: 1n, reserve: 1n } }), { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12 })).toBeUndefined()
+    })
   })
 
   describe('the Ether and the tokens of the address a payment is paid from', () => {

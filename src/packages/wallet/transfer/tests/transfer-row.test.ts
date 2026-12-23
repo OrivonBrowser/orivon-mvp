@@ -14,6 +14,7 @@ import { createOfficialRegistry } from '../../../../standards/official/index.js'
 import { BTC_ASSETS } from '../../btc/money/assets.js'
 import { ETH_ASSETS } from '../../eth/money/assets.js'
 import { TRANSFER_CHAIN_CODE, TRANSFER_DECLARATION, TRANSFER_LEGS } from '../declaration.js'
+import { PAYEES } from '../../../../main/payments/tests/payees.js'
 import { createTransferRow, QUOTE_LIFETIME_MS } from '../transfer-row.js'
 
 const NOW = 1_800_000_000_000
@@ -46,6 +47,7 @@ function rig (chainId: number | null = 1) {
       expect(registry.checkCall('FACILITATOR_0_2', fn, args as unknown[]).ok, fn).toBe(true)
       return await call(fn, ...args)
     },
+    payee: PAYEES,
     memory: createChannelMemory(() => NOW),
     now: () => NOW,
     strike: (reason) => { throw new Error(reason) },

@@ -2,12 +2,12 @@
 // and the receive addresses a Boltz refund was paid to. The payment is built by the wallet's own Crypto and signed by the signer's own handler
 // over the fixtures' phrase, as the app does after the person confirms, and the explorer is the chain it reads and sends to.
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { confirmedCoinsOf } from '../../../main/wallet/bitcoin-own-coins.js'
 import type { SourceFor } from '../../../main/payments/executors/move-signer.js'
 import type { BtcNode as BtcPort, RigPorts as PaymentPorts } from '../../../main/payments/executors/tests/rig-nodes.js'
 import type { SignRequest } from '../../../wallet/account.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/crypto.js'
+import { spendable, utxosOf } from '../../wallet/btc/money/coins.js'
 import { ECDSA_SCHEME } from '../../../wallet/btc/btc-paths.js'
 import { namedOwnIndexes } from '../../../wallet/btc/own-inputs.js'
 import { BIP84, MASTER_FINGERPRINT, ownAddress, privateKeyAt, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
@@ -44,7 +44,7 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
   const btc: BtcPort = {
     ...chain.btc,
     address: async () => main,
-    coins: async () => await confirmedCoinsOf(addresses, async (_fn, args) => await chain.esplora.utxos(String(args[0])))
+    coins: async () => spendable(await utxosOf({ utxos: async (address) => await chain.esplora.utxos(address) }, addresses))
   }
 
   const sign: PaymentPorts['sign'] = {

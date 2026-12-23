@@ -1880,31 +1880,54 @@
           }
         },
         {
-          "name": "from",
+          "name": "sources",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "path": {
+                  "kind": "string",
+                  "maxLength": 1024
+                },
+                "address": {
+                  "kind": "string",
+                  "maxLength": 1024
+                },
+                "format": {
+                  "kind": "string",
+                  "maxLength": 64
+                }
+              },
+              "optional": [
+                "format"
+              ]
+            },
+            "maxItems": 128
+          },
+          "optional": true
+        },
+        {
+          "name": "later",
           "type": {
             "kind": "object",
             "fields": {
-              "path": {
+              "arriving": {
                 "kind": "string",
-                "maxLength": 1024
+                "maxLength": 96
               },
-              "scheme": {
-                "kind": "string",
-                "maxLength": 64
-              },
-              "address": {
-                "kind": "string",
-                "maxLength": 1024
-              },
-              "format": {
-                "kind": "string",
-                "maxLength": 64
+              "margin": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1000
               }
             },
             "optional": [
-              "format"
+              "arriving",
+              "margin"
             ]
-          }
+          },
+          "optional": true
         }
       ],
       "result": {
@@ -1918,6 +1941,10 @@
             "maxLength": 96
           },
           "reserve": {
+            "kind": "string",
+            "maxLength": 96
+          },
+          "most": {
             "kind": "string",
             "maxLength": 96
           },
@@ -1940,6 +1967,7 @@
         "optional": [
           "fee",
           "reserve",
+          "most",
           "reason",
           "words"
         ]

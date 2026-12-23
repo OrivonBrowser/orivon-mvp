@@ -5,6 +5,7 @@ import type { AnsweredKey } from '../../../../wallet/crypto.js'
 import { BTC_CODE } from '../../../../wallet/btc/btc-code.js'
 import { btcBuild } from './build.js'
 import { btcCost } from './cost.js'
+import type { Later } from './cost.js'
 import { btcHoldings } from './holdings.js'
 import { btcLook } from './look.js'
 import { btcMove } from './move.js'
@@ -15,6 +16,9 @@ import { BTC_ASSET } from './assets.js'
 const MAX_LIST = 256
 /** The keys a call may name, the standard's bound. */
 const MAX_KEYS = 128
+const SATS = /^[0-9]{1,16}$/
+/** The most a later payment may be priced above now, in percent: the standard's bound. */
+const MAX_MARGIN = 1_000
 const OUTPOINT = /^[0-9a-f]{64}:\d{1,10}$/
 
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
@@ -32,6 +36,20 @@ function keysOf (value: unknown): readonly AnsweredKey[] | undefined {
   return keys
 }
 
+/** The address of every source, or undefined when one has none to read. */
+function addressesOf (sources: unknown): readonly string[] | undefined {
+  if (!Array.isArray(sources) || sources.length > MAX_LIST) return undefined
+  const addresses = sources.map((source) => record(source)?.['address'])
+  return strings(addresses) ? addresses : undefined
+}
+
+function laterOf (value: unknown): Later | undefined {
+  const { arriving, margin } = record(value) ?? { arriving: null }
+  if (arriving !== undefined && !(typeof arriving === 'string' && SATS.test(arriving))) return undefined
+  if (margin !== undefined && !(typeof margin === 'number' && Number.isSafeInteger(margin) && margin >= 0 && margin <= MAX_MARGIN)) return undefined
+  return { ...(arriving === undefined ? {} : { arriving: BigInt(arriving) }), ...(margin === undefined ? {} : { margin }) }
+}
+
 const BAD = { ok: false, words: 'this is not a Bitcoin payment' } as const
 
 export function createBtcMoney (): IntegrationImplementation {
@@ -40,13 +58,17 @@ export function createBtcMoney (): IntegrationImplementation {
 
     holdings: async (context: IntegrationCallContext, coin: unknown, sources: unknown, assets: unknown) => {
       if (coin !== BTC_CODE || !Array.isArray(sources) || sources.length > MAX_LIST || !strings(assets)) return []
-      const addresses = sources.map((source) => record(source)?.['address'])
+      const addresses = addressesOf(sources)
       // A source with no address to read is one that cannot be read.
-      if (!strings(addresses)) throw new Error('a source of a Bitcoin holding has no address')
+      if (addresses === undefined) throw new Error('a source of a Bitcoin holding has no address')
       return await btcHoldings(createBtcNode(context.use), addresses, assets)
     },
 
-    cost: async (context: IntegrationCallContext, coin: unknown, moves: unknown) => coin !== BTC_CODE || !Array.isArray(moves) || moves.length > 64 ? BAD : await btcCost(createBtcNode(context.use), moves),
+    cost: async (context: IntegrationCallContext, coin: unknown, moves: unknown, sources: unknown = null, later: unknown = null) => {
+      const from = sources === null ? null : addressesOf(sources)
+      const after = later === null ? null : laterOf(later)
+      return coin !== BTC_CODE || !Array.isArray(moves) || moves.length > 64 || from === undefined || after === undefined ? BAD : await btcCost(createBtcNode(context.use), moves, from, after)
+    },
 
     // A Bitcoin transaction takes no numbered place in line: the coins it spends are its place.
     place: () => null,

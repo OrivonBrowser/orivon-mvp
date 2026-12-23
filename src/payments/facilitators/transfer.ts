@@ -1,7 +1,6 @@
 // What a transfer is to the browser, which builds and sends it: the fee a person reads, the network charge the planner keeps back, and the address
-// it may go to. A transfer moves one asset to the payee and nothing between, so none of these is taken from whoever offered the leg. Pure.
+// it may go to. A transfer moves one asset to the payee and nothing between, so none of these is taken from whoever offered the leg.
 
-import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { isTokenContract } from '../../trust/payment-pins.js'
 import { parseAddress } from '../../trust/evm-address.js'
 import { BITCOIN_ASSET, ETHEREUM_CODE, NATIVE_SYMBOL, readDirectAsset } from '../assets.js'
@@ -9,7 +8,7 @@ import type { DirectAsset } from '../assets.js'
 import { btcFeeOf, btcPricedRate, ethFeeOf, ETHER_TRANSFER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../fees.js'
 import type { EthFees } from '../fees.js'
 import { gasReserve } from '../gas-reserve.js'
-import type { AssetRef, LegFee, NetworkCost, QuotedLeg } from '../types.js'
+import type { AssetRef, LegFee, NetworkCost, PayeeJudge, QuotedLeg } from '../types.js'
 
 export interface TransferCost {
   readonly fee: LegFee
@@ -43,14 +42,23 @@ export type TransferTarget =
   | { readonly ok: true, readonly target: string }
   | { readonly ok: false, readonly reason: TransferRefusalReason, readonly words: string }
 
-/** Where a transfer of `asset` to `destination` is signed to (the token's contract for a token), or why nothing sent there could come back. */
-export function transferTarget (asset: DirectAsset, destination: string): TransferTarget {
+/**
+ * Where a transfer of `asset` to `destination` is signed to (the token's contract for a token), or why nothing sent there could come back. The active Crypto of the coin says whether the address is one of
+ * the coin's; what loses the money whatever a Crypto says is the browser's own rule. Throws when no Crypto judged it, which says nothing of the address.
+ */
+export async function transferTarget (asset: DirectAsset, destination: string, judge: PayeeJudge): Promise<TransferTarget> {
   const refuse = (reason: TransferRefusalReason, words: string): TransferTarget => ({ ok: false, reason, words })
-  if (asset.kind === 'bitcoin') return decodeAddress(destination) === null ? refuse('destination', 'not a Bitcoin address') : { ok: true, target: destination }
-  const bytes = parseAddress(destination)
-  if (bytes === null) return refuse('destination', 'not an Ethereum address')
-  if (bytes.every((byte) => byte === 0)) return refuse('lost-funds', 'the zero address cannot give funds back')
-  if (isTokenContract(destination)) return refuse('lost-funds', 'a token contract cannot give funds back')
+  const bitcoin = asset.kind === 'bitcoin'
+  const outOfForm = refuse('destination', bitcoin ? 'not a Bitcoin address' : 'not an Ethereum address')
+  if (!bitcoin) {
+    const bytes = parseAddress(destination)
+    if (bytes === null) return outOfForm
+    if (bytes.every((byte) => byte === 0)) return refuse('lost-funds', 'the zero address cannot give funds back')
+    if (isTokenContract(destination)) return refuse('lost-funds', 'a token contract cannot give funds back')
+  }
+  const verdict = await judge(transferFeeAsset(asset), destination)
+  if (verdict === 'unjudged') throw new Error('no Crypto of this coin said whether the payee can be paid')
+  if (verdict === 'refused') return outOfForm
   return { ok: true, target: asset.kind === 'token' ? asset.token.contract : destination }
 }
 
@@ -79,7 +87,7 @@ export function transferLeg (leg: QuotedLeg, fees: EthFees | undefined, rate: nu
 }
 
 /** `transferTarget` for a leg's asset; refused for an asset no transfer moves. */
-export function transferTargetOf (from: AssetRef, destination: string): TransferTarget {
+export async function transferTargetOf (from: AssetRef, destination: string, judge: PayeeJudge): Promise<TransferTarget> {
   const asset = readDirectAsset(from)
-  return asset === undefined ? { ok: false, reason: 'destination', words: 'not a transfer this browser makes' } : transferTarget(asset, destination)
+  return asset === undefined ? { ok: false, reason: 'destination', words: 'not a transfer this browser makes' } : await transferTarget(asset, destination, judge)
 }

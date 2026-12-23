@@ -7,7 +7,9 @@ import { composeRoutes } from '../../../../payments/compose.js'
 import type { ComposeResult } from '../../../../payments/compose.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import { withLaterLegMargin } from '../../../../payments/fees.js'
-import { heldCoinsOf } from '../../../../payments/network-fee.js'
+import { BITCOIN_ASSET } from '../../../../payments/assets.js'
+import { mostOf } from '../../holdings.js'
+import { btcMoneyOver } from '../../../../packages/wallet/btc/money/tests/held-coins.js'
 import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
 import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
 import { buildTransaction } from '../../../../wallet/btc/btc-build.js'
@@ -197,8 +199,10 @@ describe('a Bitcoin holding made of coins of both kinds', () => {
   const taproot = ownAddress(BIP86(0), 'p2tr')
 
   it('is no holding a payment can use: the planner prices none of it, and the wallet\'s own build refuses it', async () => {
-    expect(heldCoinsOf([{ sats, address: segwit }, { sats, address: taproot }])).toBeUndefined()
-    expect(heldCoinsOf([{ sats, address: segwit }, { sats, address: segwit }])).toEqual({ sats: [sats, sats], kind: 'p2wpkh' })
+    const money = btcMoneyOver(async (fn, args) => await Promise.resolve(fn === 'estimateFees' ? { fast: 10 } : [{ txid: String(args[0]) === taproot ? 'aa'.repeat(32) : 'bb'.repeat(32), index: 0, sats, height: 1 }]))
+    const most = async (...addresses: string[]): Promise<bigint | undefined> => await mostOf(money, { asset: BITCOIN_ASSET, rate: 10, sources: addresses.map((address) => ({ path: 'm', address })) })
+    expect(await most(segwit, taproot)).toBeUndefined()
+    expect(await most(segwit)).toBe(BigInt(sats - (11 + 43 + 68) * 10))
 
     // The build the executor calls, not a fake: it spends only from addresses of the kind of the one it pays from.
     const funded = new Map<string, Uint8Array>()

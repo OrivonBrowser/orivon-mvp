@@ -14,6 +14,7 @@ import type { PaymentAsk } from '../../../../../payments/types.js'
 import { WEBLN_DOOR } from '../../../integration/doors.js'
 import { createDoorDriver } from '../../../tests/page-driver.js'
 import { createBtcPage } from '../index.js'
+import { PAYEES } from '../../../../../main/payments/tests/payees.js'
 import { BUSY_WORDS, checkInvoice, DENIED_WORDS, LIGHTNING_ASSET, NOT_SUPPORTED_WORDS, UNREACHABLE_WORDS } from '../webln.js'
 
 const SITE = 'https://shop.example'
@@ -240,7 +241,7 @@ describe('through the gate every payment passes', () => {
     let finish: (result: PaymentSheetResult) => void = () => {}
     const listeners = new Set<() => void>()
     const requests = createPayRequests({
-      isTab: (sender) => sender === tab,
+payee: () => PAYEES,       isTab: (sender) => sender === tab,
       watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
       personInput: () => state.input,
       spendInput: () => { state.input = false; state.spent += 1; return () => { state.input = true } },

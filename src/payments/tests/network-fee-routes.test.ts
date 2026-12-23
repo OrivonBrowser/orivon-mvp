@@ -5,7 +5,8 @@ import { transferFacilitator } from '../../packages/wallet/transfer/tests/transf
 import type { FacilitatorQuoter } from '../facilitator.js'
 import type { AssetRef, Holding, NetworkCost, PaymentAsk, SupportedAsset } from '../types.js'
 import { LATER_LEG_FEE_MARGIN_PERCENT } from '../fees.js'
-import { fundingOf } from '../network-fee.js'
+import { heldCoins, mostHeld } from '../../packages/wallet/btc/money/tests/held-coins.js'
+import { fundingOf, reachesOf, reachKey } from '../network-fee.js'
 import { leg, NOW, pair, quoted, quoter } from './fixtures.js'
 
 const MAX_FEE_PER_GAS = 30_000_000_000n
@@ -35,13 +36,13 @@ const swapper = (id: string, from: AssetRef, to: AssetRef, input: bigint, networ
   quoter(id, [pair(from, to)], (request) => [quoted(request, { mechanism: 'swap', input, network })], ['swap'])
 
 const askOf = (asset: AssetRef, amount: string): PaymentAsk => ({ unit: { symbol: asset.asset, decimals: 8 }, accepts: [{ asset, amount }] })
-const coins = (...sats: number[]): Holding => ({ asset: BITCOIN_ASSET, balance: BigInt(sats.reduce((sum, one) => sum + one, 0)), coins: { sats, kind: 'p2wpkh' } })
+const coins = (...sats: number[]): Holding => heldCoins(sats)
 const gas = (amount: bigint): NetworkCost => ({ kind: 'gas', asset: ETH, amount })
 const legsOf = (result: Awaited<ReturnType<typeof composeRoutes>>): string[] => result.routes.map((route) => route.legs.map((leg) => `${leg.from.asset}>${leg.to.asset}`).join(' '))
 
 // The payee of these asks is a plain account unless a test says otherwise.
 async function plan (holdings: readonly Holding[], ask: PaymentAsk, quoters: readonly FacilitatorQuoter[]) {
-  return await composeRoutes({ ask, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false })
+  return await composeRoutes({ ask, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, most: mostHeld })
 }
 
 describe('every leg of a route is paid its network fee in its own asset', () => {
@@ -135,21 +136,59 @@ describe('what a route is short of', () => {
   const payment = leg({ from: ETH, to: ETH, mechanism: 'transfer', input: 10n, network: gas(500n) })
   const holdings = (ether: bigint): Holding[] => [coins(1_000_000), { asset: ETH, balance: ether }]
 
-  it('names the asset a later leg is paid its fee in, and not the asset the route starts from', () => {
-    expect(fundingOf([swap, payment], [coins(1_000_000)])).toEqual({ kind: 'fee', feeAsset: ETH })
-    expect(fundingOf([swap, payment], holdings(later(500n) - 1n))).toEqual({ kind: 'fee', feeAsset: ETH })
-    expect(fundingOf([swap, payment], holdings(later(500n)))).toEqual({ kind: 'funded' })
+  /** The funding of a route, with the Crypto's answers to what the plan asks of it. */
+  const funded = async (legs: Parameters<typeof fundingOf>[0], held: readonly Holding[]): Promise<ReturnType<typeof fundingOf>> => {
+    const answers = await Promise.all([...reachesOf([legs], held).values()].map(async (asked) => [reachKey(asked), await mostHeld(asked) ?? 0n] as const))
+    return fundingOf(legs, held, new Map(answers))
+  }
+
+  it('names the asset a later leg is paid its fee in, and not the asset the route starts from', async () => {
+    expect(await funded([swap, payment], [coins(1_000_000)])).toEqual({ kind: 'fee', feeAsset: ETH })
+    expect(await funded([swap, payment], holdings(later(500n) - 1n))).toEqual({ kind: 'fee', feeAsset: ETH })
+    expect(await funded([swap, payment], holdings(later(500n)))).toEqual({ kind: 'funded' })
   })
 
-  it('names the Bitcoin of a later Bitcoin leg', () => {
+  it('names the Bitcoin of a later Bitcoin leg', async () => {
     const toBitcoin = leg({ from: ETH, to: BITCOIN_ASSET, input: 10n, network: gas(1n) })
     const pays = leg({ from: BITCOIN_ASSET, to: BITCOIN_ASSET, mechanism: 'transfer', input: 50_000n, network: { kind: 'bitcoin', rate: 10 } })
-    expect(fundingOf([toBitcoin, pays], [{ asset: ETH, balance: 100n }])).toEqual({ kind: 'fee', feeAsset: BITCOIN_ASSET })
-    expect(fundingOf([toBitcoin, pays], [{ asset: ETH, balance: 100n }, coins(100_000)])).toEqual({ kind: 'funded' })
+    expect(await funded([toBitcoin, pays], [{ asset: ETH, balance: 100n }])).toEqual({ kind: 'fee', feeAsset: BITCOIN_ASSET })
+    expect(await funded([toBitcoin, pays], [{ asset: ETH, balance: 100n }, coins(100_000)])).toEqual({ kind: 'funded' })
   })
 
-  it('is short, not fee-short, when the holding does not cover the first leg\'s input', () => {
-    expect(fundingOf([swap, payment], [coins(99_999)])).toEqual({ kind: 'short' })
+  it('is short, not fee-short, when the holding does not cover the first leg\'s input', async () => {
+    expect(await funded([swap, payment], [coins(99_999)])).toEqual({ kind: 'short' })
+  })
+})
+
+describe('what a plan asks the Crypto of a coin', () => {
+  const ask = askOf(BITCOIN_ASSET, '0.0005')
+  const toBitcoin = swapper('swap', ETH, BITCOIN_ASSET, 10n ** 16n, gas(1_000_000_000_000n))
+  const compose = async (most: Parameters<typeof composeRoutes>[0]['most'], holdings: readonly Holding[], quoters: readonly FacilitatorQuoter[] = [direct()]) =>
+    await composeRoutes({ ask, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, ...(most === undefined ? {} : { most }) })
+
+  it('is each question once, a later payment with what the leg before it delivers', async () => {
+    const asked: string[] = []
+    const held = coins(1_000_000)
+    const twice = { ...direct(), id: 'twice' }
+    await compose(async (reach) => { asked.push(reachKey(reach)); return await mostHeld(reach) }, [held, { asset: ETH, balance: 10n ** 17n }], [direct(), twice, toBitcoin])
+    expect(asked.sort()).toEqual(['BTC_0_1:BTC|10||', 'BTC_0_1:BTC|10||50000'])
+  })
+
+  it('is nothing when the holding does not start the route', async () => {
+    const asked: string[] = []
+    await compose(async (reach) => { asked.push(reachKey(reach)); return await mostHeld(reach) }, [coins(49_999)])
+    expect(asked).toEqual([])
+  })
+
+  it.each<[string, Parameters<typeof composeRoutes>[0]['most']]>([
+    ['answers nothing', async () => await Promise.resolve(undefined)],
+    ['fails', async () => { throw new Error('stopped') }],
+    ['is not there', undefined]
+  ])('leaves the route out as one whose fee could not be read when the Crypto %s, and never offers it on a guess', async (_name, most) => {
+    const result = await compose(most, [coins(1_000_000)])
+    expect(result.routes).toEqual([])
+    expect(result.unpriced).toEqual(['fee-unreadable'])
+    expect(result.feeShort).toEqual([])
   })
 })
 
@@ -158,7 +197,7 @@ describe('a route to a payee that may be a contract', () => {
   const ask = askOf(ETH, '0.5')
   type Hook = Parameters<typeof composeRoutes>[0]['payeeHasCode']
   const compose = async (payeeHasCode: Hook, balance: bigint, quoters: readonly FacilitatorQuoter[] = [direct()], extra: readonly Holding[] = []) =>
-    await composeRoutes({ ask, holdings: [{ asset: ETH, balance }, ...extra], quoters, supported: SUPPORTED, now: NOW, ...(payeeHasCode === undefined ? {} : { payeeHasCode }) })
+    await composeRoutes({ ask, holdings: [{ asset: ETH, balance }, ...extra], quoters, supported: SUPPORTED, now: NOW, most: mostHeld, ...(payeeHasCode === undefined ? {} : { payeeHasCode }) })
 
   it('reserves the plain transfer for an account and the cap for a contract, to the wei', async () => {
     const account = async () => false

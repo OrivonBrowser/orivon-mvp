@@ -6,6 +6,7 @@ import { createOwnSends } from '../own-send.js'
 import { createPayRequests } from '../pay-request.js'
 import type { PaymentEnd, PaymentSheetResult } from '../pay-sheet.js'
 import { MAX_POLLS_PER_ORIGIN } from '../pay-records.js'
+import { PAYEES } from './payees.js'
 import { offeredAssets } from '../../wallet/tests/send-asset-rows.js'
 
 const NOW = 1_800_000_000_000
@@ -21,7 +22,7 @@ function rig (tabs: number) {
   const ends: Array<(end: PaymentEnd) => void> = []
   let n = 0
   const requests = createPayRequests({
-    isTab: (sender) => tabList.includes(sender as never),
+payee: () => PAYEES,     isTab: (sender) => tabList.includes(sender as never),
     watchDocument: () => () => {},
     servedUnprotected: async () => false,
     showsWallet: () => true,
@@ -40,7 +41,7 @@ function rig (tabs: number) {
     log: () => {}
   })
   const lines: string[] = []
-  const door = createOwnSends({ requests, now: () => NOW, stillOn: () => true, log: (line) => { lines.push(line) }, ethereumChain: async () => await Promise.resolve(1) })
+  const door = createOwnSends({ payee: () => PAYEES, requests, now: () => NOW, stillOn: () => true, log: (line) => { lines.push(line) }, ethereumChain: async () => await Promise.resolve(1) })
   const begin = async (at: number) => await door.begin({ tab: tabList[at], asset: ETH, amount: '0.01', account: accountOf(0x5290 + at), facts: { rows: [], cautions: [], token: 'send-token' }, ends: new AbortController().signal })
   return { door, begin, ends, lines }
 }

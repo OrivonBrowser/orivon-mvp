@@ -1,19 +1,18 @@
 // What a page asked for with `orivon.pay`, read once in main into the offer the sheet shows and the ask the planner reads. The wire shape was
-// checked by the control channel; this is the meaning: the unit the browser lists, the chains it has an address form for, the address in that
-// form, and the invoice, so nothing the sheet shows or a route pays came from a string nobody read. A refusal is a message for the log and for
+// checked by the control channel; this is the meaning: the unit the browser lists, the chains it pays on, the address, which the active
+// Crypto of the coin says can be paid, and the invoice, so nothing the sheet shows or a route pays came from a string nobody read. A refusal is a message for the log and for
 // the page's `invalid`; it says nothing of the person.
 
 import type { PaymentRequest } from '../../contracts/index.js'
 import { PAY_LIMITS } from '../../contracts/index.js'
 import { hasHidden, VARIATION_SELECTORS } from '../../standards/decoders/hidden-characters.js'
-import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { parseAddress } from '../../trust/evm-address.js'
 import { LIGHTNING, BITCOIN_ASSET, ETHEREUM_CODE, ethereumAsset, ETHEREUM_NETWORKS, BITCOIN_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import { Bolt11Error, decodeBolt11 } from '../../payments/bolt11.js'
 import type { Bolt11Invoice } from '../../payments/bolt11.js'
 import { formatUnits, parseUnits } from '../../payments/units.js'
-import type { AssetRef, PaymentAsk, PaymentAskAccept } from '../../payments/types.js'
+import type { AssetRef, PayeeJudge, PaymentAsk, PaymentAskAccept } from '../../payments/types.js'
 
 /** The units a request may be priced in, each with the decimals a value of it may carry and the asset a price in it states. */
 export type UnitTable = Readonly<Record<string, { readonly decimals: number, readonly asset: AssetRef | undefined }>>
@@ -40,7 +39,7 @@ export interface OfferAccept {
   /** The index in the request's `accepts`, which a receipt names. */
   readonly index: number
   readonly asset: AssetRef
-  /** The payee's address, in the form of the chain, checked. */
+  /** The payee's address as the page wrote it, which the active Crypto of the coin says can be paid. */
   readonly to: string
   /** The invoice that is this same payment by Lightning, when it decoded, is on the main network, carries an amount, has not expired and agrees with the price. */
   readonly lightning?: string
@@ -73,17 +72,12 @@ function assetOf (code: string, asset: string | undefined, chain: string | undef
   return ethereumAsset(network as EthereumNetwork, asset ?? NATIVE_SYMBOL)
 }
 
-/** Why a payee cannot be paid: an address not in the form of its code, or the Ethereum zero address, which nobody holds. Undefined for a payee. */
-function payeeRefusal (code: string, to: string): string | undefined {
-  const outOfForm = `an address that is not in the form of ${code}`
-  if (code === ETHEREUM_CODE) {
-    const bytes = parseAddress(to)
-    if (bytes === null) return outOfForm
-    return bytes.every((byte) => byte === 0) ? 'the zero address as a payee, where funds could not be taken back' : undefined
-  }
-  const decoded = decodeAddress(to)
-  return decoded !== null && decoded.network === 'mainnet' ? undefined : outOfForm
-}
+const outOfForm = (code: string): string => `an address that is not in the form of ${code}`
+
+const isZeroAddress = (to: string): boolean => parseAddress(to)?.every((byte) => byte === 0) === true
+
+/** The coin of the chain a payee is on, which its address is judged for: the asset a page names may be one no Crypto lists, which is no fault of the address. */
+const coinOf = ({ code, asset }: AssetRef): AssetRef => ({ code, asset: code === BITCOIN_CODE ? asset : asset.replace(/^[^@]*/, NATIVE_SYMBOL) })
 
 /** Whole satoshis of an invoice's amount, or undefined when it names none or is not whole. */
 function invoiceSats (invoice: Bolt11Invoice): bigint | undefined {
@@ -94,9 +88,9 @@ function invoiceSats (invoice: Bolt11Invoice): bigint | undefined {
  * Reads `request`, or says why not. The offer is exactly what was asked, normalised; the ask is what planning needs of it: an accept's amount
  * stated in its own asset, which a price in that asset or in USD for USDC states without a price feed (provisional: one USDC is one USD, and
  * every other fiat price waits for a price source, so such an accept gets no route). The Lightning accept joins only when the invoice agrees
- * with a price in BTC. A page's request is priced in the units above; main alone passes `units`, for the send the person made in the wallet page, which is priced in the asset it sends.
+ * with a price in BTC. An address the active Crypto of its coin refuses refuses the request; a way to be paid that no Crypto here can judge is left out, and the request is refused when none is left. A page's request is priced in the units above; main alone passes `units`, for the send the person made in the wallet page, which is priced in the asset it sends.
  */
-export function readOffer (request: PaymentRequest, now: number, units: UnitTable = UNITS): Offer {
+export async function readOffer (request: PaymentRequest, now: number, judge: PayeeJudge, units: UnitTable = UNITS): Promise<Offer> {
   const { value, unit } = request.amount
   const named = Object.hasOwn(units, unit) ? units[unit] : undefined
   if (named === undefined) return refuse('a unit the browser does not list')
@@ -114,12 +108,20 @@ export function readOffer (request: PaymentRequest, now: number, units: UnitTabl
   const accepts: OfferAccept[] = []
   const priced: PaymentAskAccept[] = []
   const unitAsset: AssetRef | undefined = named.asset
+  const read: { readonly index: number, readonly accept: PaymentRequest['accepts'][number], readonly asset: AssetRef }[] = []
   for (const [index, accept] of request.accepts.entries()) {
     if (accept.code !== ETHEREUM_CODE && accept.code !== BITCOIN_CODE) return refuse(`a code with no address form (${accept.code.slice(0, 32)})`)
     const asset = assetOf(accept.code, accept.asset, accept.chain)
     if (typeof asset === 'string') return refuse(asset)
-    const unpayable = payeeRefusal(accept.code, accept.to)
-    if (unpayable !== undefined) return refuse(unpayable)
+    // Named in words of its own, whatever a Crypto says of it: nobody holds it.
+    if (accept.code === ETHEREUM_CODE && isZeroAddress(accept.to)) return refuse('the zero address as a payee, where funds could not be taken back')
+    read.push({ index, accept, asset })
+  }
+  const verdicts = await Promise.all(read.map(async ({ asset, accept }) => await judge(coinOf(asset), accept.to)))
+  let unjudged: string | undefined
+  for (const [at, { index, accept, asset }] of read.entries()) {
+    const verdict = verdicts[at]
+    if (verdict === 'refused') return refuse(outOfForm(accept.code))
     if (accept.lightning !== undefined && accept.code !== BITCOIN_CODE) return refuse('a Lightning invoice on a code that is not Bitcoin')
     let lightning: string | undefined
     let lapsesAt: number | undefined
@@ -130,6 +132,10 @@ export function readOffer (request: PaymentRequest, now: number, units: UnitTabl
       const agrees = sats !== undefined && unit === 'BTC' && invoice.network === 'bitcoin' && invoice.expiresAt * 1000 > now && sats === price.units
       if (agrees) { lightning = accept.lightning; lapsesAt = invoice.expiresAt * 1000 }
     }
+    if (verdict !== 'payable') {
+      unjudged ??= accept.code
+      continue
+    }
     accepts.push({ index, asset, to: accept.to, ...(lightning === undefined ? {} : { lightning }) })
     // Stated in its own asset when the price is in that asset, or a dollar price for a dollar coin.
     const sameAsUnit = unitAsset !== undefined && unitAsset.code === asset.code && unitAsset.asset === asset.asset
@@ -137,6 +143,7 @@ export function readOffer (request: PaymentRequest, now: number, units: UnitTabl
     if (sameAsUnit || dollarCoin) priced.push({ asset, amount: value })
     if (lapsesAt !== undefined) priced.push({ asset: LIGHTNING, amount: formatUnits(price.units, decimals), until: lapsesAt })
   }
+  if (unjudged !== undefined && accepts.length === 0) return refuse(outOfForm(unjudged))
   const offer: PayOffer = {
     amount: { value, unit, decimals },
     accepts,

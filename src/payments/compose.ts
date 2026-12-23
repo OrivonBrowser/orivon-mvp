@@ -2,9 +2,9 @@ import type { DropReason, QuoteLimits } from './check-quote.js'
 import { checkQuotedLeg, DROP_REASONS } from './check-quote.js'
 import type { FacilitatorQuoter } from './facilitator.js'
 import { FeeUnreadable } from './facilitator.js'
-import type { AssetRef, FeeShortfall, Holding, Leg, LegRequest, PaymentAsk, Route, SupportedAsset, Unpriced } from './types.js'
+import type { AssetRef, FeeShortfall, Holding, Leg, LegRequest, PaymentAsk, Reach, Route, SupportedAsset, Unpriced } from './types.js'
 import { assetKey, paymentTypeOf, sameAsset } from './types.js'
-import { fundingOf } from './network-fee.js'
+import { fundingOf, reachesOf } from './network-fee.js'
 import { parseUnits } from './units.js'
 import { weakestLeg } from './weakest-leg.js'
 
@@ -41,6 +41,11 @@ export interface ComposeInput {
    * never the payer or the amount. Left out, it cannot be read.
    */
   readonly payeeHasCode?: (asset: AssetRef, signal?: AbortSignal) => Promise<boolean | null>
+  /**
+   * The most units one payment can carry, as the Crypto of its coin answers, or undefined when it answers none. Asked once every quote has returned, each question once and side by side, of the
+   * routes the holding can start. Left out, or with no answer, a route that needs one is not offered, and `unpriced` says that its network fee could not be read.
+   */
+  readonly most?: (asked: Reach, signal?: AbortSignal) => Promise<bigint | undefined>
 }
 
 export type AcceptRefusal = 'unsupported-asset' | 'malformed' | 'too-precise' | 'zero' | 'too-large' | 'too-many' | 'duplicate'
@@ -219,13 +224,16 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   const holdBack = (head: Leg, funding: Extract<ReturnType<typeof fundingOf>, { readonly kind: 'fee' }>): void => {
     heldBack.set(`${assetKey(head.from)}>${assetKey(funding.feeAsset)}`, { asset: head.from, feeAsset: funding.feeAsset })
   }
+  const most = await answersOf(reachesOf(nodes.map((node) => node.legs), input.holdings), input)
+  let unread = false
   // A route is first tried at what its quotes state, which is the least its legs can cost: what is short there is short whatever the payee turns out to be.
   for (const node of nodes) {
     const head = node.legs[0]
     if (head === undefined) continue
     const paymentType = paymentTypeOf(head.from)
     if (paymentType === undefined) continue
-    const funding = fundingOf(node.legs, input.holdings)
+    const funding = fundingOf(node.legs, input.holdings, most)
+    if (funding.kind === 'unread') unread = true
     if (funding.kind === 'fee') holdBack(head, funding)
     if (funding.kind !== 'funded') continue
     const route = buildRoute(node.legs, paymentType)
@@ -233,7 +241,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   }
   const ordered = [...byId.values()].sort(input.order ?? defaultOrder)
   const unpriced = new Set<Unpriced>()
-  if (unreadable.some((request) => couldBeFunded(request, input.holdings))) unpriced.add('fee-unreadable')
+  if (unread || unreadable.some((request) => couldBeFunded(request, input.holdings))) unpriced.add('fee-unreadable')
   const reserve = await payeeReserve(ordered, input)
   const kept: Route[] = []
   for (const route of ordered) {
@@ -242,7 +250,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
       unpriced.add(reserved.refused)
       continue
     }
-    const funding = fundingOf(reserved.legs, input.holdings)
+    const funding = fundingOf(reserved.legs, input.holdings, most)
     if (funding.kind === 'fee') holdBack(reserved.legs[0] as Leg, funding)
     if (funding.kind === 'funded') kept.push({ ...route, legs: reserved.legs })
   }
@@ -250,6 +258,18 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   const offeredFrom = new Set(routes.map((route) => assetKey((route.legs[0] as Leg).from)))
   const feeShort = [...heldBack.values()].filter((short) => !offeredFrom.has(assetKey(short.asset)))
   return { routes, calls, capped, refused, feeShort, unpriced: [...unpriced], dropped }
+}
+
+/** The answers to `asked`, by its keys. A question nobody answered has none. */
+async function answersOf (asked: ReturnType<typeof reachesOf>, input: ComposeInput): Promise<ReadonlyMap<string, bigint>> {
+  const answers = new Map<string, bigint>()
+  const { most } = input
+  if (most === undefined) return answers
+  await Promise.all([...asked].map(async ([key, reach]) => {
+    const answer = await untilAborted(most(reach, input.signal), input.signal).catch((): undefined => undefined)
+    if (answer !== undefined) answers.set(key, answer)
+  }))
+  return answers
 }
 
 /**

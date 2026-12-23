@@ -92,7 +92,7 @@ function transactionOf (built: Built, by: CryptoMoney['by']): { readonly operati
  * What moves cost now. Asked before a turn is waited for, so that a fee that cannot be read or is above what Orivon pays, and a network that is not the move's, end the payment at once.
  */
 export async function costOf (money: CryptoMoney, moves: readonly Move[], source: PayingSource): Promise<{ readonly fee: bigint, readonly reserve: bigint }> {
-  const cost = answered(await money.cost(moves, source))
+  const cost = answered(await money.cost(moves))
   return cost.ok ? cost : refusedMove(cost, money.by)
 }
 
