@@ -144,10 +144,11 @@ export async function bindUdp (
   signal: AbortSignal,
   scope: BindScope,
   family: IpFamily = 'ipv4',
+  ownsIpv4?: (port: number) => boolean,
   windowBytes: number = LIMITS.inboundDatagramWindowBytes
 ): Promise<BoundUdpSocket> {
   const { sockets, address, port } = await bindFamilies<DgramSocket>({
-    ranges, family, scope, signal, open: async (at, chosen) => await openOne(at, chosen, signal), close: closeSocket
+    ranges, family, scope, signal, ownsIpv4, open: async (at, chosen) => await openOne(at, chosen, signal), close: closeSocket
   })
 
   const dropped = { count: 0 }

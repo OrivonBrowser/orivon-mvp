@@ -5,7 +5,7 @@
 // mapped `::ffff:` form reaches a rule written for IPv4.
 
 import type { BindScope, IpFamily } from '../../contracts/index.js'
-import { bindAddressesFor } from '../policy/bind-scope.js'
+import { bindAddressesFor, LOOPBACK_ADDRESS } from '../policy/bind-scope.js'
 import type { PortRange } from '../policy/bind.js'
 import { errnoOf, fail } from '../errors.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
@@ -24,6 +24,8 @@ export interface FamilyBind<S> {
   /** Opens one socket on `address`:`port`; rejects with the system's error, holding nothing. */
   readonly open: (address: string, port: number) => Promise<S>
   readonly close: (socket: S) => Promise<void>
+  /** Whether the origin binding already holds `port` on IPv4 itself. Unset answers no. */
+  readonly ownsIpv4?: ((port: number) => boolean) | undefined
 }
 
 export interface FamilyBound<S> {
@@ -32,6 +34,30 @@ export interface FamilyBound<S> {
   /** The IPv6 address when one was bound, else the IPv4 one: what a handle reports. */
   readonly address: string
   readonly port: number
+}
+
+/** What a bind of 127.0.0.1 answers on a machine where nothing can be listening there. */
+const NO_IPV4: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL'])
+
+/**
+ * Before an IPv6-only bind: a port someone else holds on 127.0.0.1 is taken,
+ * since a program reaching them by the name `localhost` tries `::1` first.
+ * Throws the system's error for one. A probe for a moment, so it cannot see a
+ * holder that arrives later; and on macOS and Windows, which let a bind of
+ * 127.0.0.1 sit beside one of 0.0.0.0, it does not see a holder of every
+ * interface.
+ */
+async function assertIpv4Unshared<S> (port: number, { open, close, ownsIpv4 }: FamilyBind<S>): Promise<void> {
+  let probe: S
+  try {
+    probe = await open(LOOPBACK_ADDRESS, port)
+  } catch (error) {
+    const code = errnoOf(error)
+    if ((code === 'EADDRINUSE' && ownsIpv4?.(port) === true) || (code !== undefined && NO_IPV4.has(code))) return
+    throw error
+  }
+  // Not awaited: the port is given up at once, while a TCP server's close waits for whoever connected in that moment.
+  void close(probe).catch((error: unknown) => { console.error('[broker] closing a port probe failed:', error) })
 }
 
 function revoked (): Error {
@@ -46,7 +72,8 @@ function revoked (): Error {
  * Never returns with only part of what was asked for, except that `'both'` on
  * a machine without IPv6 is IPv4 alone.
  */
-export async function bindFamilies<S> ({ ranges, family, scope, signal, open, close }: FamilyBind<S>): Promise<FamilyBound<S>> {
+export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound<S>> {
+  const { ranges, family, scope, signal, open, close } = bind
   if (signal.aborted) throw revoked()
   const total = countPorts(ranges)
   if (total === 0) throw fail('internal', 'no granted port ranges to bind within')
@@ -59,6 +86,14 @@ export async function bindFamilies<S> ({ ranges, family, scope, signal, open, cl
     const sockets: S[] = []
     let bound = ''
     let failed = false
+    if (family === 'ipv6') {
+      try {
+        await assertIpv4Unshared(port, bind)
+      } catch (error) {
+        lastError = error
+        continue
+      }
+    }
     for (const address of addresses) {
       try {
         sockets.push(await open(address, port))

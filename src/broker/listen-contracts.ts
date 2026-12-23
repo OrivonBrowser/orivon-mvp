@@ -41,9 +41,9 @@ export interface ListenedServer {
  * NOT listen outside them, and MUST fail with 'limit' rather than widening
  * when every port in them is taken. `scope` is the interface, as for `Bind`
  * above: `'local'` is loopback only, `'network'` every interface; `family`
- * as for `Bind` too.
+ * as for `Bind` too, and `ownsIpv4`.
  *
  * `signal` fires the instant the grant authorising this listen is revoked
  * while the bind is still in flight, exactly as `Dial`'s and `Bind`'s do.
  */
-export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily) => Promise<ListenedServer>
+export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => boolean) => Promise<ListenedServer>

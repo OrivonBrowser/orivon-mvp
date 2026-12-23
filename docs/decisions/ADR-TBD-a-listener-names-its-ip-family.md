@@ -8,6 +8,8 @@
 ## Decision
 `listen`, `listenSecure` and `udpBind` take `family: 'ipv4' | 'ipv6' | 'both'`, `'ipv4'` when
 omitted. Every IPv6 socket is IPv6-only, and `'both'` is two sockets on one port behind one handle.
+An `'ipv6'` bind first binds 127.0.0.1 on the port for a moment: a port anyone but the binding site
+holds there is taken (`EADDRINUSE`), for listeners and UDP sockets alike.
 A sent datagram may carry `ttl`, and is then sent alone on its socket. `net.localAddresses` answers
 this computer's network addresses to a site holding a `.network` bind grant, and none where such a
 bind would be refused.
@@ -34,6 +36,8 @@ A `'both'` handle holds two system sockets and counts as one. A packet with `ttl
 sends before it and holds those after it. After one, the socket sends the system's usual limit,
 which misses a per-link IPv6 limit a router advertised. A link-local peer can send datagrams to the
 app and cannot be answered. An IPv6-only listener cannot serve a page's media or `web.embed`.
+The check on 127.0.0.1 is made once: a program that starts on that port later can still have its
+`localhost` traffic taken, and on macOS and Windows one already holding every interface is not seen.
 
 ## Reversibility
 - **Cost to reverse:** expensive (contract surface apps are written against)

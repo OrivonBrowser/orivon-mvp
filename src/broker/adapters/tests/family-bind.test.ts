@@ -68,6 +68,24 @@ describe('bindFamilies', () => {
     })
   }
 
+  it("'ipv6' passes over a port something else holds on 127.0.0.1, and keeps one that is this origin's own", async () => {
+    let held: number | undefined
+    const net = fake((address, port) => {
+      if (address !== '127.0.0.1') return undefined
+      held ??= port
+      return port === held ? 'EADDRINUSE' : undefined
+    })
+    const bound = await bindFamilies({ ranges: [{ lo: 5000, hi: 5009 }], family: 'ipv6', scope: 'network', signal: never, ...net })
+    expect(held).toBeDefined()
+    expect(bound.port).not.toBe(held)
+    expect(net.live.map((s) => s.address)).toEqual(['::'])
+
+    const own = fake((address) => address === '127.0.0.1' ? 'EADDRINUSE' : undefined)
+    const mine = await bindFamilies({ ranges: [{ lo: 5000, hi: 5000 }], family: 'ipv6', scope: 'local', signal: never, ownsIpv4: (port) => port === 5000, ...own })
+    expect(mine.port).toBe(5000)
+    expect(own.tried).toEqual(['127.0.0.1 5000', '::1 5000'])
+  })
+
   it('the retries are bounded', async () => {
     const net = fake((address) => address === '::1' ? 'EADDRINUSE' : undefined)
     await expect(bindFamilies({ ranges: [{ lo: 5000, hi: 9000 }], family: 'both', scope: 'local', signal: never, ...net }))

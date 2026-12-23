@@ -270,13 +270,15 @@ export async function bindTcpServer (
   signal: AbortSignal,
   scope: BindScope,
   serverOptions: ServerOpts = {},
-  family: IpFamily = 'ipv4'
+  family: IpFamily = 'ipv4',
+  ownsIpv4?: (port: number) => boolean
 ): Promise<{ readonly servers: readonly Server[], readonly address: Pick<AddressInfo, 'address' | 'port'> }> {
   const { sockets, address, port } = await bindFamilies<Server>({
     ranges,
     family,
     scope,
     signal,
+    ownsIpv4,
     open: async (at, chosen) => {
       const server = createServer(serverOptions)
       await listenOne(server, chosen, at)
@@ -332,8 +334,8 @@ export function guardWaiting (socket: Socket, onClose: () => void): void {
  * `Listen` over real TCP: `bindTcpServer`'s listener, each connection
  * queued raw for the app's next read.
  */
-export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, family) => {
-  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, family)
+export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, family, ownsIpv4) => {
+  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, family, ownsIpv4)
   const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
 
   for (const bound of servers) {

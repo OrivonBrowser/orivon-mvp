@@ -196,8 +196,11 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     })
   }
 
+  /** The registry holds only listeners that have the IPv4 port, so it answers whose that port is. */
+  const ownPort = (origin: string) => (port: number): boolean => listeners.holds(canonical(origin), port)
+
   return {
-    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, family) => await deps.listen(ranges, signal, scope, ...familyArgument(family))),
+    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, family) => await deps.listen(ranges, signal, scope, ...familyArgument(family, ownPort(origin)))),
     // The credentials ride only in `held`, which the one call to `start` empties: from then on the TLS context `deps.listenSecure` builds from them holds them, and nothing here.
     listenSecure: async (origin, { port, scope, family, ...tls }) => {
       let held: typeof tls | undefined = tls
@@ -208,7 +211,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         async (ranges, signal, bindScope, bindFamily) => {
           const given = held as typeof tls
           held = undefined
-          return await deps.listenSecure(ranges, signal, bindScope, given, ...familyArgument(bindFamily))
+          return await deps.listenSecure(ranges, signal, bindScope, given, ...familyArgument(bindFamily, ownPort(origin)))
         },
         (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })
       ) as FailableSecureTcpServer
