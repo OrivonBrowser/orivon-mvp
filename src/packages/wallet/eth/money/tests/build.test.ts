@@ -11,7 +11,7 @@ const ether = { kind: 'transfer', asset: 'ETH', to: PAYEE, amount: TENTH.toStrin
 const usdc = { kind: 'transfer', asset: 'USDC', to: PAYEE, amount: '25000000' }
 const tokenChain = (held: bigint, more: Parameters<typeof chain>[0] = {}): Chain => chain({ call: () => ({ data: word(held) }), estimateGas: () => 70_000, ...more })
 
-interface Built { ok: boolean, operation?: string, fee?: string, words?: string }
+interface Built { ok: boolean, operation?: string, fee?: string, words?: string, reason?: string }
 const build = async (world: Chain, move: unknown, place: unknown = 5): Promise<Built> => await moneyOver(world)('build', 'ETH_0_1', move, FROM, place, [], null) as Built
 const transactionOf = (built: Built): Record<string, unknown> => ((decodePlain(built.operation ?? '', 262_144) as { args: Array<Record<string, unknown>> }).args[0] as Record<string, unknown>)
 
@@ -48,29 +48,33 @@ describe('the transaction of a move', () => {
   })
 
   it('refuses gas a transfer has no use for', async () => {
-    for (const estimate of [20_999, 150_001]) expect(await build(chain({ estimateGas: () => estimate }), ether)).toEqual({ ok: false, words: 'the payment asks for more gas than a transfer needs' })
+    for (const estimate of [20_999, 150_001]) expect(await build(chain({ estimateGas: () => estimate }), ether)).toEqual({ ok: false, words: 'the payment asks for more gas than a transfer needs', reason: 'other' })
   })
 
   it('refuses a payee that would keep what is sent: the zero address and a token contract', async () => {
-    for (const to of ['0x0000000000000000000000000000000000000000', USDC, USDC.toLowerCase()]) expect(await build(chain(), { ...ether, to })).toEqual({ ok: false, words: 'funds sent to this address could not be taken back' })
+    for (const to of ['0x0000000000000000000000000000000000000000', USDC, USDC.toLowerCase()]) expect(await build(chain(), { ...ether, to })).toEqual({ ok: false, words: 'funds sent to this address could not be taken back', reason: 'other' })
     expect((await build(chain(), { ...ether, to: 'bc1qnotanaddress' })).words).toBe('the payee is not an Ethereum address')
   })
 
   it('refuses a network other than the move\'s, a fee above what Orivon pays and one that cannot be read', async () => {
-    expect(await build(chain({ chainId: () => 11155111 }), ether)).toEqual({ ok: false, words: 'the wallet is not on the network of this payment' })
+    expect(await build(chain({ chainId: () => 11155111 }), ether)).toEqual({ ok: false, words: 'the wallet is not on the network of this payment', reason: 'other' })
     expect((await build(chain({ chainId: () => 11155111 }), { ...ether, asset: 'ETH@sepolia' })).ok).toBe(true)
-    expect((await build(chain({ gasPrice: () => hex(MAX_ETH_FEE_PER_GAS) }), ether)).words).toBe('the network asks a fee above what Orivon pays')
-    expect((await build(chain({ gasPrice: () => { throw new Error('down') } }), ether)).words).toBe('the network fee could not be read')
-    expect((await build(chain({ getBalance: () => { throw new Error('down') } }), ether)).words).toBe('the network could not be read')
+    expect(await build(chain({ gasPrice: () => hex(MAX_ETH_FEE_PER_GAS) }), ether)).toEqual({ ok: false, words: 'the network asks a fee above what Orivon pays', reason: 'fee-too-high' })
+    expect(await build(chain({ gasPrice: () => { throw new Error('down') } }), ether)).toEqual({ ok: false, words: 'the network fee could not be read', reason: 'fee-unreadable' })
+  })
+
+  it('refuses nothing for a network that does not answer: the call fails, so the browser takes it as not answered', async () => {
+    const down = (): never => { throw new Error('down') }
+    for (const dead of [{ getBalance: down }, { estimateGas: down }, { chainId: down }]) await expect(build(chain(dead), ether)).rejects.toThrow()
   })
 
   it('needs the amount and the fee at the cap, and for a token its amount and the coin of the fee', async () => {
     const short = 'the paying address does not hold enough for this payment and its network fee'
     const need = TENTH + 26_250n * CAP
     expect((await build(chain({ getBalance: () => hex(need) }), ether)).ok).toBe(true)
-    expect((await build(chain({ getBalance: () => hex(need - 1n) }), ether)).words).toBe(short)
-    expect((await build(tokenChain(24_999_999n), usdc)).words).toBe('the paying address does not hold enough of what this payment pays')
-    expect((await build(tokenChain(25_000_000n, { getBalance: () => '0x0' }), usdc)).words).toBe(short)
+    expect(await build(chain({ getBalance: () => hex(need - 1n) }), ether)).toEqual({ ok: false, words: short, reason: 'fee-short' })
+    expect(await build(tokenChain(24_999_999n), usdc)).toEqual({ ok: false, words: 'the paying address does not hold enough of what this payment pays', reason: 'input-short' })
+    expect((await build(tokenChain(25_000_000n, { getBalance: () => '0x0' }), usdc)).reason).toBe('fee-short')
   })
 
   it('refuses a move it cannot make, a payment with no place, and no amount', async () => {
@@ -98,9 +102,10 @@ describe('what moves cost', () => {
   })
 
   it('prices nothing it cannot sign', async () => {
-    expect(await cost(chain({ chainId: () => 11155111 }), ether)).toEqual({ ok: false, words: 'the wallet is not on the network of this payment' })
-    expect(await cost(chain({ maxPriorityFeePerGas: () => { throw new Error('down') } }), ether)).toEqual({ ok: false, words: 'the network fee could not be read' })
+    expect(await cost(chain({ chainId: () => 11155111 }), ether)).toEqual({ ok: false, words: 'the wallet is not on the network of this payment', reason: 'other' })
+    expect(await cost(chain({ maxPriorityFeePerGas: () => { throw new Error('down') } }), ether)).toEqual({ ok: false, words: 'the network fee could not be read', reason: 'fee-unreadable' })
     expect(await cost(chain())).toMatchObject({ ok: false })
+    await expect(cost(chain({ chainId: () => { throw new Error('down') } }), ether)).rejects.toThrow()
     expect(await cost(chain(), { kind: 'deposit' })).toMatchObject({ ok: false })
   })
 })

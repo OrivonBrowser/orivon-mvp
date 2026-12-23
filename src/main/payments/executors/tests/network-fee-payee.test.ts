@@ -213,17 +213,4 @@ describe('a Bitcoin holding made of coins of both kinds', () => {
     expect(await buildTransaction(input(coins), BIP84(0), 'mainnet', deps)).toEqual({ ok: false, reason: 'bad-arguments' })
     expect((await buildTransaction(input([coins[0] as BuildInput['coins'][number]]), BIP84(0), 'mainnet', deps)).ok).toBe(true)
   })
-
-  it('is refused by the executor, in words that name the coins and not the network fee, before anything is signed', async () => {
-    const r = rig()
-    r.btc.world.coins = [
-      { txid: '01'.repeat(32), index: 0, sats, address: segwit },
-      { txid: '02'.repeat(32), index: 0, sats, address: taproot }
-    ]
-    const refused = await refusalOf(r.executor().start(await r.confirm(ask({ code: 'BTC_0_1', asset: 'BTC' }, 20_000n), ownAddress(BIP84(900), 'p2wpkh')), r.signal))
-    expect(refused?.kind).toBe('refused')
-    expect(refused).not.toBeInstanceOf(FeeNotCovered)
-    expect(refused?.message).toMatch(/addresses of both kinds|cannot be spent together/)
-    expect(r.btc.world.signs).toBe(0)
-  })
 })

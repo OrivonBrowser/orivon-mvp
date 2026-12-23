@@ -5,6 +5,7 @@ import { p2wpkh, Transaction } from '@scure/btc-signer'
 import { bytesToHex as viemHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { checkQuotedLeg } from '../../../../payments/check-quote.js'
+import { BTC_KEY } from './rig-keys.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import { directExecutor, transferFacilitator, TRANSFER_ID } from '../../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
@@ -29,8 +30,7 @@ export const FEES = { maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000
 const account = privateKeyToAccount(`0x${'11'.repeat(32)}`)
 export const ETH_ADDRESS = account.address
 
-const btcKey = Uint8Array.from({ length: 32 }, (_, index) => index + 1)
-const own = p2wpkh(secp256k1.getPublicKey(btcKey, true))
+const own = p2wpkh(secp256k1.getPublicKey(BTC_KEY, true))
 const other = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 40), true))
 export const BTC_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
 export const BTC_PAYEE = encodeAddress(other.script, 'mainnet') ?? ''
@@ -239,7 +239,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
         tx.addInput({ txid: outpoint?.split(':')[0] ?? '11'.repeat(32), index: Number(outpoint?.split(':')[1] ?? 0), witnessUtxo: { script: own.script, amount: view?.amount ?? BTC_FUNDS } })
       }
       for (const output of world.tamperOutputs(read === null ? [] : viewOutputs(read).map((view) => ({ script: view.script, amount: view.amount })))) tx.addOutput({ script: output.script, amount: output.amount })
-      tx.sign(btcKey)
+      tx.sign(BTC_KEY)
       tx.finalize()
       return tx.extract()
     }
@@ -265,7 +265,7 @@ export interface Spender {
  * and the bytes of the transaction the coin is an output of. `key` signs with another key, `corrupt` spoils the signature after it was made, `amount` tells two apart.
  */
 export function spenderOf (world: BtcWorld, coin: Coin, options: { readonly key?: Uint8Array, readonly corrupt?: boolean, readonly amount?: bigint } = {}): Spender {
-  const key = options.key ?? btcKey
+  const key = options.key ?? BTC_KEY
   const script = p2wpkh(secp256k1.getPublicKey(key, true)).script
   const tx = new Transaction()
   tx.addInput({ txid: coin.txid, index: coin.index, witnessUtxo: { script, amount: BigInt(coin.sats) } })

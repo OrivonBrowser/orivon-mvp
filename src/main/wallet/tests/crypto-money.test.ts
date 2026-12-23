@@ -53,9 +53,12 @@ describe('a Bitcoin payment built through the client', () => {
     expect(spent).toContain(far.txid)
   })
 
-  it('keeps a refusal in the Crypto\'s words', async () => {
+  it('keeps a refusal in the Crypto\'s words, with why, and takes a reason the standard does not name as none', async () => {
     const built = await bitcoin(world([coin(1_000)])).build(pay(500_000), BTC_FROM, context)
-    expect(built).toEqual({ ok: true, value: { ok: false, words: expect.stringContaining('does not hold enough') as string } })
+    expect(built).toEqual({ ok: true, value: { ok: false, reason: 'fee-short', words: expect.stringContaining('does not hold enough') as string } })
+    const saying = (reason: unknown) => createCryptoMoney({ code: 'BTC_0_1', by: { id: 'x', name: 'X' }, requires: BTC_REQUIRES, call: async () => ({ ok: false, reason }), strike: () => {} })
+    expect(await saying('held').cost([pay(1)], BTC_FROM)).toEqual({ ok: true, value: { ok: false, reason: 'held' } })
+    for (const odd of ['dead', 7, undefined]) expect(await saying(odd).build(pay(1), BTC_FROM, context)).toEqual({ ok: true, value: { ok: false, reason: 'other' } })
   })
 
   it('makes every unspent send of an earlier payment an input again', async () => {
@@ -121,6 +124,17 @@ describe('the money of the Ethereum Crypto', () => {
     expect(await eth.cost([move], ETH_FROM)).toMatchObject({ ok: true, value: { ok: true } })
     expect(await eth.place({ name: 'signTransaction', args: [{ to: ETH_PAYEE }] }, ETH_FROM)).toEqual({ ok: true, value: { key: 'eip155:1', next: 5 } })
     expect(await eth.build(move, ETH_FROM, { place: 5, spent: [], receive: [], key: async () => null })).toMatchObject({ ok: true, value: { ok: true, operation: { name: 'signTransaction' } } })
+  })
+})
+
+describe('an answer of none that names a transaction', () => {
+  it('is taken when it names the payment asked about, and is struck when it names another', async () => {
+    const strikes: string[] = []
+    const named = (by: string) => client('BTC_0_1', async () => ({ state: 'none', proven: false, by }), strikes)
+    expect(await named('a').look('a', '00', null)).toMatchObject({ ok: true, value: { state: 'none', by: 'a' } })
+    expect(strikes).toEqual([])
+    expect(await named('b').look('a', '00', null)).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(1)
   })
 })
 
