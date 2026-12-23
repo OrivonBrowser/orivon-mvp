@@ -44,7 +44,11 @@ async function readPrefix (chunks: AsyncIterable<Uint8Array>, path: string): Pro
   } catch (error) {
     throw failureOf(error, path)
   }
-  return Buffer.concat(parts)
+  // No `Buffer`: this runs in an integration's page as well as in a host.
+  const whole = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
+  let at = 0
+  for (const part of parts) { whole.set(part, at); at += part.length }
+  return whole
 }
 
 function listingOf (page: Uint8Array, segments: readonly string[]): GatheredFile {
