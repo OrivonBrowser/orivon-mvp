@@ -55,7 +55,7 @@ export const FACTS: DiagnosticsFacts = {
     ownServers: { execution: false, consensus: false },
     servers: [{ role: 'execution', place: 2, answered: 3, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }],
     nodeDns: { ipfs: { lastAnswer: 'system', changes: 3, notPublic: 2, wrongCertificate: 1, resting: true }, swarm: null },
-    ipfsNode: { source: 'node', state: 'ready', peers: 12 },
+    ipfsNode: { source: 'node', state: 'ready', peers: 12, path: 'proxy' },
     pageLoads: { opened: 1, failedAtName: 2, failedAtContent: 0, last: { at: 'name', code: 'not-synced', ms: 20_004 } }
   },
   secureDns: { setting: 'quad9Fallback', answering: 'quad9' },

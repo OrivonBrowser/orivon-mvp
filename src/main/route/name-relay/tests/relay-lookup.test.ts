@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { LookupRefusal } from '../proxied-lookup.js'
-import type { LookupAnswer, ProxyEntry } from '../proxied-lookup.js'
+import type { LookupAnswer } from '../proxied-lookup.js'
+import type { ProxyEntry } from '../../../../broker/route/proxy-upstream.js'
 import { RelayRefusal } from '../relay-failures.js'
 import { createRelayLookup } from '../relay-lookup.js'
 

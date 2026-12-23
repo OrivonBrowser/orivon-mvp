@@ -6,9 +6,9 @@ export const ONION_NEEDS_TOR = 'An onion address opens only through a Tor tunnel
 /** The ideographic and fullwidth stops the URL parser reads as a dot. */
 const OTHER_DOTS = /[\u3002\uFF0E\uFF61]/g
 
-/** A name under `.onion` (RFC 7686), in any case and with the root dot, or `onion` itself. */
+/** A name under `.onion` (RFC 7686), in any case and with any number of root dots, or `onion` itself. */
 export function isOnionHost (host: string): boolean {
-  const name = host.toLowerCase().replace(OTHER_DOTS, '.').replace(/\.$/, '')
+  const name = host.toLowerCase().replace(OTHER_DOTS, '.').replace(/\.+$/, '')
   return name === 'onion' || name.endsWith('.onion')
 }
 

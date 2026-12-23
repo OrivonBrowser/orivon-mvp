@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { installRelayCallers, MAX_PINS, PIN_MS, pinnedCredentials, pinnedEndpoint, relayLookup, sharedPinnedEndpoint } from '../pinned-endpoint.js'
 import type { ConnectedReport, PinnedEndpoint, PinnedEndpointOptions } from '../pinned-endpoint.js'
 import type { RefusalWord } from '../relay-failures.js'
-import { closeAll, keep, readBytes, startConnectProxy, startEcho } from './upstream-fixtures.test-helpers.js'
+import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 
 const SITE = 'shop.example'
 const PUBLIC_A = '203.0.113.7'

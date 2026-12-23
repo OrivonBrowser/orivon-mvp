@@ -9,7 +9,7 @@
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { nodePort, renewNodePort } from './loopback-port.js'
-import type { LocalNodeController } from './local-node-controller.js'
+import type { LocalNodeController, NodePath } from './local-node-controller.js'
 import { createLocalNodeController } from './local-node-launch.js'
 import type { NodeDns } from '../diagnostics/eth-names-facts.js'
 import type { LocalNodeManifest } from './local-node-artifact.js'
@@ -35,6 +35,8 @@ export interface LocalNodeSubsystem {
   state: () => LocalNodeState
   /** How the node has looked names up since it started; null when it has not said. */
   dns: () => NodeDns | null
+  /** How the node leaves this computer while it runs. */
+  path: () => NodePath | undefined
   /** The node's process while it runs. */
   processInfo: () => ProcessInfo | undefined
   /** The node's API origin, `http://127.0.0.1:<port>`. */
@@ -76,6 +78,7 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
     ensure: async () => spec.standIn?.() !== undefined ? READY : await created().ensure(),
     state: () => spec.standIn?.() !== undefined ? READY : controller?.state() ?? { state: 'off' },
     dns: () => controller?.dns() ?? null,
+    path: () => controller?.path(),
     processInfo: () => controller?.processInfo(),
     endpoint: () => spec.standIn?.()?.endpoint ?? `http://127.0.0.1:${String(nodePort(spec.kind.name))}`,
     reconsider: () => { controller?.reconsider() },

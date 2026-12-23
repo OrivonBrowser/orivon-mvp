@@ -23,7 +23,8 @@ describe('noticeOf', () => {
     expect(noticeOf('ipfs', { state: () => ({ state: 'ready', peers: 3 }) })).toEqual({ type: 'node', node: 'ipfs', state: 'ready' })
   })
 
-  it('carries the reason of a node that is off or has failed, and only then', () => {
+  it('carries the reason of a node that is off, has failed or gets no further, and only then', () => {
+    expect(noticeOf('swarm', { state: () => ({ state: 'starting', peers: 0, reason: 'no peer answered' }) })).toEqual({ type: 'node', node: 'swarm', state: 'starting', reason: 'no peer answered' })
     expect(noticeOf('swarm', { state: () => ({ state: 'off', reason: 'switched off' }) })).toEqual({ type: 'node', node: 'swarm', state: 'off', reason: 'switched off' })
     expect(noticeOf('swarm', { state: () => ({ state: 'failed', reason: 'port taken' }) })).toEqual({ type: 'node', node: 'swarm', state: 'failed', reason: 'port taken' })
     expect(noticeOf('swarm', { state: () => ({ state: 'off' }) })).toEqual({ type: 'node', node: 'swarm', state: 'off' })

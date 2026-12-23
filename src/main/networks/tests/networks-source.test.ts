@@ -149,6 +149,20 @@ describe('moving a card\'s switch', () => {
     expect(card()?.disabled).toBe(false)
   })
 
+  it('tells a node\'s card that the system\'s proxy carries it, once the system is known to have one', () => {
+    const r = rig()
+    r.ipfsState = { state: 'ready', peers: 0 }
+    let proxy = false
+    let path: 'direct' | 'proxy' = 'proxy'
+    const source = createNetworksSource({ ...r.env, ipfs: { ...r.env.ipfs, path: () => path }, systemProxy: () => proxy })
+    // A node asks about each connection, too, while the system has not said whether it has a proxy.
+    expect(source.view().cards[1]?.note).toBeUndefined()
+    proxy = true
+    expect(source.view().cards[1]?.note).toBe('Connected through your system\'s proxy, as your pages are.')
+    path = 'direct'
+    expect(source.view().cards[1]?.note).toBeUndefined()
+  })
+
   it('tells the nodes\' cards which tunnel carries them while the whole browser and the nodes are on it, and redraws when that setting moves', () => {
     const r = rig()
     r.ipfsState = { state: 'ready', peers: 0 }

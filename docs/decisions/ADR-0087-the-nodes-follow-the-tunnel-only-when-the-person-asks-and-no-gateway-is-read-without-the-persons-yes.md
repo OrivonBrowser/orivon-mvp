@@ -1,6 +1,6 @@
 # ADR-0087: The local nodes follow the tunnel only when the person asks, and no public gateway is read without the person's yes
 
-- **Status:** accepted.
+- **Status:** accepted; amended by [`ADR-0126`](ADR-0126-the-local-nodes-connect-the-way-the-systems-proxy-settings-say-and-ask-about-each-connection.md): a proxy the system sets carries the node, and no longer keeps it from starting.
 - **Date:** 2026-10-15
 - **Type:** architecture / security
 - **Decided by:** owner (the setting, off by default, worded "Use tunnel to run network nodes (such as IPFS and Swarm)"; that Orivon never falls back to public IPFS gateways without the person's awareness and consent; that the Ethereum light client follows the same setting; that the yes to gateways is for one load and nothing is remembered); AI recommendation accepted by default for the shape and the conservative handling of a website in the tunnel profile

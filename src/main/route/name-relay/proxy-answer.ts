@@ -2,7 +2,7 @@
 // proxies it may use, in order, a first `DIRECT`, or a reason to refuse. Pure: no `electron`.
 
 import { isIP } from 'node:net'
-import type { ProxyEntry } from './proxied-lookup.js'
+import type { ProxyEntry } from '../../../broker/route/proxy-upstream.js'
 
 export type ProxyAnswer =
   /** The system sends this connection outside any proxy. */
@@ -82,6 +82,18 @@ export function parseProxyAnswer (answer: string): ProxyAnswer {
 export function stricterAnswer (first: ProxyAnswer, second: ProxyAnswer): ProxyAnswer {
   if (second.kind === 'proxies') return first.kind === 'proxies' ? first : second
   return first.kind === 'direct' ? second : first
+}
+
+/** The system's answer for one connection, asked of each URL it may be for until one names a proxy. Rejects when a question gets no answer. */
+export async function answerForConnection (urls: readonly string[], ask: (url: string) => Promise<string>): Promise<ProxyAnswer> {
+  let answer: ProxyAnswer | undefined
+  for (const url of urls) {
+    // A proxy is taken whenever one URL names it, so the others are asked only while none has.
+    if (answer?.kind === 'proxies') break
+    const next = parseProxyAnswer(await ask(url))
+    answer = answer === undefined ? next : stricterAnswer(answer, next)
+  }
+  return answer ?? { kind: 'junk' }
 }
 
 const TOR_PORTS: ReadonlySet<number> = new Set([9050, 9150])

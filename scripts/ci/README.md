@@ -216,7 +216,8 @@ A `proxy-` row (`eth-canary-proxy.mjs`) sets a proxy as the system's own, in GNO
 row's (or in `http_proxy` and `https_proxy`), and runs it outside the namespace (`eth-canary-proxy-server.mjs`: HTTP
 with CONNECT, SOCKS5, and a proxy script). Every other connection out is recorded in `direct.json`, and refused unless
 the row is `-open`; `proxy.jsonl` is each host and port the proxy was asked for. A row fails, known or not, if the proxy
-was asked for a `.eth` name (security-model T90); on the open network it also fails if anything went round the proxy.
+was asked for a `.eth` name (security-model T90); on the open network it also fails if anything went round the proxy, but for the question secure DNS asks
+Quad9 as the browser starts, which its note names.
 
 An `only-web-ports` row (`eth-canary-ports.mjs`) lets out DNS and TCP 80 and 443 alone, as a hotel or office
 firewall does: everything else is dropped, UDP to 443 too, and in the `-reject` row TCP is answered with a reset.

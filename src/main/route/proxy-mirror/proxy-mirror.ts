@@ -70,6 +70,8 @@ export interface MirrorPass {
   readonly status: MirrorStatus
   /** Chromium's own answer for each of `BASE_CANARIES`, in their order, as the pass asked it; `unanswered` for a question that got none. */
   readonly answers: readonly string[]
+  /** Moves when a read found other settings, or another text of the script they name. A failed read moves nothing. */
+  readonly revision: number
 }
 
 export interface ProxyMirror {
@@ -102,6 +104,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** What the last pass looked at, so a pass that sees the same does nothing. */
   let lastInputs = ''
   let lastAnswers = ''
+  let revision = 0
+  let revised = ''
   /** Moves when a read comes in: an answer of Chromium's taken before it says nothing of the settings it found. */
   let readGeneration = 0
   /** Chromium's last answer for the ordinary addresses, whether every one was DIRECT, and under which read. */
@@ -316,6 +320,10 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       built = undefined
     }
     const inputs = JSON.stringify([settings, scriptVersion])
+    if (settings.kind !== 'unreadable' && inputs !== revised) {
+      revised = inputs
+      revision += 1
+    }
     const settled = status.reason !== 'starting' && status.reason !== 'unreadable' && status.reason !== 'disagrees'
     if (settled && inputs === lastInputs && answers === lastAnswers) {
       await retryApply()
@@ -348,7 +356,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
 
   /** Tells the listeners what a pass saw. `sample` joins the answers with a newline, which no answer holds. */
   function announce (answers: string): void {
-    const seen: MirrorPass = { status: published(), answers: answers.split('\n') }
+    const seen: MirrorPass = { status: published(), answers: answers.split('\n'), revision }
     for (const listener of listeners) {
       try {
         listener(seen)
