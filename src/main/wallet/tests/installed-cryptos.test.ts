@@ -71,7 +71,8 @@ describe('the installed Cryptos the wallet reads', () => {
   })
 
   describe('who spells a key for the wallet\'s own views', () => {
-    const active = (): readonly IntegrationEntry[] => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+    // With no other Crypto of the coin to hand it back to, as in the build.
+    const active = (): readonly IntegrationEntry[] => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1').filter((row) => !row.builtIn || row.type !== 'crypto')
 
     it('is the active installed Crypto, asked on the wallet\'s own behalf', async () => {
       const { cryptos, calls } = cryptosOf(active)
