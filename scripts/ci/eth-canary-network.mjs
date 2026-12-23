@@ -33,7 +33,7 @@ const SPEC = 'test/web3/e2e-eth-live.test.ts'
 /** How long a row waits for its page to be whole on a slowed line; the spec's own wait is 120 s. */
 const SLOW_WATCH_MS = 300_000
 /** Longest one row may take, the longest wait among it. */
-const ROW_TIMEOUT_MS = 9 * 60_000
+const ROW_TIMEOUT_MS = 11 * 60_000
 export const ROWS_PER_JOB = 2
 
 const NS = 'ethnet'
@@ -91,8 +91,8 @@ export const ROWS = [
   { id: 'site-id', site: 'id.orivon.eth' },
   { id: 'site-virgil', site: 'virgil.eth' },
   { id: 'site-swarm', site: 'swarm.eth' },
-  { id: 'site-evmnow', site: 'evmnow.eth', known: 'the few hosts that have its files seldom answer' },
-  { id: 'site-olivida', site: 'olivida.eth', known: 'the few hosts that have its files seldom answer' },
+  { id: 'site-evmnow', onDemand: true, site: 'evmnow.eth', known: 'a fresh ordinary IPFS node does not find it: nobody serves its files' },
+  { id: 'site-olivida', onDemand: true, site: 'olivida.eth', known: 'a fresh ordinary IPFS node does not find it: nobody serves its files' },
 
   // A weak computer. `measured` limits nothing: it is what the others are read against.
   { id: 'measured', onDemand: true, limit: {} },

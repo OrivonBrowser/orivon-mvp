@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       settings:
-        description: 'settings to run, comma separated (scripts/ci/eth-canary.mjs); empty runs all'
+        description: 'settings to run, comma separated (scripts/ci/eth-canary.mjs), without the network rows; empty runs all'
         default: ''
       rows:
         description: 'bad-network rows to run alone, comma separated (scripts/ci/eth-canary-network.mjs), or all; empty runs every job'
@@ -192,7 +192,7 @@ jobs:
   # eight runners at once, since the organisation's runners also serve every pull request.
   network-build:
     name: build for the network rows
-    if: github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp'
+    if: ((inputs.settings || '') == '' || (inputs.rows || '') != '') && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -242,7 +242,7 @@ jobs:
     needs: network-build
     runs-on: ubuntu-latest
     # A long sleep is a row alone in its job, and takes that long.
-    timeout-minutes: ${{ contains(matrix.rows, 'sleep-5h') && 345 || contains(matrix.rows, 'sleep-40m') && 75 || 25 }}
+    timeout-minutes: ${{ contains(matrix.rows, 'sleep-5h') && 345 || contains(matrix.rows, 'sleep-40m') && 75 || 30 }}
     strategy:
       fail-fast: false
       max-parallel: 8

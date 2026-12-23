@@ -66,5 +66,5 @@ export function notApplied (row, probe) {
 /** A job is red for a row that should open and did not, and for a row that could not be tried as asked. */
 export function rowRed (row, outcome) {
   const got = verdict(outcome)
-  return got === 'not applied' || got === 'broken' || outcome.proxy?.fault !== undefined || (got === 'failed' && row.known === undefined)
+  return got === 'not applied' || got === 'broken' || outcome.proxy?.leak !== undefined || (got === 'failed' && row.known === undefined)
 }

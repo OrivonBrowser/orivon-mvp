@@ -11,7 +11,7 @@ export const nameOf = ({ id, run }) => run === undefined || run === 1 ? id : `${
 export function verdict (outcome) {
   if (outcome.notApplied !== undefined) return 'not applied'
   if (outcome.error !== undefined || outcome.attempt === undefined || (outcome.clockOffByMs !== undefined && !clockHeld(outcome.clockOffByMs))) return 'broken'
-  return outcome.attempt.ok && outcome.proxy?.fault === undefined ? 'opened' : 'failed'
+  return outcome.attempt.ok && outcome.proxy?.leak === undefined && outcome.proxy?.round === undefined ? 'opened' : 'failed'
 }
 
 const cell = (text) => String(text).replaceAll('|', '\\|').replace(/\s+/g, ' ')
@@ -45,7 +45,8 @@ export function table (entries) {
       outcome.notApplied, outcome.error,
       outcome.clockOffByMs === undefined || clockHeld(outcome.clockOffByMs) ? undefined : 'the clock did not stay as set',
       known === undefined ? undefined : got === 'opened' ? `known to fail, and it opened this time: the mark stays until it opens repeatedly (${known})` : `known: ${known}`,
-      outcome.proxy?.fault,
+      outcome.proxy?.leak,
+      outcome.proxy?.round,
       outcome.proxy?.note,
       outcome.slept,
       outcome.blocks,

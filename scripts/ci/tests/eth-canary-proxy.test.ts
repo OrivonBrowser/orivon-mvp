@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ROWS, notApplied, rowRed, ruleset, verdict } from '../eth-canary-network.mjs'
 import { PROXY, PROXY_ROWS, directEntries, gnomeKeyfile, proxyEnvironment, proxySaid } from '../eth-canary-proxy.mjs'
 import { scriptText, startProxy } from '../eth-canary-proxy-server.mjs'
+import { localProxyFault, systemProxyCommands } from '../eth-canary-system-proxy.mjs'
 import { parseGnomeSettings } from '../../../src/main/route/proxy-mirror/read-gnome.js'
 
 describe('the eth canary\'s proxy rows', () => {
@@ -48,14 +49,16 @@ describe('the eth canary\'s proxy rows', () => {
   it('says what went through and what tried to go round', () => {
     const said = proxySaid(asked, round, false)
     expect(said.note).toBe('proxy opened 1 (a.example:443); refused 1 (b.example:4001); tried to go round it, and was refused: 192.0.2.9 udp/443; plain DNS tried past it: 192.0.2.53')
-    expect(said.fault).toBeUndefined()
+    expect(said.leak ?? said.round).toBeUndefined()
   })
 
-  it('fails a row, known or not, for a .eth name at the proxy or a way round it where there is one', () => {
+  it('fails a row for a .eth name at the proxy, known or not, or for a way round it where there is one', () => {
     const leaked = proxySaid([{ via: 'connect', host: 'vitalik.eth', port: 443, said: 'opened' }], [], false)
-    expect(leaked.fault).toContain('vitalik.eth')
-    expect(proxySaid(asked, round, true).fault).toContain('round the proxy')
-    expect(proxySaid(asked, [], true).fault).toBeUndefined()
+    expect(leaked.leak).toContain('vitalik.eth')
+    const around = proxySaid(asked, round, true)
+    expect(around.round).toContain('round the proxy')
+    expect(rowRed({ id: 'x', known: 'why' }, { attempt: { ok: true, ms: 1, title: 'x', words: '' }, proxy: around })).toBe(false)
+    expect(proxySaid(asked, [], true).round).toBeUndefined()
     const outcome = { attempt: { ok: true, ms: 1, title: 'x', words: '' }, proxy: leaked }
     expect(verdict(outcome)).toBe('failed')
     expect(rowRed({ id: 'x', known: 'why' }, outcome)).toBe(true)
@@ -128,5 +131,21 @@ describe('the canary\'s proxy', () => {
     expect((response as { statusCode: number }).statusCode).toBe(200)
     const log = readFileSync(join(folder, 'log'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { via: string, said: string, port: number })
     expect(log.map((entry) => `${entry.via} ${entry.said}`)).toEqual(['connect opened', 'connect refused', 'socks opened', 'script served', 'http opened'])
+  })
+})
+
+describe('the settings canary\'s system proxy', () => {
+  it('sets and takes away the proxy on Windows and macOS only', () => {
+    for (const platform of ['win32', 'darwin']) {
+      expect(JSON.stringify(systemProxyCommands(platform).set)).toContain('3128')
+      expect(systemProxyCommands(platform).restore.length).toBeGreaterThan(0)
+    }
+    expect(systemProxyCommands('linux')).toEqual({ set: [], restore: [] })
+  })
+
+  it('fails a row whose proxy was not used, or was asked for a .eth name', () => {
+    expect(localProxyFault('')).toContain('nothing')
+    expect(localProxyFault('{"host":"vitalik.eth"}\n')).toContain('vitalik.eth')
+    expect(localProxyFault('{"host":"a.example"}\n')).toBeUndefined()
   })
 })

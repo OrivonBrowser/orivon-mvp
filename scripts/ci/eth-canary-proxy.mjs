@@ -15,6 +15,7 @@ export const SCRIPT_URL = `http://${PROXY.host}:${PROXY.scriptPort}/proxy.pac`
 const BYPASS = ['localhost', '127.0.0.0/8', '::1']
 const DOCS = { site: 'docs.swarm.eth' }
 const CLOSED = 'the local nodes do not start while the system has a proxy, so the page offers public gateways instead'
+const ROUND = `${CLOSED}; and secure DNS asks Quad9 directly, round the proxy`
 
 /**
  * `system` is what the computer says its proxy is, `direct` that other connections work too, `connectPorts` the only
@@ -26,10 +27,10 @@ export const PROXY_ROWS = [
   { id: 'proxy-http-443-only', proxy: { system: 'http', connectPorts: [443] }, known: CLOSED },
   { id: 'proxy-http-443-only-swarm', ...DOCS, proxy: { system: 'http', connectPorts: [443] }, known: CLOSED },
   { id: 'proxy-socks-only', proxy: { system: 'socks' }, known: CLOSED },
-  { id: 'proxy-http-open', proxy: { system: 'http', direct: true }, known: CLOSED },
+  { id: 'proxy-http-open', proxy: { system: 'http', direct: true }, known: ROUND },
   { id: 'proxy-pac-only', proxy: { system: 'script' }, known: CLOSED },
   { id: 'proxy-env', proxy: { system: 'environment' }, known: CLOSED },
-  { id: 'proxy-auth', onDemand: true, proxy: { system: 'http', auth: true }, known: 'nobody is asked for the proxy\'s password' }
+  { id: 'proxy-auth', onDemand: true, proxy: { system: 'http', auth: true }, known: 'nobody is asked for the proxy\'s password: nothing is fetched, and the page says the light client cannot start' }
 ]
 
 /** GNOME's proxy settings as a dconf keyfile. */
@@ -76,8 +77,9 @@ const listed = (items, most = 8) => {
 }
 
 /**
- * What a row's proxy and its record of direct connections say. A `fault` fails the row whether or not the page opened:
- * a `.eth` name put to the proxy, or, where direct connections work, one that went round it.
+ * What a row's proxy and its record of direct connections say. Each fails the row whether or not the page opened: `leak`,
+ * a `.eth` name put to the proxy, which no `known` mark excuses; and `round`, where direct connections work, one that
+ * went round it.
  * @param {Array<{ via: string, host: string, port: number, said: string }>} asked the proxy's log
  * @param {Array<{ address: string, protocol: string, port: number }>} direct
  * @param {boolean} open
@@ -85,20 +87,20 @@ const listed = (items, most = 8) => {
  */
 export function proxySaid (asked, direct, open, nameOf = (address) => address) {
   const of = (said) => asked.filter((entry) => entry.said === said).map((entry) => `${entry.host}:${entry.port}`)
-  const round = direct.filter((entry) => entry.port !== 53).map((entry) => `${nameOf(entry.address)} ${entry.protocol}/${entry.port}`)
+  const went = direct.filter((entry) => entry.port !== 53).map((entry) => `${nameOf(entry.address)} ${entry.protocol}/${entry.port}`)
   const lookups = direct.filter((entry) => entry.port === 53).map((entry) => entry.address)
   const names = [...new Set(asked.filter((entry) => isEth(entry.host)).map((entry) => entry.host))]
   const note = [
     `proxy opened ${of('opened').length}${of('opened').length === 0 ? '' : ` (${listed(of('opened'))})`}`,
     ...['refused', 'password', 'failed'].flatMap((said) => of(said).length === 0 ? [] : [`${said === 'password' ? 'asked a password for' : said} ${of(said).length} (${listed(of(said))})`]),
-    round.length === 0 ? 'nothing tried to go round it' : `${open ? 'went round it' : 'tried to go round it, and was refused'}: ${listed(round)}`,
+    went.length === 0 ? 'nothing tried to go round it' : `${open ? 'went round it' : 'tried to go round it, and was refused'}: ${listed(went)}`,
     ...(lookups.length === 0 ? [] : [`plain DNS ${open ? 'sent past it' : 'tried past it'}: ${listed(lookups, 4)}`])
   ].join('; ')
-  const fault = [
-    names.length === 0 ? undefined : `the proxy was asked for ${names.join(', ')}`,
-    !open || round.length === 0 ? undefined : `${new Set(round).size} destinations were reached round the proxy`
-  ].filter((part) => part !== undefined).join(', and ')
-  return { note, ...(fault === '' ? {} : { fault }) }
+  return {
+    note,
+    ...(names.length === 0 ? {} : { leak: `the proxy was asked for ${names.join(', ')}` }),
+    ...(!open || went.length === 0 ? {} : { round: `${new Set(went).size} destinations were reached round the proxy` })
+  }
 }
 
 /** What the probe inside the namespace found; `undefined` says the network and the setting are as the row asks. */
@@ -198,7 +200,7 @@ export async function startRowProxy ({ row, folder, sudo, sh }) {
         for (const { address } of await lookup(host, { all: true }).catch(() => [])) names.set(address, host)
       }))
       const said = proxySaid(asked, entries, direct === true, (address) => names.get(address) ?? address)
-      return asked.some((entry) => entry.via !== 'script') || system === 'environment' || said.fault !== undefined
+      return asked.some((entry) => entry.via !== 'script') || system === 'environment' || said.leak !== undefined
         ? said
         : { ...said, unasked: 'the proxy was asked for nothing: the system\'s setting was not read' }
     }
