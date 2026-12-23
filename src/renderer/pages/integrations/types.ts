@@ -466,6 +466,8 @@ export interface DetailGrant {
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean
+  /** It is gone and the person may give it back: the row has an Allow, which asks. */
+  readonly allow?: true
 }
 
 export interface EntryDetail {

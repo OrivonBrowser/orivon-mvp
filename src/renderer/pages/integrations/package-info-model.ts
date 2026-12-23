@@ -85,7 +85,7 @@ export function groupsOf (
   })
 }
 
-/** What one grant of the package reads, over its integrations: Required when any of them cannot do without it, else On, Off, or On for some. */
+/** What one grant of the package reads, over its integrations: Off when one of them needs it and it is gone (the integration's page has the Allow), Required when any of them cannot do without it, else On, Off, or On for some. */
 export type GrantState = 'Required' | 'On' | 'Off' | 'On for some'
 
 export interface GrantLine {
@@ -98,22 +98,23 @@ export interface GrantLine {
 
 /** The grants of the package's integrations as one list, one line for each grant, in the order they first appear. */
 export function grantsOf (details: readonly EntryDetail[]): GrantLine[] {
-  const seen = new Map<string, { first: DetailGrant, required: boolean, on: number, off: number }>()
+  const seen = new Map<string, { first: DetailGrant, required: boolean, gone: boolean, on: number, off: number }>()
   for (const detail of details) {
     for (const grant of detail.grants) {
-      const held = seen.get(grant.id) ?? { first: grant, required: false, on: 0, off: 0 }
+      const held = seen.get(grant.id) ?? { first: grant, required: false, gone: false, on: 0, off: 0 }
       held.required ||= !grant.optional
+      held.gone ||= grant.allow === true
       if (grant.on) held.on += 1
       else held.off += 1
       seen.set(grant.id, held)
     }
   }
-  return [...seen.values()].map(({ first, required, on, off }) => ({
+  return [...seen.values()].map(({ first, required, gone, on, off }) => ({
     id: first.id,
     words: first.words,
     ...(first.detail === undefined ? {} : { detail: first.detail }),
     icon: isGrantIconKind(first.icon) ? first.icon : 'code-network',
-    state: required ? 'Required' : off === 0 ? 'On' : on === 0 ? 'Off' : 'On for some'
+    state: gone ? 'Off' : required ? 'Required' : off === 0 ? 'On' : on === 0 ? 'Off' : 'On for some'
   }))
 }
 

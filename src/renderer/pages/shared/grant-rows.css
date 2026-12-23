@@ -20,7 +20,7 @@
 /* The permission this row grants, at a glance. */
 .grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 .row-message { flex: 1; min-width: 0; }
-.row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
+.row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; white-space: pre-line; }
 .row-note { flex-basis: 100%; color: var(--wwarn); font-size: 11px; }
 .row-note-info { color: var(--wink-dim); }
 /* What stands where the switch would, for a state the person cannot change. */
