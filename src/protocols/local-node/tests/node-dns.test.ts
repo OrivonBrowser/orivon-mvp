@@ -427,12 +427,26 @@ describe('while DNS-over-HTTPS says nothing', () => {
     expect(RETRY_HEAD_START_MS).toBeLessThan(HEAD_START_MS)
   })
 
+  it('its answer is used the moment it comes, while the system resolver\'s is still being checked', async () => {
+    const lookup = createNodeLookup({
+      endpoints: [CLOUDFLARE],
+      fetch: async (url) => {
+        await new Promise((resolve) => setTimeout(resolve, 80))
+        return dnsJson('svc.example', new URL(url).searchParams.get('type') as 'A' | 'AAAA', { 'svc.example': { A: [['104.18.1.1', 60]] } })
+      },
+      system: async () => [{ address: '104.18.2.2', family: 'IPv4' }],
+      certifies: async () => await new Promise(() => {}),
+      headStartMs: 20
+    })
+    expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
+  })
+
   it('a wrong answer of the system resolver waits for the query under way', async () => {
     const { lookup } = quiet(200, '85.38.30.19', false)
     expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
   })
 
-  it('a second name the system resolver answers wrongly is given up on at once, and tried again later', async () => {
+  it('a second name the system resolver answers wrongly is given up on at once, and DNS-over-HTTPS is tried beside it later', async () => {
     let asked = 0
     const clock = { now: 1_000_000 }
     const lookup = createNodeLookup({ endpoints: [CLOUDFLARE], fetch: async () => { asked += 1; throw new Error('timed out') }, system: async () => [{ address: '127.0.0.1', family: 'IPv4' }], now: () => clock.now })

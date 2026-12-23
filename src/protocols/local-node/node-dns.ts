@@ -37,7 +37,7 @@ export const PATIENT_QUERY_TIMEOUT_MS = 10_000
 export const HEAD_START_MS = 2_500
 /** The same while DoH's last try failed: enough for an endpoint that is back, and little for one that is not. */
 export const RETRY_HEAD_START_MS = 500
-/** After a patient try failed as well, how long a name the system resolver answers wrongly is given up on at once. */
+/** After a patient try failed as well, a name the system resolver answers wrongly is given up on at once, and DoH is tried beside that this often. */
 export const GIVEN_UP_MS = 30_000
 
 export interface NodeLookupOptions {
@@ -63,6 +63,9 @@ interface Cached {
   readonly until: number
 }
 
+/** What the system resolver said: addresses that can be used, a filter's answer and what shows it, or its error. */
+type SystemSaid = { readonly answers?: readonly LookupAddress[], readonly wrong?: 'certificate' | 'address', readonly error?: unknown }
+
 /** What `asked` came to within `ms`. It is never left to reject unheard. */
 async function within<T extends object> (asked: Promise<T>, ms: number): Promise<T | 'failed' | 'waiting'> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -86,7 +89,10 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
   let pausedUntil = 0
   let failures = 0
   let trying = false
+  /** When a name the system resolver answers wrongly may try DoH again, since a patient try failed; 0 while none has. */
   let givenUpUntil = 0
+  /** Names whose DoH query has had its head start and is still silent. */
+  let unheard = 0
   const verdicts = new Map<string, { readonly right: boolean, readonly until: number }>()
   const log = options.log ?? (() => {})
   let lastAnswer: NodeDnsReading['lastAnswer'] = null
@@ -142,40 +148,41 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     return !right
   }
 
-  /** The system resolver's answer, or, when it is a filter's, what DoH says: on the try under way (`asked`), or on a second, more patient one. */
-  async function fromSystem (hostname: string, system: NonNullable<NodeLookupOptions['system']>, asked?: Promise<readonly LookupAddress[]>): Promise<readonly LookupAddress[]> {
-    let answers: readonly LookupAddress[]
+  /** What the system resolver says of a name, and whether it can be used. Never rejects. */
+  async function askSystem (hostname: string, system: NonNullable<NodeLookupOptions['system']>): Promise<SystemSaid> {
     try {
-      answers = await system(hostname)
+      const answers = await system(hostname)
+      const [first] = answers
+      // A name with no dot is this computer's or this network's own.
+      if (first === undefined || !hostname.includes('.')) return { answers }
+      const open = answers.every(({ address }) => { const canonical = canonicalAddress(address); return canonical !== null && isPublicUnicast(canonical) })
+      return open && !await misnamed(first.address, hostname) ? { answers } : { wrong: open ? 'certificate' : 'address' }
     } catch (error) {
-      if (asked === undefined) throw error
-      return await asked
+      return { error }
     }
-    const [first] = answers
-    if (first === undefined && asked !== undefined) return await asked.catch(() => answers)
-    // A name with no dot is this computer's or this network's own.
-    if (first === undefined || !hostname.includes('.')) {
-      if (first !== undefined) answeredBy('system')
-      return answers
-    }
-    const open = answers.every(({ address }) => { const canonical = canonicalAddress(address); return canonical !== null && isPublicUnicast(canonical) })
-    if (open && !await misnamed(first.address, hostname)) {
-      answeredBy('system')
-      return answers
-    }
-    if (open) wrongCertificate += 1
+  }
+
+  /** DoH's word on a name the system resolver answers wrongly: on the try under way, and on a second, more patient one. Once that has failed too, no name waits for it until DoH has answered something. */
+  async function askAgain (hostname: string, wrong: 'certificate' | 'address', asked?: Promise<readonly LookupAddress[]>): Promise<readonly LookupAddress[]> {
+    if (wrong === 'certificate') wrongCertificate += 1
     else notPublic += 1
     report()
-    log(`this computer's DNS answers ${hostname} with ${open ? "another name's server" : 'an address that is not public'}, so it is asked over DNS-over-HTTPS again`)
+    log(`this computer's DNS answers ${hostname} with ${wrong === 'certificate' ? "another name's server" : 'an address that is not public'}, so it is asked over DNS-over-HTTPS again`)
+    const patient = async (): Promise<readonly LookupAddress[]> => await ask(hostname, PATIENT_QUERY_TIMEOUT_MS)
     try {
-      if (asked === undefined && now() < givenUpUntil) throw new Error('none has answered for a while')
-      const patient = ask(hostname, PATIENT_QUERY_TIMEOUT_MS)
-      return await (asked === undefined ? patient : Promise.any([asked, patient]))
+      if (asked === undefined && givenUpUntil > 0) {
+        if (now() >= givenUpUntil) {
+          givenUpUntil = now() + GIVEN_UP_MS
+          patient().catch(() => {})
+        }
+        throw new Error('none has answered for a while')
+      }
+      return await Promise.any([patient(), ...(asked === undefined ? [] : [asked])])
     } catch (error) {
-      const why: unknown = error instanceof AggregateError ? error.errors.at(-1) : error
-      if (now() >= givenUpUntil && !(why instanceof DnsStatusFailure)) givenUpUntil = now() + GIVEN_UP_MS
+      const why: unknown = error instanceof AggregateError ? error.errors[0] : error
+      if (givenUpUntil === 0 && !(why instanceof DnsStatusFailure)) givenUpUntil = now() + GIVEN_UP_MS
       log(`and DNS-over-HTTPS gave no answer for ${hostname}: ${why instanceof Error ? why.message : String(why)}`)
-      throw open ? fail('unreachable', `could not resolve ${hostname}`) : fail('denied', 'the node reaches public addresses only')
+      throw wrong === 'certificate' ? fail('unreachable', `could not resolve ${hostname}`) : fail('denied', 'the node reaches public addresses only')
     }
   }
 
@@ -201,12 +208,30 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     if (system === undefined) return await ask(hostname)
     // After a failure one name at a time tries DoH again, so the others do not wait with it.
     const retrying = failures > 0
-    if (now() < pausedUntil || (retrying && trying)) return await fromSystem(hostname, system)
-    if (retrying) trying = true
-    const asked = secure(hostname).finally(() => { if (retrying) trying = false })
-    const started = await within(asked, options.headStartMs ?? (retrying ? RETRY_HEAD_START_MS : HEAD_START_MS))
-    if (started !== 'failed' && started !== 'waiting') return started
-    return await fromSystem(hostname, system, started === 'waiting' ? asked : undefined)
+    let asked: Promise<readonly LookupAddress[]> | undefined
+    if (now() >= pausedUntil && !(retrying && trying)) {
+      if (retrying) trying = true
+      asked = secure(hostname).finally(() => { if (retrying) trying = false })
+      const started = await within(asked, options.headStartMs ?? (retrying || unheard > 0 ? RETRY_HEAD_START_MS : HEAD_START_MS))
+      if (started !== 'failed' && started !== 'waiting') return started
+      if (started === 'failed') asked = undefined
+    }
+    const said = askSystem(hostname, system)
+    if (asked !== undefined) {
+      unheard += 1
+      const heard = asked.finally(() => { unheard -= 1 }).then((secured) => ({ secured }), () => undefined)
+      // Whichever is first, but for an answer of the system resolver that does not stand.
+      const first = await Promise.race([heard, said])
+      if (first !== undefined && 'secured' in first) return first.secured
+    }
+    const { answers, wrong, error } = await said
+    if (wrong !== undefined) return await askAgain(hostname, wrong, asked)
+    if (answers === undefined || answers.length === 0) {
+      const secured = await asked?.catch(() => undefined)
+      if (secured !== undefined) return secured
+      if (answers === undefined) throw error
+    } else answeredBy('system')
+    return answers
   }
 
   return async (hostname) => {
