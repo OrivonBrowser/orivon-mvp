@@ -21,7 +21,7 @@ held against it, and a server that offers no TLS there is left alone), `node-dns
 each endpoint, paused or not, beside a query still under way, and gives no address when that fails too. After that a name answered
 wrongly is given up on at once, and DoH tried beside it every 30 s, until it has answered something. A name with no dot is left as the
 system resolver gave it. This adds one TLS handshake per name, only while DoH does not answer. A tunnelled node has no
-system resolver and none of this.
+system resolver and none of this. An address that says nothing on that port, as a peer's may, is taken as it is and asked again after a minute: the check would hold every lookup of its name for its whole time. Names that fail in one outage count as one failure of DNS-over-HTTPS, or a node that asks for several at once would rest it for a minute after one lost connection.
 
 **One address is tried for 2.5 s, not Node's 250 ms** (`../slow-connects.ts`, which main, the verifier host and the
 Nym tunnel's host call too). The DNS-over-HTTPS queries use the process's `fetch`, whose

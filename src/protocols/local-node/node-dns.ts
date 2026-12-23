@@ -30,6 +30,8 @@ export const DOH_PAUSE_MS = 60_000
 export const DOH_PAUSE_STEPS_MS: readonly number[] = [3_000, 10_000, 30_000, DOH_PAUSE_MS]
 /** A name both record types say has no address is remembered this long, so a retry storm does not become a query storm. */
 export const NEGATIVE_TTL_SECONDS = 30
+/** How long an address whose certificate could not be asked for is taken as it is: a peer of the node's says nothing on that port, and the check would hold each lookup of its name for its whole time. */
+export const UNTOLD_TTL_SECONDS = 60
 /** Past the 5 seconds a resolver with a dead first server takes to find the endpoint itself. */
 const QUERY_TIMEOUT_MS = 8_000
 /** How long each endpoint gets when the system resolver's answer was found to be wrong. */
@@ -89,6 +91,8 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
   const inFlight = new Map<string, Promise<readonly LookupAddress[]>>()
   let pausedUntil = 0
   let failures = 0
+  /** When the last rest began. A name asked before it that fails later has met the same outage, and makes the rest no longer. */
+  let restingSince = 0
   let trying = false
   /** When a name the system resolver answers wrongly may try DoH again, since a patient try failed; 0 while none has. */
   let givenUpUntil = 0
@@ -143,10 +147,9 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
     const known = verdicts.get(key)
     if (known !== undefined && known.until > now()) return !known.right
     const right = await options.certifies?.(address, hostname)
-    if (right === undefined) return false
     if (verdicts.size >= MAX_CACHED_NAMES) verdicts.delete(verdicts.keys().next().value as string)
-    verdicts.set(key, { right, until: now() + 1000 * MAX_TTL_SECONDS })
-    return !right
+    verdicts.set(key, { right: right !== false, until: now() + 1000 * (right === undefined ? UNTOLD_TTL_SECONDS : MAX_TTL_SECONDS) })
+    return right === false
   }
 
   /** What the system resolver says of a name, and whether it can be used. Never rejects. */
@@ -189,14 +192,16 @@ export function createNodeLookup (options: NodeLookupOptions): (hostname: string
 
   /** `ask`, resting DoH for every name when no endpoint answered. */
   async function secure (hostname: string): Promise<readonly LookupAddress[]> {
+    const begun = now()
     try {
       return await ask(hostname)
     } catch (error) {
       // A name the providers cannot answer says nothing about the providers: only they failing pauses DoH for every name.
-      if (!(error instanceof DnsStatusFailure)) {
+      if (!(error instanceof DnsStatusFailure) && begun >= restingSince) {
         const pause = DOH_PAUSE_STEPS_MS[Math.min(failures, DOH_PAUSE_STEPS_MS.length - 1)] ?? DOH_PAUSE_MS
         failures += 1
-        pausedUntil = now() + pause
+        restingSince = now()
+        pausedUntil = restingSince + pause
         report()
         log(`DNS-over-HTTPS does not answer, so this computer's DNS answers for ${String(pause / 1000)} s (${error instanceof Error ? error.message : String(error)})`)
       }
