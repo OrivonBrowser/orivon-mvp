@@ -87,9 +87,7 @@ export function matchRedirect (rules: readonly RedirectRule[], path: string): Re
     })
     if (!matches) continue
     if (splat && !values.has('splat')) values.set('splat', asked.slice(segments.length).map(encodeURIComponent).join('/'))
-    const to = fill(rule.to, values)
-    if (to.length > MAX_TARGET) throw new RedirectsError("a rule's 'to' is too long")
-    return { to, status: rule.status }
+    return { to: fill(rule.to, values), status: rule.status }
   }
   return undefined
 }
@@ -100,11 +98,12 @@ function fill (to: string, values: ReadonlyMap<string, string>): string {
   if (names.length === 0) return to
   const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   let length = to.length
-  return to.replace(new RegExp(`:(${escaped.join('|')})`, 'g'), (_whole, name: string) => {
+  return to.replace(new RegExp(`:(${escaped.join('|')})`, 'g'), (placeholder, name: string) => {
     const value = values.get(name) ?? ''
-    // Stops growing here; the caller refuses what is over.
-    length += value.length
-    return length > MAX_TARGET * 2 ? '' : value
+    // Refused as it grows: the whole string is never built first.
+    length += value.length - placeholder.length
+    if (length > MAX_TARGET) throw new RedirectsError("a rule's 'to' is too long")
+    return value
   })
 }
 
