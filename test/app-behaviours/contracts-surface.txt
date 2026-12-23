@@ -24,10 +24,10 @@ import type {
 } from './handles.js'
 import type { OrivonApp } from './app.js'
 import type { OrivonFs } from './fs.js'
-import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
-export type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
@@ -42,9 +42,9 @@ export type BindScope = 'local' | 'network'
 export interface OrivonNet {
   connect(opts: ConnectOptions): Promise<TcpSocket>
   connectSecure(opts: SecureConnectOptions): Promise<SecureTcpSocket>
-  listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
+  listen(opts: { port: number, scope?: BindScope, family?: IpFamily, address?: ListenAddress }): Promise<TcpServer>
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
-  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily, address?: ListenAddress }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
   localAddresses(): Promise<readonly LookupAddress[]>
 }
@@ -178,6 +178,7 @@ export interface TcpSocket extends Handle {
   readonly localPort: number
   setNoDelay(on: boolean): Promise<void>
   setKeepAlive(on: boolean, initialDelayMs?: number): Promise<void>
+  reset?(): Promise<void>
 }
 export interface PeerCertificate {
   readonly subject: Readonly<Record<string, string | readonly string[]>>
@@ -303,6 +304,8 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ListenAddress,
+  OutgoingPort,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope
@@ -601,15 +604,19 @@ export type CapabilityKind =
 == net-options.ts
 import type { BindScope } from './capability-api.js'
 export type IpFamily = 'ipv4' | 'ipv6' | 'both'
+export type ListenAddress = string
+export type OutgoingPort = number
 export interface ConnectOptions {
   readonly host: string
   readonly port: number
   readonly signal?: AbortSignal
+  readonly localPort?: OutgoingPort
 }
 export interface SecureConnectOptions {
   readonly host: string
   readonly port: number
   readonly signal?: AbortSignal
+  readonly localPort?: OutgoingPort
   readonly rejectUnauthorized?: boolean
   readonly ca?: string | readonly string[]
   readonly cert?: string
@@ -623,6 +630,7 @@ export interface SecureListenOptions {
   readonly port: number
   readonly scope?: BindScope
   readonly family?: IpFamily
+  readonly address?: ListenAddress
   readonly cert?: string
   readonly key?: string
   readonly pfx?: Uint8Array

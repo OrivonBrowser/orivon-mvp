@@ -76,6 +76,8 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ListenAddress,
+  OutgoingPort,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope
