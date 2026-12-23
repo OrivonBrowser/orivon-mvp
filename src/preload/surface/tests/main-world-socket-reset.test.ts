@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installOrivon, tick } from './main-world-socket.test-helpers.js'
 
 // test:changed reads src/preload/ src/contracts/
 
