@@ -152,7 +152,8 @@ function requestOf (value: unknown, payloadFits: (payloadType: string) => boolea
 const readsAs = (read: Uint8Array, encrypt: boolean, peer: Uint8Array, payload: Uint8Array): boolean =>
   read.length === 1 + peer.length + payload.length && read[0] === (encrypt ? ENCRYPT : DECRYPT) && peer.every((byte, at) => read[1 + at] === byte) && payload.every((byte, at) => read[1 + peer.length + at] === byte)
 
-function keyAsksOf (value: unknown): KeyAsk[] | undefined {
+/** Keys a call or an answer names: at most `MAX_KEY_ASKS`, each a scheme word and a path, or undefined for any other value. */
+export function keyAsksOf (value: unknown): KeyAsk[] | undefined {
   if (value === undefined) return []
   if (!list(value, MAX_KEY_ASKS)) return undefined
   const asks: KeyAsk[] = []

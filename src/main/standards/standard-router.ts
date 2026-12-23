@@ -257,6 +257,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           outcomes?.()?.answered(provider.id)
           lookup.answered()
           metered?.value(checked.value)
+          context.answered?.({ code: found.moduleCode, provider: provider.id, depth: context.depth, proof: true, proven: mark.proven })
           // The chain's first asker learns which provider this read was answered through, as it learns the proof the provider gave.
           context.readThrough?.(provider.id)
           const proved: ProvedAnswer = { value: checked.value, proven: mark.proven, ...(mark.proven && mark.block !== undefined ? { block: mark.block } : {}) }
@@ -265,6 +266,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         outcomes?.()?.answered(provider.id)
         lookup.answered()
         metered?.value(checked.value)
+        context.answered?.({ code: found.moduleCode, provider: provider.id, depth: context.depth, proof: false, proven: false })
         return checked.value
       }
       if (alone && list.length > 1) noteRefusedCall(found.moduleCode, fn, 'sole-answerer')
