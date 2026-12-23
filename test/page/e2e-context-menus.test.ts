@@ -310,9 +310,8 @@ it('offers the page set on empty space, and Reload loads the page again', async 
     expect(labelsOf(items)).toEqual([
       'Back', 'Forward', 'Reload', '|', 'Save Page As…', 'Print…', 'Take a Screenshot', '|', 'View Page Source', 'Create QR Code for This Page'
     ])
-    const canGoBack = await app.evaluate(({ webContents }, url) =>
-      webContents.getAllWebContents().find((contents) => contents.getURL() === url)?.navigationHistory.canGoBack(), `${origin}/`)
-    expect(items.find((item) => item.label === 'Back')?.enabled).toBe(canGoBack)
+    // The new tab page is behind the site whether the tab's view holds it or the tab does (a view built before the wallet's doors were known is made again).
+    expect(items.find((item) => item.label === 'Back')?.enabled).toBe(true)
     expect(items.find((item) => item.label === 'Forward')?.enabled).toBe(false)
 
     const before = hits
