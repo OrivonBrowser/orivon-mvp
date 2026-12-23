@@ -141,6 +141,16 @@ describe('what the next version of a site would do to what is installed', () => 
     expect(narrowed.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
   })
 
+  it('says what changed in a program the person allowed, and lists its commands again', async () => {
+    const node = (args: readonly string[] | undefined): Integration => ({ type: 'network-node', id: 'ledger', name: 'Model', codes: ['LLM_0_1'], entry: 'account.html', ...(args === undefined ? {} : { capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: args } }] } } }) })
+    const other = await updateOf(node(['--serve']), node(['--listen', 'any']))
+    expect(other.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['native.run'] } })
+    expect(other.items[0]?.facts).toEqual(['Its program tool has changed: the commands it is started with'])
+    expect(other.items[0]?.grants.map((grant) => [grant.id, grant.detail?.split('\n').at(-1)])).toEqual([['capability:native.run', 'tool --listen "any"']])
+    expect((await updateOf(node(undefined), node(['--serve']))).items[0]?.facts).toEqual(['It now runs tool, a program it did not run before'])
+    expect((await updateOf(node(['--serve']), node(['--serve']))).items[0]).toMatchObject({ kind: 'same', facts: [] })
+  })
+
   it('lists the camera grant as new when an update starts declaring the camera, and drops its row when it stops', async () => {
     const widened = await updateOf(account(undefined, [descriptor]), account(undefined, [descriptor], true))
     expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['media.camera'] } })
