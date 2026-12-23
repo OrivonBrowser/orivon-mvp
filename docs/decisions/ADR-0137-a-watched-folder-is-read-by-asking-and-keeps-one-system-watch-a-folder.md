@@ -1,4 +1,4 @@
-# ADR-TBD: a watched folder is read by asking, and on Linux keeps one system watch for each folder
+# ADR-0137: a watched folder is read by asking, and on Linux keeps one system watch for each folder
 
 - **Status:** proposed
 - **Date:** 2026-12-23

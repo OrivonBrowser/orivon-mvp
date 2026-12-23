@@ -1,4 +1,4 @@
-# ADR-TBD: An app marks its own tab, and opens developer tools from a click
+# ADR-0138: An app marks its own tab, and opens developer tools from a click
 
 - **Status:** proposed
 - **Date:** 2026-12-23

@@ -1,4 +1,4 @@
-# ADR-TBD: `orivon.net.resolve` asks only where the person has names asked
+# ADR-0136: `orivon.net.resolve` asks only where the person has names asked
 
 - **Status:** proposed
 - **Date:** 2026-12-23

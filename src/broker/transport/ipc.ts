@@ -13,11 +13,11 @@
 // `Broker` and structurally-typed event/ipcMain/`PortTransport` rather than
 // reaching for `electron` themselves -- see README.md's Design notes for
 // why. Only `brokerIpcSubsystem`, which nothing in ipc.test.ts calls,
-// touches the real `ipcMain`/`MessageChannelMain` value imports below.
+// touches the real `ipcMain` and `net` value imports below.
 
 import { networkInterfaces } from 'node:os'
-import { ipcMain, MessageChannelMain, net } from 'electron'
-import type { MessagePortMain, WebContents } from 'electron'
+import { ipcMain, net } from 'electron'
+import type { WebContents } from 'electron'
 import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { publishBroker } from '../../main/registry.js'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
@@ -37,6 +37,7 @@ import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
+import { realPortPair } from './relay/electron-port-pair.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
 import { admitControlCall, createControlLimiter, runAdmittedCall } from './control-limiter.js'
@@ -60,7 +61,7 @@ import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
-import type { ControlEvent, PortLike, PortPair, PortTransport } from './relay/port-transport.js'
+import type { ControlEvent, PortTransport } from './relay/port-transport.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/index.js'
 
 export { CONTROL_CHANNEL, PORT_CHANNEL }
@@ -357,38 +358,6 @@ export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, lim
   ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
     event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
   })
-}
-
-/** A real `PortPair`, backed by an actual `MessageChannelMain`. The one place this module constructs one. */
-function realPortPair (): PortPair {
-  const { port1, port2 } = new MessageChannelMain()
-  const wrapped: PortLike = {
-    // `transfer` is `readonly unknown[]` at this structural boundary
-    // (./relay/port-transport.ts's own PortPair.port2, `unknown` for the same
-    // reason) but is ALWAYS, in production, an array of this module's own
-    // freshly-minted MessagePortMain values -- the only thing anything in
-    // this file ever puts in one (transport/relay/server.ts's AcceptedMessage.port,
-    // the sole BrokerToRendererMessage member that carries a transferable
-    // -- contracts/ipc.ts's own header rule 1). Cast at this one real-
-    // Electron call site rather than widening MessagePortMain's own
-    // `.postMessage` signature.
-    // PASSING `undefined` AS THE TRANSFER LIST IS NOT THE SAME AS OMITTING
-    // IT. Electron's MessagePortMain binding validates the argument when it
-    // is present at all, so `postMessage(message, undefined)` throws
-    // "transferables must be an array of MessagePorts" -- and that is every
-    // ordinary data message, not just an accept. A plain object PortLike
-    // accepts `undefined` happily, so unit tests cannot see this; the real
-    // e2e caught it as every socket byte pump failing at once.
-    postMessage: (message, transfer) => {
-      if (transfer === undefined) port1.postMessage(message)
-      else port1.postMessage(message, transfer as MessagePortMain[])
-    },
-    onMessage: (listener) => { port1.on('message', (event) => { listener(event.data) }) },
-    onClose: (listener) => { port1.on('close', listener) },
-    close: () => { port1.close() }
-  }
-  port1.start()
-  return { port1: wrapped, port2 }
 }
 
 /**

@@ -51,7 +51,11 @@ export function installOrivon (
       manifest: guarded(async () => await callRevived(bridge.appManifest())),
       grants: guarded(async () => await callRevived(bridge.appGrants())),
       requestGrant: guarded(async (request: CapabilityRequest) => await callRevived(bridge.appRequestGrant(request))),
-      onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)), requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))), isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme))), setProgress: guarded(async (value: number | 'busy' | null) => await callRevived(bridge.appSetProgress(value))), openDevTools: guarded(async () => await callRevived(bridge.appOpenDevTools()))
+      onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)),
+      requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))),
+      isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme))),
+      setProgress: guarded(async (value: number | 'busy' | null) => await callRevived(bridge.appSetProgress(value))),
+      openDevTools: guarded(async () => await callRevived(bridge.appOpenDevTools()))
     }),
     fs: Object.freeze({
       readFile: guarded(async (path: string) => await callRevived(bridge.fsReadFile(path))),
@@ -92,7 +96,8 @@ export function installOrivon (
       udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
       listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
-      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))), resolve: guarded(async (opts: unknown) => await dial(bridge.netResolve, opts, (records) => records)),
+      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
+      resolve: guarded(async (opts: unknown) => await dial(bridge.netResolve, opts, (records) => records)),
       localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))
     })
   }
