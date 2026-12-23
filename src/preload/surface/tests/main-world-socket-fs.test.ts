@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
 import type { MainWorldDirectoryBridge, MainWorldFile, MainWorldFileBridge } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeFileBridgeResult, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeFileBridgeResult, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // orivon.fs.open (A184) -- split out of main-world-socket.test.ts under
 // code-guidelines.md's 800-line test limit, matching main-world-socket-udp.

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
+import { releaseSurfaceBuilders, SURFACE_BUILDERS } from './main-world-install.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netUdpBindBridge } from './net.js'
@@ -94,7 +95,7 @@ interface FsFileDescriptor extends FsHandleDescriptor { readonly name: string }
  * `orivon.fs.open` (A184). No port and no stream crosses here --
  * `readable`/`writable` have no CONTROL_CHANNEL case, so the object below is
  * narrower than `FileHandle` (contracts/handles.ts), and the main world
- * builds both streams from `read`/`write` (main-world-socket.ts's `buildFile`).
+ * builds both streams from `read`/`write` (main-world-files.ts's `buildFile`).
  */
 /**
  * Wraps an already-opened handle's `id` into the closures `fsOpen` and
@@ -261,7 +262,7 @@ async function webSetEmbedScript (source: string): Promise<void> {
 
 /**
  * What every method on `exposeFallback`'s surface does instead of
- * forwarding. `installOrivon`'s `guarded` (main-world-socket.ts) is the only
+ * forwarding. `guarded` (main-world-attribution.ts) is the only
  * place a caller is attributed to the page, so an extension's script can be
  * refused (ADR-0045); `exposeFallback` crosses `contextBridge.
  * exposeInMainWorld` with no such attribution, so a page and a MAIN-world
@@ -273,7 +274,7 @@ async function webSetEmbedScript (source: string): Promise<void> {
 function deniedRejection (): Promise<never> {
   return Promise.reject(toOrivonError('denied', { message: 'orivon: refused -- this surface has no caller-attribution filter' }))
 }
-/** `deniedRejection`'s synchronous twin, for `fs.readFileSync` alone -- matches its own never-a-Promise shape, exactly like `main-world-socket.ts`'s `guarded(fn, true)`. */
+/** `deniedRejection`'s synchronous twin, for `fs.readFileSync` alone -- matches its own never-a-Promise shape, exactly like `main-world-attribution.ts`'s `guarded(fn, true)`. */
 function deniedThrow (): never {
   throw toOrivonError('denied', { message: 'orivon: refused -- this surface has no caller-attribution filter' })
 }
@@ -390,18 +391,22 @@ export function exposeOrivon (): void {
   }
 
   const bridge = buildOrivonBridge()
+  const limits = {
+    readWindowBytes: LIMITS.readWindowBytes,
+    writeWindowBytes: LIMITS.writeWindowBytes,
+    inboundDatagramWindow: LIMITS.inboundDatagramWindow,
+    outboundDatagramWindow: LIMITS.outboundDatagramWindow
+  }
   try {
+    // One synchronous stretch before any page script (./main-world-install.ts). The bridge goes to the last one only.
+    for (const func of SURFACE_BUILDERS) contextBridge.executeInMainWorld({ func, args: [limits] })
     contextBridge.executeInMainWorld({
       func: installOrivon,
-      args: [bridge, {
-        readWindowBytes: LIMITS.readWindowBytes,
-        writeWindowBytes: LIMITS.writeWindowBytes,
-        inboundDatagramWindow: LIMITS.inboundDatagramWindow,
-        outboundDatagramWindow: LIMITS.outboundDatagramWindow
-      }]
+      args: [bridge, limits]
     })
   } catch (error) {
     console.error('[orivon] executeInMainWorld failed; falling back without net', error)
+    try { contextBridge.executeInMainWorld({ func: releaseSurfaceBuilders, args: [] }) } catch { /* the fallback below refuses every call either way */ }
     exposeFallback()
   }
 }

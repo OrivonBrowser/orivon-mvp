@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // orivon.trust.websiteScore's own installOrivon wiring (ADR-0058), a sibling of ./main-world-socket-web.test.ts for
 // the same reason: ./main-world-socket.test.ts has no room.
