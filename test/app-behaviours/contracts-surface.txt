@@ -62,6 +62,7 @@ export interface OrivonFs {
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
   rmdir(path: string): Promise<void>
   utimes(path: string, times: { readonly atimeMs?: number, readonly mtimeMs?: number }): Promise<void>
+  chmod(path: string, mode: number): Promise<void>
   rename(from: string, to: string): Promise<void>
   userSelected(opts: { directory: true }): Promise<DirectoryHandle | null>
   userSelected(opts?: { directory?: false, multiple?: boolean }): Promise<readonly FileHandle[]>
@@ -136,6 +137,7 @@ export interface FileStat {
   isFile: boolean
   isDirectory: boolean
   mtimeMs: number
+  mode?: number
 }
 export interface DirectoryEntry {
   name: string

@@ -388,8 +388,8 @@ export interface FileHandle extends Handle {
  * directory; omitting it on `readdir`/`stat` targets the root itself, and so
  * does '.'.
  *
- * SAME METHOD SET AS `OrivonFs`, MINUS `readFileSync`, `userSelected` AND
- * `utimes` (dates are set on the app's own files only) --
+ * SAME METHOD SET AS `OrivonFs`, MINUS `readFileSync`, `userSelected`, `utimes`
+ * AND `chmod` (dates and modes are set on the app's own files only) --
  * deliberately, not by omission. `readFileSync`'s one narrow exception
  * (`OrivonFs.readFileSync`'s own doc comment) is justified by a ported
  * dependency reading ITS OWN startup config before anything else runs; a

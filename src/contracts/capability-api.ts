@@ -276,6 +276,13 @@ export interface OrivonFs {
    * and the system may move the access date whenever the file is read. `undefined` on a browser without it.
    */
   utimes(path: string, times: { readonly atimeMs?: number, readonly mtimeMs?: number }): Promise<void>
+  /**
+   * Sets the permission bits of a file or folder of the app's own files; `stat` answers them as `mode`. `mode` is up
+   * to 0o777 and leaves the owner able to read and write (and search a folder), so the browser can keep reading and
+   * removing what the app stores; anything else, the special bits included, rejects 'invalid'. The files folder, and a
+   * link that leads outside, reject 'denied'. On Windows nothing changes. `undefined` on a browser without it.
+   */
+  chmod(path: string, mode: number): Promise<void>
   rename(from: string, to: string): Promise<void>
   /**
    * The OS picker -- files, or (`directory: true`) a single folder. The

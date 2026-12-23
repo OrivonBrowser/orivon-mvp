@@ -5,6 +5,12 @@ export interface FileStat {
   isFile: boolean
   isDirectory: boolean
   mtimeMs: number
+  /**
+   * The permission bits (0o777 at most), on the app's own files and folders only: never on anything the user picked,
+   * and `undefined` on a browser without it. Windows has no such bits: it answers 0o666 for a file that can be
+   * written, whatever `chmod` set.
+   */
+  mode?: number
 }
 
 /**

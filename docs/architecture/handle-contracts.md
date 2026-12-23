@@ -493,6 +493,7 @@ interface FileStat {
   isFile: boolean
   isDirectory: boolean
   mtimeMs: number
+  mode?: number          // permission bits, on the app's own files only
 }
 
 interface FileHandle extends Handle {
