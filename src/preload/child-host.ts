@@ -16,6 +16,7 @@ import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/chann
 import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
 import { installOrivon } from './surface/main-world-socket.js'
 import { installStreamBuilders } from './surface/main-world-streams.js'
+import { installUdpSockets } from './surface/main-world-udp.js'
 import { buildOrivonBridge } from './surface/orivon.js'
 import { payRequestBridge } from './surface/pay.js'
 import { createChildHost } from '@orivon/shim/worker/host.js'
@@ -39,15 +40,17 @@ if (typeof (process as unknown as { nextTick?: unknown }).nextTick !== 'function
 
 if (isChildHostDocument()) {
   const target: { orivon?: unknown } = {}
-  installStreamBuilders(target)
-  installCodeStreamBuilder(target)
-  // The host has no click to read; main answers a payment from it `unavailable`, for it is no tab (contracts/pay.ts).
-  installOrivon({ ...buildOrivonBridge(), payRequest: async (request) => await payRequestBridge(request, false) }, {
+  const limits = {
     readWindowBytes: LIMITS.readWindowBytes,
     writeWindowBytes: LIMITS.writeWindowBytes,
     inboundDatagramWindow: LIMITS.inboundDatagramWindow,
     outboundDatagramWindow: LIMITS.outboundDatagramWindow
-  }, target, false)
+  }
+  installUdpSockets(limits, target)
+  installStreamBuilders(target)
+  installCodeStreamBuilder(target)
+  // The host has no click to read; main answers a payment from it `unavailable`, for it is no tab (contracts/pay.ts).
+  installOrivon({ ...buildOrivonBridge(), payRequest: async (request) => await payRequestBridge(request, false) }, limits, target, false)
   // No caller attribution (ADR-0045's filter guards a main-world object): `target` stays in this
   // isolated world, where the host script below is the only caller and has no page frame.
   // installOrivon always sets this, whatever the app's own live grants are:

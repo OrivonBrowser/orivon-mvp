@@ -45,6 +45,20 @@ describe('udp.send for a routed app', () => {
     expect(udpOpened.count).toBe(0)
   })
 
+  it('sends one to this machine where each read of the route gives another object, as a wrapped one does', async () => {
+    let reads = 0
+    const routeFor = () => {
+      // A send that never settles on a route would hold this thread for good, the test's own time limit included.
+      if (++reads > 1_000) throw new Error('the route is read without end')
+      return { ...recordedRoute({ udp: fakeUdp() }).route }
+    }
+    const rawSend = vi.fn(async () => ({ sent: true } as const))
+    const socket = await boundSocket(createBroker(baseDeps({ ...noLocalNetwork(), routeFor, bind: async () => okUdpSocket({ send: rawSend }) })))
+
+    await expect(socket.send(datagramTo('127.0.0.1', 5000))).resolves.toEqual({ sent: true })
+    expect(rawSend).toHaveBeenCalledTimes(1)
+  })
+
   it('sends anything else through the route, by the name the app gave, with no local resolve', async () => {
     const udp = fakeUdp()
     const { route, udpOpened } = recordedRoute({ udp })

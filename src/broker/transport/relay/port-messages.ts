@@ -9,6 +9,9 @@ import type {
   WriteAbortMessage, WriteEndMessage, WriteMessage
 } from '../../../contracts/index.js'
 import { LIMITS } from '../../../contracts/index.js'
+import { HEAD, unpackDatagrams } from '../../../shared/datagram-batch.js'
+import type { BatchedDatagram } from '../../../shared/datagram-batch.js'
+import { MAX_HOST_LENGTH } from '../../policy/canonical-host.js'
 import { isDatagramTtl } from '../../policy/datagram-ttl.js'
 
 function hasStringHandleId (value: object): value is { handleId: string } {
@@ -105,6 +108,27 @@ export function malformedSendDestination (value: unknown, handleId: string): { a
     address: typeof candidate.address === 'string' ? candidate.address : '',
     port: typeof candidate.port === 'number' ? candidate.port : 0
   }
+}
+
+/** The most a batch holds: the longest datagram, alone. The page ends one of several well below it. */
+const MOST_BATCH_BYTES = HEAD + LIMITS.maxDatagramBytes
+
+/**
+ * The datagrams of a `send-many` for `handleId`, each as `isSendMessage` would have it (a port, a length and a TTL cannot
+ * be out of range in the format), or `undefined` for anything else. A batch that is not whole is no message at all, like
+ * any other the preload would not send.
+ *
+ * TWO BOUNDS A `send` HAS NO NEED OF. A datagram that waits, for a name to resolve, keeps the whole batch it came in, so
+ * a batch is held to the size of one datagram, or a window of them would keep 64 times the bytes; `buffer`, because a view
+ * arrives with all it is a view of. And one address may be that of 64 datagrams, each of whose refusals says it again, so
+ * one longer than any host is not taken here; the page sends such a datagram alone.
+ */
+export function parseSendMany (value: unknown, handleId: string): readonly BatchedDatagram[] | undefined {
+  if (typeof value !== 'object' || value === null || (value as { kind?: unknown }).kind !== 'send-many') return undefined
+  const { handleId: named, data } = value as { handleId?: unknown, data?: unknown }
+  if (named !== handleId || !(data instanceof Uint8Array) || data.buffer.byteLength > MOST_BATCH_BYTES) return undefined
+  const datagrams = unpackDatagrams(value)
+  return datagrams?.every(({ address }) => address.length <= MAX_HOST_LENGTH) === true ? datagrams : undefined
 }
 
 /**

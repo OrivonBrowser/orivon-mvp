@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDatagramPort } from '../datagram.js'
 import type { WireDatagram } from '../datagram.js'
 import type { PortLike } from '../socket.js'
+import { packDatagrams } from '../../../shared/datagram-batch.js'
 import { DATAGRAM_CREDIT_COALESCE } from '../../../contracts/ipc.js'
 
 // The isolated-world end of the datagram relay. Driven through a fake port,
@@ -435,5 +436,68 @@ describe('createDatagramPort -- ttl', () => {
 
     expect(port.sent[0]).toMatchObject({ ttl: 5 })
     expect(port.sent[1]).not.toHaveProperty('ttl')
+  })
+})
+
+describe('createDatagramPort -- batches', () => {
+  it('hands a batch on as it came, and its drop total first', () => {
+    const port = fakePort()
+    const dp = createDatagramPort({ handleId: 'h1', port })
+    const seen: unknown[] = []
+    dp.onDropped((inbound) => { seen.push(inbound) })
+    dp.onDatagrams((data, peers) => { seen.push([data, peers]) })
+    const batch = packDatagrams([datagram(), datagram()])
+    port.emit({ kind: 'datagrams', handleId: 'h1', ...batch, dropped: 3 })
+    port.emit({ kind: 'datagrams', handleId: 'another', ...batch, dropped: 9 })
+    expect(seen).toEqual([3, [batch.data, batch.peers]])
+  })
+
+  it('posts a batch as one message and says how much of the window each answer gives back', () => {
+    const port = fakePort()
+    const dp = createDatagramPort({ handleId: 'h1', port })
+    const settled: number[] = []
+    dp.onSettled((count) => { settled.push(count) })
+    const { data, peers } = packDatagrams([datagram(), datagram(), datagram()])
+    dp.sendMany(data, peers, 3)
+    expect(port.sent).toEqual([{ kind: 'send-many', handleId: 'h1', data, peers }])
+    port.emit({ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 2 })
+    port.emit({ kind: 'send-failed', handleId: 'h1', code: 'denied', dropped: 1, address: 'a', port: 1 })
+    expect(settled).toEqual([2, 1])
+  })
+
+  it('goes silent on a batch nobody answers, as on one datagram', async () => {
+    const port = fakePort()
+    const dp = createDatagramPort({ handleId: 'h1', port, silenceTimeoutMs: 5 })
+    const fatal: string[] = []
+    dp.onFatal((code) => { fatal.push(code) })
+    const { data, peers } = packDatagrams([datagram(), datagram()])
+    dp.sendMany(data, peers, 2)
+    await new Promise((resolve) => { setTimeout(resolve, 30) })
+    expect(fatal).toEqual(['timeout'])
+  })
+
+  it('goes silent on the rest of a batch of which one was answered', async () => {
+    const port = fakePort()
+    const dp = createDatagramPort({ handleId: 'h1', port, silenceTimeoutMs: 5 })
+    const fatal: string[] = []
+    dp.onFatal((code) => { fatal.push(code) })
+    const { data, peers } = packDatagrams([datagram(), datagram()])
+    dp.sendMany(data, peers, 2)
+    port.emit({ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 1 })
+    await new Promise((resolve) => { setTimeout(resolve, 30) })
+    expect(fatal).toEqual(['timeout'])
+  })
+
+  it('posts nothing once it is over, and gives the room back, so that no writer waits for ever', async () => {
+    const port = fakePort()
+    const dp = createDatagramPort({ handleId: 'h1', port, windowDatagrams: 8 })
+    const settled: number[] = []
+    dp.onSettled((count) => { settled.push(count) })
+    port.emit({ kind: 'end', handleId: 'h1' })
+    const { data, peers } = packDatagrams([datagram(), datagram()])
+    dp.sendMany(data, peers, 2)
+    await dp.send(datagram())
+    expect(port.sent).toEqual([])
+    expect(settled).toEqual([8, 2, 1])
   })
 })

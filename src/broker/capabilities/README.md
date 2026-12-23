@@ -14,9 +14,8 @@ once and hands the same object to both; it also lists each TLS listener with a r
 `Broker.app.tlsListenersSync` returns for `orivon://report`. Each is recorded with the way to end it, so a loopback listener of Orivon's on a port, when the integration registry next changes
 (`CreateBrokerOptions.heldPortsChanged`), ends other principals' listeners there; a declaration ends none.
 [`declined-consent.ts`](declined-consent.ts) is not an `orivon.*` capability: it is the advisory
-decline-tracking surface (A145) `createBroker` returns directly, split out here for the same
-"no state of its own, only `GrantLedger` and `canonical` taken as constructed dependencies" shape
-as `id.ts`.
+decline-tracking surface (A145) `createBroker` returns directly, split out here as `id.ts` is: no
+state of its own, only `GrantLedger` and `canonical`. UDP sends: [`DESIGN.md`](DESIGN.md).
 
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a
