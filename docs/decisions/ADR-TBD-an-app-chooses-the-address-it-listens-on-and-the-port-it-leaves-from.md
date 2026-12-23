@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-12-23
 - **Type:** architecture
-- **Decided by:** owner
+- **Decided by:** AI recommendation accepted by default
 
 ## Decision
 `listen`, `listenSecure` and `udpBind` take `address`, one literal address the bind's scope already
