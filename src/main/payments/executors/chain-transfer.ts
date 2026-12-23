@@ -130,7 +130,13 @@ export async function advanceTransfer (deps: TransferDeps, state: LegState, sign
   }
   seen ??= await deps.port.look(current, signal)
   // A read that outlasted a Dismiss goes no further: the same bytes are not sent again for a payment the person let go.
-  if (seen === undefined || signal.aborted) return current
+  if (signal.aborted) return current
+  // What cannot be read says nothing of the bytes and ends nothing. Those of a leg with a place are sent again: no other transaction can be mined beside them, whatever became of the first send.
+  if (seen === undefined) {
+    if (tried || unsent || !hasPlace(current) || options.resend === false || options.send === false) return current
+    const again = await deps.port.send(current, signal)
+    return again === 'sent' || again === 'unknown' ? stampSend(deps.graces, current) : current
+  }
   if (isShown(seen)) return shown(deps, options.send === false && hasPlace(current) && current.phase === 'signed' ? { ...current, phase: 'broadcast' } : current, seen)
   if (options.send === false && current.phase === 'signed' && !sendRecorded(current, deps.graces) && !sentLately(current, deps.graces)) {
     return hasPlace(current) ? dropped(deps.places, current, DEPOSIT_LATE_FAILURE) : failed(current, DEPOSIT_LATE_FAILURE)

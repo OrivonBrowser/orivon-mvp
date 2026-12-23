@@ -411,7 +411,7 @@ export function stampSend<T extends LegState> (graces: Graces, state: T): T {
  * or never sent. The grace is over only when the wall clock and the monotonic clock agree that it is (`Graces`), so a clock stepped forward ends none early;
  * one stepped back only makes the wait longer.
  */
-export function sentLately (state: LegState, graces: Graces): boolean {
+export function sentLately (state: Pick<LegState, 'broadcastAt' | 'signedAt' | 'txid'>, graces: Graces): boolean {
   return withinGrace(state.broadcastAt ?? state.signedAt, state.txid, graces)
 }
 

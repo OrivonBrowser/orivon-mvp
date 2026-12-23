@@ -1,6 +1,7 @@
 // A transaction the person let go of its address may still be mined at its nonce, so no payment signed afterwards takes that nonce: every executor picks its nonces through the
 // ledger, whether the chain's count is below it, has reached it, or a step of the same leg is signed before the transaction is mined. The transaction ends as dropped only
 // when the chain has passed its nonce with no receipt for it, not because a server does not know it.
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
@@ -89,15 +90,17 @@ describe('a direct payment after a transaction was let go', () => {
     expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'done' })
   })
 
-  it('is not dropped when the receipt read at the step failed and a second read, made before it would be dropped, shows the transaction', async () => {
+  it('is not dropped at a step that could not read the receipt, which sends its bytes again, and is paid at the next one that can', async () => {
     const { plain, executor, sent, state } = await letGoLeg()
     plain.eth.world.count = 7
     plain.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
     const read = plain.eth.port.receipt
-    let reads = 0
-    plain.eth.port.receipt = async (...asked) => { reads += 1; if (reads === 1) throw new PortError('unavailable'); return await read(...asked) }
+    plain.eth.port.receipt = async () => { throw new PortError('unavailable') }
+    const tried = plain.eth.world.attempts.length
     expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
-    expect(reads).toBe(2)
+    expect(plain.eth.world.attempts.slice(tried).map((raw) => bytesToHex(raw))).toEqual([sent.signedHex])
+    plain.eth.port.receipt = read
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'done' })
   })
 
   it('ends as dropped once the chain\'s count has reached its nonce, the network refuses its bytes again and no server or receipt shows it, and the next payment takes its place', async () => {

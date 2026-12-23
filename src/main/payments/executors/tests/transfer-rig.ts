@@ -3,6 +3,7 @@ import { createChannelExecutor } from '../facilitator-channel.js'
 import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import type { LegExecutor } from '../executor.js'
 import type { Rig } from './rig.js'
+import { rigMoney } from './rig-money.js'
 import { sendOver } from './send-over.js'
 
 export function transferExecutor (r: Rig, facilitator: string, asked: string[] = [], over: Partial<ChannelExecutorDeps> = {}): LegExecutor {
@@ -13,6 +14,7 @@ export function transferExecutor (r: Rig, facilitator: string, asked: string[] =
     testNetworks: () => r.settings.testNetworks,
     portsFor: () => ({ eth: r.eth.port, btc: r.btc.port, sign: { ...r.eth.sign, ...r.btc.sign } }),
     send: sendOver(() => ({ eth: r.eth.port, btc: r.btc.port })),
+    money: rigMoney(() => ({ eth: r.eth.port, btc: r.btc.port })),
     stepsOf: () => undefined,
     // A service that says a transfer was paid, or lost, whatever the chain shows.
     statusOf: async (_facilitator, _origin, transaction) => { asked.push(transaction); return { state: 'returned' } },

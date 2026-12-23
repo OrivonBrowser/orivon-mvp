@@ -31,10 +31,13 @@ import { walletServices } from '../wallet/wallet-subsystem.js'
 import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
 import { createGraces } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
+import { createCryptoPort, followedStep, lineReads } from './executors/crypto-port.js'
+import type { MoneyFor } from './executors/crypto-port.js'
 import { adoptStep } from './executors/place-holds.js'
 import type { SendSigned } from './executors/chain-port.js'
 import { broadcastSignedOf } from '../wallet/broadcast-signed.js'
 import type { BroadcastSigned } from '../wallet/broadcast-signed.js'
+import { installedCryptosOf } from '../wallet/installed-cryptos.js'
 import { signedBytesOf } from '../wallet/signed-bytes.js'
 import { createLaterStep } from './executors/facilitator-step.js'
 import type { PaymentPorts } from './executors/ports.js'
@@ -108,6 +111,8 @@ export interface PaymentsOptions {
   readonly provenRead: () => RouterPortsDeps['provenRead'] | undefined
   /** How the browser sends bytes the person signed; undefined until the standards have started, and nothing is sent then. */
   readonly broadcastSigned: () => BroadcastSigned | undefined
+  /** The money of the active Crypto of a coin; undefined until the standards have started, and a leg is then looked at by nobody. */
+  readonly money: MoneyFor
   readonly readers: () => WalletReaders | undefined
   readonly triage: () => TriageState
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
@@ -178,7 +183,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     privateSession: options.privateSession
   })
   const payoutClaims = new Set<string>()
-  const { broadcastSigned } = options
+  const { broadcastSigned, money } = options
   // Every signed transaction of a payment goes out here: a leg's own, one it sends ahead of its own, and a later step.
   const send: SendSigned = async ({ payer, ...transaction }, signal) => await broadcastSigned()?.({ ...transaction, origin: payer, signal }) ?? 'unsent'
   const channelExecutors = new Map<string, LegExecutor>()
@@ -187,7 +192,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     if (originOfFacilitator(facilitatorId) === undefined) return undefined
     const have = channelExecutors.get(facilitatorId)
     if (have !== undefined) return have
-    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, testNetworks: options.testNetworks, portsFor, send, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, testNetworks: options.testNetworks, portsFor, send, money, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
     const executor: LegExecutor = {
       ...made,
       refund: createLaterStep({
@@ -237,7 +242,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     executorFor: (facilitatorId) => options.privateSession ? undefined : channelExecutorFor(facilitatorId),
     awayOf,
     executorIds: () => new Set([CHANNEL_EXECUTOR_ID]),
-    adoptStep: (step, payer) => { adoptStep(nonces, portsFor(payer).eth, graces, step) },
+    // The leg's own service may be gone: the transaction is followed all the same.
+    adoptStep: (step, payer) => { adoptStep(nonces, lineReads(createCryptoPort({ send: async () => 'unsent', money, graces }), followedStep(step, payer)), graces, step) },
     portsFor,
     codeAt: async (origin, address, network, signal) => {
       try {
@@ -324,6 +330,7 @@ export const paymentsSubsystem: Subsystem = {
         return router === undefined ? undefined : createRoutedProvenRead(router)
       },
       broadcastSigned: () => ctx.standards === undefined ? undefined : broadcastSignedOf(ctx),
+      money: (code, payer, signal) => ctx.standards === undefined || ctx.integrations === undefined ? undefined : installedCryptosOf(ctx).moneyFor(code, { onBehalfOf: payer, signal }),
       readers: walletReaders,
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,

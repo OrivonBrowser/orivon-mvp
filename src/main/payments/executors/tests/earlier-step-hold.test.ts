@@ -172,6 +172,19 @@ describe.each(cases)('%s', (_name, make, kind) => {
     expect(await isHeld(next.nonces)).toBe(false)
   })
 
+  it('is never called dropped from a record without its bytes, which nobody can look for: only the count of the address lets it go', async () => {
+    const world = await make()
+    const told: Told[] = []
+    await world.first(told)
+    const { signedHex: _signedHex, ...pending } = told[0]?.pending as PendingStep
+    const next = world.restart()
+    next.executor.adoptStep?.(pending, PAYER.origin)
+    world.pass(REFUSAL_GRACE_MS * 4)
+    expect(await isHeld(next.nonces)).toBe(true)
+    world.eth.world.count = 6
+    expect(await isHeld(next.nonces)).toBe(false)
+  })
+
   it('is let go on the person\'s word, so the address is free for the next payment', async () => {
     const world = await make()
     const told: Told[] = []

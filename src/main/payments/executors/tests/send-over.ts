@@ -7,9 +7,7 @@ import type { PaymentPorts } from '../ports.js'
 
 type Nodes = Pick<PaymentPorts, 'eth' | 'btc'>
 
-/** A Bitcoin node that was asked and did not take the bytes may have passed them on, so that is a send of unknown outcome. */
 export const sendOver = (portsFor: (payer: string) => Nodes): SendSigned => async ({ code, raw, payer }, signal) => {
   const { eth, btc } = portsFor(payer)
-  if (code !== BITCOIN_CODE) return await eth.send(hexToBytes(raw), signal).then(() => 'sent' as const, sendFailure)
-  return await btc.send(hexToBytes(raw), signal).then(() => 'sent' as const, (error: unknown) => sendFailure(error) === 'refused' ? 'refused' as const : 'unknown' as const)
+  return await (code === BITCOIN_CODE ? btc : eth).send(hexToBytes(raw), signal).then(() => 'sent' as const, sendFailure)
 }

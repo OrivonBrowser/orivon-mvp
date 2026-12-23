@@ -42,13 +42,13 @@ const CRYPTOS = [
 /** The wallet's installed Cryptos over a registry that holds the build's rows and `row`, with a host that records what each call into it serves. */
 function walletOver (row: ReturnType<typeof installed>, parties: ServedParties) {
   const entries = seeded(...cryptoSource(), row)
-  const sent: Array<{ readonly code: string, readonly fn: string, readonly serves: { readonly caller: string, readonly onBehalfOf?: string } }> = []
+  const sent: Array<{ readonly code: string, readonly fn: string, readonly serves: { readonly caller: string, readonly onBehalfOf?: string }, readonly signal?: AbortSignal }> = []
   const channel = { call: async (call: { readonly code: string, readonly fn: string, readonly serves: { readonly caller: string, readonly onBehalfOf?: string } }) => { sent.push(call); return undefined } }
   vi.mocked(hostedChannelsOf).mockReturnValue({ channelFor: async () => channel } as never)
   const ctx = {
     standards: {
       router: { partiesOf: () => parties },
-      view: { lookup: () => ({ functions: { read: { deadlineMs: 10_000 } } }), checkResult: () => ({ ok: true }) }
+      view: { lookup: () => ({ functions: { read: { deadlineMs: 10_000 }, look: { deadlineMs: 30_000 } } }), checkResult: () => ({ ok: true }) }
     },
     integrations: { entries: () => entries, revocationOf: () => undefined, grants: { get: () => undefined } },
     integrationHost: { lifetime: { skipped: () => false, strike: () => {} } }
@@ -111,5 +111,17 @@ describe('the reads a Crypto makes of the chain are metered by the Crypto and th
     for (let index = 0; index < BUCKET_CAPACITY; index++) await router.forBroker.call(read(PACKAGE_PRINCIPAL, undefined), never)
     expect(await code(router.forBroker.call(read(PACKAGE_PRINCIPAL, undefined), never))).toBe('limit')
     expect(await code(router.forBroker.call(read(PACKAGE_PRINCIPAL, SITE), never))).toBe('resolved')
+  })
+})
+
+describe.each(CRYPTOS)('the money of $name Crypto, asked for a payment that runs on its own', ({ rows }) => {
+  it('is asked for the paying site, whose reads the Crypto\'s own then are, and ends with the payment\'s signal', async () => {
+    const { cryptos, sent } = walletOver(rows(), { caller: SITE } as unknown as ServedParties)
+    const { signal } = new AbortController()
+    await cryptos.moneyFor('ETH_0_1', { onBehalfOf: SITE, signal })?.look('0x01', '02', null)
+    await cryptos.moneyFor('ETH_0_1')?.look('0x01', '02', null)
+    expect(sent.map(({ serves }) => serves.onBehalfOf)).toEqual([SITE, undefined])
+    expect(new Set(sent.map(({ serves }) => serves.caller)).size).toBe(1)
+    expect(sent[0]?.signal).toBe(signal)
   })
 })

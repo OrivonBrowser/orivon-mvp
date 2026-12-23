@@ -47,6 +47,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
     }) as never,
     provenRead: () => undefined,
     broadcastSigned: () => undefined,
+    money: () => undefined,
     readers: () => undefined,
     triage: emptyTriageState,
     testNetworks: () => false,

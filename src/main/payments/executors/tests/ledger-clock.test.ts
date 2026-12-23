@@ -21,7 +21,7 @@ const monotonic = (): number => 7
 describe('the ledger an executor makes when it is given none', () => {
   it.each([
     ['a direct transfer', () => directExecutor({ now, monotonic, testNetworks: () => false, receiptsProvable: () => true, portsFor: NEVER })],
-    ['a leg of an installed facilitator', () => createChannelExecutor({ now, monotonic, receiptsProvable: () => true, portsFor: NEVER, send: async () => 'unsent', stepsOf: () => undefined, statusOf: async () => undefined }, 'facilitator')]
+    ['a leg of an installed facilitator', () => createChannelExecutor({ now, monotonic, receiptsProvable: () => true, portsFor: NEVER, send: async () => 'unsent', money: () => undefined, stepsOf: () => undefined, statusOf: async () => undefined }, 'facilitator')]
   ])('reads time on the monotonic clock of the executor of %s', (_name, make) => {
     clocks.made.length = 0
     make()
@@ -39,6 +39,7 @@ describe('the ledger the payments services share among the executors', () => {
       callInternal: () => undefined,
       provenRead: () => undefined,
       broadcastSigned: () => undefined,
+      money: () => undefined,
       readers: () => undefined,
       triage: emptyTriageState,
       testNetworks: () => false,
