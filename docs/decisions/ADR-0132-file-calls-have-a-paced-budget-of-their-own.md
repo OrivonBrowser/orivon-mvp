@@ -38,6 +38,10 @@ outliers near 100 ms on a loaded machine that no rate removed.
   hundreds of milliseconds. This is no property of the rate: the refusing bucket did the same.
 - One call on a file of 64 MiB holds the main thread for about 0.1 s, and `fs.read` on an open handle has no size cap
   and no price. A cap or a price on handle reads is not decided here.
+- A call can wait longer than its page lives. A file open is then refused, since nothing would close the file; every
+  other call still runs, so what a page wrote last is kept.
+- A listing that says what each entry is looks each symbolic link up, and its price counts names alone: a picked folder
+  of 10,000 links cost about 1.2 s of the main thread. An app cannot make links in its own files.
 - A page with more than about 250 listings of very large folders in flight can see the last ones time out.
 - The numbers were taken on one Linux machine. Windows and macOS were not measured.
 

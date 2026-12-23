@@ -40,7 +40,9 @@ not.
 ## Consequences
 
 - A read-only file (git objects are written 0444) cannot be made through `chmod`.
-- Windows has no such bits: the call checks the same and changes nothing, and `stat` answers 0o666.
+- Windows has only a read-only mark, which every mode the call takes leaves off: it checks the same and changes nothing.
+  `stat` answers 0o666 for a file and 0o777 for a folder, whose search bits the system leaves out: a program that
+  copies a folder's mode has to be able to set the one it read.
 - `chmod` is not on a picked folder, and the page's synchronous twin has it.
 
 ## Reversibility

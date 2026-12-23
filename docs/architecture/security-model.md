@@ -160,11 +160,15 @@ Three precision requirements, since the general statement permits a wrong implem
   same grant, the same scope rule and the same refusals (T11d for what is new). `family` adds IPv6
   under the same grant and scope: the app names no address, an IPv6 socket is IPv6-only so no
   mapped IPv4 address reaches a rule, and an IPv6-only listener opens nothing a page may load from
-  `127.0.0.1`. An IPv6-only bind takes no port that another holds on 127.0.0.1, so it cannot take that
-  program's `localhost` traffic, though one that starts there later is not protected. A computer with a global IPv6 address is reachable from the internet on a
+  `127.0.0.1`. A bind of an IPv6 address takes no port that another program holds on 127.0.0.1, so it cannot
+  take that program's `localhost` traffic, though one that starts there later is not protected; and a port one site
+  listens on is no other site's in either version, or a site on `::1` would answer in a frame another site
+  meant for its own listener. A computer with a global IPv6 address is reachable from the internet on a
   `'network'` IPv6 socket unless its router or firewall refuses, as a forwarded IPv4 port is.
   `net.localAddresses` tells a site with a network grant this computer's addresses, which can
-  identify it (a global IPv6 address does); it answers nothing behind a proxy or a tunnel (T20).
+  identify it (a global IPv6 address does); it answers nothing behind a proxy or a tunnel (T20). With `udp.send`
+  to every address, as with `tcp.connect` to every address, that global address also reaches a service on this
+  computer that listens on every interface.
 
 ## Notes on the subtlest rows
 
