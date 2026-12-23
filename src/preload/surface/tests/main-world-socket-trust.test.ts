@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // orivon.trust.websiteScore's own installOrivon wiring (ADR-0058), a sibling of ./main-world-socket-web.test.ts for
 // the same reason: ./main-world-socket.test.ts has no room.
@@ -8,7 +8,7 @@ interface OrivonTrustSurface { trust: { websiteScore: (address: string) => Promi
 
 function install (bridge: ReturnType<typeof fakeBridge>): OrivonTrustSurface {
   const target: Record<string, unknown> = {}
-  installWithStreams(bridge, LIMITS, target)
+  installOrivon(bridge, LIMITS, target)
   return asPage(target.orivon) as unknown as OrivonTrustSurface
 }
 

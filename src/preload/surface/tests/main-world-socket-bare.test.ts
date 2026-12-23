@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { MainWorldBareWorkerBridge } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installWithStreams, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installOrivon, tick } from './main-world-socket.test-helpers.js'
 
 type Stream = ReturnType<typeof fakeSocketBridgeResult>
 type Worker = Record<string, unknown> & { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, stdin: WritableStream<Uint8Array>, stdout: ReadableStream<Uint8Array>, stderr: ReadableStream<Uint8Array>, closed: Promise<void>, close: () => Promise<void>, kill: (signal?: string) => Promise<boolean>, exit: () => Promise<unknown> }
@@ -22,7 +22,7 @@ function target (bareVersions: { bare: string } | null = { bare: '1.40.2' }, bar
   const run = vi.fn(bareRun)
   const barePaths = vi.fn(async () => ({ root: '/data/files', separator: '/' as const }))
   const placed: Record<string, unknown> = {}
-  installWithStreams({ ...fakeBridge(fakeSocketBridgeResult()), bareVersions, bareRun: run, barePaths }, LIMITS, placed)
+  installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), bareVersions, bareRun: run, barePaths }, LIMITS, placed)
   return { page: asPage(placed.orivon) as unknown as Page, bareRun: run, barePaths, placed }
 }
 

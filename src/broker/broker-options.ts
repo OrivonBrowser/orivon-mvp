@@ -14,6 +14,7 @@ import type { WebContextHost } from './web-context-contracts.js'
 import type { Keychain, LentSeedReader } from './secrets-contracts.js'
 import type { DialSecure } from './secure-dial-contracts.js'
 import type { Bind, Dial, Listen, ListenSecure, ProxyProbe } from './broker-contracts.js'
+import type { InterfaceTable } from './policy/local-addresses.js'
 import type { LookupAddress } from '../contracts/index.js'
 
 /**
@@ -110,8 +111,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly answerRefused?: (reason: ConnectDenialReason) => void
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
-  /** `orivon.net.localAddresses` -- ./adapters/local-addresses.ts. */
-  readonly localAddresses: () => readonly LookupAddress[]
+  /** This computer's network cards as `os.networkInterfaces` lists them, read per call; absent, `net.localAddresses` answers none. */
+  readonly interfaces?: () => InterfaceTable
   /** Whether a tab with a tunnel choice shows or is loading `origin`, which `routeFor` does not say. Omitted, none does. */
   readonly tunnelledByTab?: (origin: string) => boolean
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */

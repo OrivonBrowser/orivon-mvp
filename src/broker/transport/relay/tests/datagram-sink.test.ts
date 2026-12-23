@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDatagramSink } from '../datagram-sink.js'
+import { WRITE_HEARTBEAT_MS } from '../../../../contracts/ipc.js'
 import type { BrokerToRendererMessage, SendMessage } from '../../../../contracts/index.js'
 import type { SendOutcome } from '../../../broker-contracts.js'
 
@@ -38,6 +39,31 @@ function harness (sendDatagram: () => Promise<SendOutcome>, windowDatagrams = 4)
   return { sent, sink, onSinkFailed }
 }
 
+describe('createDatagramSink -- a datagram that waits', () => {
+  it('says every few seconds that it is still there, and no more once each is answered or the sink is over', async () => {
+    vi.useFakeTimers()
+    try {
+      const answers: Array<(outcome: SendOutcome) => void> = []
+      const { sent, sink } = harness(async () => await new Promise((resolve) => { answers.push(resolve) }))
+      sink.handleSend(sendMessage())
+      await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
+      expect(sent).toEqual([{ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 0 }, { kind: 'send-ack', handleId: 'h1', datagramsAccepted: 0 }])
+
+      answers[0]?.({ sent: true })
+      await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
+      expect(sent.slice(2)).toEqual([{ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 1 }])
+
+      sink.handleSend(sendMessage())
+      sink.stop()
+      await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
+      expect(sent).toHaveLength(3)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('createDatagramSink -- the happy path', () => {
   it('hands the datagram to the socket whole', async () => {
     const sendDatagram = vi.fn(async () => ({ sent: true as const }))
@@ -49,6 +75,16 @@ describe('createDatagramSink -- the happy path', () => {
     expect(sendDatagram).toHaveBeenCalledWith({
       data: new Uint8Array([1, 2, 3]), address: '93.184.216.34', port: 6881, family: 'IPv4'
     })
+  })
+
+  it('hands on the datagram\'s own ttl', async () => {
+    const sendDatagram = vi.fn(async () => ({ sent: true as const }))
+    const { sink } = harness(sendDatagram)
+
+    sink.handleSend(sendMessage({ ttl: 3 }))
+    await settle()
+
+    expect(sendDatagram).toHaveBeenCalledWith(expect.objectContaining({ ttl: 3 }))
   })
 
   it('acknowledges what it accepted so the renderer can release its window', async () => {
@@ -210,18 +246,6 @@ describe('createDatagramSink -- teardown', () => {
     await settle()
 
     expect(sent).toHaveLength(0)
-  })
-})
-
-describe('createDatagramSink -- ttl', () => {
-  it('passes a datagram\'s TTL on to the socket', async () => {
-    const sendDatagram = vi.fn(async () => ({ sent: true as const }))
-    const { sink } = harness(sendDatagram)
-
-    sink.handleSend(sendMessage({ ttl: 5 }))
-    await settle()
-
-    expect(sendDatagram).toHaveBeenCalledWith(expect.objectContaining({ ttl: 5 }))
   })
 })
 

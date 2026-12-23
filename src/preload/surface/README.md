@@ -2,13 +2,11 @@
 
 **What lives here.** `orivon.*` for every ordinary tab: `orivon.ts`
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback), `control-call.ts` (`call` on `CONTROL_CHANNEL` and the timeout machinery; `callOn` on any channel, used by an integration host), `net.ts`, `fetch.ts` (`orivon.fetch`'s head and the read half of its body's port), `socket-bridge-result.ts` and `bind-bridge-result.ts` (the socket, listener and datagram descriptors as closures, shared with an integration host),
-`web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
-main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
-serialised into the main world: it builds the socket and server streams `main-world-socket.ts` hands the page, the `IdentityHandle` of `id.requestIdentity`, and `creditedReadable`, the read stream a socket and a fetch body share.
-`main-world-code-stream.ts` is the fourth: it builds the `CodeStream` a handle gives for a function that streams its result, over the closures `use.ts`'s `useStreamBridge` bridged.
-`main-world-fetch.ts` is the fifth: it builds the page's `Response` over `fetch.ts`'s closures ([`DESIGN.md`](DESIGN.md)).
-`main-world-udp.ts` is the sixth: it builds the page's `UdpSocket`, which the stream builders hand on ([`DESIGN.md`](DESIGN.md)).
-`webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
+`web.ts`, `use.ts`, `pay.ts` and `bare.ts` (bridge closures), and the installers serialised into the main world, in the order
+`main-world-install.ts` lists: `main-world-errors.ts`, `-sockets.ts` (with `creditedReadable`, the read stream a socket and a fetch body share), `-udp.ts`, `-files.ts`,
+`-attribution.ts` (who is calling), `-values.ts` (safe reads of what a page passed), `-code-stream.ts`, `-use.ts`, `-identity.ts`, `-pay.ts`, `-bare.ts`,
+`-fetch-body.ts` and `-fetch.ts`, then `main-world-socket.ts` (`installOrivon`). Types: `main-world-bridges.ts`.
+`webauthn-probe.ts` is a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
 types, [`../../main/channels.ts`](../../main/channels.ts) (the parent README's one exception),
@@ -19,6 +17,14 @@ Nothing under [`../routed/`](../routed/): its installers are serialised alone an
 with this folder's.
 
 ## Design notes
+
+**The installers share one slot**, `Symbol.for('orivon.surface-builders')`, within one stretch
+before any page script. The first replaces what is there or fails; `installOrivon` takes and
+deletes it; a failure is followed by `releaseSurfaceBuilders` and `exposeFallback()`. The bridge
+is never in it. An integration's host fills the same slot with the installers it needs, and
+`installHostApi` (`../integration-host-world.ts`) deletes it; `../child-host.ts` runs all but
+`orivon.fetch`'s two. `test/capabilities/e2e-stream-builders-slot.test.ts` measures with a MAIN-world
+`document_start` extension script that no script finds the slot.
 
 **Why `orivon.ts` is split three ways.** A new `net.*` method grows `net.ts`, not the file every
 other capability lives in. `control-call.ts` is a leaf both import, which is how `net.ts` shares
@@ -39,33 +45,18 @@ shell's wait (25 s), so a quiet poll comes back as the status it started from an
 world from the request it copied (own data properties only, each read once, so no getter or toString runs; a Proxy's descriptor trap may run, and what it returns is what is copied) and reads the receipt field by field.
 
 **Why the streams are built in the main world.** `contextBridge` copies a stream built in the
-isolated world as a dead, frozen object, so `main-world-socket.ts`'s `installOrivon` runs in the
-page and builds real streams over proxied closures
+isolated world as a dead, frozen object, so the installers run in the
+page and build real streams over proxied closures
 ([ADR-0014](../../../docs/decisions/ADR-0014-main-world-streams-via-experimental-api.md)). It
 locks `window.orivon`, the one page global that stays locked
 ([ADR-0021](../../../docs/decisions/ADR-0021-page-globals-carry-the-platform-descriptor.md)).
-
-**The stream builders reach `installOrivon` through a one-shot slot.** `installOrivon` is serialised whole and cannot
-import, and it holds no line budget for the three stream builders (`buildSocket`, `buildServer`, `buildUdpSocket`).
-`exposeOrivon()` therefore makes two `contextBridge.executeInMainWorld` calls in one synchronous preload turn:
-`installStreamBuilders` first, which leaves `makeStreamBuilders` at `target[Symbol.for('orivon.stream-builders')]`
-(non-enumerable, configurable), and `installOrivon` immediately after, which reads that property's own value without a
-getter, deletes it, and calls it with its `toOrivonError`, `callRevived` and `pageClosed` and the window limits. No page
-or extension script gets a turn between the two calls, which `test/capabilities/e2e-stream-builders-slot.test.ts`
-measures with a MAIN-world `document_start` extension script on a sandboxed launch. A slot that is missing, is not a
-function or throws leaves the install standing and makes `net.connect`, `connectSecure`, `udpBind` and `listen` reject
-`denied` before they reach the bridge. When a non-configurable property already sits at the slot's key,
-`installStreamBuilders` throws and `exposeOrivon` falls back to its fail-closed surface. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
 
 **A `CodeStream` is built in the main world, over bridged closures, and the page's `for await` is the proof.** `contextBridge` drops
 symbol-keyed properties and prototypes, so an object the isolated world builds with `Symbol.asyncIterator` reaches the page with no way to be
 iterated. `use.ts`'s `useStreamBridge` therefore bridges only a `{ next, cancel }` pair (the request that opens the stream starts at once; each
 `next` is one `use.next` read, so nothing is read ahead of the loop), and [`main-world-code-stream.ts`](main-world-code-stream.ts)'s `makeCodeStream`,
-run in the page, makes the frozen, null-prototype object with `result`, `cancel` and `Symbol.asyncIterator` over them. The builder reaches
-`installOrivon` through a second one-shot slot, `Symbol.for('orivon.code-stream')`, on the same terms as the stream builders' (left by
-`installCodeStreamBuilder`, read once by `installOrivon`, deleted in the same synchronous preload turn; `../child-host.ts` and the host document of
-an integration, `../integration-host-world.ts`, do the same on their own targets). Without the slot a function that streams throws `denied` at the
-call, as a socket does without its builders. `test/integrations/e2e-use-stream.test.ts` iterates a real one with `for await` in a real page, which a
+run in the page, makes the frozen, null-prototype object with `result`, `cancel` and `Symbol.asyncIterator` over them.
+`test/integrations/e2e-use-stream.test.ts` iterates a real one with `for await` in a real page, which a
 unit test cannot: the unit tests see the object before `contextBridge` has copied it. Reads are taken one at a time in the order made, as an async
 iterator's are; leaving the loop is `cancel()`; `result` carries a no-op handler so a page that only iterates raises no unhandled rejection, and a page
 that reads it still sees the failure. `result` settles from the reads the page makes, so a page that awaits `result` and never reads the items leaves it
@@ -96,7 +87,7 @@ signal, so nothing abandons one from the page. The broker refuses a `use.call` o
 (`../../broker/transport/README.md`), and this side never sends one: every id comes from one counter in `control-call.ts`, and an id a stream
 reserves with `reserveRequestId` is spent by the one request that names it, a second naming it failing `invalid` before anything is sent.
 
-**`orivon.id.requestIdentity` is `orivon.use('NOSTR_0_1')` with a handle of its own.** `main-world-socket.ts` asks and reads the answer; the handle is built by `main-world-streams.ts` from the helpers it is passed (the caller guard, the safe reads, the saved `Object.freeze` and `Array.isArray`, and the one call of the code), so it reads no global the page can replace. The kind `'nostr'` is the only one; any other
+**`orivon.id.requestIdentity` is `orivon.use('NOSTR_0_1')` with a handle of its own.** `main-world-identity.ts` asks, reads the answer and builds the handle through the shared guard and safe reads, so it reads no global the page can replace. The kind `'nostr'` is the only one; any other
 resolves null before anything is asked. It makes one `use.request` for `public-key` and `sign` of `NOSTR_0_1`, so the rows it
 creates are the rows `window.nostr` and `orivon.use` read, and builds an `IdentityHandle` over `use.call`: `publicKey()` is
 `getPublicKey`, `signEvent` sends NIP-01's `created_at`, `kind`, `tags` and `content` and no other field (an event naming a key is
@@ -111,10 +102,10 @@ names, so identity holds in a page and in a child host's install. `exposeFallbac
 exposes it under both names; `contextBridge` copies what it exposes, so identity is not promised there, and every member
 still refuses. A Worker forwards `site` paths like any other namespace.
 
-**`main-world-socket.ts`'s `toOrivonError` builds a real `Error`, unlike `../orivon-error.ts`'s
+**`main-world-errors.ts`'s `toOrivonError` builds a real `Error`, unlike `../orivon-error.ts`'s
 isolated-world twin.** That file's plain-object choice is load-bearing there because a thrown
 plain object still has to cross `contextBridge` (which strips a thrown `Error` down to its
-`.message`, A152). Everything `main-world-socket.ts` builds is already past that crossing --
+`.message`, A152). Everything the installers build is already past that crossing --
 `onReadEnd`/`onFatal`/`close`/`readFileSync` all hand a value straight to the page's own stream
 controllers or throw it directly -- so `OrivonError extends Error` (`../../contracts/errors.ts`)
 can actually hold, and `callRevived` rebuilds a real `Error` from a bridge rejection (which
@@ -137,8 +128,8 @@ platform already tracks. `desiredSize` is `null` once the controller is no longe
 falling back to crediting `0` (never the whole window) means bytes that may be unread are never
 credited. What a UDP socket does beside is in [`DESIGN.md`](DESIGN.md).
 
-**Refusing extension code at `window.orivon`.** `main-world-socket.ts`'s
-`installOrivon` wraps every page-callable leaf (`guarded`) so a call first attributes its caller
+**Refusing extension code at `window.orivon`.** `installOrivon` wraps every
+page-callable leaf (`guarded`, `main-world-attribution.ts`) so a call first attributes its caller
 from a stack captured with intrinsics saved at install time, before any page or extension script
 has run -- a later main-world tamper cannot reach `RealError`/`Reflect.defineProperty`/etc.
 because they are locals, not properties read fresh off `window.Error` on every call. The same
@@ -187,15 +178,7 @@ top frame of a `chrome-extension:` page that is not sandboxed and not a service 
 The website filter above is unchanged, so a content script in a website's main world is still refused, and one in the isolated
 world has no `window.orivon`. `tests/extension-orivon.test.ts` holds its handle logic to the website's.
 
-**A known remaining route: page code that itself evaluates a string an
-extension supplies.** If a page exposes an eval gadget of its own -- a function that runs a
-string an extension handed it, scheduled by a `setTimeout` the extension controls so the call
-has no extension frame on its stack at the moment it runs -- that string executes as the page's
-own code, correctly attributed, and `window.orivon` allows it. This is not a gap in the filter:
-the code really is running as the page by the time it calls `window.orivon`, the same as any
-other case where an extension changes what a page's own script does (ADR-0045's Consequences).
-It is stated here because the sourceURL rule above closes a nearby, easily-confused route
-(extension code claiming to BE the page) and this one is easy to mistake for the same thing.
+A route the filter does not close, page code evaluating a string an extension supplies: [`DESIGN.md`](DESIGN.md).
 
 **The child host's `orivon` is unfiltered.** `../child-host.ts` calls `installOrivon` with
 `attributeCallers` false and a `target` of its own that never leaves the preload's isolated world:
@@ -204,7 +187,7 @@ neither a page's nor an extension's script can reach an isolated-world object. T
 for every `installOrivon` that runs in a main world, which is the default.
 
 **`orivon.ts`'s `exposeFallback()` is fail-closed, not merely `net`-less.** It runs when
-`contextBridge.executeInMainWorld` is absent or throws -- `main-world-socket.ts`'s `installOrivon`
+`contextBridge.executeInMainWorld` is absent or throws -- `guarded`
 is the only place a caller is attributed to the page, so an extension's script refused (ADR-0045);
 `exposeFallback` crosses `contextBridge.exposeInMainWorld` with no such attribution, and a page and
 a MAIN-world extension script reaching a method there are indistinguishable. Every method it
@@ -212,13 +195,13 @@ builds (`deniedRejection`/`deniedThrow`) keeps its real shape -- an app's own `t
 window.orivon.fs.open === 'function'` feature check still passes -- but refuses instead of
 forwarding, and it logs once so a silently fail-closed `window.orivon` still shows in devtools.
 
-**`net.connect`'s `signal` is split off in the main world** (`dial` in `main-world-socket.ts`, `ADR-0071`). An `AbortSignal`
+**`net.connect`'s `signal` is split off in the main world** (`dial`, `ADR-0071`). An `AbortSignal`
 cannot cross `contextBridge`, so the isolated side gets a function that registers a listener instead; the abort becomes a
 `net.cancel` message for the pending request (`control-call.ts`'s `call`), and the broker answers that request `'closed'`.
 
 **`net.connect`/`net.connectSecure`'s own unwrapped implementations reach `../routed/dial.ts`
 through a private symbol on `target`, never through `window.orivon.net`.** `dial.ts` is
-serialised into the main world separately from `installOrivon` (`../routed/wire.ts`'s own
+serialised into the main world separately from `installOrivon` (`../routed/wire.ts`'s
 header) and calls net.connect from a callback with no page frame of its own -- exactly the shape
 the check above refuses by design, so a routed `fetch()`/XHR/WebSocket would fail every dial if
 it went through the guarded, page-facing `orivon.net`. `installOrivon` leaves the two

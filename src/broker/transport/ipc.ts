@@ -18,8 +18,8 @@
 import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import type { Broker } from '../broker-contracts.js'
 import type { CallWay } from '../route/provider.js'
-import type { RateLimiter } from './token-bucket.js'
-import { admitControlCall } from './control-limiter.js'
+import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
+import { admitControlCall, runAdmittedCall } from './control-limiter.js'
 import type { ControlLimiter } from './control-limiter.js'
 import { handleSyncFsRequest } from './sync-fs.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
@@ -108,6 +108,9 @@ async function dispatch (
     case 'fs.stat':
     case 'fs.rm':
     case 'fs.rename':
+    case 'fs.rmdir':
+    case 'fs.utimes':
+    case 'fs.chmod':
     case 'fs.open':
     case 'fs.read':
     case 'fs.write':
@@ -116,6 +119,7 @@ async function dispatch (
     case 'fs.sync':
     case 'fs.close':
     case 'fs.userSelected':
+    case 'fs.dirRmdir':
     case 'fs.dirReaddir':
     case 'fs.dirStat':
     case 'fs.dirMkdir':
@@ -302,12 +306,15 @@ export async function handleControlRequest (
     // the broker at all (A38). Which budget a method draws on, and why one of
     // them paces instead of refusing: ./control-limiter.ts.
     if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
-      return { id: envelope.id, ok: false, code: 'limit', message: 'this origin is calling too frequently; wait and retry' }
+      return { id: envelope.id, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
     }
+    // The wait can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
+    if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) return { id: envelope.id, ok: false, code: 'closed', message: 'the page that asked has gone' }
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.id, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, cancelled, way, windowForSender),
+        async (abandoned) => await runAdmittedCall(limiter, origin, envelope.method, envelope.payload, abandoned,
+          async () => await dispatch(broker, origin, envelope.method, envelope.id, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, cancelled, way, windowForSender)),
         envelope.timeoutMs,
         page
       )
@@ -359,7 +366,7 @@ export interface IpcMainOnLike {
 }
 
 /** Thin wiring over `handleSyncFsRequest`, sharing `limiter` with `registerBrokerIpc` so this channel cannot be used to dodge CONTROL_CHANNEL's rate limit. */
-export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: RateLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
+export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: ControlLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
   ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
     event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
   })

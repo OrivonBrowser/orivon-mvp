@@ -31,6 +31,18 @@ describe('a node\'s dial on a network with only IPv6', () => {
     expect(bind4).not.toHaveBeenCalled()
   })
 
+  it('opens a bind that names IPv6 as it is asked, and hands the family on', async () => {
+    const socket = {} as BoundUdpSocket
+    const bind = vi.fn<Bind>(async () => socket)
+    const bind6 = vi.fn<Bind>()
+    const own = (): undefined => undefined
+    for (const family of ['ipv6', 'both'] as const) {
+      expect(await bindThroughNat64(bind, bind6, async () => '64:ff9b:0:0:0:0')([{ lo: 1, hi: 1 }], signal, 'local', undefined, family, own)).toBe(socket)
+      expect(bind).toHaveBeenLastCalledWith([{ lo: 1, hi: 1 }], signal, 'local', undefined, family, own)
+    }
+    expect(bind6).not.toHaveBeenCalled()
+  })
+
   it('dials from the port its holder named, on either network: a hole is punched from that port alone', async () => {
     const dial = vi.fn<Dial>(async () => answering('1.1.1.1'))
     await throughNat64(dial, async () => undefined)(['1.1.1.1'], 4001, signal, 40_001)

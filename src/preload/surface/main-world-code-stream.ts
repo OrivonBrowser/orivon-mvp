@@ -2,10 +2,10 @@
 // bridged. `contextBridge` drops symbol-keyed properties and prototypes, so an object with `Symbol.asyncIterator` built on the other side
 // arrives with no way to be iterated: the page's `for await` needs the object made here.
 //
-// `installCodeStreamBuilder` is handed to `contextBridge.executeInMainWorld` and re-evaluated in the main world from its source text, so
-// everything it needs is declared INSIDE its body: no free variables, no imports. It leaves one function on `target` under
-// Symbol.for('orivon.code-stream'), which `installOrivon` (a page) and `installHostApi` (an integration's host document) take from
-// there in the same synchronous preload turn, so no page script gets a turn while the slot exists (./README.md's Design notes).
+// SERIALISED into the main world: it leaves `makeCodeStream` in the shared slot (./main-world-errors.ts makes it), for
+// `installOrivon`'s `orivon.use` in a page and `installHostApi` in the document or Worker of an integration.
+
+import type { OrivonLimits, SurfaceBuilders } from './main-world-bridges.js'
 
 /** What the isolated world bridges for one open stream: the next read, and the end of the stream. */
 export interface StreamSource {
@@ -18,7 +18,12 @@ export interface StreamSource {
 /** `revive` turns what a bridged rejection carried into the page's own `Error`. */
 export type MakeCodeStream = (source: StreamSource, revive: (error: unknown) => Error) => object
 
-export function installCodeStreamBuilder (target: object = typeof window === 'undefined' ? {} : window): void {
+export function installSurfaceCodeStream (
+  _limits: OrivonLimits,
+  target: object = typeof window === 'undefined' ? {} : window
+): void {
+  const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
+
   function makeCodeStream (source: StreamSource, revive: (error: unknown) => Error): object {
     const noop = (): void => {}
     const finished = (): IteratorResult<unknown> => ({ done: true, value: undefined })
@@ -87,7 +92,6 @@ export function installCodeStreamBuilder (target: object = typeof window === 'un
       [Symbol.asyncIterator]: (): unknown => iterator
     })
   }
-  if (!Reflect.defineProperty(target, Symbol.for('orivon.code-stream'), { value: makeCodeStream, writable: false, configurable: true, enumerable: false })) {
-    throw new Error('orivon: the code-stream slot is taken')
-  }
+
+  builders.makeCodeStream = makeCodeStream
 }

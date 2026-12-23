@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IDENTIFIER, RESERVED_NAMES } from '../../../standards/type-spec.js'
-import { installOrivon } from '../main-world-socket.js'
 import { installExtensionOrivon } from '../extension-orivon.js'
-import { LIMITS, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { installSurfaceUse } from '../main-world-use.js'
+import { LIMITS, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 import vm from 'node:vm'
 
 // What an extension's own page gets of `orivon`: `use` and nothing else, with the handles a website's page gets, and none of
@@ -114,7 +114,7 @@ describe('orivon on an extension page', () => {
 
   it('keeps the name rule, the reserved list and the bounds of the website page\'s handles', () => {
     const own = installExtensionOrivon.toString()
-    const site = installOrivon.toString()
+    const site = installSurfaceUse.toString()
     const listOf = (source: string): Set<string> => new Set(((/RESERVED_NAMES = \[([^\]]*)\]/.exec(source)?.[1] ?? '').match(/["']([^"']+)["']/g) ?? []).map((item) => item.slice(1, -1)))
     expect(listOf(own)).toEqual(RESERVED_NAMES)
     expect(listOf(own)).toEqual(listOf(site))
@@ -127,7 +127,7 @@ describe('orivon on an extension page', () => {
 
   it('is unaffected by the website page\'s own install on another target', () => {
     const target: { orivon?: unknown } = {}
-    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     expect(Object.keys(target.orivon as object)).toContain('fs')
     expect(Object.keys(install().target.orivon as object)).not.toContain('fs')
   })

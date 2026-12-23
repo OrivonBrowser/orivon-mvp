@@ -11,7 +11,7 @@ import { fail } from '../../errors.js'
 import type { Broker, FailableSecureTcpSocket } from '../../broker-contracts.js'
 import type { FailableTcpSocket } from '../../handles/handle-contracts.js'
 import type { CallWay } from '../../route/provider.js'
-import type { BindScope, SecureHandshake } from '../../../contracts/index.js'
+import type { BindScope, IpFamily, SecureHandshake } from '../../../contracts/index.js'
 import { parseSecureConnectParams } from '../secure-connect-params.js'
 import { parseSecureListenParams } from '../secure-listen-params.js'
 import { createSocketRelay } from '../relay/socket.js'
@@ -122,9 +122,9 @@ async function refuseIfAbandoned (socket: FailableTcpSocket, dialAbandoned: Abor
   throw fail('closed', 'the app abandoned this connection attempt')
 }
 
-/** A validated bind payload as the broker takes it: `scope` left out, not set to undefined, when the app omitted it. */
-function bindOptions (payload: NetUdpBindParams): { port: number, scope?: BindScope } {
-  return payload.scope === undefined ? { port: payload.port } : { port: payload.port, scope: payload.scope }
+/** A validated bind payload as the broker takes it: what the app omitted is left out, not set to undefined. */
+function bindOptions ({ port, scope, family }: NetUdpBindParams): { port: number, scope?: BindScope, family?: IpFamily } {
+  return { port, ...(scope === undefined ? {} : { scope }), ...(family === undefined ? {} : { family }) }
 }
 
 /** `net.*`'s dispatch cases, unchanged from ../ipc.ts's own switch. */

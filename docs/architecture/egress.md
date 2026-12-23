@@ -511,8 +511,9 @@ down, off, removed or has no address, nothing goes another way.
 |---|---|---|
 | `net.connect`, `net.connectSecure` | Tunnel, with the name unresolved here | The broker asks for the route of the page's way (`capabilities/net.ts`, `sessions/page-way.ts`) |
 | A datagram | Tunnel | Each one asks again, with the way its socket was bound with, one of a batch and one to a peer sent to a moment ago included |
-| `net.lookup`, `net.localAddresses` | Refused | No tunnel resolves names for a page, and this computer's own addresses are what the tunnel hides |
-| `net.listen`, `net.listenSecure`, `net.udpBind` for the network | Refused | A tunnel gives no address others can reach |
+| `net.lookup` | Refused | No tunnel resolves names for a page. No call asks DNS for records of another kind: `net.resolve` is written in the contracts and this build answers it nowhere |
+| `net.localAddresses` | Nothing is sent, and none is told | This computer's own addresses are what the tunnel hides. Another page of the website is told none either, while a tab shows it in a tunnel |
+| `net.listen`, `net.listenSecure`, `net.udpBind` for the network, in IPv4, IPv6 or both | Refused | A tunnel gives no address others can reach, and a global IPv6 address is this computer's own |
 | The same for this computer, and a socket to it | Never leaves this computer | No tunnel carries it |
 | `fetch(url)` | Tunnel | It is made in the session a tab of the page's tunnel would open the address in; an address of an app that has a route of its own is refused |
 | `web.openContext` | Tunnel | Its requests take the way of the page that opened it, its sockets are cancelled, a page of another way runs no script in it, and it ends with that page and with any change of its route |

@@ -2,12 +2,9 @@
 // share bytes, or pass the outbound window.
 
 import { describe, expect, it, vi } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { installStreamBuilders } from '../main-world-streams.js'
-import { installUdpSockets } from '../main-world-udp.js'
 import type { MainWorldDatagram } from '../main-world-bridges.js'
 import { BATCH_COUNT } from '../../../shared/datagram-batch.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 const WINDOW = 64
 const turn = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -22,7 +19,7 @@ interface Page {
 
 async function bound (udp = fakeUdpBridgeResult()): Promise<Page> {
   const target: Record<string, unknown> = {}
-  installWithStreams(fakeBridge(fakeSocketBridgeResult(), udp), { ...LIMITS, inboundDatagramWindow: 256, outboundDatagramWindow: WINDOW }, target)
+  installOrivon(fakeBridge(fakeSocketBridgeResult(), udp), { ...LIMITS, inboundDatagramWindow: 256, outboundDatagramWindow: WINDOW }, target)
   const orivon = asPage(target.orivon) as { net: { udpBind: (opts: unknown) => Promise<{ readable: ReadableStream<MainWorldDatagram>, writable: WritableStream<MainWorldDatagram>, close: () => Promise<void> }> } }
   const socket = await orivon.net.udpBind({ port: 6881 })
   return { udp, socket, writer: socket.writable.getWriter(), reader: socket.readable.getReader() }
@@ -92,7 +89,7 @@ describe('a page\'s datagrams out', () => {
     const target: Record<string, unknown> = {}
     const limits = { ...LIMITS, inboundDatagramWindow: 256, outboundDatagramWindow: 200 }
     const udp = fakeUdpBridgeResult()
-    installWithStreams(fakeBridge(fakeSocketBridgeResult(), udp), limits, target)
+    installOrivon(fakeBridge(fakeSocketBridgeResult(), udp), limits, target)
     const socket = await (asPage(target.orivon) as { net: { udpBind: (opts: unknown) => Promise<{ writable: WritableStream<MainWorldDatagram> }> } }).net.udpBind({ port: 0 })
     const writer = socket.writable.getWriter()
     await Promise.all(upTo(150).map(async (n) => { await writer.write(datagram(n)) }))
@@ -155,40 +152,5 @@ describe('a page\'s datagrams in', () => {
     for (let i = 0; i < 20; i += 1) await reader.read()
     await turn()
     expect(udp.consumed).toEqual([{ datagrams: 20, bytes: 2000 }])
-  })
-})
-
-describe('the builder of a page\'s UDP socket', () => {
-  it('needs nothing from its own file: what is serialised into the page works there alone', async () => {
-    const install = new Function(`return (${installUdpSockets.toString()})`)() as typeof installUdpSockets
-    const target: Record<string, unknown> = {}
-    const limits = { ...LIMITS, inboundDatagramWindow: 256, outboundDatagramWindow: WINDOW }
-    const udp = fakeUdpBridgeResult()
-    install(limits, target)
-    installStreamBuilders(target)
-    installOrivon(fakeBridge(fakeSocketBridgeResult(), udp), limits, target)
-    const socket = await (asPage(target.orivon) as { net: { udpBind: (opts: unknown) => Promise<{ writable: WritableStream<MainWorldDatagram>, readable: ReadableStream<MainWorldDatagram> }> } }).net.udpBind({ port: 0 })
-    await socket.writable.getWriter().write(datagram(3))
-    udp.emitMany([datagram(4), datagram(5)])
-    expect((await socket.readable.getReader().read()).value).toEqual(datagram(4))
-    await turn()
-    expect(firstBytes(udp.sent)).toEqual([3])
-  })
-
-  it('is gone from the page once the stream builders have it, and without it a bind is refused before the browser is asked', async () => {
-    const slot = Symbol.for('orivon.internal-udp')
-    const target: Record<symbol | string, unknown> = {}
-    installUdpSockets(LIMITS, target)
-    expect(Object.getOwnPropertyDescriptor(target, slot)).toMatchObject({ enumerable: false })
-    installStreamBuilders(target)
-    expect(Object.getOwnPropertySymbols(target)).not.toContain(slot)
-
-    const without: Record<string, unknown> = {}
-    const bridge = fakeBridge(fakeSocketBridgeResult(), fakeUdpBridgeResult())
-    const bind = vi.spyOn(bridge, 'netUdpBind')
-    installStreamBuilders(without)
-    installOrivon(bridge, LIMITS, without)
-    await expect((asPage(without.orivon) as { net: { udpBind: (opts: unknown) => Promise<unknown> } }).net.udpBind({ port: 0 })).rejects.toMatchObject({ code: 'denied' })
-    expect(bind).not.toHaveBeenCalled()
   })
 })

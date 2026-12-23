@@ -1,10 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
-import { installCodeStreamBuilder } from './main-world-code-stream.js'
-import { installFetchBuilder } from './main-world-fetch.js'
-import { installStreamBuilders } from './main-world-streams.js'
-import { installUdpSockets } from './main-world-udp.js'
+import { releaseSurfaceBuilders, SURFACE_BUILDERS } from './main-world-install.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
 import { barePathsBridge, bareRunBridge, readBareVersions } from './bare.js'
@@ -16,7 +13,7 @@ import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
-import type { CapabilityRequest, FileStat, Grant, InstallOutcome, InstallRequest, InstalledPackage, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, DirectoryEntry, FileStat, Grant, InstallOutcome, InstallRequest, InstalledPackage, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
@@ -84,7 +81,16 @@ async function fsMkdir (path: string, opts?: { recursive?: boolean }): Promise<v
   const payload = opts?.recursive === undefined ? { path } : { path, recursive: opts.recursive }
   await call('fs.mkdir', payload, TIMEOUT_MS.fs)
 }
-async function fsReaddir (path: string): Promise<readonly string[]> { return await call('fs.readdir', { path }, TIMEOUT_MS.fs) }
+// `kinds` is sent only when asked for, so the answer for a plain `readdir` is unchanged.
+async function fsReaddir (path: string, kinds?: boolean): Promise<readonly string[] | readonly DirectoryEntry[]> {
+  return await call('fs.readdir', kinds === true ? { path, kinds } : { path }, TIMEOUT_MS.fs)
+}
+async function fsRmdir (path: string): Promise<void> { await call('fs.rmdir', { path }, TIMEOUT_MS.fs) }
+// Only the dates the caller gave cross, for the reason `recursive` above crosses only when given.
+async function fsUtimes (path: string, atimeMs?: number, mtimeMs?: number): Promise<void> {
+  await call('fs.utimes', { path, ...(atimeMs === undefined ? {} : { atimeMs }), ...(mtimeMs === undefined ? {} : { mtimeMs }) }, TIMEOUT_MS.fs)
+}
+async function fsChmod (path: string, mode: number): Promise<void> { await call('fs.chmod', { path, mode }, TIMEOUT_MS.fs) }
 async function fsStat (path: string): Promise<FileStat> { return await call('fs.stat', { path }, TIMEOUT_MS.fs) }
 async function fsRm (path: string, opts?: { recursive?: boolean }): Promise<void> {
   const payload = opts?.recursive === undefined ? { path } : { path, recursive: opts.recursive }
@@ -102,7 +108,7 @@ interface FsFileDescriptor extends FsHandleDescriptor { readonly name: string }
  * `orivon.fs.open` (A184). No port and no stream crosses here --
  * `readable`/`writable` have no CONTROL_CHANNEL case, so the object below is
  * narrower than `FileHandle` (contracts/handles.ts), and the main world
- * builds both streams from `read`/`write` (main-world-socket.ts's `buildFile`).
+ * builds both streams from `read`/`write` (main-world-files.ts's `buildFile`).
  */
 /**
  * Wraps an already-opened handle's `id` into the closures `fsOpen` and
@@ -173,7 +179,8 @@ async function fsUserSelected (opts?: { multiple?: boolean }): Promise<readonly 
 function buildDirectoryBridge (id: string): MainWorldDirectoryBridge {
   return {
     id,
-    readdir: async (path) => await call('fs.dirReaddir', path === undefined ? { id } : { id, path }, TIMEOUT_MS.fs),
+    readdir: async (path, kinds) => await call('fs.dirReaddir', { id, ...(path === undefined ? {} : { path }), ...(kinds === true ? { kinds } : {}) }, TIMEOUT_MS.fs),
+    rmdir: async (path) => { await call('fs.dirRmdir', { id, path }, TIMEOUT_MS.fs) },
     stat: async (path) => await call('fs.dirStat', path === undefined ? { id } : { id, path }, TIMEOUT_MS.fs),
     mkdir: async (path, opts) => {
       await call('fs.dirMkdir', opts?.recursive === undefined ? { id, path } : { id, path, recursive: opts.recursive }, TIMEOUT_MS.fs)
@@ -272,7 +279,7 @@ async function webSetEmbedScript (source: string): Promise<void> {
 
 /**
  * What every method on `exposeFallback`'s surface does instead of
- * forwarding. `installOrivon`'s `guarded` (main-world-socket.ts) is the only
+ * forwarding. `guarded` (main-world-attribution.ts) is the only
  * place a caller is attributed to the page, so an extension's script can be
  * refused (ADR-0045); `exposeFallback` crosses `contextBridge.
  * exposeInMainWorld` with no such attribution, so a page and a MAIN-world
@@ -284,7 +291,7 @@ async function webSetEmbedScript (source: string): Promise<void> {
 function deniedRejection (): Promise<never> {
   return Promise.reject(toOrivonError('denied', { message: 'orivon: refused -- this surface has no caller-attribution filter' }))
 }
-/** `deniedRejection`'s synchronous twin, for `fs.readFileSync` alone -- matches its own never-a-Promise shape, exactly like `main-world-socket.ts`'s `guarded(fn, true)`. */
+/** `deniedRejection`'s synchronous twin, for `fs.readFileSync` alone -- matches its own never-a-Promise shape, exactly like `main-world-attribution.ts`'s `guarded(fn, true)`. */
 function deniedThrow (): never {
   throw toOrivonError('denied', { message: 'orivon: refused -- this surface has no caller-attribution filter' })
 }
@@ -313,6 +320,9 @@ function exposeFallback (): void {
       readdir: deniedRejection,
       stat: deniedRejection,
       rm: deniedRejection,
+      rmdir: deniedRejection,
+      utimes: deniedRejection,
+      chmod: deniedRejection,
       rename: deniedRejection,
       open: deniedRejection,
       userSelected: deniedRejection
@@ -374,6 +384,9 @@ export function buildOrivonBridge (): MainWorldBridge {
     fsSync: fsSyncEnvelope,
     fsMkdir,
     fsReaddir,
+    fsRmdir,
+    fsUtimes,
+    fsChmod,
     fsStat,
     fsRm,
     fsRename,
@@ -414,23 +427,22 @@ export function exposeOrivon (): void {
   }
 
   const bridge = buildOrivonBridge()
+  const limits = {
+    readWindowBytes: LIMITS.readWindowBytes,
+    writeWindowBytes: LIMITS.writeWindowBytes,
+    inboundDatagramWindow: LIMITS.inboundDatagramWindow,
+    outboundDatagramWindow: LIMITS.outboundDatagramWindow
+  }
   try {
-    const limits = {
-      readWindowBytes: LIMITS.readWindowBytes,
-      writeWindowBytes: LIMITS.writeWindowBytes,
-      inboundDatagramWindow: LIMITS.inboundDatagramWindow,
-      outboundDatagramWindow: LIMITS.outboundDatagramWindow
-    }
-    // Immediately before installOrivon, in the same synchronous turn: they leave the stream builders, the code-stream builder and the
-    // fetch builder on the window, and installOrivon takes them off it (README.md's Design notes). The UDP builder goes first, for
-    // the stream builders to take.
-    contextBridge.executeInMainWorld({ func: installUdpSockets, args: [limits] })
-    contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
-    contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
-    contextBridge.executeInMainWorld({ func: installFetchBuilder, args: [] })
-    contextBridge.executeInMainWorld({ func: installOrivon, args: [bridge, limits] })
+    // One synchronous stretch before any page script (./main-world-install.ts). The bridge goes to the last one only.
+    for (const func of SURFACE_BUILDERS) contextBridge.executeInMainWorld({ func, args: [limits] })
+    contextBridge.executeInMainWorld({
+      func: installOrivon,
+      args: [bridge, limits]
+    })
   } catch (error) {
     console.error('[orivon] executeInMainWorld failed; falling back without net', error)
+    try { contextBridge.executeInMainWorld({ func: releaseSurfaceBuilders, args: [] }) } catch { /* the fallback below refuses every call either way */ }
     exposeFallback()
   }
 }

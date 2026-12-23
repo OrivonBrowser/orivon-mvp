@@ -1,5 +1,5 @@
-// What travels on a `UdpSocket` (./handles.js): one packet, and the report of
-// one that was not sent.
+// What a `UdpSocket` (./handles.js) reads and writes. handles.ts re-exports
+// both types, so no import site names this file.
 
 import type { OrivonErrorCode } from './errors.js'
 
@@ -10,14 +10,13 @@ export interface Datagram {
   port: number
   family: 'IPv4' | 'IPv6'
   /**
-   * Outbound only: the IP time to live of THIS datagram, a whole number from 1
-   * to 255. Left out, the system's default. It never changes what another
-   * datagram of the socket leaves with. Anything else (0, 256, 1.5, `null`, a
-   * string) is not sent: the write resolves and the refusal is 'invalid', like
-   * any datagram `UdpSocket.refusals` reports.
-   *
-   * A datagram that leaves through a tunnel or proxy goes with the route's own
-   * time to live. An inbound datagram never carries this member.
+   * How far a datagram the app SENDS may travel: the IPv4 time to live or
+   * IPv6 hop limit of this one packet, an integer from 1 to 255. Omitted, the
+   * system's usual one. Never set on a received datagram. A value outside the
+   * range, any value for a destination reached through the person's proxy or
+   * tunnel, and on Windows any value for an IPv6 address (`'invalid'` with
+   * `platformCode` 'ENOTSUP': it cannot be set there), is a refusal, not a
+   * send. A socket without `UdpSocket.datagramTtl` ignores it.
    */
   ttl?: number
 }

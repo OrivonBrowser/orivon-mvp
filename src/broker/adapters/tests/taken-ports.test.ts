@@ -78,9 +78,9 @@ const adapters = {
   tcp: {
     kind: 'tcp',
     bind: async (ranges: readonly PortRange[], taken?: (port: number) => boolean): Promise<number> => {
-      const { server } = await bindTcpServer(ranges, never, 'local', {}, taken)
-      closers.push(async () => { await new Promise<void>((resolve) => { server.close(() => resolve()) }) })
-      return (server.address() as { port: number }).port
+      const { servers, address } = await bindTcpServer(ranges, never, 'local', {}, taken)
+      closers.push(...servers.map((server) => async () => { await new Promise<void>((resolve) => { server.close(() => resolve()) }) }))
+      return address.port
     }
   },
   'tcp listener': {

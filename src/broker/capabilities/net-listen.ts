@@ -7,7 +7,7 @@
 // implementation (`openListener`). Takes the broker's own state, like
 // ./net.ts, and holds none.
 
-import type { AcceptedHandshake, BindScope, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, IpFamily, SecureListenOptions } from '../../contracts/index.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
@@ -16,7 +16,7 @@ import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import type { TakenPort } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedFamily, requestedScope, takenPorts } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type { IntegrationWays } from '../system-proxy/integration-ways.js'
@@ -54,7 +54,7 @@ type OpenedServer<S extends DialedSocket> = Omit<FailableTcpServer, 'connections
 }
 
 export interface Listeners {
-  readonly listen: (origin: string, opts: { port: number, scope?: BindScope }, way?: CallWay) => Promise<FailableTcpServer>
+  readonly listen: (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }, way?: CallWay) => Promise<FailableTcpServer>
   readonly listenSecure: (origin: string, opts: SecureListenOptions, way?: CallWay) => Promise<FailableSecureTcpServer>
 }
 
@@ -72,9 +72,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
    */
   async function openListener<S extends DialedSocket> (
     origin: string,
-    opts: { port: number, scope?: BindScope },
+    opts: { port: number, scope?: BindScope, family?: IpFamily },
     method: 'net.listen' | 'net.listenSecure',
-    start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope, taken: TakenPort | undefined) => Promise<OpenedListener<S>>,
+    start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope, taken: TakenPort | undefined, family: IpFamily) => Promise<OpenedListener<S>>,
     way: CallWay | undefined,
     track?: (listened: OpenedListener<S>, scope: BindScope) => () => void
   ): Promise<OpenedServer<S>> {
@@ -84,6 +84,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     // and the interface `start` opens: `'local'` is loopback only, and
     // only `'network'` reaches other devices.
     const scope = requestedScope(opts.scope, method)
+    const family = requestedFamily(opts.family, method)
     // A route gives no address others can reach, so a routed app listens on
     // loopback only; its own pages and listeners need nothing more.
     const route = deps.routeFor?.(key, way)
@@ -112,7 +113,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
         // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
-        listened = await start(ranges, signal, scope, taken)
+        listened = await start(ranges, signal, scope, taken, family)
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -160,7 +161,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed,
         ...(stillRouted === undefined ? {} : { stillRouted })
       })
-      forgets.push(listeners.add(key, listened.localPort, () => { handleTable.fail(key, entry.id, 'denied') }))
+      forgets.push(listeners.add(key, listened.localPort, () => { handleTable.fail(key, entry.id, 'denied') }, { family, scope }))
       if (track !== undefined) forgets.push(track(listened, scope))
       // One the network reaches was opened because no proxy applied: it goes when one appears, and what listens on loopback stays.
       if (own !== undefined && since !== undefined && scope === 'network') own.keep({ closed: entry.closed, end: () => { handleTable.fail(key, entry.id, 'unreachable') } }, since)
@@ -233,19 +234,21 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     })
   }
 
+  const ownPort = (origin: string) => (port: number): BindScope | undefined => listeners.ownIpv4(canonical(origin), port)
+
   return {
-    listen: async (origin, opts, way) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, taken) => await deps.listen(ranges, signal, scope, taken), way),
+    listen: async (origin, opts, way) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, taken, family) => await deps.listen(ranges, signal, scope, taken, ...familyArgument(family, ownPort(origin))), way),
     // The credentials ride only in `held`, which the one call to `start` empties: from then on the TLS context `deps.listenSecure` builds from them holds them, and nothing here.
-    listenSecure: async (origin, { port, scope, ...tls }, way) => {
+    listenSecure: async (origin, { port, scope, family, ...tls }, way) => {
       let held: typeof tls | undefined = tls
       return await openListener<AcceptedSecureDialed>(
         origin,
-        scope === undefined ? { port } : { port, scope },
+        { port, ...(scope === undefined ? {} : { scope }), ...(family === undefined ? {} : { family }) },
         'net.listenSecure',
-        async (ranges, signal, bindScope, taken) => {
+        async (ranges, signal, bindScope, taken, bindFamily) => {
           const given = held as typeof tls
           held = undefined
-          return await deps.listenSecure(ranges, signal, bindScope, given, taken)
+          return await deps.listenSecure(ranges, signal, bindScope, given, taken, ...familyArgument(bindFamily, ownPort(origin)))
         },
         way,
         (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })

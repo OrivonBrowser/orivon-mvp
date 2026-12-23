@@ -126,7 +126,7 @@ way any other change is verified:
   `npm test`, because the preload test suite rebuilds the bundle whenever a source file is newer
   than the built output — a slow `npm test` after a preload comment edit is that rebuild, not a
   hang. Run `npm run test:e2e` afterward if anything besides a comment changed.
-- `src/preload/surface/tests/main-world-socket.test.ts` extracts `installOrivon`'s source out of the
+- `src/preload/surface/tests/main-world-socket.test.ts` extracts each installer's source out of the
   *built* bundle and evals it with a restricted global scope. Renaming that function breaks the
   test; an unbalanced `{`/`}` inside a comment *inside* its body corrupts the slice the test
   extracts. Extracting a helper to module scope (outside the function) also breaks it — only

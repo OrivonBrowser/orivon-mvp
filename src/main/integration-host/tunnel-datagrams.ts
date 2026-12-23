@@ -7,7 +7,7 @@ import { LIMITS } from '../../contracts/limits.js'
 import type { Datagram, OrivonErrorCode } from '../../contracts/index.js'
 import { createDatagramPump } from '../../broker/transport/relay/datagram-pump.js'
 import { createDatagramSink } from '../../broker/transport/relay/datagram-sink.js'
-import { malformedSendDestination, parseRendererToBrokerMessage } from '../../broker/transport/relay/port-messages.js'
+import { malformedSendDestination, parseRendererToBrokerMessage, parseSendMany } from '../../broker/transport/relay/port-messages.js'
 import type { PortLike } from '../../broker/transport/relay/port-transport.js'
 import type { UdpChannel, UdpDatagram } from '../route/socks-server.js'
 
@@ -57,7 +57,8 @@ export function datagramRelayOf (id: number, port: PortLike, log: (message: stri
     send: post,
     windowDatagrams: LIMITS.outboundDatagramWindow,
     sendDatagram: async (datagram) => {
-      if (arrived.length < TUNNEL_DATAGRAM_QUEUE) arrived.push({ data: datagram.data, host: datagram.address, port: datagram.port })
+      // A copy: the datagrams of a batch are views of one buffer, which one that waits here would keep whole.
+      if (arrived.length < TUNNEL_DATAGRAM_QUEUE) arrived.push({ data: datagram.data.slice(), host: datagram.address, port: datagram.port })
       receiving?.()
       return { sent: true }
     },
@@ -81,6 +82,8 @@ export function datagramRelayOf (id: number, port: PortLike, log: (message: stri
     if (ended) return
     const malformed = malformedSendDestination(raw, handleId)
     if (malformed !== undefined) { sink.refuseInvalid(malformed.address, malformed.port); return }
+    const batch = parseSendMany(raw, handleId)
+    if (batch !== undefined) { sink.handleSendMany(batch); return }
     const message = parseRendererToBrokerMessage(raw)
     if (message === undefined || message.handleId !== handleId || (message.kind !== 'send' && message.kind !== 'datagram-credit')) {
       log('[tunnel] a datagram channel ended: a frame it may not send')

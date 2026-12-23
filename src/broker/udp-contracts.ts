@@ -1,7 +1,7 @@
 // `orivon.net.udpBind`'s own broker vocabulary: the bound socket it injects and the bind that makes one. Split out of ./broker-contracts.ts by
 // subsystem, as ./listen-contracts.ts was, and re-exported from there. No runtime code.
 
-import type { BindScope, Datagram, OrivonErrorCode } from '../contracts/index.js'
+import type { BindScope, Datagram, IpFamily, OrivonErrorCode } from '../contracts/index.js'
 import type { DestroyResource } from './handles/handle-contracts.js'
 import type { PortRange, TakenPort } from './policy/bind.js'
 
@@ -52,11 +52,14 @@ export interface BoundUdpSocket {
  * 'limit' rather than widening when every port in them is taken.
  *
  * `scope` is the interface: `'local'` binds loopback only, `'network'` every
- * interface (ADR-0034). `localAddress` reports what was actually bound.
+ * interface (ADR-0034). `family` is `IpFamily`, `'ipv4'` when omitted.
+ * `localAddress` reports what was actually bound.
  *
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
  *
  * `taken` names the ports this bind treats as taken: each is skipped as a port that fails to bind is, and a bind of one such port fails as a taken port does.
+ *
+ * `ownsIpv4` answers the scope at which the binding origin itself holds a port on IPv4: a bind of an IPv6 address takes a port anyone else holds on 127.0.0.1 as taken.
  */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, taken?: TakenPort) => Promise<BoundUdpSocket>
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined) => Promise<BoundUdpSocket>

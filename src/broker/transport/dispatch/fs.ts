@@ -1,4 +1,4 @@
-// fs.readFile / writeFile / mkdir / readdir / stat / rm / rename, split out
+// fs.readFile / writeFile / mkdir / readdir / stat / rmdir / utimes / rm / rename, split out
 // of ../ipc.ts's dispatch() switch under code-guidelines.md Rule 2 -- see
 // ./app.ts's header for the seam this and its siblings share.
 // fs.open and its handle-scoped siblings (read/write/fstat/truncate/sync/
@@ -12,12 +12,14 @@ import type { Broker } from '../../broker-contracts.js'
 import type { FailableDirectoryHandle, FailableFileHandle } from '../../handles/handle-contracts.js'
 import type { PortRegistry } from '../relay/port-registry.js'
 import {
-  isFsDirOpenParams, isFsDirPathOptionalParams, isFsDirPathRequiredParams, isFsDirPathWithRecursiveParams,
-  isFsDirRenameParams, isFsDirWriteFileParams,
   isFsHandleIdParams, isFsHandleReadParams, isFsHandleTruncateParams, isFsHandleWriteParams,
   isFsOpenParams, isFsPathWithRecursiveParams, isFsReaddirParams, isFsReadFileParams,
-  isFsRenameParams, isFsStatParams, isFsUserSelectedParams, isFsWriteFileParams
+  isFsRenameParams, isFsStatParams, isFsUserSelectedParams, isFsChmodParams, isFsUtimesParams, isFsWriteFileParams
 } from '../ipc-validation.js'
+import {
+  isFsDirOpenParams, isFsDirPathOptionalParams, isFsDirPathRequiredParams, isFsDirPathWithRecursiveParams,
+  isFsDirRenameParams, isFsDirWriteFileParams
+} from '../fs-dir-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 
 /** The `fs.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
@@ -115,7 +117,7 @@ function registerDirectoryHandle (transport: FsTransport, origin: string, dir: F
   return { id: dir.id }
 }
 
-/** `fs.*`'s dispatch cases -- the app-rooted seven, `fs.open`'s handle-scoped six (A184), `fs.userSelected`'s two shapes and `DirectoryHandle`'s own eight (A195). */
+/** `fs.*`'s dispatch cases -- the app-rooted nine, `fs.open`'s handle-scoped six (A184), `fs.userSelected`'s two shapes and `DirectoryHandle`'s own nine (A195). */
 export async function dispatchFs (
   broker: Broker,
   origin: string,
@@ -140,8 +142,24 @@ export async function dispatchFs (
       return undefined
     }
     case 'fs.readdir': {
-      if (!isFsReaddirParams(payload)) throw fail('invalid', 'fs.readdir requires { path: string }')
-      return await broker.fs.readdir(origin, payload.path)
+      if (!isFsReaddirParams(payload)) throw fail('invalid', 'fs.readdir requires { path: string, kinds?: boolean }')
+      return payload.kinds === true ? await broker.fs.readdirKinds(origin, payload.path) : await broker.fs.readdir(origin, payload.path)
+    }
+    case 'fs.rmdir': {
+      if (!isFsStatParams(payload)) throw fail('invalid', 'fs.rmdir requires { path: string }')
+      await broker.fs.rmdir(origin, payload.path)
+      return undefined
+    }
+    case 'fs.utimes': {
+      if (!isFsUtimesParams(payload)) throw fail('invalid', 'fs.utimes requires { path: string, atimeMs?: number, mtimeMs?: number }')
+      const { path, ...times } = payload
+      await broker.fs.utimes(origin, path, times)
+      return undefined
+    }
+    case 'fs.chmod': {
+      if (!isFsChmodParams(payload)) throw fail('invalid', 'fs.chmod requires { path: string, mode: number }')
+      await broker.fs.chmod(origin, payload.path, payload.mode)
+      return undefined
     }
     case 'fs.stat': {
       if (!isFsStatParams(payload)) throw fail('invalid', 'fs.stat requires { path: string }')
@@ -244,7 +262,13 @@ export async function dispatchFs (
     case 'fs.dirReaddir': {
       if (!isFsDirPathOptionalParams(payload)) throw fail('invalid', 'fs.dirReaddir requires { id: string, path?: string }')
       const dir = requireDirectory(broker, transport, origin, payload.id)
-      return await dir.readdir(payload.path)
+      return payload.kinds === true ? await dir.readdir(payload.path, { kinds: true }) : await dir.readdir(payload.path)
+    }
+    case 'fs.dirRmdir': {
+      if (!isFsDirPathRequiredParams(payload)) throw fail('invalid', 'fs.dirRmdir requires { id: string, path: string }')
+      const dir = requireDirectory(broker, transport, origin, payload.id)
+      await dir.rmdir(payload.path)
+      return undefined
     }
     case 'fs.dirStat': {
       if (!isFsDirPathOptionalParams(payload)) throw fail('invalid', 'fs.dirStat requires { id: string, path?: string }')

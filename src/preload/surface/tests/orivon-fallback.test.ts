@@ -25,10 +25,7 @@ vi.mock('electron', () => ({
 }))
 
 const { exposeOrivon } = await import('../orivon.js')
-const { installStreamBuilders } = await import('../main-world-streams.js')
-const { installUdpSockets } = await import('../main-world-udp.js')
-const { installCodeStreamBuilder } = await import('../main-world-code-stream.js')
-const { installFetchBuilder } = await import('../main-world-fetch.js')
+const { SURFACE_BUILDERS } = await import('../main-world-install.js')
 const { installOrivon } = await import('../main-world-socket.js')
 
 /** `orivon.test.ts`'s own `installViaFakeMainWorld` -- only this file's "does NOT fall back" test needs it. */
@@ -121,7 +118,8 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
 
     exposeOrivon()
 
-    expect(executeInMainWorld).toHaveBeenCalledTimes(1)
+    // The first installer, then the one that removes the slot.
+    expect(executeInMainWorld).toHaveBeenCalledTimes(2)
     expect(exposeInMainWorld).toHaveBeenCalledTimes(1)
     const [, surface] = exposeInMainWorld.mock.calls[0] as [string, Record<string, unknown>]
     const net = surface.net as Record<string, unknown>
@@ -129,15 +127,14 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     expect(net.connect).toBeUndefined()
   })
 
-  // installOrivon takes the stream builders and the code-stream builder off the window in the turn that installed them: with anything
-  // between the calls, or the order reversed, it finds no slot and every net method or code function that builds a stream rejects 'denied'.
-  it('serialises installUdpSockets, installStreamBuilders, installCodeStreamBuilder, installFetchBuilder and then installOrivon, back to back', () => {
+  // installOrivon takes the slot the builders filled off the window in the turn that installed them: README.md's Design notes.
+  it('serialises every builder and then installOrivon, back to back', () => {
     executeInMainWorld = vi.fn()
 
     exposeOrivon()
 
     const funcs = (executeInMainWorld as ReturnType<typeof vi.fn>).mock.calls.map((call) => (call[0] as { func: unknown }).func)
-    expect(funcs).toEqual([installUdpSockets, installStreamBuilders, installCodeStreamBuilder, installFetchBuilder, installOrivon])
+    expect(funcs).toEqual([...SURFACE_BUILDERS, installOrivon])
   })
 
   it('does NOT fall back when executeInMainWorld exists and succeeds', () => {

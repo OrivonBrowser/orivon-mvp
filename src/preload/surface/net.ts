@@ -17,7 +17,7 @@ import type { TcpServerDescriptor, UdpSocketDescriptor } from './bind-bridge-res
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
 import { buildSocketBridge } from './socket-bridge-result.js'
 import type { SocketControl, SocketDescriptor } from './socket-bridge-result.js'
-import type { BindScope, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BindScope, IpFamily, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 
 /** The one listener on PORT_CHANNEL, which ./fetch.ts shares for the ports of fetch bodies and ./bare.ts for a worker's four: a second would hold every port twice. */
 export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
@@ -27,7 +27,7 @@ export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unk
  * CONTROL_CHANNEL descriptor with its separately-delivered PORT_CHANNEL
  * port (socketBridge.waitForPort handles either arrival order), then wraps
  * that port in a SocketPort (../ports/socket.ts) -- the whole per-socket state
- * machine main-world-socket.ts needs, plus the three control-channel
+ * machine main-world-sockets.ts needs, plus the three control-channel
  * operations (close/setNoDelay/setKeepAlive) net.connect itself doesn't
  * expose.
  */
@@ -81,7 +81,7 @@ function buildBridgeResult (descriptor: SocketDescriptor, port: PortLike): MainW
  * two channels the same way -- ../ports/socket-bridge.ts is kind-agnostic, so the
  * caller is what knows which kind of port it asked for.
  */
-export async function netUdpBindBridge (opts: { port: number, scope?: BindScope }): Promise<MainWorldUdpBridge> {
+export async function netUdpBindBridge (opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<MainWorldUdpBridge> {
   const descriptor = await call<UdpSocketDescriptor>('net.udpBind', bindPayload(opts), TIMEOUT_MS.net)
   try {
     return buildUdpBridge(descriptor, await socketBridge.waitForPort(descriptor.id), control)
@@ -100,7 +100,7 @@ export async function netUdpBindBridge (opts: { port: number, scope?: BindScope 
  * that one, the "port" it correlates is not the socket's own bytes but the
  * SERVER's own accept-demand/AcceptedMessage channel (../ports/server.ts).
  */
-export async function netListenBridge (opts: { port: number, scope?: BindScope }): Promise<MainWorldServerBridge> {
+export async function netListenBridge (opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<MainWorldServerBridge> {
   const descriptor = await call<TcpServerDescriptor>('net.listen', bindPayload(opts), TIMEOUT_MS.net)
   try {
     return buildServerBridge(descriptor, await socketBridge.waitForPort(descriptor.id), control)

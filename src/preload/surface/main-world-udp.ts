@@ -1,22 +1,16 @@
-// `orivon.net.udpBind`'s socket, built in the page's main world. SERIALISED like ./main-world-socket.ts's `installOrivon`,
-// and under the same rule: every helper is declared INSIDE the function, with no free variable and no import but types. It
-// runs just before ./main-world-streams.ts's `installStreamBuilders`, which takes what is left in the slot and removes it,
-// both before any script of the page.
+// `orivon.net.udpBind`'s socket, whose datagrams cross the bridge in batches. SERIALISED into the main world: it takes what
+// it needs from the shared slot (./main-world-errors.ts makes it).
 
-import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { MainWorldDatagram, MainWorldUdpBridge, OrivonLimits } from './main-world-bridges.js'
+import type { MainWorldDatagram, MainWorldUdpBridge, OrivonLimits, SurfaceBuilders } from './main-world-bridges.js'
 
-/** What `installStreamBuilders` was handed: one copy of how the page sees an error. */
-export interface MainWorldErrors {
-  readonly toOrivonError: (code: OrivonErrorCode, options?: { message?: string, platformCode?: string }) => Error
-  readonly callRevived: <T>(promise: Promise<T>) => Promise<T>
-  readonly pageClosed: (closed: Promise<void>) => Promise<void>
-}
+export function installSurfaceUdp (
+  limits: OrivonLimits,
+  target: object = typeof window === 'undefined' ? {} : window
+): void {
+  const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
+  const { toOrivonError, callRevived, pageClosed } = builders
 
-export type BuildUdpSocket = (u: MainWorldUdpBridge, errors: MainWorldErrors) => UdpSocket
-
-export function installUdpSockets (limits: OrivonLimits, target: object = typeof window === 'undefined' ? {} : window): void {
   /**
    * Calls `run` once whatever was asked for in this turn has gone quiet: no `ask` for QUIET_HOPS microtasks. A stream hands
    * over one chunk every few microtasks, so what a page writes or reads in one go is one `run`, and since all of it happens
@@ -48,7 +42,7 @@ export function installUdpSockets (limits: OrivonLimits, target: object = typeof
    * writes and `unpackInto` reads (this function can import neither end). Each datagram's bytes are copied as it is written,
    * so the page may use its buffer again once `write` resolves.
    */
-  function gatherSends (u: MainWorldUdpBridge, callRevived: MainWorldErrors['callRevived']): { write: (datagram: MainWorldDatagram) => Promise<void> | undefined, flush: () => void } {
+  function gatherSends (u: MainWorldUdpBridge): { write: (datagram: MainWorldDatagram) => Promise<void> | undefined, flush: () => void } {
     const MOST_BYTES = 60 * 1024
     const MOST_COUNT = 64
     const staged = new Uint8Array(6 + 65507)
@@ -128,7 +122,7 @@ export function installUdpSockets (limits: OrivonLimits, target: object = typeof
     }
   }
 
-  function buildUdpSocket (u: MainWorldUdpBridge, { toOrivonError, callRevived, pageClosed }: MainWorldErrors): UdpSocket {
+  function buildUdpSocket (u: MainWorldUdpBridge): UdpSocket {
     let droppedInbound = 0
     let droppedOutbound = 0
     let readController: ReadableStreamDefaultController<MainWorldDatagram>
@@ -141,7 +135,7 @@ export function installUdpSockets (limits: OrivonLimits, target: object = typeof
     let consumedTotal = 0
     let unreported = 0
     let unreportedBytes = 0
-    const sends = gatherSends(u, callRevived)
+    const sends = gatherSends(u)
     const reportSoon = onceQuiet(() => {
       const [datagrams, bytes] = [unreported, unreportedBytes]
       unreported = 0
@@ -217,7 +211,7 @@ export function installUdpSockets (limits: OrivonLimits, target: object = typeof
     })
 
     return Object.freeze({
-      id: u.id, localAddress: u.localAddress, localPort: u.localPort, readable, writable, refusals,
+      id: u.id, localAddress: u.localAddress, localPort: u.localPort, datagramTtl: true as const, readable, writable, refusals,
       // GETTERS, not values copied once -- README.md's Design notes.
       get droppedInbound () { return droppedInbound },
       get droppedOutbound () { return droppedOutbound },
@@ -232,5 +226,5 @@ export function installUdpSockets (limits: OrivonLimits, target: object = typeof
     })
   }
 
-  Object.defineProperty(target, Symbol.for('orivon.internal-udp'), { value: buildUdpSocket, writable: false, configurable: true, enumerable: false })
+  builders.buildUdpSocket = buildUdpSocket
 }

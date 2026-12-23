@@ -134,6 +134,6 @@ mapping.
 
 Grant hydration: [`grants/README.md`](grants/README.md). The capability entry points
 (`connectSecure`'s address check, `listen`'s accept-queue bound, `fs` `open` and quota, `web`'s
-`evaluate` timeout): [`capabilities/README.md`](capabilities/README.md). The unlink hook, the
+`evaluate` timeout): [`capabilities/README.md`](capabilities/README.md) and its [`DESIGN.md`](capabilities/DESIGN.md). The unlink hook, the
 byte pumps and `relay/socket.ts`: [`transport/README.md`](transport/README.md)'s Design notes.
 The Node adapters: [`adapters/README.md`](adapters/README.md).

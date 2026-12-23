@@ -1,94 +1,89 @@
 import { describe, expect, it, vi } from 'vitest'
-import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
-import type { LookupAddress } from '../../contracts/index.js'
+import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
 
-// `orivon.net.localAddresses`: told only to an origin that holds
-// udp.bind.network, and never where a network bind is refused.
+// Who may ask for this computer's addresses (`orivon.net.localAddresses`):
+// which addresses is ../policy/tests/local-addresses.test.ts's.
 
-const DECLARED = { net: { udp: { bind: { local: ['6881-6889'], network: ['6881-6889'] }, send: ['*:*'] } } }
-const HERE: readonly LookupAddress[] = [{ address: '192.168.1.20', family: 'IPv4' }]
-const ROUTE = { provider: {} } as unknown as ReturnType<NonNullable<CreateBrokerOptions['routeFor']>>
+const DECLARED = {
+  net: {
+    tcp: { listen: { local: ['7000-7001'], network: ['8000-8001'] }, connect: ['*:*'] },
+    udp: { bind: { local: ['7100'], network: ['8100'] }, send: ['*:*'] }
+  }
+}
+const TABLE = { eth0: [{ address: '192.168.1.20', family: 'IPv4', internal: false, mac: 'a4:00:11:22:33:44', netmask: '255.255.255.0' }] }
+const ANSWER = [{ address: '192.168.1.20', family: 'IPv4' }]
 
-async function granted (overrides: Partial<CreateBrokerOptions> = {}): Promise<Broker> {
-  const broker = createBroker(baseDeps({ localAddresses: () => HERE, ...overrides }))
+async function holding (kinds: ReadonlyArray<[Parameters<Broker['grant']>[1], string[]]>, deps: Partial<CreateBrokerOptions> = {}): Promise<Broker> {
+  const broker = createBroker(baseDeps({ interfaces: () => TABLE, ...deps }))
   broker.registerApp(APP, manifestWith(DECLARED))
-  await broker.grant(APP, 'udp.bind.network', ['6881-6889'])
+  for (const [kind, patterns] of kinds) await broker.grant(APP, kind, patterns)
   return broker
 }
 
 describe('net.localAddresses', () => {
-  it('answers an origin that holds udp.bind.network', async () => {
-    const broker = await granted()
-    await expect(broker.net.localAddresses(APP)).resolves.toEqual(HERE)
+  it('is denied with no grant, and with every grant that does not reach from the network', async () => {
+    for (const kinds of [[], [['tcp.listen.local', ['7000-7001']], ['udp.bind.local', ['7100']], ['tcp.connect', ['*:*']], ['udp.send', ['*:*']]]] as const) {
+      const broker = await holding(kinds as never)
+      await expect(broker.net.localAddresses(APP)).rejects.toMatchObject({ code: 'denied' })
+    }
   })
 
-  it('is denied without any grant, and the computer is not read', async () => {
-    const read = vi.fn(() => HERE)
-    const broker = createBroker(baseDeps({ localAddresses: read }))
-    broker.registerApp(APP, manifestWith(DECLARED))
-
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
-    expect(read).not.toHaveBeenCalled()
+  it('answers a site that holds tcp.listen.network or udp.bind.network', async () => {
+    await expect((await holding([['tcp.listen.network', ['8000-8001']]])).net.localAddresses(APP)).resolves.toEqual(ANSWER)
+    await expect((await holding([['udp.bind.network', ['8100']]])).net.localAddresses(APP)).resolves.toEqual(ANSWER)
   })
 
-  it('is denied to an origin that holds only udp.bind.local and udp.send', async () => {
-    const broker = createBroker(baseDeps({ localAddresses: () => HERE }))
-    broker.registerApp(APP, manifestWith(DECLARED))
-    await broker.grant(APP, 'udp.bind.local', ['6881-6889'])
-    await broker.grant(APP, 'udp.send', ['*:*'])
+  it('is empty behind a system proxy and for a routed app, where a network listener is refused', async () => {
+    const proxied = await holding([['udp.bind.network', ['8100']]], { proxyConfigured: async () => true })
+    await expect(proxied.net.localAddresses(APP)).resolves.toEqual([])
+    await expect(proxied.net.udpBind(APP, { port: 8100, scope: 'network' })).rejects.toMatchObject({ code: 'denied' })
 
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
+    const routed = await holding([['udp.bind.network', ['8100']]], { routeFor: () => ({} as never) })
+    await expect(routed.net.localAddresses(APP)).resolves.toEqual([])
   })
 
-  it('is denied while a route applies to the origin, and the computer is not read', async () => {
-    const read = vi.fn(() => HERE)
-    const broker = await granted({ localAddresses: read, routeFor: () => ROUTE })
-
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
-    expect(read).not.toHaveBeenCalled()
+  it('is empty while a tab sends the site through a tunnel, and does not read the computer', async () => {
+    const interfaces = vi.fn(() => TABLE)
+    const broker = await holding([['udp.bind.network', ['8100']]], { interfaces, tunnelledByTab: (origin) => origin === APP })
+    await expect(broker.net.localAddresses(APP)).resolves.toEqual([])
+    expect(interfaces).not.toHaveBeenCalled()
   })
 
-  it('is denied when a route comes into force during the call', async () => {
-    let route: typeof ROUTE
-    const broker = await granted({
-      routeFor: () => route,
-      proxyConfigured: async () => { route = ROUTE; return false }
+  it('is empty for a page that runs in a tunnel while its website has no route, and answers its page in no tunnel', async () => {
+    const interfaces = vi.fn(() => TABLE)
+    const broker = await holding([['udp.bind.network', ['8100']]], { interfaces, routeFor: (_key, way) => way === undefined || way === 'own' ? undefined : {} as never })
+    for (const way of ['socks5', 'unknown']) await expect(broker.net.localAddresses(APP, way), way).resolves.toEqual([])
+    expect(interfaces).not.toHaveBeenCalled()
+    await expect(broker.net.localAddresses(APP, 'own')).resolves.toEqual(ANSWER)
+  })
+
+  it('is empty when a route or a tab\'s tunnel comes into force while the proxy is asked about', async () => {
+    for (const way of ['route', 'tab'] as const) {
+      let moved = false
+      const broker = await holding([['udp.bind.network', ['8100']]], {
+        proxyConfigured: async () => { moved = true; return false },
+        ...(way === 'route' ? { routeFor: () => moved ? {} as never : undefined } : { tunnelledByTab: () => moved })
+      })
+      await expect(broker.net.localAddresses(APP), way).resolves.toEqual([])
+      expect(moved).toBe(true)
+    }
+  })
+
+  it('is denied when the grant goes while the proxy is asked about', async () => {
+    const broker: Broker = await holding([['udp.bind.network', ['8100']]], {
+      proxyConfigured: async () => {
+        for (const grant of await broker.app.grants(APP)) await broker.revoke(APP, grant.id)
+        return false
+      }
     })
-
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
+    await expect(broker.net.localAddresses(APP)).rejects.toMatchObject({ code: 'denied' })
   })
 
-  it('is denied while a tab sends this origin through a tunnel, and the computer is not read', async () => {
-    const read = vi.fn(() => HERE)
-    const broker = await granted({ localAddresses: read, tunnelledByTab: (origin) => origin === APP })
-
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
-    expect(read).not.toHaveBeenCalled()
-  })
-
-  it('is denied when a tab takes a tunnel during the call', async () => {
-    let tunnelled = false
-    const broker = await granted({
-      tunnelledByTab: () => tunnelled,
-      proxyConfigured: async () => { tunnelled = true; return false }
-    })
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
-  })
-
-  it('is denied once the grant is revoked', async () => {
-    const broker = createBroker(baseDeps({ localAddresses: () => HERE }))
-    broker.registerApp(APP, manifestWith(DECLARED))
-    const grant = await broker.grant(APP, 'udp.bind.network', ['6881-6889'])
-    await expect(broker.net.localAddresses(APP)).resolves.toEqual(HERE)
-    await broker.revoke(APP, grant.id)
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
-  })
-
-  it('is denied behind a system proxy', async () => {
-    const broker = await granted({ proxyConfigured: async () => true })
-    expect((await rejection(broker.net.localAddresses(APP))).code).toBe('denied')
+  it('is denied again once the grant is revoked', async () => {
+    const broker = await holding([['udp.bind.network', ['8100']]])
+    for (const grant of await broker.app.grants(APP)) await broker.revoke(APP, grant.id)
+    await expect(broker.net.localAddresses(APP)).rejects.toMatchObject({ code: 'denied' })
   })
 })

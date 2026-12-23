@@ -20,7 +20,7 @@ import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
 import type { FailableSecureTcpServer, TlsListenerReport } from './secure-listen-contracts.js'
 import type {
-  BindScope,
+  BindScope, IpFamily,
   CapabilityKind,
   ConnectOptions,
   Grant,
@@ -37,7 +37,7 @@ import type {
 // RawFileStat, OpenedFile, BrokerFs itself and the picker's PickPath live in
 // ./fs-contracts.js (split out under Rule 2's 500 lines) -- re-exported so no
 // existing `from '../broker-contracts.js'` import site needs to change.
-export type { BrokerFs, BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, OpenedFile, PickPath, PickPathResult, RawFileStat } from './fs-contracts.js'
+export type { BrokerFs, BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, FileTimes, OpenedFile, PickPath, PickPathResult, RawDirEntry, RawFileStat } from './fs-contracts.js'
 export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
 export type { BrokerEmbedMethods } from './embed-contracts.js'
 export type { CreateBrokerOptions } from './broker-options.js'
@@ -246,7 +246,7 @@ export interface Broker extends BrokerPresenceGrants {
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */
-    udpBind(origin: string, opts: { port: number, scope?: BindScope }, way?: CallWay): Promise<FailableUdpSocket>
+    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }, way?: CallWay): Promise<FailableUdpSocket>
     /**
      * Opens a TCP listening socket on `port`, with `udpBind`'s `scope` rule
      * over `tcp.listen.local` and `tcp.listen.network` (ADR-0034). `port: 0`
@@ -259,7 +259,7 @@ export interface Broker extends BrokerPresenceGrants {
      * (handle-contracts.md's "Revocation" section): closing or revoking the
      * server tears down every socket it produced that is still open.
      */
-    listen(origin: string, opts: { port: number, scope?: BindScope }, way?: CallWay): Promise<FailableTcpServer>
+    listen(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }, way?: CallWay): Promise<FailableTcpServer>
     /**
      * `listen` serving TLS (ADR-0120): the same grant, scope rule and refusals, the handshake run here on the trusted
      * side with the app's own certificate (`opts`, already shape-checked at the IPC boundary), and every connection delivered only once its
@@ -268,7 +268,7 @@ export interface Broker extends BrokerPresenceGrants {
     listenSecure(origin: string, opts: SecureListenOptions, way?: CallWay): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
     lookup(origin: string, opts: { hostname: string }, way?: CallWay): Promise<readonly LookupAddress[]>
-    /** `orivon.net.localAddresses` -- needs `udp.bind.network`, and no route or proxy in force. */
+    /** `orivon.net.localAddresses`: needs a `tcp.listen.network` or `udp.bind.network` grant; see capability-api.ts. */
     localAddresses(origin: string, way?: CallWay): Promise<readonly LookupAddress[]>
   }
   /** `BrokerFsMethods` -- ./fs-contracts.js, alongside the types it is built from. */

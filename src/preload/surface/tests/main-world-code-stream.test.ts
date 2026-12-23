@@ -1,8 +1,7 @@
 import vm from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installCodeStreamBuilder } from '../main-world-code-stream.js'
 import type { StreamSource } from '../main-world-code-stream.js'
-import { LIMITS, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, fakeBridge, fakeSocketBridgeResult, installOrivon, surfaceBuilders } from './main-world-socket.test-helpers.js'
 
 // The CodeStream a handle gives for a function that streams its result (main-world-code-stream.ts, built over the closures main-world-socket.ts
 // bridges): what `for await`, `result` and `cancel` do, and that the page's own frame is the only one that can start one.
@@ -49,7 +48,7 @@ function scripted (): { source: StreamSource, push: (step: Step) => void, fail: 
 async function handleOf (source: () => StreamSource): Promise<{ handle: Handle, started: Array<[string, string, unknown[]]> }> {
   const started: Array<[string, string, unknown[]]> = []
   const target: Record<string, unknown> = {}
-  installWithStreams({
+  installOrivon({
     ...fakeBridge(fakeSocketBridgeResult()),
     useRequest: async (codes) => codes.map((code) => ({ code, functions: ['watch', 'balance'], streams: ['watch'] })),
     useCall: async () => 7,
@@ -234,37 +233,9 @@ describe('a handle\'s function that streams its result', () => {
   })
 })
 
-describe('the builder installCodeStreamBuilder leaves for a surface', () => {
-  it('leaves one function under a symbol key of the target and refuses a slot already taken', () => {
-    const target: Record<symbol, unknown> = {}
-    installCodeStreamBuilder(target)
-    expect(typeof target[Symbol.for('orivon.code-stream')]).toBe('function')
-    expect(Object.keys(target)).toEqual([])
-    expect(() => { installCodeStreamBuilder(Object.freeze({})) }).toThrow()
-  })
-
-  it('works from its source text alone, as the main world gets it', async () => {
-    const serialised = new Function(`return (${installCodeStreamBuilder.toString()})`)() as typeof installCodeStreamBuilder
-    const target: Record<symbol, unknown> = {}
-    serialised(target)
-    const make = target[Symbol.for('orivon.code-stream')] as (source: StreamSource, revive: (error: unknown) => Error) => CodeStream
-    const feed = scripted()
-    feed.push({ done: false, value: 'x' })
-    feed.push({ done: true, value: 'y' })
-
-    const stream = make(feed.source, (error) => error as Error)
-    const seen: unknown[] = []
-    for await (const item of stream) seen.push(item)
-
-    expect(seen).toEqual(['x'])
-    await expect(stream.result).resolves.toBe('y')
-  })
-
+describe('the CodeStream itself', () => {
   it('hands a page nothing it can use to reach the source: no prototype to walk, nothing to extend', () => {
-    const target: Record<symbol, unknown> = {}
-    installCodeStreamBuilder(target)
-    const make = target[Symbol.for('orivon.code-stream')] as (source: StreamSource, revive: (error: unknown) => Error) => CodeStream
-    const stream = make(scripted().source, (error) => error as Error)
+    const stream = surfaceBuilders().makeCodeStream(scripted().source, (error) => error as Error) as CodeStream
 
     expect(Object.getPrototypeOf(stream)).toBeNull()
     expect(() => { (stream as unknown as Record<string, unknown>).extra = 1 }).toThrow(TypeError)

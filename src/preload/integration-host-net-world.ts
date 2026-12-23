@@ -3,55 +3,22 @@
 // free variables, no imports. It leaves two things on `target`, both read in the same synchronous preload turn and removed, so no
 // script of the page gets a turn while they exist: `orivon.integration-net`, which `installHostApi` takes as `orivonIntegration.net`, and
 // `orivon.integration-router`, which `installHostApi` takes as `orivonIntegration.router`, and `orivon.internal-net`, the dialling path the routed fetch, XMLHttpRequest, EventSource and WebSocket installers read (src/preload/routed/).
-// The stream builders are the ones a page's `orivon.net` uses, taken from the slot `installStreamBuilders` left. In the host of a tunnel
+// The error helpers and the socket builders are the ones a page's `orivon.net` uses, read from the shared slot
+// (surface/main-world-install.ts), which `installHostApi` removes. In the host of a tunnel
 // integration it leaves a third, `orivon.integration-tunnel`, which `installHostApi` takes as `orivonIntegration.provideTunnel`: the
 // page's openers and the streams they return stay in this world, and what crosses to the isolated side is the bytes of a socket or
 // the datagrams of one.
-import type { OrivonErrorCode } from '../contracts/errors.js'
 import type { HostNetBridge } from './integration-host-net.js'
-import type { MakeStreamBuilders } from './surface/main-world-streams.js'
-import type { OrivonLimits } from './surface/main-world-bridges.js'
+import type { SurfaceBuilders } from './surface/main-world-bridges.js'
 
 export function installHostNet (
   bridge: HostNetBridge,
-  limits: OrivonLimits,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
-  /** A real `Error`, as the platform's own refusals are: the bridge copies an Error without its own properties. */
-  function toOrivonError (code: OrivonErrorCode, options: { message?: string, platformCode?: string } = {}): Error & { code: OrivonErrorCode, platformCode?: string } {
-    const { message = `orivon: ${code}`, platformCode } = options
-    const error = new Error(message) as Error & { code: OrivonErrorCode, platformCode?: string }
-    error.name = 'OrivonError'
-    error.code = code
-    if (platformCode !== undefined) error.platformCode = platformCode
-    return error
-  }
-  /** Rebuilds a real `Error` from a bridge rejection; one that does not look like ours (no string message and code) passes through. */
-  async function callRevived<T> (promise: Promise<T>): Promise<T> {
-    try {
-      return await promise
-    } catch (error) {
-      if (typeof error !== 'object' || error === null) throw error
-      const candidate = error as { name?: unknown, message?: unknown, code?: unknown, platformCode?: unknown }
-      if (typeof candidate.message !== 'string' || typeof candidate.code !== 'string') throw error
-      const revived = new Error(candidate.message) as Error & { code: string, platformCode?: string }
-      revived.name = typeof candidate.name === 'string' ? candidate.name : 'OrivonError'
-      revived.code = candidate.code
-      if (typeof candidate.platformCode === 'string') revived.platformCode = candidate.platformCode
-      throw revived
-    }
-  }
-  function pageClosed (closed: Promise<void>): Promise<void> {
-    const revived = callRevived(closed)
-    revived.catch(() => {})
-    return revived
-  }
-
-  const streamsKey = Symbol.for('orivon.stream-builders')
-  const make = Reflect.getOwnPropertyDescriptor(target, streamsKey)?.value as MakeStreamBuilders | undefined
-  Reflect.deleteProperty(target, streamsKey)
-  if (typeof make !== 'function') throw new Error('orivon: the stream builders are unavailable in this host')
-  const streams = make({ toOrivonError, callRevived, pageClosed }, limits)
+  const slot = (target as Record<symbol, SurfaceBuilders | undefined>)[Symbol.for('orivon.surface-builders')]
+  if (typeof slot?.buildSocket !== 'function') throw new Error('orivon: the socket builders are unavailable in this host')
+  const streams: SurfaceBuilders = slot
+  const { toOrivonError, callRevived } = streams
 
   // An AbortSignal cannot cross the bridge, so the isolated side gets a function registering its cancel instead.
   async function dial (open: (rest: never, onAbandon?: (listener: () => void) => void) => Promise<unknown>, opts: unknown): Promise<unknown> {

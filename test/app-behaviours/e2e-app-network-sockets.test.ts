@@ -24,6 +24,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
 import { UDP_RECEIVE_BUFFER_BYTES } from '../../src/broker/adapters/udp-receive-buffer.js'
+import { reachableAddresses } from '../../src/broker/policy/local-addresses.js'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
 
 const BIND_RANGE = '47000-47100'
@@ -200,7 +201,7 @@ it('[app:udp-burst-waits-for-a-busy-browser] datagrams that arrive together whil
   expect(await call(view, 'burstReceived')).toEqual({ received: count })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:udp-datagram-takes-a-ttl] a datagram that names a ttl is delivered, one naming a ttl outside 1 to 255 is not sent and is reported as invalid, and the socket keeps working', async () => {
+it('[app:udp-datagram-takes-its-own-hop-limit] a datagram that names a ttl is delivered, one naming a ttl outside 1 to 255 is not sent and is reported as invalid, and the socket keeps working', async () => {
   const echo = await startEcho()
   echoes.push(echo)
   const peer = `127.0.0.1:${String(echo.port)}`
@@ -224,9 +225,8 @@ it('[app:udp-steady-send-stays-open] a socket that sends without pause for longe
   expect(await call(view, 'steadySends', echo.port)).toEqual({ sent: true })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:local-addresses-need-a-network-bind] under a udp.bind.network grant a page reads the IPv4 addresses of this computer, loopback left out, and nothing else about its network cards; with only a local bind grant it is denied', async () => {
-  const expected = [...new Set(Object.values(networkInterfaces()).flatMap((list) => list ?? [])
-    .filter((entry) => !entry.internal && entry.family === 'IPv4').map((entry) => entry.address))].sort()
+it('[app:local-addresses-need-a-network-grant] under a udp.bind.network grant a page reads the addresses of this computer a peer could use, and nothing else about its network cards; with only a local bind grant it is denied', async () => {
+  const expected = reachableAddresses(networkInterfaces()).map((entry) => entry.address).sort()
   const network = await openApp('addresses-network',
     { net: { udp: { bind: { network: [BIND_RANGE] } } } },
     [{ capability: 'udp.bind.network', patterns: [BIND_RANGE] }])

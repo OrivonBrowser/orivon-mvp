@@ -13,10 +13,8 @@
 import { ipcRenderer } from 'electron'
 import { LIMITS } from '../contracts/index.js'
 import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/channels.js'
-import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
 import { installOrivon } from './surface/main-world-socket.js'
-import { installStreamBuilders } from './surface/main-world-streams.js'
-import { installUdpSockets } from './surface/main-world-udp.js'
+import { CHILD_SURFACE_BUILDERS } from './surface/main-world-install.js'
 import { buildOrivonBridge } from './surface/orivon.js'
 import { payRequestBridge } from './surface/pay.js'
 import { createChildHost } from '@orivon/shim/worker/host.js'
@@ -46,9 +44,7 @@ if (isChildHostDocument()) {
     inboundDatagramWindow: LIMITS.inboundDatagramWindow,
     outboundDatagramWindow: LIMITS.outboundDatagramWindow
   }
-  installUdpSockets(limits, target)
-  installStreamBuilders(target)
-  installCodeStreamBuilder(target)
+  for (const install of CHILD_SURFACE_BUILDERS) install(limits, target, false)
   // The host has no click to read; main answers a payment from it `unavailable`, for it is no tab (contracts/pay.ts).
   installOrivon({ ...buildOrivonBridge(), payRequest: async (request) => await payRequestBridge(request, false) }, limits, target, false)
   // No caller attribution (ADR-0045's filter guards a main-world object): `target` stays in this

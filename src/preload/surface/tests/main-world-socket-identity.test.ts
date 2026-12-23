@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
-import { LIMITS, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // orivon.id.requestIdentity (main-world-socket.ts): the alias of NOSTR_0_1 it is, built over the same two round trips as orivon.use, so its
 // grant is the one window.nostr has. The handle it hands back, what it refuses before asking anything, and how it learns a grant went.
@@ -25,7 +25,7 @@ function install (
   const request = vi.fn(useRequest)
   const called = vi.fn(useCall)
   const target: Record<string, unknown> = {}
-  installWithStreams({ ...fakeBridge(fakeSocketBridgeResult()), useRequest: request as never, useCall: called as never }, LIMITS, target, attributeCallers)
+  installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), useRequest: request as never, useCall: called as never }, LIMITS, target, attributeCallers)
   return { requestIdentity: (target.orivon as { id: { requestIdentity: RequestIdentity } }).id.requestIdentity, request, called }
 }
 

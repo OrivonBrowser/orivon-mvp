@@ -1,8 +1,8 @@
 import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import { IDENTIFIER, RESERVED_NAMES } from '../../../standards/type-spec.js'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { installSurfaceUse } from '../main-world-use.js'
+import { LIMITS, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // orivon.use and the code handles it builds (main-world-socket.ts): the shape a page gets, the names the main process may
 // not smuggle in, and the refusal of a caller that is not the page's own script.
@@ -23,7 +23,7 @@ function install (
   const request = vi.fn(useRequest)
   const called = vi.fn(useCall)
   const target: Record<string, unknown> = {}
-  installWithStreams({ ...fakeBridge(fakeSocketBridgeResult()), useRequest: request as never, useCall: called as never }, LIMITS, target, attributeCallers)
+  installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), useRequest: request as never, useCall: called as never }, LIMITS, target, attributeCallers)
   return { use: (target.orivon as { use: UseFn }).use, request, called }
 }
 
@@ -142,7 +142,7 @@ describe('orivon.use -- what the main process may not hand a page', () => {
   })
 
   it('keeps the name rule and the reserved list of the standards it mirrors', () => {
-    const source = installOrivon.toString()
+    const source = installSurfaceUse.toString()
     const list = /RESERVED_NAMES = \[([^\]]*)\]/.exec(source)?.[1] ?? ''
     expect(new Set((list.match(/["']([^"']+)["']/g) ?? []).map((item) => item.slice(1, -1)))).toEqual(RESERVED_NAMES)
     expect(IDENTIFIER.source).toBe('^[a-z][A-Za-z0-9]{0,63}$')

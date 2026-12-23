@@ -157,7 +157,6 @@ describe('through the broker with the real adapters: which grant opens which soc
       listenSecure: listenSecureTcp,
       resolve: async () => [],
       resolveLookup: async () => [],
-      localAddresses: () => [],
       proxyConfigured: async () => false,
       now: () => Date.now(),
       fs: nodeFs('/tmp/orivon-bind-scope-unused'),

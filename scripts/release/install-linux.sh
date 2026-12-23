@@ -238,6 +238,12 @@ remove_old_tree () {
   return 1
 }
 
+# Prints the libraries the program in $1 links that this system lacks, or nothing (also where there is no ldd).
+missing_libraries () {
+  command -v ldd >/dev/null 2>&1 || return 0
+  ldd "$1" 2>/dev/null | awk '/=> not found/ { print $1 }' | sort -u | tr '\n' ' '
+}
+
 # Unpacks the AppImage in $1 (an absolute path, run from its own folder or a copy) into $2/app. The unpacked tree is
 # built beside the install, on its own filesystem, so the swap is renames: the new tree goes in at a temporary name,
 # the old one is renamed aside, the new one renamed in, the old one removed unless Orivon runs from it (see
@@ -390,6 +396,17 @@ main () {
     say "Start it from a terminal with: $lib_dir/orivon"
   fi
   say "Run this command again at any time to update Orivon."
+  local lacking
+  lacking=$(missing_libraries "$lib_dir/app/orivon") || lacking=""
+  if [ -n "$lacking" ]; then
+    say "Orivon cannot start yet: this system lacks ${lacking% }."
+    say "A desktop has them. Install them with one of these, then start Orivon:"
+    say "  Debian, Ubuntu: sudo apt install libgtk-3-0 libnss3 libgbm1 libasound2"
+    say "  Fedora:         sudo dnf install gtk3 nss alsa-lib mesa-libgbm"
+    say "  Arch:           sudo pacman -S gtk3 nss alsa-lib mesa"
+    say "  openSUSE:       sudo zypper install libgtk-3-0 mozilla-nss libgbm1 libasound2"
+    return 0
+  fi
   if [ "$no_launch" = "1" ]; then
     [ -z "$app_id" ] || say "The app id $app_id is used by a launch from this command only; Orivon was not started."
     return 0

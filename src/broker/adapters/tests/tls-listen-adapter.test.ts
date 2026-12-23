@@ -7,7 +7,7 @@ import { connect as netConnect } from 'node:net'
 import type { Socket } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions, TLSSocket } from 'node:tls'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../../contracts/index.js'
 import type { ListenedSecureServer, SecureListenTls } from '../../secure-listen-contracts.js'
 import { LISTEN_ACCEPT_QUEUE_LIMIT } from '../accept-queue.js'
@@ -388,10 +388,12 @@ describe('a connection whose handshake does not finish never reaches the app', (
   it('holds no more than the accept queue bound in all: the rest are reset on arrival', async () => {
     const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 1_000 }))
     const peers = Array.from({ length: LISTEN_ACCEPT_QUEUE_LIMIT + 6 }, () => rawClient(listener.localPort))
-    await delay(300)
+    const reset = (): number => peers.filter((peer) => peer.destroyed).length
+    // A loaded machine takes over a second to deliver them all; the wait ends before `handshakeMs` resets the ones held.
+    await vi.waitFor(() => { expect(reset()).toBe(6) }, { timeout: 4_000 })
+    await delay(100)
 
-    const reset = peers.filter((peer) => peer.destroyed)
-    expect(reset).toHaveLength(6)
+    expect(reset()).toBe(6)
     expect(listener.facts().handshakesFailed).toBe(0)
   })
 })

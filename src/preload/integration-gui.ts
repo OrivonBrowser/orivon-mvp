@@ -6,10 +6,12 @@
 // The page's sandbox lets it open no window, so a link with a target and `window.open` are sent to the browser as an address, which opens a tab or does nothing (`package-gui-links.ts`).
 import { contextBridge, ipcRenderer } from 'electron'
 import { INTEGRATION_GUI_LINK_CHANNEL, INTEGRATION_GUI_PORT_CHANNEL, INTEGRATION_GUI_URL_ARGUMENT } from '../main/channels.js'
+import { LIMITS } from '../contracts/index.js'
 import { inMainFrame } from './frame.js'
 import { createHostRuntime } from './integration-host-surface.js'
 import { installHostApi } from './integration-host-world.js'
-import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
+import { installSurfaceCodeStream } from './surface/main-world-code-stream.js'
+import { installSurfaceErrors } from './surface/main-world-errors.js'
 
 /** Runs in the page's own world, from its source text. No window is returned: the tab is the browser's and the page holds nothing of it. */
 function openThroughTheBrowser (ask: (address: string) => void): void {
@@ -38,7 +40,7 @@ if (inMainFrame() && expected !== undefined && location.href === expected) {
   })
   try {
     contextBridge.executeInMainWorld({ func: openThroughTheBrowser, args: [(address: string) => { ipcRenderer.send(INTEGRATION_GUI_LINK_CHANNEL, address) }] })
-    contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
+    for (const func of [installSurfaceErrors, installSurfaceCodeStream]) contextBridge.executeInMainWorld({ func, args: [LIMITS] })
     contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge, undefined, true] })
     // Tells the browser the surface stands, so it hands over the channel: a page with no surface is never given one.
     ipcRenderer.send(INTEGRATION_GUI_PORT_CHANNEL)

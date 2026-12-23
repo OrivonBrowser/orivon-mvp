@@ -6,7 +6,7 @@ import { createBroker } from '../index.js'
 import { createDatagramSink } from '../transport/relay/datagram-sink.js'
 import type { Broker, CreateBrokerOptions, ProxyProbe } from '../broker-contracts.js'
 import type { FailableUdpSocket } from '../handles/handle-contracts.js'
-import type { Datagram, Pattern } from '../../contracts/index.js'
+import type { Datagram, IpFamily, Pattern } from '../../contracts/index.js'
 
 const PEER = '93.184.216.34'
 const to = (address: string, byte = 0): Datagram => ({ data: new Uint8Array([byte]), address, port: 6881, family: 'IPv4' })
@@ -19,7 +19,7 @@ function knowing (answers: Map<string, boolean> = new Map()): ProxyProbe {
   }, { known: (url: string) => answers.get(url) })
 }
 
-async function sender (over: Partial<CreateBrokerOptions> = {}, patterns: readonly Pattern[] = ['*:*']): Promise<{ broker: Broker, socket: FailableUdpSocket, left: number[], reached: string[], grantId: string }> {
+async function sender (over: Partial<CreateBrokerOptions> = {}, patterns: readonly Pattern[] = ['*:*'], family: IpFamily = 'ipv4'): Promise<{ broker: Broker, socket: FailableUdpSocket, left: number[], reached: string[], grantId: string }> {
   const left: number[] = []
   const reached: string[] = []
   const broker = createBroker(baseDeps({
@@ -30,7 +30,7 @@ async function sender (over: Partial<CreateBrokerOptions> = {}, patterns: readon
   broker.registerApp(APP, manifestWith({ net: { udp: { bind: { network: ['6881-6889'] }, send: ['*:*'] } } }))
   await broker.grant(APP, 'udp.bind.network', ['6881-6889'])
   const { id } = await broker.grant(APP, 'udp.send', patterns)
-  return { broker, socket: await broker.net.udpBind(APP, { port: 6881 }) as FailableUdpSocket, left, reached, grantId: id }
+  return { broker, socket: await broker.net.udpBind(APP, { port: 6881, family }) as FailableUdpSocket, left, reached, grantId: id }
 }
 
 const DENIED = { sent: false, code: 'denied' }
@@ -121,6 +121,36 @@ describe('udp.send -- a decision that is remembered', () => {
     expect(await socket.send(to('peer.example'))).toEqual({ sent: true })
     expect(await socket.send(to('peer.example'))).toEqual(DENIED)
     expect(reached).toEqual([PEER, '1.2.3.4'])
+  })
+
+  it('picks the address each socket can reach, for the first datagram and for the next ones', async () => {
+    const resolve = async (): Promise<readonly string[]> => ['2606:4700::1111', PEER]
+    for (const [family, name, literal] of [['ipv4', PEER, PEER], ['ipv6', '2606:4700::1111', '2606:4700::1111'], ['both', PEER, '2606:4700::1111']] as const) {
+      const { socket, reached } = await sender({ resolve }, ['*:*'], family)
+      for (const address of ['peer.example', 'peer.example', literal, literal]) expect(await socket.send(to(address))).toEqual({ sent: true })
+      expect(reached).toEqual([name, name, literal, literal])
+    }
+  })
+
+  it('hands on each datagram\'s own ttl, and none to the next', async () => {
+    const ttls: Array<number | undefined> = []
+    const { socket } = await sender({ bind: async () => okUdpSocket({ send: async ({ ttl }) => { ttls.push(ttl); return { sent: true } } }) })
+    for (const ttl of [undefined, 3, undefined, 9]) await socket.send(ttl === undefined ? to(PEER) : { ...to(PEER), ttl })
+    expect(ttls).toEqual([undefined, 3, undefined, 9])
+  })
+
+  it('judges a remembered address of this computer again as each datagram leaves', async () => {
+    for (const [family, address] of [['ipv4', '127.0.0.1'], ['ipv6', '::1']] as const) {
+      let held = false
+      const { socket, left } = await sender({ loopbackGate: () => !held }, ['127.0.0.1:6881', '[::1]:6881'], family)
+      expect(await socket.send(to(address, 1))).toEqual({ sent: true })
+      expect(await socket.send(to(address, 2))).toEqual({ sent: true })
+      held = true
+      // Told what a closed port tells, and nothing leaves.
+      expect(await socket.send(to(address, 3))).toEqual({ sent: true })
+      expect(left).toEqual([1, 2])
+      expect(await socket.send(to('::ffff:127.0.0.1', 4)), 'written as IPv6, it is not the address granted').toEqual(DENIED)
+    }
   })
 })
 

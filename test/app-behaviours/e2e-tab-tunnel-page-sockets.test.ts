@@ -44,7 +44,7 @@ window.probe = {
   tcp: (host, port) => attempt(async () => { const socket = await net().connect({ host, port }); await socket.close(); return 'open' }),
   secure: (host, port) => attempt(async () => { const socket = await net().connectSecure({ host, port }); await socket.close(); return 'open' }),
   hold: (host, port) => attempt(async () => { held = await net().connect({ host, port }); return 'open' }),
-  bind: (scope) => attempt(async () => { const socket = await net().udpBind({ port: 0, scope }); await socket.close(); return 'bound' }),
+  bind: (scope, family) => attempt(async () => { const socket = await net().udpBind({ port: 0, scope, ...(family === undefined ? {} : { family }) }); await socket.close(); return 'bound' }),
   datagram: (host, port) => attempt(async () => {
     const socket = await net().udpBind({ port: 0, scope: 'network' }).catch(async () => await net().udpBind({ port: 0, scope: 'local' }))
     await send(socket, host, port)
@@ -54,7 +54,8 @@ window.probe = {
   }),
   bindAndKeep: () => attempt(async () => { bound = await net().udpBind({ port: 0, scope: 'network' }); return 'bound' }),
   sendFromKept: (host, port) => attempt(async () => { await send(bound, host, port); return 'written' }),
-  listen: () => attempt(async () => { const server = await net().listen({ port: 0, scope: 'network' }); await server.close(); return 'listening' }),
+  addresses: () => attempt(async () => String((await net().localAddresses()).length)),
+  listen: (family) => attempt(async () => { const server = await net().listen({ port: 0, scope: 'network', ...(family === undefined ? {} : { family }) }); await server.close(); return 'listening' }),
   lookup: (hostname) => attempt(async () => { await net().lookup({ hostname }); return 'resolved' }),
   // Slower than what the browser lets one website ask, so the page is still dialling when its tab closes.
   dialAllTheTime: (host, port) => { setInterval(() => { window.probe.tcp(host, port) }, 10); return 'started' },
@@ -167,6 +168,9 @@ it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel
     await probe(view, 'tcp', NAMED, tcp.port)
     await probe(view, 'datagram', here, udp.port)
     const refused = { bind: await probe(view, 'bind', 'network'), listen: await probe(view, 'listen'), lookup: await probe(view, 'lookup', NAMED) }
+    const inIpv6 = [await probe(view, 'bind', 'network', 'ipv6'), await probe(view, 'bind', 'network', 'both'), await probe(view, 'listen', 'ipv6'), await probe(view, 'listen', 'both')]
+    expect(inIpv6, 'nor is this computer reached on its IPv6 addresses').toEqual(['denied', 'denied', 'denied', 'denied'])
+    expect(await probe(view, 'addresses'), 'and the page is told none of its addresses').toBe('0')
     await delay(1000)
     expect({
       direct: { tcp: tcp.connections(), tls: tls.connections(), datagrams: udp.hits() },
