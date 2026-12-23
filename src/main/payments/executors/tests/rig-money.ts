@@ -27,11 +27,16 @@ async function ethereum (eth: EthPort, code: string, fn: string, args: readonly 
   const [first] = args
   // The nodes of a test network are on it, whatever chain the person's Ethereum nodes are on.
   const chain = async (): Promise<number> => code.startsWith('SEPOLIA_') ? SEPOLIA_CHAIN_ID : await eth.chainId(signal)
-  const fees = async () => await eth.fees(signal) ?? Promise.reject(new Error('no fee'))
+  // The Crypto's cap is twice the price less the tip: the tip takes the odd wei, so the cap it makes is exactly the node's.
+  const fees = async () => {
+    const read = await eth.fees(signal) ?? await Promise.reject(new Error('no fee'))
+    const tip = read.maxPriorityFeePerGas + ((read.maxFeePerGas - read.maxPriorityFeePerGas) & 1n)
+    return { price: (read.maxFeePerGas + tip) / 2n, tip }
+  }
   switch (fn) {
     case 'chainId': return await plain(chain())
-    case 'gasPrice': return await plain(fees().then((read) => hex((read.maxFeePerGas - read.maxPriorityFeePerGas) / 2n + read.maxPriorityFeePerGas)))
-    case 'maxPriorityFeePerGas': return await plain(fees().then((read) => hex(read.maxPriorityFeePerGas)))
+    case 'gasPrice': return await plain(fees().then((read) => hex(read.price)))
+    case 'maxPriorityFeePerGas': return await plain(fees().then((read) => hex(read.tip)))
     case 'getBalance': return await plain(eth.balance(first as string, signal).then(hex))
     case 'call': return await plain(eth.tokenBalance((first as { readonly to: string }).to, `0x${Buffer.from((first as { readonly data: Uint8Array }).data).toString('hex').slice(-40)}`, signal).then((held) => ({ data: wordOf(held) })))
     case 'getTransactionCount': return await plain(eth.transactionCount(first as string, signal))

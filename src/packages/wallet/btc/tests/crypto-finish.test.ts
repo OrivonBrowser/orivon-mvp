@@ -79,6 +79,23 @@ describe('finish of signTransaction', () => {
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, none, keys)).toEqual(refused)
   })
 
+  const other = ownScript(BIP84(31), 'p2wpkh')
+  const second = spend(0, { amount: 100_001n })
+  it.each([
+    ['an output of another amount', [spend(0)], [{ script: destination, amount: 90_001n }]],
+    ['another payee', [spend(0)], [{ script: other, amount: 90_000n }]],
+    ['one more output', [spend(0)], [...pays, { script: destination, amount: 1_000n }]],
+    ['another coin in the place of the one asked', [second], pays],
+    ['one more coin', [spend(0), second], pays]
+  ])('refuses the signature of a transaction with %s than the one asked', async (_name, inputs, outputs) => {
+    const asked = buildPsbt([spend(0)], pays)
+    const ready = await prepared(op('signTransaction', asked.bytes), source(BIP84(0)))
+    const signed = await prepared(op('signTransaction', buildPsbt(inputs, outputs).bytes), source(BIP84(0)))
+    const answer = signBtcPayload(signed.request, signer)
+    if (!answer.ok) throw new Error('signing failed')
+    expect(await crypto.finish(op('signTransaction', asked.bytes), ready.carry, answer.signature, keysAt(BIP84(0)))).toEqual({ ok: false, reason: 'bad-signature' })
+  })
+
   it('refuses when it has no carry, or one that is not the one prepare makes', async () => {
     const built = buildPsbt([spend(0)], pays)
     const ready = await prepared(op('signTransaction', built.bytes), source(BIP84(0)))

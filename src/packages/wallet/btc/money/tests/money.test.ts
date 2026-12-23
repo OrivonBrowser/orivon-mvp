@@ -9,13 +9,14 @@ import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../../wallet/b
 import { decodePlain } from '../../../../../wallet/plain-wire.js'
 import { signBtcPayload } from '../../../../../wallet/sign-payloads/btc.js'
 import { signer } from '../../../../../wallet/btc/tests/answer-fixtures.js'
-import { BIP84, ownAddress, ownScript } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { SCHNORR_SCHEME } from '../../../../../wallet/btc/btc-paths.js'
 import { PAYMENTS_PRINCIPAL } from '../../../../../broker/policy/principal.js'
 import { createSignedBytes } from '../../../../../main/wallet/signed-bytes.js'
 import { createBtcRules } from '../../provider.js'
 import { HELD_SHORT_WORDS, NOT_COVERED_WORDS, UNLISTED_WORDS } from '../build.js'
 import { CHANGE_ADDRESS, coin, FROM, keys, money, outpoint, PAIR, PAYEE, world } from './rig.js'
-import type { World } from './rig.js'
+import type { Coin, World } from './rig.js'
 
 const AMOUNT = 250_000
 const transfer = (amount = AMOUNT, to = PAYEE) => ({ kind: 'transfer', asset: 'BTC', to, amount: String(amount) })
@@ -179,6 +180,22 @@ describe('the payment that is built', () => {
   it('is not built over keys that are not those of the paying address', async () => {
     const reply = await money(world([coin(1_000_000)]))['build']!('BTC_0_1', transfer(), { ...FROM, address: PAYEE }, null, [], PAIR)
     expect(reply.ok).toBe(false)
+  })
+
+  it('is not built when a node understates a coin, which would hide a fee above what the sheet shows', async () => {
+    const funds = coin(1_000_000)
+    const w = world([{ ...funds, sats: 500_000 }])
+    expect((await build(w)).words).toMatch(/fee of the payment cannot be known/)
+  })
+
+  it('never spends a coin at an address of the other kind, though its key is handed over', async () => {
+    const path = BIP86(0)
+    const funded = funding([{ script: ownScript(path, 'p2tr'), amount: 900_000n }], 901)
+    const taproot: Coin = { txid: funded.txid, index: 0, sats: 900_000, address: ownAddress(path, 'p2tr'), raw: funded.raw, height: 800_000 }
+    const given = [...PAIR, { scheme: SCHNORR_SCHEME, path, publicKey: publicKeyAt(path) }]
+    expect(await build(world([coin(100_000), taproot]), transfer(), [], given)).toMatchObject({ ok: false, reason: 'fee-short' })
+    const segwit = coin(400_000)
+    expect(made(await build(world([segwit, taproot]), transfer(), [], given)).inputs).toEqual([outpoint(segwit)])
   })
 
   it('is not built when the transaction a coin is in cannot prove its amount', async () => {
