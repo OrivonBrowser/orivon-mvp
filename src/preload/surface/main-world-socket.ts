@@ -130,10 +130,9 @@ export function installOrivon (
     return Object.freeze({
       id: d.id,
       readdir: async (path?: string, opts?: { kinds?: boolean }) => await callRevived(d.readdir(path, opts?.kinds === true)),
-      rmdir: async (path: string) => { await callRevived(d.rmdir(path)) },
       stat: async (path?: string) => await callRevived(d.stat(path)),
       mkdir: async (path: string, opts?: { recursive?: boolean }) => { await callRevived(d.mkdir(path, opts)) },
-      rm: async (path: string, opts?: { recursive?: boolean }) => { await callRevived(d.rm(path, opts)) },
+      rm: async (path: string, opts?: { recursive?: boolean }) => { await callRevived(d.rm(path, opts)) }, rmdir: async (path: string) => { await callRevived(d.rmdir(path)) },
       rename: async (from: string, to: string) => { await callRevived(d.rename(from, to)) },
       readFile: async (path: string) => await callRevived(d.readFile(path)),
       writeFile: async (path: string, data: Uint8Array) => { await callRevived(d.writeFile(path, data)) },
@@ -432,10 +431,9 @@ export function installOrivon (
       readFileSync: guarded((path: string) => syncCall('readFile', [path]) as Uint8Array, true),
       mkdir: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsMkdir(path, opts)) }),
       readdir: guarded(async (path: string, opts?: { kinds?: boolean }) => await callRevived(bridge.fsReaddir(path, opts?.kinds === true))),
-      rmdir: guarded(async (path: string) => { await callRevived(bridge.fsRmdir(path)) }),
       utimes: guarded(async (path: string, times: { atimeMs?: number, mtimeMs?: number }) => { await callRevived(bridge.fsUtimes(path, times?.atimeMs, times?.mtimeMs)) }), chmod: guarded(async (path: string, mode: number) => { await callRevived(bridge.fsChmod(path, mode)) }),
       stat: guarded(async (path: string) => await callRevived(bridge.fsStat(path))),
-      rm: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsRm(path, opts)) }),
+      rm: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsRm(path, opts)) }), rmdir: guarded(async (path: string) => { await callRevived(bridge.fsRmdir(path)) }),
       rename: guarded(async (from: string, to: string) => { await callRevived(bridge.fsRename(from, to)) }),
       open: guarded(async (path: string, flags: string) => buildFile(await callRevived(bridge.fsOpen(path, flags)))),
       // Routes on `opts?.directory`, matching capability-api.ts's own overload split (A195).

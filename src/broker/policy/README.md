@@ -59,12 +59,9 @@ opposites too (`bind.ts`'s header).
 **[`bind-scope.ts`](bind-scope.ts) decides which grants may authorise a bind, and which interface
 it opens** (`ADR-0034`). `'local'` may ride `.local` or `.network`, the narrower first; `'network'`
 rides `.network` alone. The first grant whose ports cover the port wins and the bind is made
-inside its ranges only, so a wider grant beside it never lends ranges to a port the chosen one
-does not cover.
+inside its ranges only.
 
-**[`local-addresses.ts`](local-addresses.ts) decides which of the computer's addresses a site is
-told.** It drops what a peer on the local network could not use and what would name the hardware
-or a VPN, as far as `os.networkInterfaces` allows; its header says what it cannot tell apart.
+**[`local-addresses.ts`](local-addresses.ts) picks what `net.localAddresses` tells.**
 
 **[`own-loopback.ts`](own-loopback.ts) is the exclusion a loopback grant never overrides.** The
 loopback listeners Orivon runs (the verifier, held local nodes, route fronts) are kept from pages by

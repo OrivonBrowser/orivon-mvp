@@ -240,7 +240,7 @@ export interface OrivonNet {
    * under a grant for `db.example.com`. An address turned into a name (a `PTR`
    * question under `in-addr.arpa` or `ip6.arpa`) needs a `"*"` pattern.
    *
-   * Only the public DNS is asked. A name Orivon serves itself, an onion name, a
+   * Only the public DNS is asked. A name Orivon serves itself, a name only a tunnel resolves, a
    * name kept for local networks (`printer.local`, `nas.home.arpa`, a name of
    * one label) and the reverse name of a private address are refused as names that do
    * not exist, and an `A` or `AAAA` record with an address `lookup` would leave out is left out
