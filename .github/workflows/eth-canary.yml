@@ -19,6 +19,9 @@ on:
       repeat:
         description: 'how many times to run each of those bad-network rows, 1 to 10, spread over jobs'
         default: '1'
+      states:
+        description: 'profile states to run alone, comma separated (scripts/ci/eth-canary-profile.mjs), or all; empty runs every job'
+        default: ''
   pull_request:
     paths:
       - .github/workflows/eth-canary.yml
@@ -40,7 +43,7 @@ jobs:
   # stops answering, is seen here the next night.
   servers:
     name: default servers
-    if: (inputs.rows || '') == '' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
+    if: (inputs.rows || '') == '' && (inputs.states || '') == '' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -67,7 +70,7 @@ jobs:
 
   source:
     name: from source (${{ matrix.system }})
-    if: (inputs.rows || '') == '' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
+    if: (inputs.rows || '') == '' && (inputs.states || '') == '' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -129,7 +132,7 @@ jobs:
 
   release:
     name: newest release (${{ matrix.platform }})
-    if: (inputs.rows || '') == '' && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
+    if: (inputs.rows || '') == '' && (inputs.states || '') == '' && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -188,11 +191,86 @@ jobs:
           hdiutil detach "$RUNNER_TEMP/dmg"
           node scripts/run/run-headless.mjs node scripts/ci/eth-canary-packaged.mjs "$RUNNER_TEMP/Orivon.app/Contents/MacOS/Orivon"
 
+  # The state of a person's own files, one real load a row (scripts/ci/eth-canary-profile.mjs): a profile an older
+  # release made, weeks old, damaged, on a full or read-only disk, held by another program, or already in use.
+  profile:
+    name: profile states (${{ matrix.platform }})
+    if: (inputs.rows || '') == '' && ((inputs.settings || '') == '' || (inputs.states || '') != '') && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux }
+          - { os: windows-latest, platform: win }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Fetch what a package carries
+        run: |
+          node scripts/build/fetch-bundled-extensions.mjs --required
+          node scripts/build/fetch-local-nodes.mjs --required
+
+      - run: npm run build
+
+      # The oldest release people still run, whose profile an update takes over.
+      - name: Download release 0.1.1
+        env:
+          ORIVON_GITHUB_TOKEN: ${{ github.token }}
+        run: echo "PACKAGE=$(node scripts/ci/fetch-release-package.mjs v0.1.1 ${{ matrix.platform }} "$RUNNER_TEMP/release")" >> "$GITHUB_ENV"
+
+      - name: Install it (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb
+          sudo apt-get install -y "$PACKAGE"
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          echo "OLD=/opt/Orivon/orivon" >> "$GITHUB_ENV"
+
+      - name: Install it (Windows)
+        if: matrix.platform == 'win'
+        shell: pwsh
+        run: |
+          (Start-Process -FilePath $env:PACKAGE -ArgumentList '/S' -PassThru).WaitForExit()
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Orivon.exe | Select-Object -First 1
+          if (-not $exe) { throw "the installer put no Orivon.exe under $env:LOCALAPPDATA\Programs" }
+          Get-Process -Name Orivon -ErrorAction SilentlyContinue | Stop-Process -Force
+          Add-Content -Path $env:GITHUB_ENV -Value "OLD=$($exe.FullName)"
+
+      - name: Open a .eth site over each state of a profile
+        env:
+          STATES: ${{ inputs.states }}
+        run: |
+          if [ "$STATES" = all ]; then STATES=''; fi
+          node scripts/run/run-headless.mjs node scripts/ci/eth-canary-profile.mjs --old "$OLD" ${STATES:+--states "$STATES"}
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: eth-profile-${{ matrix.platform }}
+          path: qa-artifacts/eth-profile/
+          if-no-files-found: warn
+          retention-days: 14
+
   # Bad networks, one real load a row (scripts/ci/eth-canary-network.mjs): built once, then at most two rows a runner,
   # eight runners at once, since the organisation's runners also serve every pull request.
   network-build:
     name: build for the network rows
-    if: ((inputs.settings || '') == '' || (inputs.rows || '') != '') && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
+    if: ((inputs.settings || '') == '' || (inputs.rows || '') != '') && (inputs.states || '') == '' && (github.event_name != 'schedule' || github.repository == 'OrivonBrowser/orivon-mvp')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:

@@ -6,7 +6,7 @@
 // file reads as empty, never as an error.
 
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
@@ -14,6 +14,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { FloorFile } from './floor-file.js'
+import { readKeptJson } from './kept-json.js'
 import { FUTURE_TOLERANCE_SECONDS, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
 
@@ -65,15 +66,8 @@ const SERVED_SCHEME = {
   replaces: (): boolean => true
 }
 
-function readJson (path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
-    return undefined
-  }
-}
-
 export class VerifierStore {
+  private unkeptSalt: string | undefined
   private readonly checkpointPath: string
   private readonly saltPath: string
   private readonly silentPath: string
@@ -99,7 +93,7 @@ export class VerifierStore {
 
   /** Whether `server` was found unreachable within the last `SILENT_BEACON_MS`. A time after now (a clock set back) counts as none. */
   beaconSilent (server: string, now = Date.now()): boolean {
-    const kept = readJson(this.silentPath) as { server?: unknown, at?: unknown } | null | undefined
+    const kept = readKeptJson(this.silentPath) as { server?: unknown, at?: unknown } | null | undefined
     return kept?.server === server && typeof kept.at === 'number' && now >= kept.at && now - kept.at < SILENT_BEACON_MS
   }
 
@@ -109,7 +103,7 @@ export class VerifierStore {
       if (silent) {
         mkdirSync(this.dir, { recursive: true })
         writeFileAtomic(this.silentPath, JSON.stringify({ server, at: now }))
-      } else if ((readJson(this.silentPath) as { server?: unknown } | null | undefined)?.server === server) {
+      } else if ((readKeptJson(this.silentPath) as { server?: unknown } | null | undefined)?.server === server) {
         rmSync(this.silentPath, { force: true })
       }
     } catch (error) {
@@ -118,7 +112,7 @@ export class VerifierStore {
   }
 
   checkpoint (): StoredCheckpoint | undefined {
-    return parseStoredCheckpoint(readJson(this.checkpointPath))
+    return parseStoredCheckpoint(readKeptJson(this.checkpointPath))
   }
 
   /**
@@ -181,7 +175,17 @@ export class VerifierStore {
    * once per profile and kept here, and handed to the verifier host alone. Replaced by `rotatePartitionSalt`.
    */
   partitionSalt (): string {
-    const kept = readJson(this.saltPath)
+    try {
+      return this.storedSalt()
+    } catch (error) {
+      // A full or read-only profile: a salt for this run, so that names still open; what is kept under it is not found again.
+      if (this.unkeptSalt === undefined) console.warn('[verifier] could not keep the partition salt:', error)
+      return (this.unkeptSalt ??= randomBytes(32).toString('hex'))
+    }
+  }
+
+  private storedSalt (): string {
+    const kept = readKeptJson(this.saltPath)
     if (typeof kept === 'object' && kept !== null && typeof (kept as { salt?: unknown }).salt === 'string' && /^[0-9a-f]{64}$/.test((kept as { salt: string }).salt)) return (kept as { salt: string }).salt
     return this.rotatePartitionSalt()
   }
@@ -192,7 +196,7 @@ export class VerifierStore {
    */
   swarmChunks (): { readonly dir: string, readonly salt: string } | undefined {
     try {
-      return { dir: this.dir, salt: this.partitionSalt() }
+      return { dir: this.dir, salt: this.storedSalt() }
     } catch {
       return undefined
     }
