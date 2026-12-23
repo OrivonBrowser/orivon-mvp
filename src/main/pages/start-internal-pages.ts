@@ -161,8 +161,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const extensions = ctx.extensions
   if (ctx.integrations === undefined) throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   const integrations = ctx.integrations
-  // The default tunnel Make default sets is written through the settings store, the function the Settings page's own control calls.
-  const replaceUses = replaceUsesFor(ctx, integrations, (kind) => services.settings.set('network.route.kind', kind))
+  const replaceUses = replaceUsesFor(ctx, integrations)
   const health = ctx.integrationHealth
   registerAgentPackage({ isPrivate: services.profiles.isPrivate, folder: app.getPath('userData') })
   registerSwarmPackage({ isPrivate: services.profiles.isPrivate, folder: app.getPath('userData'), broker: () => ctx.broker, integrations, rowCarries: () => ctx.integrationInstall?.rowCarries ?? [], feedOwners: knownSiteOwners({ origins: () => ctx.broker?.app.grantedSitesSync() ?? [], integrations }) })

@@ -3,7 +3,7 @@ import { ADDRESSES } from '../../../protocols/address.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { chosenRowsFor } from '../site-uses.js'
-import { nodeOnlyBy, tunnelFor } from '../site-info-tunnel.js'
+import { nodeOnlyBy, tunnelFor, viewSources } from '../site-info-tunnel.js'
 import type { Routes } from '../site-info-tunnel.js'
 import { thirdPartyTunnelView } from '../site-info.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -153,5 +153,26 @@ describe('the address a tunnel cannot carry because only a node reads it', () =>
     expect(tunnelFor({ ...sources, protocolRows: rows(SWARM_NODE) }, 'https://abc.bzz.orivon')).toMatchObject({ nodeOnly: true, nodeOnlyBy: 'Swarm' })
     expect(tunnelFor(sources, SITE)).toMatchObject({ nodeOnly: false })
     expect(tunnelFor(sources, SITE)).not.toHaveProperty('nodeOnlyBy')
+  })
+})
+
+describe('the page a tunnel\'s row opens', () => {
+  const row = { ...TOR_ENTRY, origin: 'https://tor.example' }
+  const pageWith = (info: { gui?: string } | undefined): string | undefined => {
+    const ctx = {
+      routes: routesFor().routes,
+      integrations: { entries: () => [row] },
+      integrationInstall: { packageNames: { of: () => ({ name: 'com.example.tor', title: 'Tor', ...(info === undefined ? {} : { info }) }), list: () => [], paired: () => false } }
+    } as unknown as Parameters<typeof viewSources>[0]
+    return viewSources(ctx)?.pageOf?.(row)
+  }
+
+  it('is its package\'s name, for a package that has a page', () => {
+    expect(pageWith({ gui: 'ui/index.html' })).toBe('com.example.tor')
+  })
+
+  it('is none for a package without one', () => {
+    expect(pageWith({})).toBeUndefined()
+    expect(pageWith(undefined)).toBeUndefined()
   })
 })

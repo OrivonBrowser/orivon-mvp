@@ -149,6 +149,8 @@ export type SiteInfoCommand =
   | { type: 'openSiteSettings' }
   /** The tunnel list's links to Settings > Tunnels: `everywhere` lands on the browser-wide switch. */
   | { type: 'openTunnelSettings'; everywhere: boolean }
+  /** "Open" on a tunnel's row: its key, never an address. Main looks its package's page up again and ignores a key that is not a listed tunnel with one. */
+  | { type: 'openTunnelPage'; kind: string }
   /** The extensions disclosure's own "Manage" link (docs/planning/extensions-
    * exploration.md): opens the Extensions view of Integrations the same way
    * `openSiteSettings` opens the Site settings page. */
@@ -168,6 +170,13 @@ export type SiteInfoCommand =
  * with, which `lock-navigation.ts` refuses to ever change. */
 export function isFromSiteInfoWindow (event: IpcMainInvokeEvent, siteInfoWebContents: WebContents, popupUrl: string): boolean {
   return event.senderFrame !== null && event.senderFrame === siteInfoWebContents.mainFrame && event.senderFrame.url === popupUrl
+}
+
+/** Opens the page of the listed tunnel `kind`, if it is one and it has a page; a tunnel's key is all a document says. */
+export function openTunnelPage (controller: Pick<SiteInfoController, 'tunnelPageOf'>, kind: unknown, openInternal: (page: InternalPageId, path: string) => void): void {
+  const name = isKnownTunnel(kind) ? controller.tunnelPageOf(kind) : undefined
+  const place = name === undefined ? null : parseInternalUrl(`orivon://integrations/GUI/${encodeURIComponent(name)}`)
+  if (place !== null) openInternal(place.page, place.path)
 }
 
 async function collectSiteData (
@@ -407,6 +416,9 @@ export function registerSiteInfoIpc (
         return
       case 'openTunnelSettings':
         openSettings(command.everywhere === true ? '/tunnels#route-everywhere' : '/tunnels')
+        return
+      case 'openTunnelPage':
+        openTunnelPage(controller, command.kind, openInternal)
         return
       case 'openLoadOrder': {
         const place = parseInternalUrl(LOAD_ORDER_PLACE.url)

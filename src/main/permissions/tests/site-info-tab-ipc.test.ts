@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SiteInfoController } from '../site-info-controller.js'
 import type { SiteInfo } from '../site-info.js'
+import { TOR_KEY, TOR_PRINCIPAL } from './tunnel-fixtures.test-helpers.js'
+import { followInstalledTunnels } from '../../route/tunnel-keys.js'
 import { SITE_INFO_COMMAND_CHANNEL } from '../../channels.js'
 import { registerSiteInfoTabIpc } from '../site-info-tab-ipc.js'
 
@@ -301,5 +303,20 @@ describe('registerSiteInfoTabIpc', () => {
     expect(controller.setNodesTunnel).not.toHaveBeenCalled()
     expect(controller.setProxyAddress).not.toHaveBeenCalled()
     expect(controller.testTunnel).not.toHaveBeenCalled()
+  })
+})
+
+describe('a tab\'s popup asked to open a tunnel\'s page', () => {
+  followInstalledTunnels(() => [TOR_PRINCIPAL])
+
+  it('opens the package page of a tunnel that has one, and nothing for one that has none or for text that is no key', async () => {
+    const openInternal = vi.fn()
+    const tunnelPageOf = vi.fn((key: string) => key === TOR_KEY ? 'com.example.tor' : undefined)
+    registerSiteInfoTabIpc(webContents, POPUP_URL, fakeController({ tunnelPageOf }), TAB, vi.fn(), vi.fn(), vi.fn(), openInternal)
+    for (const kind of ['socks5', 'https://evil.example', 't-fedcba9876543210']) await dispatch({ type: 'openTunnelPage', kind })
+    await dispatch({ type: 'openTunnelPage', kind: TOR_KEY }, OTHER_FRAME)
+    expect(openInternal).not.toHaveBeenCalled()
+    await dispatch({ type: 'openTunnelPage', kind: TOR_KEY })
+    expect(openInternal.mock.calls).toEqual([['package-gui', '/GUI/com.example.tor']])
   })
 })

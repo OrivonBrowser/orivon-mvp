@@ -9,7 +9,8 @@ import type { Subsystem } from '../registry.js'
 import { SHARED_INSTALLED_KEY, followInstalledTunnels, tunnelKeyOf } from '../route/tunnel-keys.js'
 import { installThirdPartyTunnelSeam } from '../dev/dev-third-party-tunnel.js'
 import { useChoiceCheck } from '../settings/schema.js'
-import { installedTunnelsOn } from './builtins/tunnels.js'
+import { BROWSER_SCOPE, findEntry } from '../../integrations/registry-model.js'
+import { installedTunnelsOn, SOCKS5_ID } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
 
 /** The servers of the tunnel integrations, as the host pool keeps them. */
@@ -35,6 +36,7 @@ export function tunnelsOnOf (integrations: Pick<IntegrationsService, 'entries'>)
 export function thirdPartyTunnelsOf (integrations: Pick<IntegrationsService, 'entries' | 'onChange' | 'grants'>, servers: TunnelServers | undefined, log: (message: string) => void = () => {}): ThirdPartyTunnels {
   return {
     on: () => tunnelsOnOf(integrations),
+    ownOff: () => findEntry(integrations.entries(), { id: SOCKS5_ID, key: BROWSER_SCOPE })?.state === 'off',
     endpoint: async (principal) => {
       if (servers === undefined) throw new Error('the tunnel integration cannot be started')
       return await servers.endpoint(principal)

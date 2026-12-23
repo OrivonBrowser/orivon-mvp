@@ -12,18 +12,23 @@ import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-s
 import type { SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from './site-info.js'
 import type { TunnelView } from '../route/tunnel-view.js'
 import { tunnelViews } from './tunnel-views.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { packagesOf } from '../integrations/packages.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { Routes, TunnelViewSources } from './tunnel-views.js'
 
 export type { Routes } from './tunnel-views.js'
 
 /** The sources of the views of this process, or undefined while routes are not running. */
-export function viewSources (ctx: Pick<SubsystemContext, 'routes' | 'integrations' | 'integrationHost' | 'privateTunnel'>): TunnelViewSources | undefined {
+export function viewSources (ctx: Pick<SubsystemContext, 'routes' | 'integrations' | 'integrationHost' | 'integrationInstall' | 'privateTunnel'>): TunnelViewSources | undefined {
   const { routes, integrations } = ctx
+  const names = ctx.integrationInstall?.packageNames
   if (routes === undefined) return undefined
   return {
     routes,
     ...(integrations === undefined ? {} : { entries: () => integrations.entries() }),
+    // The same question the package's card answers for its "Open GUI" button, so a tunnel is offered "Open" exactly when its package's page is.
+    ...(integrations === undefined || names === undefined ? {} : { pageOf: (row: IntegrationEntry) => packagesOf({ entries: integrations.entries(), names }).find((card) => card.hasGui && card.members.some((member) => member.entry === row.id))?.name }),
     conditionOf: (principal) => ctx.integrationHost?.tunnelHealth.conditionOf(principal),
     ...(ctx.privateTunnel === null || ctx.privateTunnel === undefined ? {} : { held: ctx.privateTunnel })
   }

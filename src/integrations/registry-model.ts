@@ -17,7 +17,7 @@ export const GROUP_BY_TYPE: Readonly<Record<IntegrationType, GroupKind>> = {
   'address-list': 'additive',
   payment: 'additive',
   'network-node': 'ordered',
-  tunnel: 'additive',
+  tunnel: 'ordered',
   'name-resolution': 'ordered',
   'data-gathering': 'ordered',
   'web3-score': 'ordered',
@@ -66,6 +66,12 @@ export const STATES_BY_GROUP: Readonly<Record<GroupKind, readonly EntryState[]>>
   exclusive: ['on', 'idle', 'off'],
   ordered: ['on', 'ask', 'off'],
   additive: ['on', 'off']
+}
+
+/** The states a row of `type` and `key` may be in: its group's, without `ask` for a tunnel, which has nothing to ask about. */
+export function statesOf (type: IntegrationType, key: string): readonly EntryState[] {
+  const states = STATES_BY_GROUP[groupOf(type, key)]
+  return type === 'tunnel' ? states.filter((state) => state !== 'ask') : states
 }
 
 /** What a row's `key` names, which is also what a group is keyed by. `type` is a type with one list: its key is its own name. */

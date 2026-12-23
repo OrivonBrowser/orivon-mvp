@@ -97,3 +97,20 @@ describe('the integrations domain: the switch for AI agents', () => {
     expect(await domainOver(open(), { agentSwitch: switchOf(false, false) })({ type: 'setAgentsOn', on: true })).toEqual({ ok: false, reason: 'failed' })
   })
 })
+
+describe('the integrations domain: a tunnel asked to change', () => {
+  const tor: Integration = { type: 'tunnel', id: 'tor', name: 'Tor', kinds: ['tcp'] }
+  const TOR = { id: 'https://site.example#tor', key: 'browser' }
+
+  it('is switched or moved in the registry and nothing else: no question of another type is put, and no press makes it the default', async () => {
+    const service = open()
+    expect(service.install(installed(tor, 'browser')).ok).toBe(true)
+    const useAgent = vi.fn(async () => ({ ok: true as const }))
+    const ask = domainOver(service, { useAgent })
+    expect(await ask({ type: 'setState', ...TOR, state: 'off' })).toEqual({ ok: true })
+    expect(await ask({ type: 'setState', ...TOR, state: 'on' })).toEqual({ ok: true })
+    expect(await ask({ type: 'move', ...TOR, toIndex: 0 })).toEqual({ ok: true })
+    expect(await ask({ type: 'makeDefault', ...TOR })).toEqual({ ok: false, reason: 'no-default' })
+    expect(useAgent).not.toHaveBeenCalled()
+  })
+})

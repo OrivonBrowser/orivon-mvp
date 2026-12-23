@@ -151,8 +151,8 @@ export const NO_TUNNEL_WORDS = 'no tunnel until you send a site through one'
 
 /**
  * The path of a site that has no tunnel of its own, as the browser's tunnel setting makes it. A tab or a site goes through a tunnel only once the person sends it through one,
- * and everything goes through the default tunnel only while the whole browser is sent through a tunnel, so with that off the path ends in no tunnel, whichever row is marked Default.
- * With it on, the default tunnel carries it, and no other: while the default has no row, or its row is off, nothing does. A tunnel that is failing does not carry it.
+ * and everything goes through the default tunnel only while the whole browser is sent through a tunnel, so with that off the path ends in no tunnel.
+ * With it on, the default tunnel carries it, and no other: while that tunnel has no row, or its row is off, nothing does. A tunnel that is failing does not carry it.
  */
 function browserTunnelPath (snapshot: Snapshot, rows: readonly IntegrationRow[]): RequestPath {
   const cause: PathCause = { glyph: 'request', pre: 'You open', text: 'any site' }
@@ -284,11 +284,6 @@ interface ExclusiveWords extends ExclusiveOutcome {
 
 /** The types where one row is chosen, with the request each group answers and what the chosen row makes happen. */
 const EXCLUSIVE_WORDS: Readonly<Partial<Record<IntegrationType, ExclusiveWords>>> = {
-  tunnel: {
-    cause: (group) => ({ glyph: 'request', pre: 'You open', text: group.key === BROWSER_TUNNEL_GROUP ? 'any site' : siteOf(group.key) }),
-    done: () => TUNNEL_CARRIES_WORDS,
-    none: NO_TUNNEL_ON_WORDS
-  },
   crypto: {
     cause: (group) => ({ glyph: 'request', pre: 'A site asks for', ...mono(group.key) }),
     done: () => 'it answers'
@@ -354,6 +349,7 @@ export function linkSchemePath (snapshot: Snapshot, group: IntegrationGroup): Re
 export function pathOfGroup (snapshot: Snapshot, group: IntegrationGroup): RequestPath | null {
   if (group.type === 'link-scheme') return linkSchemePath(snapshot, group)
   const rows = [...rowsOf(snapshot, group), ...servedRowsOf(snapshot, group)]
+  if (group.type === 'tunnel' && group.key === BROWSER_TUNNEL_GROUP) return browserTunnelPath(snapshot, rows)
   if (group.kind === 'ordered') {
     const cause = ORDERED_CAUSES[group.type]
     return cause === undefined ? null : orderedPath(cause(group), rows)
@@ -361,7 +357,6 @@ export function pathOfGroup (snapshot: Snapshot, group: IntegrationGroup): Reque
   if (group.kind === 'exclusive') {
     const words = EXCLUSIVE_WORDS[group.type]
     if (words === undefined) return null
-    if (group.type === 'tunnel' && group.key === BROWSER_TUNNEL_GROUP) return browserTunnelPath(snapshot, rows)
     return exclusivePath(words.cause(group), chosenRow(rows), words, snapshot)
   }
   return null

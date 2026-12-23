@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
+import { SOCKS5_ID } from '../../integrations/builtins/tunnels.js'
 import { GONE_NAME, isOffered, tunnelViews } from '../tunnel-views.js'
 import type { TunnelViewSources } from '../tunnel-views.js'
 import { RELAY_ENTRY, RELAY_KEY, RELAY_PRINCIPAL, TOR_ENTRY, TOR_KEY, tunnelEntry, TOR_PRINCIPAL } from './tunnel-fixtures.test-helpers.js'
@@ -50,5 +53,28 @@ describe('tunnelViews', () => {
     expect(['socks5', TOR_KEY].map((key) => isOffered(views, key))).toEqual([true, true])
     expect(isOffered(views, 't-0123456789abcdef')).toBe(false)
     expect(isOffered(views, RELAY_PRINCIPAL)).toBe(false)
+  })
+})
+
+describe('tunnelViews: the person\'s order', () => {
+  const socks = (state: 'on' | 'off' = 'on'): IntegrationEntry => ({ id: SOCKS5_ID, type: 'tunnel', key: BROWSER_SCOPE, builtIn: true, name: 'Own', scope: 'browser', state, order: 0 }) as unknown as IntegrationEntry
+
+  it('draws the rows in the registry\'s order, the person\'s address at its own place', () => {
+    const views = tunnelViews({ ...of(), entries: () => [RELAY_ENTRY, socks(), TOR_ENTRY] })
+    expect(views.map((view) => view.key)).toEqual([RELAY_KEY, 'socks5', TOR_KEY])
+  })
+
+  it('does not list the address switched off, and says it is off where something chose it', () => {
+    const entries = (): IntegrationEntry[] => [socks('off'), TOR_ENTRY]
+    expect(tunnelViews({ ...of(), entries }).map((view) => view.key)).toEqual([TOR_KEY])
+    const chosen = tunnelViews({ ...of(), entries }, ['socks5'])
+    expect(chosen.map((view) => view.key)).toEqual([TOR_KEY, 'socks5'])
+    expect(chosen[1]).toMatchObject({ state: 'off', name: 'Your proxy' })
+    expect(isOffered(chosen, 'socks5')).toBe(false)
+  })
+
+  it('carries the page of a tunnel that has one, and none for the address', () => {
+    const views = tunnelViews({ ...of(), entries: () => [TOR_ENTRY, RELAY_ENTRY, socks()], pageOf: (row) => row.name === 'Tor' ? 'com.example.tor' : undefined })
+    expect(views.map((view) => view.page)).toEqual(['com.example.tor', undefined, undefined])
   })
 })
