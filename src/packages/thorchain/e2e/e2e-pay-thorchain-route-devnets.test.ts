@@ -106,7 +106,7 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
     })
     const facilitators = [
       swap.facilitator,
-      transferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
+      transferFacilitator({ payee: async () => 'payable', now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     ]
     const executors = {
       [swap.id]: swap.executor,

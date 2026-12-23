@@ -14,7 +14,7 @@ import { compatibleAccounts } from '../../../wallet/triage.js'
 import { lineOf, AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import { paymentsFreshBitcoin } from '../../wallet/fresh-address.js'
 import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
-import { btcMoneyOver } from '../../../packages/wallet/btc/money/tests/held-coins.js'
+import { btcMoneyOver, heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
@@ -200,7 +200,7 @@ describe('what the person holds for a payment, after a refund went to an address
     try {
       const r = services({ readers: () => readers, callInternal: () => walletAnswers, money: () => money, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n, sources: [{ path: BIP84(0), address: PAYING[0] }, { path: BIP84(0, 1), address: PAYING[1] }, { path: refund.path, address: refund.address }] }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n, sources: [{ path: BIP84(0), address: PAYING[0], format: 'p2wpkh' }, { path: BIP84(0, 1), address: PAYING[1], format: 'p2wpkh' }, { path: refund.path, address: refund.address, format: 'p2wpkh' }] }])
 
       // The popover's total reads the receive addresses, the refund's among them; the change address is spendable and is not one of them.
       const sources = await wallet.service.sources()
@@ -275,7 +275,7 @@ describe('what the person holds for a payment, after a refund went to an address
       // 80 refund addresses at 100 ms, four at a time, would take two seconds: the budget of the whole read is a quarter of that.
       const r = services({ readers: () => readers, callInternal: () => walletAnswers, money: () => money, triage: wallet.triage.state, bitcoinReadMs: 500 })
       const held = await r.services.holdings(SITE)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n, sources: [{ path: BIP84(0), address: PAYING[0] }, { path: BIP84(0, 1), address: PAYING[1] }] }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n, sources: [{ path: BIP84(0), address: PAYING[0], format: 'p2wpkh' }, { path: BIP84(0, 1), address: PAYING[1], format: 'p2wpkh' }] }])
       // Told by what was read and not by how long it took: the holdings were given while the refund addresses were still being read.
       expect(asked).toBeGreaterThan(0)
       expect(answered).toBeLessThan(80)
@@ -407,7 +407,7 @@ describe('what the person holds in Ether for a payment', () => {
     // A route of Bitcoin into Ether and then the Ether to the payee needs the gas of its second leg at the paying address, where there is none.
     const toEther = quoter('swap', [pair(BTC_ASSET, ETH_ASSET)], (request) => [quoted(request, { input: 100_000n, network: { kind: 'bitcoin', rate: 10 } })])
     const payment = quoter('pay', [pair(ETH_ASSET, ETH_ASSET)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount, network: { kind: 'gas', asset: ETH_ASSET, amount: 10n ** 15n } })], ['transfer'])
-    const plan = async (ether: readonly typeof holdings[number][]) => (await composeRoutes({ ask: { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH_ASSET, amount: '0.1' }] }, supported: SUPPORTED, now: PLAN_NOW, quoters: [toEther, payment], holdings: [hold(BTC_ASSET, 1_000_000n), ...ether], payeeHasCode: async () => false })).routes.map((route) => route.legs.length).sort()
+    const plan = async (ether: readonly typeof holdings[number][]) => (await composeRoutes({ ask: { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH_ASSET, amount: '0.1' }] }, supported: SUPPORTED, now: PLAN_NOW, most: mostHeld, quoters: [toEther, payment], holdings: [heldCoins([1_000_000]), ...ether], payeeHasCode: async () => false })).routes.map((route) => route.legs.length).sort()
     expect(await plan(holdings)).toEqual([1])
     const paid = await held(node({ ether: { [PAYING]: 10n ** 16n, [SECOND]: 0n } }))
     expect(await plan(paid)).toEqual([1, 2])

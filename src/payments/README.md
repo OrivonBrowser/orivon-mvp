@@ -43,11 +43,11 @@ holding does not cover the first input) or `fee` (it covers the input and not th
 person holds the gas of every later leg in that leg's own asset, with its margin, beside the first input where the two share one, and holds it at the one address every executor pays from: the
 holdings count that address alone. A `fee` route is not offered and its asset is listed in `ComposeResult.feeShort`
 (`FeeShortfall`: the asset the way would leave from and the asset its fee is paid in) unless another route from it is. `check-quote.ts` reads `network` strictly and drops a leg that states a malformed
-one; `facilitator-wire.ts` does not read it at all, so an installed facilitator's quote carries none unless the browser's own adapter adds it. A Bitcoin charge depends on how many inputs the amount
-takes, so `Holding.coins` carries the coins a Bitcoin holding is made of and `bitcoinCovers` runs the wallet's selection over them with the payee priced as a Taproot output, the largest, and a memo
-as the data output it is; a holding with no coins is one coin of its whole balance (`singleCoin`), and coins at addresses of both kinds a build pays from are no holding at all, since the wallet's build
-refuses a mix. A Bitcoin leg after the first is priced from the coins it would spend: the coin an earlier leg delivered, which is the leg's input, and the coins the person already holds, by the same
-selection and the same dust rule. A leg that states none is judged by its input alone.
+one; `facilitator-wire.ts` does not read it at all, so an installed facilitator's quote carries none unless the browser's own adapter adds it. A payment of
+a coin that has no gas costs what its inputs make it cost, which only the coin's Crypto knows: `Holding.sources` carries the addresses the holding lies at, `reachesOf` lists what a plan must ask
+(`Reach`: the rate the leg states, the size of its memo, and for a later leg what the one before it delivers), and `ComposeInput.most` answers each question once, side by side: the most units one
+payment can carry, its network fee paid. A leg that takes more is a `fee` route; a question nobody answered is `unread`, and the route is left out as one whose network fee could not be read. A later
+leg is asked for at the margin of a later leg (`LATER_LEG_FEE_MARGIN_PERCENT`), which the Crypto puts on the rate. A leg that states no network fee is judged by its input alone.
 
 A quote names no payee, so a leg that pays one is reserved for the payee that needs the most: an account at a plain transfer, a contract at the cap of a transfer (`contractAmount`). `composeRoutes`
 asks `ComposeInput.payeeHasCode` once for each asset the payee is paid in, which sends the payee's address, and the network of that asset, to the light client's servers and nothing else (a payee paid on a test network is read

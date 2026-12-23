@@ -51,7 +51,7 @@ function runContext (dir: string, logged: readonly string[], more: () => string 
 
 /** A plain payment of `amount` satoshis to `payee`, as the person confirmed it. */
 async function directLeg (payee: string, amount: bigint, payer: { readonly origin: string }): Promise<ConfirmedLeg> {
-  const facilitator = transferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => null, bitcoinFeeRate: async () => 2 })
+  const facilitator = transferFacilitator({ payee: async () => 'payable', now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => null, bitcoinFeeRate: async () => 2 })
   const request = { from: BITCOIN_ASSET, to: BITCOIN_ASSET, amount }
   const [quoted] = await facilitator.quote(request)
   const checked = checkQuotedLeg(quoted, request, facilitator, Date.now(), { maxQuoteLifetimeMs: 300_000 })

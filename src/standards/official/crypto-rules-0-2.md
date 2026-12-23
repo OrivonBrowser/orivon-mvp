@@ -40,6 +40,11 @@ For whoever writes a Crypto. The functions and their arguments are [`crypto-rule
 Without `money` no payment can be made of the coin, a site's single transaction is signed with no place in line, and a series is refused. A `look` with
 `shownOnly` says only whether a node shows the transaction. A `place` you were given in `about.place` must be the number you build or sign at.
 
+`cost` prices moves whose payee may not be known yet (`to` left out). Given `sources`, as `holdings` takes them, it also says `most`: the most units the first move can carry from there with its
+network fee paid, for that move's shape, its memo included. It must be what your `build` makes: a payment of `most` builds, since the browser offers a payment by this number alone. `later` prices a
+payment made after others: `arriving` units will have reached the sources by then, and the network is taken to be `margin` percent dearer than now. `build` asked with no keys names the keys a payment
+is built from: the browser reads what the person can spend at their addresses.
+
 ## What is refused
 
 A wrong shape, a key outside the coin's lists, a kind of answer the function's section does not allow, or too many steps is counted against the Crypto and

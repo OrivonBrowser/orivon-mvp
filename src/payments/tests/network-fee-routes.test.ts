@@ -165,7 +165,7 @@ describe('a route to a payee that may be a contract', () => {
   const ask = askOf(ETH, '0.5')
   type Hook = Parameters<typeof composeRoutes>[0]['payeeHasCode']
   const compose = async (payeeHasCode: Hook, balance: bigint, quoters: readonly FacilitatorQuoter[] = [direct()], extra: readonly Holding[] = []) =>
-    await composeRoutes({ ask, holdings: [{ asset: ETH, balance }, ...extra], quoters, supported: SUPPORTED, now: NOW, ...(payeeHasCode === undefined ? {} : { payeeHasCode }) })
+    await composeRoutes({ ask, holdings: [{ asset: ETH, balance }, ...extra], quoters, supported: SUPPORTED, now: NOW, most: mostHeld, ...(payeeHasCode === undefined ? {} : { payeeHasCode }) })
 
   it('reserves the plain transfer for an account and the cap for a contract, to the wei', async () => {
     const account = async () => false

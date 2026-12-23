@@ -75,7 +75,7 @@ export async function spendingPlaces (from: PayingSource, asset: string, money: 
   const beside = await inPool(asked.value.filter((ask) => ask.path !== from.path), SPELL_WIDTH, spelled)
   if (beside.includes(null)) return null
   const named = (found: readonly (HeldSource | null)[]): HeldSource[] => found.filter((place): place is HeldSource => place !== null)
-  const paying = [{ path: from.path, address: from.address, ...format }, ...named(beside)]
-  const receiving = named(await inPool(from.receive, SPELL_WIDTH, spelled)).filter((place) => !paying.some((other) => other.address === place.address))
-  return { paying, every: [...paying, ...receiving] }
+  const once = (places: readonly HeldSource[]): HeldSource[] => places.filter((place, at) => places.findIndex((other) => other.address === place.address) === at)
+  const paying = once([{ path: from.path, address: from.address, ...format }, ...named(beside)])
+  return { paying, every: once([...paying, ...named(await inPool(from.receive, SPELL_WIDTH, spelled))]) }
 }
