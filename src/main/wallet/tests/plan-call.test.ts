@@ -191,17 +191,19 @@ describe('a plan of storage asked for by an integration', () => {
   })
 
   it('reads the chain for the whole plan, not once for each transaction', async () => {
-    const fixture = await walletFixture({ newPath: true })
-    fixture.auto.answer = 'confirm'
-    fixture.newTab(4)
-    watched(fixture)
-    const ended = await untilEnds(fixture, (await askFor(fixture, planOf(await storage(3)))).id)
-    expect(ended.steps.length).toBeGreaterThan(2)
-    const count = (fn: string): number => fixture.netCalls.filter((entry) => entry.fn === fn).length
-    // Two for the whole plan: the Crypto names the line of the address, and says its next number once the address is free.
-    expect(count('getTransactionCount')).toBe(2)
-    // The wallet reads the chain id once to place the transaction and the Crypto once to prepare: two for the whole plan, never one each.
-    expect(count('chainId')).toBeLessThanOrEqual(2)
+    const readsOf = async (files: number) => {
+      const fixture = await walletFixture({ newPath: true })
+      fixture.auto.answer = 'confirm'
+      fixture.newTab(4)
+      watched(fixture)
+      const { steps } = await untilEnds(fixture, (await askFor(fixture, planOf(await storage(files)))).id)
+      const count = (fn: string): number => fixture.netCalls.filter((entry) => entry.fn === fn).length
+      return { steps: steps.length, transactionCount: count('getTransactionCount'), chainId: count('chainId') }
+    }
+    const [small, large] = [await readsOf(1), await readsOf(3)]
+    expect(large.steps).toBeGreaterThan(small.steps)
+    // The Crypto names the line of the address, says its next number once the address is free, and reads the chain id once more to prepare: the same for a plan of any size.
+    for (const reads of [small, large]) expect(reads).toMatchObject({ transactionCount: 2, chainId: 3 })
   })
 })
 
