@@ -77,6 +77,8 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly webln?: WeblnHandler
   /** Pays what a page door's `pay` step orders; read like `webln`. */
   readonly doorPay?: PageDoorInstallDeps['pay']
+  /** The network the payments of a test build run on; absent in every other build. */
+  readonly testNetwork?: string | undefined
   /** Drops what the browser kept of one name (its cached walk and the mount of its site): asked for each name a signed name call carries, so the next load reads the new record. */
   readonly forgetName?: (name: string) => void
   readonly now?: () => number
@@ -180,7 +182,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   // What a request that finds no Account waits for: the Accounts' first reads, and the wallet's following of them (`refresh`), both of which a host still starting has not given yet. Set below, once `refresh` is made.
   let followed: () => Promise<void> = async () => {}
-  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln, async () => { await followed() }, { wallet: { service, triage: wallet.triage }, also, ...(deps.doorPay === undefined ? {} : { pay: deps.doorPay }) })
+  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln, async () => { await followed() }, { wallet: { service, triage: wallet.triage }, also, ...(deps.doorPay === undefined ? {} : { pay: deps.doorPay }), ...(deps.testNetwork === undefined ? {} : { testNetwork: deps.testNetwork }) })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {

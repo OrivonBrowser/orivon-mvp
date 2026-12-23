@@ -21,6 +21,7 @@ export interface PageDoorInstallDeps {
   readonly disconnected: (origin: string, code: string, group: string) => void
   readonly settled?: () => Promise<void>
   readonly also?: DoorAlso
+  readonly testNetwork?: string
   readonly pay?: (origin: string, order: PlainValue, tools: CompatTools) => Promise<PlainValue>
 }
 
@@ -64,6 +65,7 @@ export function installPageDoorHost (ctx: SubsystemContext, deps: PageDoorInstal
     notice: deps.notice,
     keys: createDoorKeys({ ...deps.wallet, keyList: (code) => CRYPTO_REQUIRES[code]?.keyList ?? [] }),
     ...(deps.pay === undefined ? {} : { pay: deps.pay }),
+    ...(deps.testNetwork === undefined ? {} : { testNetwork: deps.testNetwork }),
     disconnected: deps.disconnected,
     ...(deps.also === undefined ? {} : { also: deps.also }),
     events
