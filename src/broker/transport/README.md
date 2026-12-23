@@ -102,8 +102,8 @@ and the `net.*` handle calls do not run under it at all (T11b). It paces rather 
 debt are bounded.
 
 **A file call has no rate** ([`file-calls.ts`](file-calls.ts)): programs make one for each small file they touch, and
-how many is the app developer's business. It waits in a line while its origin has as many running as may run at
-once. Why the line is bounded by bytes and why some calls take turns: [`DESIGN.md`](DESIGN.md).
+how many is the app developer's business. The page holds its calls back until a turn is free, and the broker keeps a
+line of its own for the calls that reach it past that. Why the line is bounded by bytes and why some calls take turns: [`DESIGN.md`](DESIGN.md).
 
 **An unknown `net.connectSecure` option is refused, not dropped**
 ([`secure-connect-params.ts`](secure-connect-params.ts)): an option an app believes it set must

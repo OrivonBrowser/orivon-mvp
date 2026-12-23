@@ -7,11 +7,14 @@
 
 ## Decision
 A file call (`fs.*` and `DirectoryHandle`'s that show no dialog, a call on an open file handle, and the synchronous
-calls) has no rate. It is never refused `limit` for being too many or too soon. At most as many of one origin's file
-calls run at once as the in-flight cap allows; a listing and a whole-file read or write run two at a time; a picked
-folder's calls wait in a line of their own. What waits is bounded by the bytes it holds in the browser's process
-(512 MiB per origin, a waiting call counting a few kilobytes beside its data), not by its number. Every other call
-keeps its rate: the shared bucket of 200 with a refill of 100 a second, and the paced budget of calls on an open socket.
+calls) has no rate. It is never refused `limit` for being too many or too soon.
+
+A page sends at most eight of its file calls on its own files and open handles at once, and eight on picked folders;
+of each, two listings and whole-file reads or writes. The rest wait in the page, in the order they were made, and a
+call's time limit starts when it is sent. The browser counts the same calls the same way, for a page that gets past
+its preload: what waits there is bounded by the bytes it holds in the browser's process (512 MiB per origin, a waiting
+call counting a few kilobytes beside its data), not by its number. Every other call keeps its rate: the shared bucket
+of 200 with a refill of 100 a second, and the paced budget of calls on an open socket.
 
 ## Context
 How many file calls an app makes is the app developer's business: a program that touches many small files (a Python
@@ -22,17 +25,52 @@ tabs keep answering while one site floods ([security model](../architecture/secu
 ## Alternatives considered
 - **A rate for file calls, large or small.** Any number is a guess about what an app needs, and the program that meets
   it sees slowness or errors it did not cause.
-- **Starting calls in slices of the main loop**, a few milliseconds a turn, one site after another. It holds back only
-  what the broker dispatches, not the messages already received, which are what another tab's call waits behind.
-  *Provisional*: not adopted on the measurements in Reasoning.
-- **No line at all.** The broker's own queue past the in-flight cap is short and refuses `limit`, which is a refusal
-  for being too many.
+- **A line in the browser only.** The messages are already received when the broker holds them, and another tab's call
+  waits behind them; and a call's time limit runs while it waits, so a page that starts very many at once is told
+  `timeout` for most of them, which is a refusal for being too many.
+- **Running as many at once as the in-flight cap allows (256).** Every turn of the main loop then answers that many,
+  and another tab waits for all of them, though the file system's thread pool runs only a few.
+- **Starting calls in slices of the main loop.** It holds back only what the broker dispatches, not the messages
+  already received.
+- **No line at all.** The broker's own queue past the in-flight cap is short and refuses `limit`.
 
 ## Reasoning
-MEASUREMENTS
+Measured on one Linux laptop with Electron 44, the build with a paced budget of 800 file calls a second against this
+one, in turn, twice each, under a load of 5 to 13 from other work. Times in ms; where two numbers stand, they are the
+two runs. "Other tab" is another site asking for its grants and for one `stat` every 50 ms while the first floods for
+5 s.
+
+| Case | Paced | This design |
+|---|---|---|
+| 200 writes then 200 reads, one at a time | 275, 589 | 263, 254 |
+| 1,000 `stat`, one at a time | 657, 401 | 398, 296 |
+| 1,000 `stat`, 128 at once | 293, 250 | 198, 155 |
+| Other tab, typical and worst, `stat` kept at 256 | 0.4 to 1.7, 41 to 52 | 0.7 to 1.3, 5 to 8 |
+| Other tab, `stat` kept at 4096 | 1.4 to 132, 409 to 663 | 0.6 to 1.5, 5 to 11 |
+| Other tab, open and close kept at 256 | 0.3 to 0.8, 34 to 49 | 0.7 to 1.5, 8 to 16 |
+| Other tab, `stat` sent without waiting | 1.3 to 42, 222 to 655 | 0.7 to 1.8, 34 to 47 |
+| Other tab, 100,000 `stat` started at once | 1.9 to 2.4, 2,226 to 2,640 | 0.8 to 1.1, 10 to 22 |
+| `stat` kept at 256, answered in 5 s | 5,056, 5,055 | 29,658, 41,740 |
+| `stat` sent without waiting, answered | 5,560 of 71,200 and 5,529 of 77,400, the rest refused | all of 48,570 and 60,662 |
+| 100,000 `stat` started at once | 3,643 and 3,795 answered, the rest refused | all answered, in 18 s and 14 s |
+
+Choosing the number at once, the typical wait of the other tab's `stat` while the first keeps 256 `stat` waiting was
+1.3 and 0.9 ms at 8, 5.3 and 1.8 at 16, 4.3 and 3.7 at 32, 6.1 and 5.4 at 64. The times of the loops above did not
+differ by more than the two runs of one number did, so eight: it keeps the thread pool's four threads busy.
 
 ## Consequences
-MEASURED-CONSEQUENCES
+- A flood of file calls is answered, none refused, and another tab typically waits about a millisecond, under 50 ms at
+  worst in these runs.
+- A page's calls past eight wait in the page with no time limit, so one that starts very many is bounded by its own
+  memory.
+- Calls that take long (a slow disk, a large file) hold the turns of the calls behind them. A call that gave up in the
+  page frees its turn there; the browser keeps it until the work settles, so the calls after it wait in the browser's
+  line and can time out there.
+- A synchronous call takes no turn and can overtake asynchronous calls made before it. It blocks its own page, and
+  only a main frame has the channel, so a page has one at a time.
+- Large reads, listings and writes still cost the main thread their own time, two at a time.
+- Not measured: listings of a large folder, reads of tens of megabytes, renames, picked folders, synchronous loops,
+  Windows and macOS.
 
 ## Reversibility
 - **Cost to reverse:** cheap

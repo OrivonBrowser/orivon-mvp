@@ -17,8 +17,8 @@ const LARGE_METHODS: ReadonlySet<string> = new Set([
   'fs.readFile', 'fs.writeFile', 'fs.readdir', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirReaddir'
 ])
 
-/** How many file calls run at once on the app's own files and open handles. PROVISIONAL: chosen by measurement. */
-export const OWN_AT_ONCE = 32
+/** How many file calls run at once on the app's own files and open handles: chosen by measurement (ADR-0132). */
+export const OWN_AT_ONCE = 8
 /** As `OWN_AT_ONCE`, for the calls on picked folders, which take turns apart from the rest. */
 export const PICKED_AT_ONCE = 8
 /** Of those, how many listings and whole-file reads and writes. */

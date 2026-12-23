@@ -2,8 +2,11 @@
 
 This holds why the code here has the shape it has, and is read only when changing a decision made here. [`README.md`](README.md) is the map.
 
-**Nothing about a file call is paced.** What holds one back is how busy the browser is: at most as many of one
-origin's run at once as the in-flight cap allows, so a flood of them never makes the broker's own queue refuse one.
+**Nothing about a file call is paced.** What holds one back is how busy the browser is: only a few of one origin's run
+at once (eight, ADR-0132 has the measurements), far under the in-flight cap, so a flood of them never makes the
+broker's own queue refuse one. The page holds the line first ([`control-call.ts`](../../preload/surface/control-call.ts),
+[`file-turns.ts`](../../shared/file-turns.ts)): a call that waits there has sent no message and its time has not
+started. The broker's line is the defence against a page that gets past its preload.
 A listing and a whole-file read or write can each cost the main thread a tenth of a second, so only two run at once
 for one origin and the others wait their turn, while small calls go past them.
 
@@ -20,5 +23,5 @@ Each counts as a few kilobytes beside its data, and a call whose caller has stop
 page goes, and nothing would close one opened after that. Every other call in line still runs, so what a page wrote
 just before it closed is kept.
 
-**The synchronous channel has no line**, because the renderer is blocked until it is answered: a page has one such
+**The synchronous channel has no line**, and takes no turn, because the renderer is blocked until it is answered: a page has one such
 call at a time, and only its main frame has the channel.
