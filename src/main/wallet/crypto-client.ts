@@ -107,6 +107,8 @@ export interface CryptoClientDeps {
   readonly callAfter?: CryptoCall
   /** The addresses already spelled, by key; the caller bounds and keeps it. */
   readonly spelled?: Map<string, string>
+  /** Told the answer of each signature the Crypto named a transaction (`sent`), once it is known to be one. */
+  readonly finished?: (result: PlainValue) => void
   readonly strike: (reason: string) => void
 }
 
@@ -397,7 +399,9 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
       if (result === undefined) return struck('answered a result that is not plain data')
       if (reply['sent'] === undefined) return { ok: true, result }
       const named = sentOf(reply['sent'])
-      return named === undefined ? struck('named a send with a shape the standard does not allow') : { ok: true, result, sent: named }
+      if (named === undefined) return struck('named a send with a shape the standard does not allow')
+      deps.finished?.(result)
+      return { ok: true, result, sent: named }
     },
 
     async codeId (subject) {

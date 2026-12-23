@@ -4,12 +4,12 @@
 // failing, is handed back to the built-in beside it for the wallet exactly as the registry's table hands it back for a site. Every
 // read is of the registry at the time of use, so an install, a Replace and a private window change it with no event of their own.
 import { fail } from '../../broker/errors.js'
-import type { CoinAsset, StandardCode } from '../../contracts/index.js'
+import type { CoinAsset, SignedSend, StandardCode } from '../../contracts/index.js'
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { pinOfList } from '../../wallet/address-list.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
-import type { CoreCrypto, CryptoProvider } from '../../wallet/crypto.js'
+import type { CoreCrypto, CryptoProvider, PlainValue } from '../../wallet/crypto.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import type { CryptoOffer } from '../../wallet/triage.js'
 import { formatsOf } from '../../standards/coins/index.js'
@@ -28,6 +28,7 @@ import type { CryptoClient } from './crypto-client.js'
 import { ADDRESS_LIST_CODE, createIntegrationAddressList, declaredListCall } from './integration-address-list.js'
 import { CRYPTO_RULES_CODE, createIntegrationCrypto } from './integration-crypto.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
+import { signedBytesOf } from './signed-bytes.js'
 
 /** A list's description is read again after this long; a change inside it is seen at the next read. */
 export const DESCRIBE_TTL_MS = 60_000
@@ -50,6 +51,8 @@ export interface InstalledCryptosDeps {
   readonly strike: (principal: string, reason: string) => void
   /** How the list of `principal` described `code` when it was added or last updated, or undefined when nothing was pinned. */
   readonly pinnedList: (principal: string, code: string) => string | undefined
+  /** Told the answer of each signature of `code` its Crypto named a transaction, with the call it was made in. */
+  readonly finished?: (code: string, result: PlainValue, serving: ProviderContext) => void
   readonly now?: () => number
 }
 
@@ -78,6 +81,8 @@ export interface InstalledCryptos {
   readonly moneyFor: (code: StandardCode, serving?: ProviderContext) => CryptoMoney | undefined
   /** What can be held and paid with the coins of the active installed Cryptos, as their declarations list it, in the order of the codes. */
   readonly assets: () => readonly CoinAsset[]
+  /** Where the active installed Crypto of the code says its signed transactions go; empty with none. */
+  readonly sends: (code: string) => readonly SignedSend[]
   /** The name of the installed Crypto that answers `code` now, or undefined when none is active. */
   readonly nameOf: (code: StandardCode) => string | undefined
   /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
@@ -122,6 +127,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       ...(remembers ? { spelled: spelledBy(`${principal}\n${row.declarationHash ?? ''}`) } : {}),
       call: async (fn, args) => await call(fn, args, serving),
       callAfter: async (fn, args) => await call(fn, args, undefined),
+      ...(serving === undefined || deps.finished === undefined ? {} : { finished: (result: PlainValue) => { deps.finished?.(row.key, result, serving) } }),
       strike: (reason) => { deps.strike(principal, reason) }
     })
   }
@@ -272,6 +278,11 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
         return (row.declaration.assets ?? []).filter((asset) => asset.code === code)
       })
     },
+    sends (code) {
+      const row = activeFor(effective(deps.entries()), 'crypto', code)
+      if (row === undefined || row.builtIn || deps.revocationOf(row) !== undefined || row.declaration?.type !== 'crypto') return []
+      return (row.declaration.sends ?? []).filter((each) => each.code === code)
+    },
     nameOf (code) {
       const row = activeFor(effective(deps.entries()), 'crypto', code)
       return row === undefined || row.builtIn ? undefined : row.name
@@ -347,7 +358,8 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
     skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
     call: (principal, code) => async (fn, args, serving, answered) => await callHost(ctx, principal, code, fn, args, serving, answered),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
-    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code]
+    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code],
+    finished: (code, result, serving) => { signedBytesOf(ctx).finished(code, result, standards.router.partiesOf(serving)) }
   })
   made.set(ctx, cryptos)
   return cryptos

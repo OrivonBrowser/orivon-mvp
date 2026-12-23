@@ -1,4 +1,5 @@
-// The two members a Crypto declaration adds beside its codes (contracts/integrations.ts): the names pages find the coin under, and what can be held and paid with it. Same
+// The three members a Crypto declaration adds beside its codes (contracts/crypto-integration.ts): the names pages find the coin under, what can be held and paid with it, and the node
+// functions the browser sends its signed transactions through. What each named code and function is, is checked at install (`main/integrations/crypto-nodes.ts`). Same
 // stance as the rest of the manifest: the input is adversarial, and the names of a door are drawn into a page, so every one is held to an exact shape.
 
 import { checkStandardCode, compact, optionalText, present, requiredText, skip, stringList } from './integration-values.js'
@@ -11,6 +12,8 @@ const MAX_CONSTANTS = 16
 const MAX_EVENTS = 16
 const MAX_ASKS = 32
 const MAX_ASSETS = 64
+const MAX_SENDS = 8
+const MAX_DOOR_CODES = 8
 const MAX_TITLE = 60
 const MAX_MESSAGE = 200
 const MAX_DECIMALS = 36
@@ -23,6 +26,8 @@ const LISTENER_MEMBERS: readonly string[] = ['on', 'off', 'addListener', 'remove
 /** An event name, a method of a request and an entry of a list: `namespace:announce`, `wallet_connect`. */
 const WORD = /^[A-Za-z0-9_$][A-Za-z0-9_$.:-]{0,63}$/
 const RDNS = /^[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,7}$/
+const FUNCTION = /^[a-z][A-Za-z0-9]{0,63}$/
+const TAKES: readonly unknown[] = ['bytes', 'hex', '0x-hex']
 /** A symbol, and after `@` the test network it is on. */
 const ASSET = /^[A-Za-z0-9][A-Za-z0-9.+$-]{0,31}(?:@[a-z0-9-]{1,32})?$/
 
@@ -103,7 +108,7 @@ function checkMembers (names: readonly string[], at: string): void {
 }
 
 function readPageDoor (value: unknown, path: string): Fields {
-  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'declined', 'absent'])
+  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'codes', 'declined', 'absent'])
   const { accountless } = door
   if (accountless !== undefined && accountless !== true) reject(`${path}.accountless must be true when it is there`)
   const name = requiredText(door, path, 'name', 129)
@@ -124,6 +129,7 @@ function readPageDoor (value: unknown, path: string): Fields {
     announce: readAnnounce(door, path),
     asks: stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
     ...(accountless === undefined ? {} : { accountless }),
+    codes: stringList(door, path, 'codes', checkStandardCode, false, MAX_DOOR_CODES),
     declined: readError(door, path, 'declined'),
     absent: readError(door, path, 'absent')
   })
@@ -165,4 +171,29 @@ export function readCoinAssets (raw: Fields, path: string): readonly Fields[] | 
   const names = (assets ?? []).map((asset) => `${String(asset['code'])} ${String(asset['asset'])}`)
   if (new Set(names).size !== names.length) reject(`${path}.assets lists the same asset twice`)
   return assets
+}
+
+/** One way out: a coin of the declaration, and assets the declaration lists for it. */
+function readSignedSend (value: unknown, path: string, codes: readonly unknown[], assets: readonly Fields[]): Fields {
+  const send = objectWith(value, path, ['code', 'node', 'fn', 'takes', 'assets'])
+  const code = requiredText(send, path, 'code')
+  if (!codes.includes(code)) reject(`${path}.code must be one of the codes of the declaration, got ${describeValue(code)}`)
+  const node = requiredText(send, path, 'node')
+  checkStandardCode(node, `${path}.node`)
+  const fn = requiredText(send, path, 'fn', 64)
+  if (!FUNCTION.test(fn)) reject(`${path}.fn must be the name of a function, got ${describeValue(fn)}`)
+  const takes = present(send, 'takes')
+  if (!TAKES.includes(takes)) reject(`${path}.takes must be "bytes", "hex" or "0x-hex", got ${describeValue(takes)}`)
+  const listed = stringList(send, path, 'assets', (asset, at) => {
+    if (!assets.some((each) => each['code'] === code && each['asset'] === asset)) reject(`${at} must be an asset the declaration lists for ${code}, got ${describeValue(asset)}`)
+  }, false, MAX_ASSETS)
+  return compact({ code, node, fn, takes, assets: listed })
+}
+
+/** Where the signed transactions of the coins `codes` go; `assets` is what `readCoinAssets` read. Each payment has one way at most, so the browser never chooses between two. */
+export function readSignedSends (raw: Fields, path: string, codes: readonly unknown[], assets: readonly Fields[]): readonly Fields[] | undefined {
+  const sends = arrayOf(raw, path, 'sends', MAX_SENDS)?.map((value, index) => readSignedSend(value, `${path}.sends[${String(index)}]`, codes, assets))
+  const ways = (sends ?? []).flatMap((send) => ((send['assets'] ?? [undefined]) as readonly unknown[]).map((asset) => `${String(send['code'])} ${asset === undefined ? '' : String(asset)}`))
+  if (new Set(ways).size !== ways.length) reject(`${path}.sends has two ways for the same payment`)
+  return sends
 }

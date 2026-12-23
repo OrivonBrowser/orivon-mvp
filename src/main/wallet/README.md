@@ -25,6 +25,8 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `integration-address-list.ts` | `createIntegrationAddressList`: what an installed Address list says of itself (a template with one `{i}`, or fixed), asked over `ADDRESS_LIST_0_1` or read from its declaration (`declaredListCall`); what the standard bars is refused |
 | `installed-cryptos.ts` | `installedCryptosOf(ctx)`: the installed Cryptos and lists as the wallet reads them (triage offers, the answering Crypto, a failing one handed back to the build's own), and the calls to their hosts |
 | `crypto-money.ts` | `createCryptoMoney`: what the browser's payments ask the active Crypto, each answer checked |
+| `broadcast-signed.ts` | `broadcastSignedOf(ctx)`: the browser's own send of a payment the person signed, through the nodes the coin's Crypto names in `sends`; it hands over only bytes `signed-bytes.ts` knows |
+| `signed-bytes.ts` | `signedBytesOf(ctx)`: the digests of the transactions the browser's own payments had signed, in this launch or, read back from the payments file, before it |
 | `crypto-replace.ts`, `crypto-replace-seat.ts` | `createCryptoReplace`: Make default and the offer after an install, the question "Replace your <coin> support..." answered by a second press, and where the one instance is kept |
 | `crypto-address-check.ts` | `addressChecker`: the site whose address an installed Crypto spells differently (from the build's own, or with `onePath` the active one), which refuses a Replace; `addressKeeper`: the same through a move of the Crypto's own files, spelled before and after it |
 | `wallet-subsystem.ts` | starts the wallet's own stores; `walletServices()` gives later packages the log and the other stores |
