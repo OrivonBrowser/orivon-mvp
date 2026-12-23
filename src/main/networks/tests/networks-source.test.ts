@@ -237,6 +237,8 @@ describe('moving a card\'s switch', () => {
     expect(source.view().cards[0]?.note).toBeUndefined()
     r.nodes = r.nodes.map((node) => node.id === A ? { ...node, atProxy: 'through' } : node)
     expect(source.view().cards[0]?.note).toBe('Connected through your system\'s proxy, as your pages are.')
+    expect(source.states()[0], 'a bug report says it too').toMatchObject({ id: A, atProxy: 'through' })
+    expect(source.states()[1]).not.toHaveProperty('atProxy')
     r.values['network.tunnel.everywhere'] = true
     r.values['network.tunnel.nodes'] = true
     expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)

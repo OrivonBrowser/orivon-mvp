@@ -115,7 +115,7 @@ export interface NetworksSource {
   /** Only the toolbar dot: nothing is measured. */
   readonly dot: () => Dot
   /** Where each card stands, for a bug report: the word on it, its tone and its switch, by the card's id (`nym` or a node row's id). Nothing is measured and no problem is noted. */
-  readonly states: () => ReadonlyArray<Pick<NetworkCard, 'status' | 'tone' | 'on'> & { readonly id: string }>
+  readonly states: () => ReadonlyArray<Pick<NetworkCard, 'status' | 'tone' | 'on'> & Pick<NodeFacts, 'atProxy'> & { readonly id: string }>
   /** Where a report about a failure opens: the note main made when the view last said the card (a node's, or an integration's by its row id) failed, never one the caller names. Undefined for something that is neither. */
   readonly reportPath: (id: unknown) => string | undefined
   /** Moves a card's switch. False when the card cannot be switched now, or the setting refused the value. */
@@ -253,7 +253,10 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     },
     states: () => {
       const read = facts([])
-      return buildNetworksView(read).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on }))
+      return buildNetworksView(read).cards.map(({ id, status, tone, on }) => {
+        const atProxy = read.nodes.find((node) => node.id === id)?.atProxy
+        return { id, status, tone, on, ...(atProxy === undefined ? {} : { atProxy }) }
+      })
     },
     reportPath: (id) => id === 'nym' ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
     setSwitch: (id, on) => {
