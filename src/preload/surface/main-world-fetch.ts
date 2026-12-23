@@ -117,6 +117,8 @@ export function installSurfaceFetch (
       }
     }
     function closedError (when: string): Error { return refused('closed', `the read was aborted ${when}`) }
+    // Made here and not at the read: a signal keeps it, and a closure of the read's own would keep the body with it.
+    const abortedInBody = (): Error => closedError('while its body was read')
 
     return async function orivonFetch (input: unknown, init?: unknown): Promise<unknown> {
       if (typeof input !== 'string' || input.length > 2048) throw invalid('the address must be a string of at most 2048 characters')
@@ -164,7 +166,7 @@ export function installSurfaceFetch (
           body = read.readable
           // After the head, the abort cancels the body and errors the page's stream with the same `closed`.
           if (signal !== undefined) {
-            abortHook = abortOf(link.cell, cancel, () => closedError('while its body was read'))
+            abortHook = abortOf(link.cell, cancel, abortedInBody)
             applyOwn(addListener, signal, ['abort', abortHook, { __proto__: null, once: true }])
           }
         }

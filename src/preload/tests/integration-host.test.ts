@@ -103,8 +103,11 @@ describe('the integration host preload checks the document before it exposes any
 describe('the secrets of a page host', () => {
   it('are handed to the main world as three closures, installed just before the surface, and to no document but the declared entry', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}` })
-    const [bridge] = electron.installed[0]?.args as [Record<string, unknown>]
-    expect(String(electron.installed[0]?.func)).toBe(String(installHostSecrets))
+    // The error helpers' slot, the secrets, the code-stream builder, the surface.
+    expect(electron.installed).toHaveLength(4)
+    const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
+    expect(String(electron.installed[1]?.func)).toBe(String(installHostSecrets))
+    expect(String(electron.installed[3]?.func)).toBe(String(installHostApi))
     expect(Object.keys(bridge).sort()).toEqual(['secretsAvailable', 'secretsDecrypt', 'secretsEncrypt'])
     expect(Object.values(bridge).every((member) => typeof member === 'function')).toBe(true)
 
