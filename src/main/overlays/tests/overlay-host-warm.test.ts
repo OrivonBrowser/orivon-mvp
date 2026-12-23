@@ -2,6 +2,7 @@
 // that is about to be destroyed leaves first. A view removed and added back would stay hidden (README.md, Design notes).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayDef } from '../overlay-types.js'
 
@@ -19,7 +20,7 @@ vi.mock('../overlay-view.js', () => ({
       attach: () => { view.log.push('attach') },
       detach: () => { view.log.push('detach') },
       hide: () => { view.log.push('hide') },
-      setBounds: () => {},
+      setBounds: drawsAtOnce(spec),
       focusWhenReady: () => {},
       send: (_channel: string, message: unknown) => { view.sent.push(message) },
       refreshBackground: () => {},

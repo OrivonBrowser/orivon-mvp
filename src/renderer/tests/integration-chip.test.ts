@@ -21,7 +21,7 @@ function mount (active: TabState | undefined) {
   }
   const region = { querySelector: (selector: string) => selector === 'button' ? button : null }
   vi.stubGlobal('document', { querySelector: (selector: string) => selector === '#integration-chip' ? region : null })
-  const shell = { press: vi.fn(), openSiteInfo: vi.fn() }
+  const shell = { press: vi.fn(), prewarm: vi.fn(), openSiteInfo: vi.fn() }
   const ctx = { shell, activeTab: () => active, anchorFor: () => ({ x: 1, y: 2, width: 3, height: 4 }) } as unknown as ChromeContext
   const module = createIntegrationChip()
   module.init(ctx)

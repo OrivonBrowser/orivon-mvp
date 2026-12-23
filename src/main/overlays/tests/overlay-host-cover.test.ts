@@ -65,7 +65,13 @@ function setup (): ReturnType<typeof createOverlayHost> {
 
 /** Page ready for every view built so far, so each open overlay has joined its window. */
 async function ready (): Promise<void> {
-  for (const view of views) await view.spec.port.ready()
+  for (const view of views) await draws(view)
+}
+
+/** The page of `view` takes its show and draws it, which is when the view joins the window. */
+async function draws (view: FakeView | undefined): Promise<void> {
+  await view?.spec.port.ready()
+  view?.spec.port.size(180, true)
 }
 
 const viewOf = (name: string): FakeView | undefined => views.find((view) => view.name === name)
@@ -144,13 +150,13 @@ describe('createOverlayHost: a cover', () => {
     expect(attachOrder.slice(-2)).toEqual(['cover', 'bar'])
   })
 
-  it('lies under a bar even when its page becomes ready after the bar joined', async () => {
+  it('lies under a bar even when its page has drawn after the bar joined', async () => {
     const host = setup()
     host.show('bar')
-    await viewOf('bar')?.spec.port.ready()
+    await draws(viewOf('bar'))
     host.show('cover')
     attachOrder.length = 0
-    await viewOf('cover')?.spec.port.ready()
+    await draws(viewOf('cover'))
     expect(attachOrder.slice(-2)).toEqual(['cover', 'bar'])
   })
 

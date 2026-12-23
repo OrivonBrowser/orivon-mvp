@@ -1,6 +1,7 @@
 // A key typed in an overlay's page reaches its handler before the page does, and the handler may drop it.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayDef, OverlayHandler } from '../overlay-types.js'
 
@@ -15,7 +16,7 @@ vi.mock('../overlay-view.js', () => ({
       attach: () => {},
       detach: () => {},
       hide: () => {},
-      setBounds: () => {},
+      setBounds: drawsAtOnce(spec),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},

@@ -55,7 +55,7 @@ function mount (active: TabState | undefined) {
     addEventListener: (type: string, listener: (event: { button: number }) => void) => { listeners.set(type, listener) }
   }
   vi.stubGlobal('document', { querySelector: (selector: string) => selector === '#tunnel-btn' ? button : null })
-  const shell = { press: vi.fn(), openSiteInfo: vi.fn() }
+  const shell = { press: vi.fn(), prewarm: vi.fn(), openSiteInfo: vi.fn() }
   const ctx = { shell, activeTab: () => active, anchorFor: () => ({ x: 1, y: 2, width: 3, height: 4 }) } as unknown as ChromeContext
   const module = createTunnelButton()
   module.init(ctx)
