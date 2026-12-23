@@ -365,6 +365,8 @@ it('loads no file: address a web page links to, and opens one the person types a
   const urls = async (): Promise<string[]> => (await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((wc) => wc.getURL()).filter((url) => !url.startsWith('orivon-shell://')))).filter((url) => !isPacketHostUrl(url))
   try {
     const page = await visit(app, chrome, `${linker.origin}/`)
+    // A view that has not loaded yet has no address: the read waits for it to take one.
+    expect(await waitFor(async () => !(await urls()).includes(''))).toBe(true)
     const before = await urls()
     await page.click('#file')
     // A refusal cannot be polled for: wait it out, then read.
