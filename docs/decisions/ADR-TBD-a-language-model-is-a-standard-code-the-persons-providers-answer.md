@@ -53,14 +53,17 @@ or learns which provider answered.
   A provider that cannot answer now, because it is not connected, is out of plan usage or does not serve the model
   asked for, answers `unavailable`, which is what makes the router ask the next one. A request that breaks the rules
   of the code, or asks a model for what it cannot do, is refused by the provider before it connects anywhere, with
-  `invalid`; the browser tells the router `unavailable` for it, as for every failure of a provider it does not ship, so
+  `invalid`; the browser tells the router `unavailable` for it, as for every failure of an integration, so
   the router asks the next provider (one whose model can do more may take it), and an asker that no provider can take
   reads `unavailable`. `invalid` reaches an asker only from the browser's own checks.
-- **No silent change of who pays.** A provider out of plan usage answers `unavailable` with the reason `usage-limit`.
-  Fallback from a subscription to a provider that bills per request happens only when the person turned that on.
+- **No silent change of who pays.** A connection billed per request answers after a plan's limit only when the person
+  turned that on. With it off, a plan out of usage ends the call with `limit` before any item, so the router asks no
+  other. One case is outside the rule: when the plan cannot be asked at all (the Claude Code integration has crashed or
+  been set aside, the call serves a website on a tunnel, or Claude Code has never listed its models), a connection billed
+  per request can answer.
 - **Credentials stay inside the provider.** Callers and the agent never see them.
-- **The browser records every call**: caller, provider, model, destination origin, token counts. It never records
-  content. The record is shown in the agent and in `orivon://report`.
+- **What is kept of a call.** The models integration keeps each connection's use per day, with no caller and no content;
+  the report states facts about the connections and no model id. The browser keeps no record of calls.
 - **Who may call it.** Integrations that declare `LLM_0_1` in `uses`, and Web3sites, from the first release.
   - A site's grant carries a daily budget the person sets (ADR-TBD, a metered group's grant carries a daily budget the
     person sets).
@@ -98,6 +101,10 @@ or learns which provider answered.
   - **What the person is told is bounded by what can be said.** A Claude Code connection runs with no tools and no
     settings, so a hostile page's prompt reaches a model that has no file or network reach of its own; what the page
     does gain is the person's usage, bounded by the daily budget, and the words the model produces, which it reads.
+
+The providers are integrations: `orivon.models` (API keys, ChatGPT plans and local models) and Claude Code
+(`claude-code`, added by the person). Core holds the code, the router and the budget, and no provider
+([ADR-TBD](ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md)).
 
 ## Context
 
