@@ -38,6 +38,8 @@ export const LIMITS = {
   defaultConcurrentSockets: 64,
   /** Open FileHandles per origin. */
   concurrentFileHandles: 64,
+  /** The latest date `OrivonFs.utimes` takes, in milliseconds since 1970: the last one every supported system can store. */
+  maxFileTimeMs: 9_223_372_036_854,
   /**
    * At most this many of one origin's operations run at once. Past it an
    * operation waits for a slot in a per-origin FIFO bounded in length

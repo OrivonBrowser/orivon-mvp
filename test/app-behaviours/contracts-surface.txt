@@ -14,9 +14,6 @@ export interface CapabilityRequest {
 }
 == capability-api.ts
 import type {
-  DirectoryHandle,
-  FileHandle,
-  FileStat,
   IdentityHandle,
   LookupAddress,
   SecureTcpSocket,
@@ -26,10 +23,11 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
-import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { OrivonFs } from './fs.js'
+import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
-export type { ConnectOptions, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
@@ -44,23 +42,11 @@ export type BindScope = 'local' | 'network'
 export interface OrivonNet {
   connect(opts: ConnectOptions): Promise<TcpSocket>
   connectSecure(opts: SecureConnectOptions): Promise<SecureTcpSocket>
-  listen(opts: { port: number, scope?: BindScope }): Promise<TcpServer>
+  listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
-  udpBind(opts: { port: number, scope?: BindScope }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
-}
-export interface OrivonFs {
-  readFile(path: string): Promise<Uint8Array>
-  writeFile(path: string, data: Uint8Array): Promise<void>
-  readFileSync(path: string): Uint8Array
-  open(path: string, flags: string): Promise<FileHandle>
-  mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
-  readdir(path: string): Promise<readonly string[]>
-  stat(path: string): Promise<FileStat>
-  rm(path: string, opts?: { recursive?: boolean }): Promise<void>
-  rename(from: string, to: string): Promise<void>
-  userSelected(opts: { directory: true }): Promise<DirectoryHandle | null>
-  userSelected(opts?: { directory?: false, multiple?: boolean }): Promise<readonly FileHandle[]>
+  localAddresses(): Promise<readonly LookupAddress[]>
 }
 export interface OrivonId {
   publicKey(opts: { curve: string }): Promise<Uint8Array>
@@ -97,6 +83,20 @@ export interface OrivonSecrets {
   encrypt(plaintext: Uint8Array): Promise<Uint8Array>
   decrypt(ciphertext: Uint8Array): Promise<Uint8Array>
 }
+== datagram.ts
+import type { OrivonErrorCode } from './errors.js'
+export interface Datagram {
+  data: Uint8Array
+  address: string
+  port: number
+  family: 'IPv4' | 'IPv6'
+  ttl?: number
+}
+export interface SendRefusal {
+  readonly address: string
+  readonly port: number
+  readonly code: OrivonErrorCode
+}
 == devices.ts
 export interface HidDeviceFilter {
   readonly vendorId: number
@@ -126,8 +126,44 @@ export interface OrivonError extends Error {
   readonly platformCode?: string
   readonly handleId?: string
 }
+== fs-entries.ts
+export interface FileStat {
+  size: number
+  isFile: boolean
+  isDirectory: boolean
+  mtimeMs: number
+  mode?: number
+}
+export interface DirectoryEntry {
+  name: string
+  isFile: boolean
+  isDirectory: boolean
+}
+== fs.ts
+import type { DirectoryEntry, DirectoryHandle, FileHandle, FileStat } from './handles.js'
+export interface OrivonFs {
+  readFile(path: string): Promise<Uint8Array>
+  writeFile(path: string, data: Uint8Array): Promise<void>
+  readFileSync(path: string): Uint8Array
+  open(path: string, flags: string): Promise<FileHandle>
+  mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
+  readdir(path: string, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
+  readdir(path: string): Promise<readonly string[]>
+  stat(path: string): Promise<FileStat>
+  rm(path: string, opts?: { recursive?: boolean }): Promise<void>
+  rmdir(path: string): Promise<void>
+  utimes(path: string, times: { readonly atimeMs?: number, readonly mtimeMs?: number }): Promise<void>
+  chmod(path: string, mode: number): Promise<void>
+  rename(from: string, to: string): Promise<void>
+  userSelected(opts: { directory: true }): Promise<DirectoryHandle | null>
+  userSelected(opts?: { directory?: false, multiple?: boolean }): Promise<readonly FileHandle[]>
+}
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { Datagram, SendRefusal } from './datagram.js'
+import type { DirectoryEntry, FileStat } from './fs-entries.js'
+export type { Datagram, SendRefusal }
+export type { DirectoryEntry, FileStat }
 export interface Handle {
   readonly id: string
   readonly closed: Promise<void>
@@ -167,21 +203,11 @@ export interface TcpServer extends Handle {
   readonly localAddress: string
   readonly localPort: number
 }
-export interface Datagram {
-  data: Uint8Array
-  address: string
-  port: number
-  family: 'IPv4' | 'IPv6'
-}
-export interface SendRefusal {
-  readonly address: string
-  readonly port: number
-  readonly code: OrivonErrorCode
-}
 export interface UdpSocket extends Handle {
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   readonly localAddress: string
+  readonly datagramTtl?: true
   readonly localPort: number
   readonly droppedInbound: number
   readonly droppedOutbound: number
@@ -190,12 +216,6 @@ export interface UdpSocket extends Handle {
 export interface LookupAddress {
   readonly address: string
   readonly family: 'IPv4' | 'IPv6'
-}
-export interface FileStat {
-  size: number
-  isFile: boolean
-  isDirectory: boolean
-  mtimeMs: number
 }
 export interface FileHandle extends Handle {
   readonly name?: string
@@ -208,10 +228,12 @@ export interface FileHandle extends Handle {
   sync(): Promise<void>
 }
 export interface DirectoryHandle extends Handle {
+  readdir(path: string | undefined, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
   readdir(path?: string): Promise<readonly string[]>
   stat(path?: string): Promise<FileStat>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
+  rmdir(path: string): Promise<void>
   rename(from: string, to: string): Promise<void>
   readFile(path: string): Promise<Uint8Array>
   writeFile(path: string, data: Uint8Array): Promise<void>
@@ -241,6 +263,7 @@ export type {
   LookupAddress,
   FileHandle,
   FileStat,
+  DirectoryEntry,
   DirectoryHandle,
   IdentityHandle,
   WebContext
@@ -267,10 +290,10 @@ export type {
   ConsentGranularity,
   Pattern
 } from './manifest.js'
+export type { OrivonFs } from './fs.js'
 export type {
   Orivon,
   OrivonNet,
-  OrivonFs,
   OrivonId,
   OrivonWeb,
   EmbedPopup,
@@ -279,6 +302,7 @@ export type {
   WebContextOptions,
   OrivonSecrets,
   ConnectOptions,
+  IpFamily,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope
@@ -403,6 +427,7 @@ export interface SendMessage {
   readonly data: Uint8Array
   readonly address: string
   readonly port: number
+  readonly ttl?: number
 }
 export interface SendAckMessage {
   readonly kind: 'send-ack'
@@ -447,6 +472,7 @@ export const LIMITS = {
   concurrentSockets: 512,
   defaultConcurrentSockets: 64,
   concurrentFileHandles: 64,
+  maxFileTimeMs: 9_223_372_036_854,
   inFlightOperations: 256,
   readWindowBytes: 1024 * 1024,
   writeWindowBytes: 256 * 1024,
@@ -572,6 +598,7 @@ export type CapabilityKind =
   | 'devices.hid'
 == net-options.ts
 import type { BindScope } from './capability-api.js'
+export type IpFamily = 'ipv4' | 'ipv6' | 'both'
 export interface ConnectOptions {
   readonly host: string
   readonly port: number
@@ -593,6 +620,7 @@ export interface SecureConnectOptions {
 export interface SecureListenOptions {
   readonly port: number
   readonly scope?: BindScope
+  readonly family?: IpFamily
   readonly cert?: string
   readonly key?: string
   readonly pfx?: Uint8Array
