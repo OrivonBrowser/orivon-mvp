@@ -8,11 +8,12 @@ import type { PaymentFrame } from '../../shell/confirm-sheet/payment-body.js'
 import { specOf } from '../ask-payment-spec.js'
 import { readOffer } from '../pay-offer.js'
 import { ownSendServices } from '../own-send-sheet.js'
+import { PAYEES } from './payees.js'
 import type { PlanServices } from '../payment-plan.js'
 
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const frame = { operationScore: 'not rated', risk: 'medium', body: { kind: 'shell' }, confirmLabel: 'Pay' } as unknown as PaymentFrame
-const read = readOffer({ amount: { value: '0.5', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: TO }] }, 0)
+const read = await readOffer({ amount: { value: '0.5', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: TO }] }, 0, PAYEES)
 if (!read.ok) throw new Error(read.message)
 const NAMED: OwnSendFacts = {
   rows: [

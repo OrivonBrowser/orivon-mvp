@@ -4,6 +4,7 @@ import { fail } from '../../../broker/errors.js'
 import { createLinkPayer } from '../pay-link.js'
 import { createPayRequests } from '../pay-request.js'
 import type { InternalBegin } from '../pay-request.js'
+import { PAYEES } from './payees.js'
 import type { PaymentSheetResult } from '../pay-sheet.js'
 
 const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -13,7 +14,7 @@ const TAB = { id: 3 }
 function setup (begin: (call: InternalBegin) => Promise<{ id: string }> = async () => ({ id: 'pay_1' }), stillOn = true) {
   const begun: InternalBegin[] = []
   const pay = createLinkPayer({
-    requests: { beginInternal: async (call) => { begun.push(call); return await begin(call) } },
+payee: () => PAYEES,     requests: { beginInternal: async (call) => { begun.push(call); return await begin(call) } },
     now: () => 1_800_000_000_000,
     stillOn: () => stillOn,
     log: () => {}
@@ -83,7 +84,7 @@ describe('a link on a page whose files nothing checked, through the real gate', 
     const listeners = new Set<() => void>()
     const commit = (): void => { for (const listener of Array.from(listeners)) listener() }
     const requests = createPayRequests({
-      isTab: (sender) => sender === TAB,
+payee: () => PAYEES,       isTab: (sender) => sender === TAB,
       personInput: () => true,
       spendInput: () => () => {},
       watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
@@ -95,7 +96,7 @@ describe('a link on a page whose files nothing checked, through the real gate', 
       randomId: () => 'pay_1',
       log: () => {}
     })
-    const pay = createLinkPayer({ requests, now: () => 1_800_000_000_000, stillOn: () => true, log: () => {} })
+    const pay = createLinkPayer({ payee: () => PAYEES, requests, now: () => 1_800_000_000_000, stillOn: () => true, log: () => {} })
     return { pay, shown, from: { tab: TAB, origin } }
   }
   const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }

@@ -10,9 +10,9 @@ import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confi
 import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
 import { createPaymentSheet } from '../ask-payment.js'
 import type { AskPaymentDeps } from '../ask-payment.js'
-import { readOffer } from '../pay-offer.js'
 import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
 import type { PlanServices } from '../payment-plan.js'
+import { goodOffer } from './payees.js'
 import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
 
 export const NOW = 1_800_000_000_000
@@ -64,6 +64,8 @@ export function hop (id: string, from: string, to: string, duration: { expected:
 export type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined }
 
 export interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
+
+const READ = await goodOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }] }, NOW)
 
 export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, only?: (prepared: PreparedRef) => Facilitator[], runner?: PaymentRunner, exclusiveHold?: boolean, ownAddress?: AskPaymentDeps['ownAddress'], origin?: string, own?: OwnSendFacts, onConfirm?: () => void } = {}) {
   const prepared: PreparedRef = { current: undefined }
@@ -126,10 +128,9 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
     ...(options.noLog === true ? {} : { log: (message: string) => { logs.push(message) } })
   }
   const sheet = createPaymentSheet(deps)
-  const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }], ...(options.deadlineIn === undefined ? {} : { deadline: new Date(NOW + options.deadlineIn).toISOString() }) }, NOW)
-  if (!read.ok) throw new Error(read.message)
+  const offer = options.deadlineIn === undefined ? READ.offer : { ...READ.offer, deadlineAt: NOW + options.deadlineIn }
   const controller = new AbortController()
-  const input: PaymentSheetInput = { origin: options.origin ?? SITE, tab: TAB, offer: read.offer, ask: read.ask, unprotected: options.unprotected === true, signal: controller.signal, ...(options.own === undefined ? {} : { own: options.own }), ...(options.onConfirm === undefined ? {} : { onConfirm: options.onConfirm }) }
+  const input: PaymentSheetInput = { origin: options.origin ?? SITE, tab: TAB, offer, ask: READ.ask, unprotected: options.unprotected === true, signal: controller.signal, ...(options.own === undefined ? {} : { own: options.own }), ...(options.onConfirm === undefined ? {} : { onConfirm: options.onConfirm }) }
   const shown = (): Promise<PaymentSheetResult> => sheet.show(input)
   const until = async (done: () => boolean): Promise<void> => { for (let turn = 0; turn < 200 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
   const bodyOf = (at = opens.length - 1): PaymentBody => (opens[at] as Opened).payment.frame().body

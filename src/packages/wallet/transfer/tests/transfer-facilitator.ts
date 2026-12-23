@@ -13,6 +13,8 @@ import { rigSign, rigSource } from '../../../../main/payments/executors/tests/ri
 import { sendOver } from '../../../../main/payments/executors/tests/send-over.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import type { EthFees } from '../../../../payments/fees.js'
+import type { PayeeJudge } from '../../../../payments/types.js'
+import { PAYEES } from '../../../../main/payments/tests/payees.js'
 import { TRANSFER_DECLARATION } from '../declaration.js'
 import { createTransferRow } from '../transfer-row.js'
 
@@ -29,6 +31,8 @@ export interface TransferReads {
   readonly ethereumChain: () => Promise<number | null>
   readonly ethereumFees: () => Promise<EthFees | null>
   readonly bitcoinFeeRate: () => Promise<number | null>
+  /** Who says whether a payee can be paid; the wallet package's own Cryptos when left out. */
+  readonly payee?: PayeeJudge
 }
 
 export function transferFacilitator (reads: TransferReads, origin = 'https://shop.eth'): Facilitator {
@@ -43,7 +47,8 @@ export function transferFacilitator (reads: TransferReads, origin = 'https://sho
     receiptsProvable: reads.receiptsProvable,
     testNetworks: reads.testNetworks,
     ethereumFees: async () => await reads.ethereumFees(),
-    bitcoinFeeRate: async () => await reads.bitcoinFeeRate()
+    bitcoinFeeRate: async () => await reads.bitcoinFeeRate(),
+    payee: () => reads.payee ?? PAYEES
   }).create(TRANSFER_ENTRY_ROW, origin)
   if (made === undefined) throw new Error('the transfer integration offers nothing')
   return made

@@ -71,6 +71,10 @@ export interface Reach {
   readonly arriving?: bigint
 }
 
+/** What the active Crypto of a coin says of an address as a payee of it. `unjudged`: no Crypto of the coin is on, or it did not answer, so nobody can say. */
+export type PayeeVerdict = 'payable' | 'refused' | 'unjudged'
+export type PayeeJudge = (asset: AssetRef, to: string) => Promise<PayeeVerdict>
+
 /** One way the payee can be paid, with the amount in that asset's own unit as a decimal string. */
 export interface PaymentAskAccept {
   readonly asset: AssetRef

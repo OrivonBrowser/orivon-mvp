@@ -14,7 +14,7 @@ import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { untilAborted } from '../../payments/compose.js'
 import { sameAsset } from '../../payments/types.js'
-import type { Holding, Reach, SupportedAsset } from '../../payments/types.js'
+import type { Holding, PayeeJudge, Reach, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import type { Subsystem } from '../registry.js'
@@ -59,6 +59,7 @@ import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner } from './runner.js'
 import type { AwayIntegration } from './runner-types.js'
+import { NO_JUDGE, payeeJudge } from './payee-judge.js'
 import { reasonWords } from './payments-view.js'
 import { createSiteNonces } from './site-nonces.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
@@ -80,6 +81,8 @@ export interface PaymentsServices {
   readonly supportedAssets: () => readonly SupportedAsset[]
   /** What the person holds, read as the payments principal on behalf of the site at `origin`. */
   readonly holdings: (origin: string) => Promise<readonly Holding[]>
+  /** Who says, for the site at `origin`, whether an address can be paid: the active Crypto of its coin. */
+  readonly payee: (origin: string) => PayeeJudge
   /** The most units one payment can carry from where the person's money lies, as the Crypto of the coin answers for the site at `origin`; undefined, or a failure, when it does not. */
   readonly most: (origin: string, asked: Reach, signal?: AbortSignal) => Promise<bigint | undefined>
   /** The executor of the legs of a facilitator, or undefined for one that has none. */
@@ -169,7 +172,9 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
     }
   })
+  const payee = (origin: string): PayeeJudge => payeeJudge((code, signal) => options.money(code, origin, signal))
   const channel = createChannelFacilitators({
+    payee,
     entries: options.entries,
     callInternal: options.callInternal,
     strike: options.strike ?? (() => undefined),
@@ -248,6 +253,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
+    payee,
     most: async (origin, asked, signal) => {
       const limit = AbortSignal.any([AbortSignal.timeout(options.bitcoinReadMs ?? COIN_READ_MS), ...(signal === undefined ? [] : [signal])])
       const money = options.money(asked.asset.code, origin, limit)
@@ -328,6 +334,9 @@ export function providePaymentsEnvironment (provided: PaymentsEnvironment): void
 }
 
 export const paymentsServices = (): PaymentsServices | undefined => started
+
+/** Who says whether an address can be paid, for a request read before a payment starts; nobody before the payments have. */
+export const payeeOf = (origin: string): PayeeJudge => started?.payee(origin) ?? NO_JUDGE
 
 export const paymentsSubsystem: Subsystem = {
   name: 'payments',
