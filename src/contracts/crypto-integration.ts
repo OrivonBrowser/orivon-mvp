@@ -36,14 +36,55 @@ export interface PageDoor {
    */
   readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
   /**
-   * Requests that ask the person something. With no Account or no Crypto able to answer, these show the notice and end with `declined`. Every other request is still the
-   * Crypto's to answer with no Account there, and ends with `absent` where no Crypto answers the door. At most 32.
+   * Requests that ask the person something. With no Account or no Crypto able to answer, these show the notice and end with `declined`. While the page's site holds nothing of the
+   * declaration's coins, what the Crypto answers one of them reaches the page only once the person allowed something, or paid: before that the page reads `declined`, or
+   * `quiet.malformed` when nobody was asked. Every other request is the Crypto's to answer for a site that holds something, and the browser's for one that does not (`quiet`). At most 32.
    */
   readonly asks: readonly string[]
   /** The door's requests need no Account of the coin: with none, the Crypto answers those of `asks` as well, and the notice is only for a window where no Crypto answers. */
   readonly accountless?: true
   readonly declined: PageDoorError
   readonly absent: PageDoorError
+  /**
+   * What the browser itself answers a page whose site holds nothing of the declaration's coins. The Crypto is not asked, so it learns nothing of such a page and can tell it nothing, and the page
+   * reads the same in a window where no Crypto answers the door.
+   */
+  readonly quiet?: PageDoorQuiet
+}
+
+export interface PageDoorQuiet {
+  /** The answers to requests that ask the person nothing, by the name of the request. At most 64. */
+  readonly answers?: Readonly<Record<string, QuietAnswer>>
+  /** The end of a request neither `answers` nor `asks` names; left out, `absent`. */
+  readonly unknown?: PageDoorError
+  /** The end of a request of `asks` the Crypto refused before the person was asked anything; left out, `declined`. */
+  readonly malformed?: PageDoorError
+  /** What a listener hears once the site lost what it held, and what the page then counts as told, in the words the Crypto uses for it (the `state` of an answer). */
+  readonly left?: { readonly events: readonly { readonly name: string, readonly value: QuietValue }[], readonly told: Readonly<Record<string, QuietValue>> }
+}
+
+/** Plain JSON data, at most 4,096 characters of it. */
+export type QuietValue = null | boolean | number | string | readonly QuietValue[] | { readonly [name: string]: QuietValue }
+
+/**
+ * A value (none, for a function that resolves with nothing), an error, or the number a chain says. With `named`, the page names a number of its own, written the same way, in that member of the
+ * request's first parameter, and reads `value` when it is the one the chain says and `error` when it is not. `told` is what the page counts as told, to measure a later event against: for a chain read,
+ * the name the number goes under.
+ */
+export type QuietAnswer =
+  | { readonly value?: QuietValue, readonly told?: Readonly<Record<string, QuietValue>> }
+  | { readonly error: PageDoorError }
+  | { readonly read: QuietRead, readonly told?: string }
+  | { readonly read: QuietRead, readonly named: string, readonly value: QuietValue, readonly error: PageDoorError }
+
+/** A read of a chain that takes nothing and answers a whole number, made by the browser through the person's nodes, for no site. */
+export interface QuietRead {
+  /** One of Orivon's own codes of a chain's nodes. */
+  readonly code: StandardCode
+  /** The function, of the `read` group of that code. */
+  readonly fn: string
+  /** How the page reads the number. */
+  readonly as: 'number' | 'decimal' | '0x-hex'
 }
 
 /** The error a page is given when a request cannot be answered. */

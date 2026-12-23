@@ -8,6 +8,7 @@ import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AddressProblem } from './crypto-address-check.js'
 import type { addressKeeper } from './crypto-address-check.js'
+import { CRYPTO_SEES } from '../integrations/door-words.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -44,7 +45,7 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
     kind: 'consent',
     title: `Replace your ${coin} support from ${nameOf(current)} with ${next.name}?`,
     message: `${current.name} stays installed but idle, so you can go back in one click (Integrations > Crypto).`,
-    detail: `${next.name} would decide what your account is asked to sign for every site that uses ${coin}. You still read and approve each thing it signs.`,
+    detail: `${next.name} would decide what your account is asked to sign for every site that uses ${coin}. You still read and approve each thing it signs. ${CRYPTO_SEES}`,
     warning: true,
     risk: 'high',
     buttons: [`Keep ${current.name}`, 'Replace'],

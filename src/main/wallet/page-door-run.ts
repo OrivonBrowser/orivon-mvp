@@ -116,7 +116,10 @@ interface Signed { readonly from: string, readonly raw: Uint8Array }
 /** A refusal of the step itself, with the code of the browser. */
 const codeOf = (error: unknown): string => isOrivonErrorLike(error) ? error.code : 'internal'
 
-export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<DoorOutcome> {
+/**
+ * `looks` is given for a look at what a page is owed, where the page asked for nothing: which functions are reads. Such a look may ask for no grant, no payment and no signature, and takes nothing back.
+ */
+export async function runDoor (env: DoorStepEnv, first: PlainValue, looks?: (code: StandardCode, fn: string) => boolean): Promise<DoorOutcome> {
   const { tools } = env
   // Transactions this request had signed and has not seen sent.
   const signed: Signed[] = []
@@ -133,7 +136,7 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
   async function call (target: unknown): Promise<{ readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: string, readonly words?: string } | undefined> {
     const { code, fn, args: text } = record(json(target)) ?? {}
     const args = typeof text === 'string' ? decodePlain(text, MAX_TEXT) : undefined
-    if (typeof code !== 'string' || !env.codes.includes(code) || typeof fn !== 'string' || fn.length > 64 || !Array.isArray(args)) return undefined
+    if (typeof code !== 'string' || !env.codes.includes(code) || typeof fn !== 'string' || fn.length > 64 || !Array.isArray(args) || looks?.(code, fn) === false) return undefined
     const [given] = args as unknown[]
     const sending = fn === 'sendRawTransaction' && given instanceof Uint8Array ? signed.find((each) => bytesEqual(each.raw, given)) : undefined
     const ended = (outcome: 'sent' | 'not-sent' | 'unknown'): void => {
@@ -189,6 +192,7 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
     }
     if (told === undefined) return { do: 'broke', reason: 'answered a step with nothing to go on from' }
     state = told
+    if (looks !== undefined && step['do'] !== 'call' && step['do'] !== 'keys') return { do: 'broke', reason: 'asked for more than a read where the page asked for nothing' }
     switch (step['do']) {
       case 'ask': {
         const rows = rowsOf(step['rows'], env.codes)

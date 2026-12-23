@@ -4,6 +4,7 @@
 import { checkStandardCode, compact, optionalText, present, requiredText, skip, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
+import { readQuiet } from './quiet-door.js'
 import { windowListsOf, windowNamesOf } from '../../standards/coins/index.js'
 
 const MAX_DOORS = 4
@@ -116,7 +117,7 @@ function checkMembers (names: readonly string[], at: string): void {
 }
 
 function readPageDoor (value: unknown, path: string, codes: readonly string[]): Fields {
-  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'declined', 'absent'])
+  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'declined', 'absent', 'quiet'])
   const { accountless } = door
   if (accountless !== undefined && accountless !== true) reject(`${path}.accountless must be true when it is there`)
   const name = requiredText(door, path, 'name', 129)
@@ -126,6 +127,7 @@ function readPageDoor (value: unknown, path: string, codes: readonly string[]): 
   const events = stringList(door, path, 'events', checkWord, false, MAX_EVENTS)
   checkMembers([...methods, ...Object.keys(constants ?? {}), ...(events === undefined ? [] : LISTENER_MEMBERS)], path)
   const failure = present(door, 'failure')
+  const asks = stringList(door, path, 'asks', checkWord, true, MAX_ASKS) ?? []
   if (failure !== 'throws' && failure !== 'json-rpc') reject(`${path}.failure must be "throws" or "json-rpc", got ${describeValue(failure)}`)
   return compact({
     name,
@@ -135,10 +137,11 @@ function readPageDoor (value: unknown, path: string, codes: readonly string[]): 
     events,
     failure,
     announce: readAnnounce(door, path, codes),
-    asks: stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
+    asks,
     ...(accountless === undefined ? {} : { accountless }),
     declined: readError(door, path, 'declined'),
-    absent: readError(door, path, 'absent')
+    absent: readError(door, path, 'absent'),
+    quiet: readQuiet(door, path, { asks, events: events ?? [], error: readError })
   })
 }
 

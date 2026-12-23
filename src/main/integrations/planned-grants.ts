@@ -11,7 +11,7 @@ import { offerCapability } from '../consent/capability-row.js'
 import { browserCallsOf } from './browser-calls.js'
 import { CAPABILITY_GRANT_PREFIX, capabilityGrantId } from './capability-grant-id.js'
 import { accountKindWords } from './capability-words.js'
-import { doorLines } from './door-words.js'
+import { CRYPTO_SEES, doorLines } from './door-words.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { nativeWords } from './program-words.js'
@@ -117,7 +117,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   return [
     coins === undefined
       ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
-      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true, ...(doors.length === 0 ? {} : { detail: doors.join('\n') }) },
+      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true, detail: [...doors, CRYPTO_SEES].join('\n') },
     ...capabilityRowsOf(declaration),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }]),

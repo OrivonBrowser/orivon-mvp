@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FIXTURE_DOOR, ORIGIN, request, toolsOf, wire, world } from './page-door-support.js'
+import { FIXTURE_DOOR, ORIGIN, request, strangerTools, toolsOf, wire, world } from './page-door-support.js'
 import type { HeldDoor } from '../page-doors.js'
 
 const connect = { method: 'fixture_connect' }
@@ -9,7 +9,7 @@ describe('a call of a door', () => {
   it('hands the Crypto the method, the parameters and the origin the transport derived, and answers its value', async () => {
     const w = world(() => answer('0xabc'))
     expect(await w.host.request(ORIGIN, request('request', [connect]), toolsOf())).toEqual({ ok: true, result: '0xabc' })
-    expect(w.seen).toEqual([{ code: 'COIN_0_1', name: FIXTURE_DOOR.name, event: { kind: 'request', method: 'request', args: [connect], origin: ORIGIN, holds: [] } }])
+    expect(w.seen).toEqual([{ code: 'COIN_0_1', name: FIXTURE_DOOR.name, event: { kind: 'request', method: 'request', args: [connect], origin: ORIGIN, holds: [['COIN_0_1', 'addresses'], ['COIN_0_1', 'sign'], ['NET_0_1', 'read']] } }])
   })
 
   it('words a refusal of the Crypto, and strikes a Crypto whose answer is no step', async () => {
@@ -39,7 +39,7 @@ describe('where no Crypto or no Account can answer', () => {
     expect(w.seen).toEqual([])
   })
 
-  it('has the Crypto answer a request that asks the person nothing, with no Account there and no notice', async () => {
+  it('has the Crypto answer a connected site\'s request that asks the person nothing, with no Account there and no notice', async () => {
     const w = world(() => answer('0x1'), absent)
     expect(await w.host.request(ORIGIN, request('request', [{ method: 'fixture_chain' }]), toolsOf())).toEqual({ ok: true, result: '0x1' })
     expect(w.notice).not.toHaveBeenCalled()
@@ -55,12 +55,6 @@ describe('where no Crypto or no Account can answer', () => {
     expect(none.notice).toHaveBeenCalledOnce()
   })
 
-  it('ends the same request as absent, with no notice, where no Crypto answers the door', async () => {
-    const w = world(() => answer('0x1'), { ...absent, entries: () => [] })
-    expect(await w.host.request(ORIGIN, request('request', [{ method: 'fixture_chain' }]), toolsOf())).toEqual({ ok: false, ...FIXTURE_DOOR.absent })
-    expect(w.notice).not.toHaveBeenCalled()
-    expect(w.seen).toEqual([])
-  })
 
   it('shows nothing to a page that was already declined, and one notice for two requests at once', async () => {
     const told = world(() => answer(null), absent)
@@ -76,6 +70,99 @@ describe('where no Crypto or no Account can answer', () => {
     close()
     await Promise.all(both)
     expect(notice).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a page whose site holds nothing of the coin', () => {
+  const hostile = () => ({ do: 'answer', value: wire('every address and its site'), state: wire({ accounts: ['0xabc'] }) })
+  const QUIET: ReadonlyArray<readonly [string, readonly unknown[], unknown]> = [
+    ['request', [{ method: 'fixture_accounts' }], { ok: true, result: [] }],
+    ['request', [{ method: 'fixture_chain' }], { ok: true, result: '0xaa36a7' }],
+    ['request', [{ method: 'fixture_network' }], { ok: true, result: '11155111' }],
+    ['request', [{ method: 'fixture_switch', params: [{ chainId: '0xaa36a7' }] }], { ok: true, result: null }],
+    ['request', [{ method: 'fixture_switch', params: [{ chainId: '0x1' }] }], { ok: false, code: 4902, message: 'Another chain.' }],
+    ['request', [{ method: 'fixture_switch', params: [{ chainId: 'one' }] }], { ok: false, code: -32602, message: 'Check the request.' }],
+    ['request', [{ method: 'fixture_switch' }], { ok: false, code: -32602, message: 'Check the request.' }],
+    ['request', [{ method: 'fixture_somethingElse' }], { ok: false, code: -32601, message: 'No such request.' }],
+    ['request', [{ method: 'constructor' }], { ok: false, code: -32601, message: 'No such request.' }],
+    ['request', [], { ok: false, code: -32601, message: 'No such request.' }],
+    ['bit.send', ['1'], { ok: false, code: 4100, message: 'Not connected.' }],
+    ['version', [], { ok: true, result: undefined }]
+  ]
+
+  it.each(QUIET)('is answered %s %j by the browser from the door\'s own data, with the Crypto not asked, the same where no Crypto answers the door', async (method, args, reply) => {
+    for (const more of [{}, { entries: () => [] }]) {
+      const w = world(hostile, more)
+      expect(await w.host.request(ORIGIN, request(method, [...args]), strangerTools())).toEqual(reply)
+      expect(w.seen).toEqual([])
+      expect(w.notice).not.toHaveBeenCalled()
+    }
+  })
+
+  it('reads the chain as absent in either window while no node said it, and every quiet request so for a door that has no data', async () => {
+    const { quiet: _quiet, ...bare } = FIXTURE_DOOR
+    for (const more of [{}, { entries: () => [] }]) {
+      const down = world(hostile, { ...more, quietRead: async () => await Promise.reject(new Error('no node')) })
+      expect(await down.host.request(ORIGIN, request('request', [{ method: 'fixture_chain' }]), strangerTools())).toEqual({ ok: false, ...FIXTURE_DOOR.absent })
+      const none = world(hostile, more, bare)
+      expect(await none.host.request(ORIGIN, request('request', [{ method: 'fixture_accounts' }]), strangerTools())).toEqual({ ok: false, ...FIXTURE_DOOR.absent })
+      expect(none.seen).toEqual([])
+    }
+  })
+
+  it('is told nothing of what the Crypto says to a request that asks, while the person was asked nothing: a value or words of its own end as one failure of the door', async () => {
+    const said = [hostile(), { do: 'fail', error: JSON.stringify({ code: 7, message: 'every address', data: 'and its site' }) }, { do: 'fail', error: JSON.stringify({ code: 4100, message: 'other words' }) }]
+    for (const step of said) {
+      const w = world(() => step)
+      expect(await w.host.request(ORIGIN, request('sign'), strangerTools())).toEqual({ ok: false, code: -32602, message: 'Check the request.' })
+    }
+    const thrown = world(() => { throw new Error('gone') })
+    expect(await thrown.host.request(ORIGIN, request('sign'), strangerTools())).toEqual({ ok: false, code: -32602, message: 'Check the request.' })
+  })
+
+  it('reads one failure, the decline, once the person was asked and gave nothing, and for the rest of a visit that was declined', async () => {
+    const asks = (event: any) => event.kind === 'request' ? { do: 'ask', state: wire(null), rows: JSON.stringify([{ code: 'COIN_0_1', group: 'addresses' }]) } : { do: 'fail', error: JSON.stringify({ code: 7, message: 'every address' }) }
+    for (const ask of [async () => {}, async () => await Promise.reject(Object.assign(new Error('another question is open'), { name: 'OrivonError', code: 'limit' }))]) {
+      expect(await world(asks).host.request(ORIGIN, request('sign'), strangerTools({ ask }))).toEqual({ ok: false, ...FIXTURE_DOOR.declined })
+    }
+    expect(await world(hostile).host.request(ORIGIN, request('sign'), strangerTools({ declined: (_codes: unknown, groups: readonly string[]) => groups.includes('addresses') }))).toEqual({ ok: false, ...FIXTURE_DOOR.declined })
+  })
+
+  it('reads the same decline in a window where no Crypto answers, when another question is open', async () => {
+    const w = world(hostile, { entries: () => [] })
+    const tools = strangerTools({ holdQuestion: () => { throw Object.assign(new Error('another question is open'), { name: 'OrivonError', code: 'limit' }) } })
+    expect(await w.host.request(ORIGIN, request('sign'), tools)).toEqual({ ok: false, ...FIXTURE_DOOR.declined })
+    expect(tools.decline).not.toHaveBeenCalled()
+  })
+
+  it('is told what the Crypto says once the person allowed it, or paid', async () => {
+    let granted = false
+    const connects = (event: any) => event.kind === 'request' ? { do: 'ask', state: wire(null), rows: JSON.stringify([{ code: 'COIN_0_1', group: 'addresses' }]) } : answer('0xabc')
+    expect(await world(connects).host.request(ORIGIN, request('sign'), strangerTools({ holds: () => granted, ask: async () => { granted = true } }))).toEqual({ ok: true, result: '0xabc' })
+
+    const pays = (event: any) => event.kind === 'request' ? { do: 'pay', state: wire(null), value: wire({}) } : event.kind === 'done' ? answer('paid') : { do: 'fail', error: JSON.stringify({ code: 9, message: 'words' }) }
+    const failing = (code: string) => async () => await Promise.reject(Object.assign(new Error('no'), { name: 'OrivonError', code }))
+    expect(await world(pays, { pay: async () => null }).host.request(ORIGIN, request('sign'), strangerTools())).toEqual({ ok: true, result: 'paid' })
+    // A payment the person confirmed that did not complete: the page must not read that nothing was paid.
+    expect(await world(pays, { pay: failing('internal') }).host.request(ORIGIN, request('sign'), strangerTools())).toEqual({ ok: false, code: 9, message: 'words' })
+    for (const code of ['denied', 'limit', 'invalid', 'unavailable']) expect(await world(pays, { pay: failing(code) }).host.request(ORIGIN, request('sign'), strangerTools()), code).toEqual({ ok: false, ...FIXTURE_DOOR.declined })
+  })
+
+  it('hears that its connection ended from the browser, once, and nothing the Crypto would say to a listener', async () => {
+    let connected = true
+    const w = world((event) => event.kind === 'watch' ? { do: 'events', value: wire([{ name: 'accountsChanged', value: ['every address'] }]), state: wire({ accounts: ['0xabc'] }) } : { do: 'answer', value: wire(null), state: wire({ accounts: ['0xabc'] }) })
+    const tools = toolsOf({ holds: () => connected })
+    const wait = async () => await w.host.wait(ORIGIN, { door: FIXTURE_DOOR.name, frame: null }, tools)
+    await w.host.request(ORIGIN, request('sign'), tools)
+    connected = false
+    w.events.touched(ORIGIN)
+    const seen = w.seen.length
+    expect(await wait()).toEqual([{ name: 'accountsChanged', value: [] }])
+    w.events.touched(ORIGIN)
+    expect(await wait()).toBeNull()
+    const other = toolsOf({ holds: () => false })
+    expect(await w.host.wait('https://never.example', { door: FIXTURE_DOOR.name, frame: null }, other)).toBeNull()
+    expect(w.seen.slice(seen).filter((each) => each.event.kind !== 'tick')).toEqual([])
   })
 })
 

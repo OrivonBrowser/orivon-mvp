@@ -23,7 +23,20 @@ export const FIXTURE_DOOR: PageDoor = {
   failure: 'throws',
   asks: ['fixture_connect', 'sign'],
   declined: { code: 4001, message: 'User rejected the request.' },
-  absent: { code: 4900, message: 'No wallet.' }
+  absent: { code: 4900, message: 'No wallet.' },
+  quiet: {
+    answers: {
+      fixture_accounts: { value: [], told: { accounts: [] } },
+      fixture_chain: { read: { code: 'NET_0_1', fn: 'chainId', as: '0x-hex' }, told: 'chain' },
+      fixture_network: { read: { code: 'NET_0_1', fn: 'chainId', as: 'decimal' } },
+      fixture_switch: { read: { code: 'NET_0_1', fn: 'chainId', as: '0x-hex' }, named: 'chainId', value: null, error: { code: 4902, message: 'Another chain.' } },
+      'bit.send': { error: { code: 4100, message: 'Not connected.' } },
+      version: {}
+    },
+    unknown: { code: -32601, message: 'No such request.' },
+    malformed: { code: -32602, message: 'Check the request.' },
+    left: { events: [{ name: 'accountsChanged', value: [] }], told: { accounts: [] } }
+  }
 }
 
 export const row = (door: PageDoor = FIXTURE_DOOR, more: Record<string, unknown> = {}): IntegrationEntry => ({
@@ -41,7 +54,7 @@ export function toolsOf (more: Partial<Record<keyof CompatTools, unknown>> = {})
   return {
     abandoned: new AbortController().signal,
     caller: { window: () => undefined, stillOn: () => true, id: {} },
-    holds: () => false,
+    holds: () => true,
     ask: vi.fn(async () => {}),
     call: vi.fn(async () => null),
     holdQuestion: () => () => {},
@@ -53,6 +66,9 @@ export function toolsOf (more: Partial<Record<keyof CompatTools, unknown>> = {})
     ...more
   } as unknown as CompatTools
 }
+
+/** The tools of a page whose site holds nothing. */
+export const strangerTools = (more: Parameters<typeof toolsOf>[0] = {}): CompatTools => toolsOf({ holds: () => false, ...more })
 
 export type Step = Record<string, unknown>
 export type PageFn = (event: any, state: unknown) => Step | Promise<Step>
@@ -82,6 +98,8 @@ export function world (page: PageFn, more: Partial<PageDoorDeps> = {}, door: Pag
     whyUnavailable: () => 'no-account',
     notice,
     keys: async () => [],
+    quietRead: async () => 11_155_111,
+    reads: (_code, fn) => fn === 'getAddresses',
     disconnected,
     events,
     ...more

@@ -62,6 +62,35 @@ describe('manifest.integrations: a Crypto names its doors and its assets', () =>
     expect(parse(entry).ok).toBe(false)
   })
 
+  describe('what a door answers a site that holds nothing', () => {
+    const read = { code: 'ETH_NET_0_1_READONLY', fn: 'chainId', as: '0x-hex' }
+    const error = { code: 4902, message: 'Another chain.' }
+    const quiet = {
+      answers: { a: { value: [], told: { accounts: [] } }, b: { error }, c: { read, told: 'chain' }, d: { read, named: 'chainId', value: null, error }, 'e.f': {} },
+      unknown: error, malformed: error, left: { events: [{ name: 'accountsChanged', value: [] }], told: { accounts: [] } }
+    }
+
+    it('is kept as written', () => {
+      expect(parse(door({ quiet }))).toMatchObject({ ok: true, ignoredIntegrations: [], manifest: { integrations: [{ page: [{ quiet }] }] } })
+    })
+
+    it.each([
+      ['an answer to a request that asks', { answers: { eth_requestAccounts: { value: [] } } }],
+      ['65 answers', { answers: Object.fromEntries(Array.from({ length: 65 }, (_, at) => [`r${String(at)}`, {}])) }],
+      ['a request that reaches a prototype', { answers: { constructor: {} } }],
+      ['a value that reaches a prototype', { answers: { a: { value: { constructor: 1 } } } }],
+      ['a value too long to be one', { answers: { a: { value: 'x'.repeat(5_000) } } }],
+      ['a value and an error', { answers: { a: { value: 1, error } } }],
+      ['a read written another way', { answers: { a: { read: { ...read, as: 'bytes' } } } }],
+      ['a read with a value and no name', { answers: { a: { read, value: 1 } } }],
+      ['a named number with no error', { answers: { a: { read, named: 'chainId', value: null } } }],
+      ['an event the door has not', { left: { events: [{ name: 'other', value: 1 }], told: {} } }],
+      ['words that are not there', { malformed: { code: 1 } }]
+    ])('is refused with %s', (_label, given) => {
+      expect(parse(door({ quiet: given })).ok).toBe(false)
+    })
+  })
+
   describe('the names of a page\'s window a door may take', () => {
     const named = (codes: readonly string[], name: string, over: object = {}): unknown => ({ ...CRYPTO, codes, assets: undefined, page: [{ ...DOOR, name, ...over }] })
 

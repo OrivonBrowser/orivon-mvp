@@ -27,6 +27,25 @@ function env (page: PageFn, more: Partial<DoorStepEnv> = {}) {
 const call = (code: string, fn: string, args: unknown[]) => ({ do: 'call', state: wire(null), target: JSON.stringify({ code, fn, args: wire(args as never) }) })
 const done = { do: 'answer', value: wire('ok') }
 
+describe('a look at what a page is owed', () => {
+  const LOOK = { kind: 'watch', told: null }
+  const looks = (_code: string, fn: string): boolean => fn === 'getAddresses'
+  const ends = { do: 'events', value: wire([]), state: wire({}) }
+
+  it('reads, and may not ask, pay, take back or sign: the page asked for nothing', async () => {
+    const reading = env((event) => event.kind === 'watch' ? call('COIN_0_1', 'getAddresses', []) : ends)
+    expect(await runDoor(reading.made, LOOK, looks)).toMatchObject({ do: 'events' })
+    expect(reading.made.tools.call).toHaveBeenCalledTimes(1)
+    const rows = JSON.stringify([{ code: 'COIN_0_1', group: 'sign' }])
+    for (const step of [{ do: 'ask', state: wire(null), rows }, { do: 'pay', state: wire(null), value: wire({}) }, { do: 'revoke', state: wire(null), rows }, call('COIN_0_1', 'signMessage', ['x'])]) {
+      const revoke = vi.fn(() => true)
+      const { made } = env((event) => event.kind === 'watch' ? step : ends, { revoke })
+      expect(await runDoor(made, LOOK, looks), step.do).toMatchObject({ do: 'broke' })
+      for (const did of [made.ask, made.pay, revoke, made.tools.call]) expect(did, step.do).not.toHaveBeenCalled()
+    }
+  })
+})
+
 describe('the steps of one request', () => {
   it('stops a Crypto that never answers', async () => {
     const { made, calls } = env(() => ({ do: 'revoke', state: wire(null), rows: JSON.stringify([{ code: 'COIN_0_1', group: 'sign' }]) }))
