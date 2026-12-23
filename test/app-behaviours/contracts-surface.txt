@@ -98,6 +98,20 @@ export interface OrivonSecrets {
   encrypt(plaintext: Uint8Array): Promise<Uint8Array>
   decrypt(ciphertext: Uint8Array): Promise<Uint8Array>
 }
+== datagram.ts
+import type { OrivonErrorCode } from './errors.js'
+export interface Datagram {
+  data: Uint8Array
+  address: string
+  port: number
+  family: 'IPv4' | 'IPv6'
+  ttl?: number
+}
+export interface SendRefusal {
+  readonly address: string
+  readonly port: number
+  readonly code: OrivonErrorCode
+}
 == devices.ts
 export interface HidDeviceFilter {
   readonly vendorId: number
@@ -129,6 +143,8 @@ export interface OrivonError extends Error {
 }
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { Datagram, SendRefusal } from './datagram.js'
+export type { Datagram, SendRefusal }
 export interface Handle {
   readonly id: string
   readonly closed: Promise<void>
@@ -167,18 +183,6 @@ export interface TcpServer extends Handle {
   readonly connections: ReadableStream<TcpSocket>
   readonly localAddress: string
   readonly localPort: number
-}
-export interface Datagram {
-  data: Uint8Array
-  address: string
-  port: number
-  family: 'IPv4' | 'IPv6'
-  ttl?: number
-}
-export interface SendRefusal {
-  readonly address: string
-  readonly port: number
-  readonly code: OrivonErrorCode
 }
 export interface UdpSocket extends Handle {
   readonly readable: ReadableStream<Datagram>
