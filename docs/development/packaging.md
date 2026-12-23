@@ -798,6 +798,9 @@ swap that was interrupted between its two renames is undone by the next run. An 
 mounted it, is converted by running the command again: its launcher is replaced, its desktop entry and `~/.local/bin`
 link keep working, and the AppImage is removed.
 
+**A system without the libraries.** The installer asks `ldd` what the unpacked program cannot find; where something is
+missing it names each library and the packages that hold them, and does not start a program that cannot start.
+
 The entry's three `Exec` lines name the launcher as a bare word, as the `.deb`'s do, unless its path holds a character the
 Desktop Entry specification reserves (a space, a quote, `&` and the rest of its list, or `%`), and then in double quotes.
 The bare word is what makes the entry work on a machine with no desktop environment (a bare window manager such as i3 or
