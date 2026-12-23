@@ -42,7 +42,7 @@ interface Held { readonly book: SendBook, readonly release: () => void, readonly
 
 async function ready (made: SendEntry | null = entry()): Promise<WalletFixture & Held> {
   const book = createSendBook()
-  const fixture = await walletFixture({ sends: book })
+  const fixture = await walletFixture({ newPath: true, sends: book })
   fixture.auto.answer = 'confirm'
   const held = made === null ? undefined : book.hold(made)
   return Object.assign(fixture, { book, release: held?.ok === true ? held.release : () => {}, entry: made })
@@ -132,7 +132,7 @@ describe('an own send the book does not hold', () => {
     for (const [fn, args] of [['signMessage', [new TextEncoder().encode('hello')]], ['signTypedData', [typed]], ['signTransaction', [{ ...ether(), data: hexToBytes('12345678') }]]] as const) {
       expect(await codeOf(fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', fn, args, { onBehalfOf: PAYER, background: true })), fn).toBe('denied')
     }
-    const bare = await walletFixture()
+    const bare = await walletFixture({ newPath: true })
     bare.auto.answer = 'confirm'
     expect(await codeOf(sign(bare, ether()))).toBe('denied')
     expect(fixture.sheets).toEqual([])
@@ -339,7 +339,7 @@ describe('an own send on a code that is no send', () => {
 describe('the tab of an own send, asked again after the name was read again', () => {
   it('ends closed and signs nothing, and shows no words, when the wallet page navigated away while the name was read again', async () => {
     const book = createSendBook()
-    const fixture = await walletFixture({ sends: book })
+    const fixture = await walletFixture({ newPath: true, sends: book })
     fixture.auto.answer = 'confirm'
     const page = fixture.newTab(5, OWN_SEND_ORIGIN)
     book.hold(named(async () => { page.origin = SITE; return undefined }))
@@ -350,7 +350,7 @@ describe('the tab of an own send, asked again after the name was read again', ()
 
   it('ends closed when the wallet page was closed while the name was read again', async () => {
     const book = createSendBook()
-    const fixture = await walletFixture({ sends: book })
+    const fixture = await walletFixture({ newPath: true, sends: book })
     fixture.auto.answer = 'confirm'
     const page = fixture.newTab(5, OWN_SEND_ORIGIN)
     book.hold(named(async () => { page.alive = false; return undefined }))
@@ -360,7 +360,7 @@ describe('the tab of an own send, asked again after the name was read again', ()
 
   it('signs when the wallet page is still there after the name was read again', async () => {
     const book = createSendBook()
-    const fixture = await walletFixture({ sends: book })
+    const fixture = await walletFixture({ newPath: true, sends: book })
     fixture.auto.answer = 'confirm'
     fixture.newTab(5, OWN_SEND_ORIGIN)
     book.hold(named(async () => undefined))
@@ -425,7 +425,7 @@ describe('a signature that is not an own send', () => {
   })
 
   it('is unchanged for a payment that has no site to name: no book is looked in', async () => {
-    const fixture = await walletFixture({ sends: createSendBook() })
+    const fixture = await walletFixture({ newPath: true, sends: createSendBook() })
     fixture.auto.answer = 'confirm'
     expect(await codeOf(sign(fixture, ether(), { onBehalfOf: SITE, background: true }))).toBe('resolved')
     expect(fixture.sheets[0]?.spec.asker).toEqual({ kind: 'internal', label: 'A payment in progress (shop.example)' })
@@ -445,7 +445,7 @@ describe('an own send of Bitcoin', () => {
   it('signs a payment the book holds, the change being the wallet\'s own, and shows the entry\'s rows and caution', async () => {
     const recheck = vi.fn(async (): Promise<string | undefined> => undefined)
     const book = createSendBook()
-    const fixture = await walletFixture({ sends: book })
+    const fixture = await walletFixture({ newPath: true, sends: book })
     fixture.auto.answer = 'confirm'
     book.hold(bitcoinEntry({ kind: 'name', recheck }))
     const signed = await signBtc(fixture, payment()) as { txHex: string | null }
@@ -458,14 +458,14 @@ describe('an own send of Bitcoin', () => {
 
   it('is denied before any sheet or the Account when the book holds nothing, another address, or the same address for another coin', async () => {
     const book = createSendBook()
-    const fixture = await walletFixture({ sends: book })
+    const fixture = await walletFixture({ newPath: true, sends: book })
     fixture.auto.answer = 'confirm'
     expect(await codeOf(signBtc(fixture, payment()))).toBe('denied')
     book.hold(bitcoinEntry())
     expect(await codeOf(signBtc(fixture, payment(hex.decode(`0014${'22'.repeat(20)}`))))).toBe('denied')
     const ethereumOnly = createSendBook()
     ethereumOnly.hold(entry({ account: OUTSIDE_ADDRESS, amount: 90_000n }))
-    const other = await walletFixture({ sends: ethereumOnly })
+    const other = await walletFixture({ newPath: true, sends: ethereumOnly })
     other.auto.answer = 'confirm'
     expect(await codeOf(signBtc(other, payment()))).toBe('denied')
     expect(fixture.sheets).toEqual([])
@@ -476,7 +476,7 @@ describe('an own send of Bitcoin', () => {
 
   it('ends denied with the words, and never calls the Account, when the recheck answers words', async () => {
     const book = createSendBook()
-    const fixture = await walletFixture({ sends: book })
+    const fixture = await walletFixture({ newPath: true, sends: book })
     fixture.auto.answer = 'confirm'
     book.hold(bitcoinEntry({ kind: 'name', recheck: async () => 'Nothing was sent.' }))
     expect(await codeOf(signBtc(fixture, payment()))).toBe('denied')
