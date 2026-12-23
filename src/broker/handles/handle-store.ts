@@ -220,7 +220,7 @@ export class OriginTable {
     // the revocation cascade, not to the limits. An open fd is an open fd.
     if (kind === 'file') {
       const { allowance, pool, everywhere } = files()
-      if (counts.files >= allowance) throw fail('limit', `origin holds ${String(allowance)} file handles`)
+      if (counts.files >= allowance) throw fail('limit', `origin holds ${String(allowance)} file handles`, undefined, 'EMFILE')
       // Each open file is a descriptor in the browser's own process, so origins share a pool above what each is sure of.
       if (counts.files >= LIMITS.guaranteedFileHandles && everywhere() >= pool) {
         throw fail('limit', `every origin together holds the ${String(pool)} files the system gives the browser`, undefined, 'EMFILE')

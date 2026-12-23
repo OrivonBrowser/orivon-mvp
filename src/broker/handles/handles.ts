@@ -37,7 +37,6 @@ export class HandleTable {
   readonly #registry: OriginRegistry
   readonly #onFault: (fault: HandleTableFault) => void
 
-
   constructor (options: HandleTableOptions = {}) {
     this.#onFault = options.onFault ?? ((): void => {})
     this.#registry = new OriginRegistry(options)

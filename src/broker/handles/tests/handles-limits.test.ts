@@ -127,7 +127,9 @@ describe('per-origin limits (T11, T11b)', () => {
     for (let i = 0; i < 3; i += 1) openFor(t, APP)
     openFor(t, OTHER)
 
-    expect(thrown(() => openFor(t, APP)).code).toBe('limit')
+    const error = thrown(() => openFor(t, APP))
+    // EMFILE, or a program could not tell it from a full quota, which is 'limit' too.
+    expect([error.code, error.platformCode]).toEqual(['limit', 'EMFILE'])
     expect(thrown(() => openFor(t, OTHER)).code).toBe('limit')
     allowance = 4
     expect(() => openFor(t, APP)).not.toThrow()
