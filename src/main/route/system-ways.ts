@@ -46,6 +46,7 @@ export async function systemWayTo (host: string, port: number, ask: Ask = system
 /** What the system's proxy came to when it was last known: no proxy, or a word that moves when the proxy or its settings do. Undefined before that. */
 let known: string | undefined
 const NONE = 'none'
+const SCRIPT = 'script'
 /** The mirror's own count of the changes of the settings, as of its last pass. */
 let revision = 0
 let refresh: (() => Promise<void>) | undefined
@@ -58,11 +59,12 @@ const BY_ADDRESS: ReadonlySet<Mode> = new Set<Mode>(['manual', 'script', 'unsupp
 /** What the answers for ordinary addresses and the settings as last read come to. */
 function note (answers: readonly string[], mode: Mode): void {
   const before = known ?? NONE
-  // A read that failed says nothing against the script the last one found.
-  if (before.startsWith('script') && (mode === 'unreadable' || mode === 'unknown')) return
+  const said = answers.join('\n')
+  // A read that failed, or is still to come, says nothing against what the last one found, unless ordinary addresses go another way now.
+  if ((mode === 'unreadable' || mode === 'unknown') && [SCRIPT, said].some((way) => before.startsWith(`${way} `))) return
   const direct = answers.every((answer) => answer === 'DIRECT')
   // A script may answer an ordinary address otherwise each time, so its own answers are no part of the word.
-  known = direct && !BY_ADDRESS.has(mode) ? NONE : [mode === 'script' ? 'script' : answers.join('\n'), String(BY_ADDRESS.has(mode) ? revision : 0)].join(' ')
+  known = direct && !BY_ADDRESS.has(mode) ? NONE : [mode === 'script' ? SCRIPT : said, String(BY_ADDRESS.has(mode) ? revision : 0)].join(' ')
   if (known === before) return
   for (const listener of [...listeners]) listener()
 }

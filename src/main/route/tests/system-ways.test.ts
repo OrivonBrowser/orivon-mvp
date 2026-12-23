@@ -168,3 +168,15 @@ describe('a proxy that comes, goes or moves', () => {
     moves.stop()
   })
 })
+
+describe('one read that failed, of settings that send ordinary addresses as before', () => {
+  it.each(['manual', 'unsupported'] as const)('is no move of a proxy that is %s', (mode) => {
+    let moves = 0
+    noteSystemPass(pass(mode, PROXY, 3))
+    const stop = onSystemProxyMoved(() => { moves += 1 })
+    noteSystemPass(pass('unreadable', PROXY, 3))
+    noteSystemPass(pass(mode, PROXY, 3))
+    stop()
+    expect(moves).toBe(0)
+  })
+})

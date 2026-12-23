@@ -26,6 +26,13 @@ take 21 to 32 ms, run side by side; the machine policy is another hive and needs
 state that is not settled (`unreadable`, `disagrees`), runs the check again. The 2-second question is asked in process of the session
 that only follows the system: it costs no process and no network for fixed rules.
 
+**Chromium is asked while a read is under way, and a proxy it names is told before the read ends.** A read may take a minute (PowerShell,
+below), and a node that runs without a proxy must hear within seconds that there is one. When Chromium's answers for the two ordinary
+addresses move, the listeners get a pass at once with the new answers and a status that tells nothing (`unknown`, `starting`), so a name is
+held rather than put to a session that may now run a script. A read that began before the move may have found the settings of before: another
+goes after it, and nothing is told until that one has ended. A read that is only slow moves nothing and holds no name. Answers that
+move with the same settings (a script that goes by the clock) start one more read and then none for a minute, as between two reads.
+
 **One failed or late read is not a finding.** The first read has 3 seconds; it is made again at once with 10 seconds, and then after 1, 2, 4, 8 and 16 seconds. A
 time limit counts only time main could answer in (`../awake-timer.ts`): a stalled main reads what a program printed when it is back,
 so the stall is not the program's. While a session on the system's own config has nothing to be judged by (that second read, a read
