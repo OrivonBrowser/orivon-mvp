@@ -26,7 +26,7 @@ import type { PageIntegration, StartedNode } from './node-hosting.js'
 import { componentStreams, conformanceFailed, contractDeclarationRefused, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
-/** The chains the browser runs an Ethereum node for, the only ones a declared contract may name. */
+/** The chains the browser runs a node of its own for, the only ones a declared contract may name. */
 const SUPPORTED_CHAINS: readonly number[] = Object.values(ETH_READ_NETWORKS).map((network) => network.chainId)
 
 /** The most bytes a module's file may have. Official ones are a few kilobytes. */
