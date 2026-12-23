@@ -19,11 +19,13 @@ import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAd
 import { assertNoElectronSurvivors, launchElectron } from '../../../../test/support/launch-electron.mjs'
 import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
 import { PLAIN_START_FEATURES } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { IPFS_NODE_NAME } from '../node/declaration.js'
 import { IPFS_NODE_IDENTITY, PARTITION_HEADER } from '../node/protocol.js'
 import { carOf, carOfDag } from '../library/tests/car.test-helpers.js'
 import { buildDag } from '../library/tests/dag.test-helpers.js'
 import { bytesOf, openSite, runCode, textOf } from '../../../../test/integrations/code-support.js'
 import type { AppServer } from '../../../../test/integrations/code-support.js'
+import { cards, openPopup, popupOf } from '../../../../test/support/networks-popup-support.js'
 import { launchShell } from '../../../../test/support/qa-helpers.js'
 import { verifyArtifact } from '../../../main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../../main/verifier/local-node-artifact.js'
@@ -33,22 +35,19 @@ import { profileOf } from '../../../../test/web3/app-update-support.js'
 
 const LIVE = process.env['ORIVON_IPFS_NODE_LIVE'] === '1'
 
-/** What the card of the IPFS node in the Available networks popup says of its state ("Running"): the popup is opened again when a page taking focus closed it between two reads. */
+/** What the node's card in the Available networks popup says of its state ("Running"), once the popup has drawn it: the popup is opened again when a page taking focus closed it between two reads. */
 async function ipfsCardState (shell: ElectronApplication, chrome: Page): Promise<string | undefined> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const open = (): Page | undefined => shell.windows().find((candidate) => candidate.url().endsWith('/renderer/networks/index.html') && !candidate.isClosed())
-    if (open() === undefined) {
-      await chrome.locator('#networks-btn').click()
-      await waitFor(() => open() !== undefined)
-    }
+  let state: string | undefined
+  await waitFor(async () => {
     try {
-      await open()?.waitForSelector('.card')
-      return await open()?.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.card')).find((card) => card.querySelector('.card-name')?.textContent === 'IPFS node')?.querySelector('.card-status')?.textContent ?? undefined)
+      const popup = popupOf(shell) ?? await openPopup(shell, chrome)
+      state = (await cards(popup)).find((card) => card.name === IPFS_NODE_NAME)?.status
     } catch (error) {
       if (!/closed/i.test(String(error))) throw error
     }
-  }
-  return undefined
+    return state !== undefined
+  })
+  return state
 }
 /** The public gateway checker's own test content, which the network holds widely. */
 const CONTENT = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
@@ -273,7 +272,7 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
       let title = ''
       await waitFor(async () => {
         title = (await activeTabInfo(chrome) as { title: string }).title
-        return title !== '' && title !== 'New Tab' && !title.endsWith('.orivon')
+        return title !== '' && title !== 'New Tab' && title !== 'about:blank' && !title.endsWith('.orivon')
       }, 120_000)
       let words = ''
       for (const candidate of shell.windows()) {

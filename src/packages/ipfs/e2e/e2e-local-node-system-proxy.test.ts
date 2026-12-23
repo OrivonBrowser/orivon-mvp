@@ -1,6 +1,7 @@
 // On a computer whose settings carry a proxy the real IPFS node runs, and every connection it makes is asked of that proxy: its peers and its servers by address, the DNS-over-HTTPS server by
 // name, and none of a name the verifier serves. The proxy refuses all of it, so nothing real is reached, and the operating system shows the browser's process, which opens the node's sockets, holding
-// none that leaves this computer. A proxy turned on while the node runs without one ends what it had open, and the same node goes on through the proxy.
+// none that leaves this computer. A proxy turned on while the node runs without one ends what it had open, and the same node goes on through the proxy, answering on its port throughout; the
+// load that was under way is made again and ends in a page, never in Chromium's own error.
 // Skipped when the node's files were not fetched into resources/, and outside Linux, whose desktop settings a spec can keep to itself.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-local-node-system-proxy.test.ts
@@ -102,5 +103,8 @@ describe.skipIf(!fetched || process.platform !== 'linux')('the IPFS node on a co
     expect(await waitFor(() => byAddress(proxy).length > asked, 120_000), 'its next connections ask the proxy').toBe(true)
     expect(leaving(held())).toEqual([])
     expect(listensOn(held(), NODE_API_PORT), 'the node\'s page kept its API port').toBe(true)
+    expect(await fetch(`http://127.0.0.1:${String(NODE_API_PORT)}/`, { signal: AbortSignal.timeout(30_000) }).then(({ status }) => status, (error: unknown) => String(error)), 'and the node still answers on it').toBeTypeOf('number')
+    const shown = (): string[] => app?.windows().map((window) => window.url()) ?? []
+    expect(await waitFor(() => shown().some((url) => url.includes(`${CID}.ipfs.orivon`)) && !shown().some((url) => url.startsWith('chrome-error:')), 90_000), `the load the proxy cut ends in a page: ${JSON.stringify(shown())}`).toBe(true)
   }, 300_000)
 })

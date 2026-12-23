@@ -262,6 +262,32 @@ describe('revokeIntegrations ends the sockets of the principals it matches and n
   })
 })
 
+describe('revokeIntegrations for a route that moved', () => {
+  it('ends what leaves this computer or is reached from the network, and leaves a loopback listener, which no route carries, holding its port', async () => {
+    const broker = reachBroker()
+    await broker.grant(PRINCIPAL, 'tcp.connect', ['example.com:443'])
+    await broker.grant(PRINCIPAL, 'tcp.listen.local', ['30000-30010'])
+    await broker.grant(PRINCIPAL, 'tcp.listen.network', ['31000-31010'])
+    // A datagram socket on loopback sends to any address a held `udp.send` pattern names, so it ends with the route.
+    await broker.grant(PRINCIPAL, 'udp.bind.local', ['6881-6889'])
+    const over: string[] = []
+    const watch = (name: string, { closed }: { readonly closed: Promise<unknown> }): void => { const note = (): void => { over.push(name) }; closed.then(note, note) }
+    watch('connection', await broker.net.connect(PRINCIPAL, { host: 'example.com', port: 443 }))
+    watch('loopback listener', await broker.net.listen(PRINCIPAL, { port: 30000 }))
+    watch('network listener', await broker.net.listen(PRINCIPAL, { port: 31000, scope: 'network' }))
+    watch('datagram socket', await broker.net.udpBind(PRINCIPAL, { port: 6881 }))
+
+    await broker.revokeIntegrations((principal) => principal === PRINCIPAL, 'route-moved')
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(over.sort()).toEqual(['connection', 'datagram socket', 'network listener'])
+
+    await broker.revokeIntegrations((principal) => principal === PRINCIPAL)
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(over, 'an integration that is turned off keeps nothing').toContain('loopback listener')
+    await broker.dropOrigin(PRINCIPAL)
+  })
+})
+
 describe('the synchronous readers answer a principal from the ledger too', () => {
   it('reads held kinds, patterns, registration and socket counts under the principal\'s own key', async () => {
     const broker = brokerWith()
