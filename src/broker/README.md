@@ -30,13 +30,14 @@ checked against **resolved addresses**, never hostnames, or DNS rebinding defeat
 
 ## The layout
 
-Seven directories, one per job
+Eight directories, one per job
 ([`ADR-0015`](../../docs/decisions/ADR-0015-the-broker-is-organised-by-job.md),
 [`ADR-0035`](../../docs/decisions/ADR-0035-src-source-directories-are-organised-by-job.md)).
 These boundaries are prose, enforced by nothing ([`A85`](../../docs/open-questions.md)).
 
 | Directory | Job | Holds state? | Touches I/O? |
 |---|---|---|---|
+| [`dns/`](dns/) | Write and read `net.resolve`'s DNS messages | no | never |
 | [`policy/`](policy/) | **Decide**: may this origin do this? | no, pure functions | **never** |
 | [`grants/`](grants/) | **Remember**: what did the user approve? | yes, per origin | disk, for persistence |
 | [`handles/`](handles/) | **Hold**: what is this origin holding, and can I take it back? | yes, per origin | **never**, `destroy` is injected |

@@ -78,6 +78,10 @@ export interface TabState {
   readable?: boolean
   /** What the page is sharing with the person's screen, while it shares (its newest share). Absent when it is not sharing. */
   sharing?: DisplaySurfaceKind
+  /** What the app's page says about a long piece of work: 0 to 1, or `busy`. Absent when it says nothing. */
+  progress?: number | 'busy'
+  /** The app page's badge: a count, or a dot. Absent when it has none. */
+  badge?: number | 'dot'
   /** Another page is showing this tab's contents. Absent reads as false. */
   shared?: boolean
   /** The page is a blank one in a tab that is not the dashboard's, in whatever session: a popup a page opened with no address, or one whose first page has not committed (`popupWithOpener`), which the page writes into, or a tab whose address was refused. It is not the new tab the tunnel button is about, and it has no button. Absent reads as false. */

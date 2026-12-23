@@ -1,8 +1,9 @@
-// The page's file, directory and web-context objects, plain proxied closures with no port. SERIALISED into the main
+// The page's file, directory, folder-watch and web-context objects, plain proxied closures with no port. SERIALISED into the main
 // world: it takes what it needs from the shared slot (./main-world-errors.ts makes it).
 
 import type {
-  MainWorldBridge, MainWorldDirectory, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits, SurfaceBuilders
+  MainWorldBridge, MainWorldDirectory, MainWorldDirectoryBridge, MainWorldFile, MainWorldWatchBridge, MainWorldWebContextBridge, OrivonLimits,
+  SurfaceBuilders
 } from './main-world-bridges.js'
 
 // Type-only: the builders name the bridge's methods in their signatures and never receive it.
@@ -61,6 +62,36 @@ export function installSurfaceFiles (
     })
   }
 
+  /** A `FolderWatch`: `changes` asks only when it is read (a zero high-water mark), so nothing is kept here for a page that does not read. */
+  function buildWatch (w: MainWorldWatchBridge): unknown {
+    let stream!: ReadableStreamDefaultController<unknown>
+    const pull = async (): Promise<void> => {
+      for (;;) {
+        const news = await callRevived(w.next())
+        for (const change of news.changes) stream.enqueue(Object.freeze({ kind: change.kind, path: change.path }))
+        if (news.done) {
+          if (news.code === undefined) stream.close()
+          else stream.error(toOrivonError(news.code))
+        }
+        if (news.done || news.changes.length > 0) return
+      }
+    }
+    const changes = new ReadableStream<unknown>({
+      start (controller) { stream = controller },
+      pull,
+      cancel: async () => { await callRevived(w.close()) }
+    }, { highWaterMark: 0 })
+    return Object.freeze({
+      id: w.id,
+      changes,
+      closed: pageClosed(w.closed),
+      close: async () => {
+        await callRevived(w.close())
+        try { stream.close() } catch { /* already over */ }
+      }
+    })
+  }
+
   /** `buildFile`'s own DirectoryHandle counterpart (A195) -- `open` reuses `buildFile` on whatever it resolves, so a folder-opened file gets the identical wrapped shape `orivon.fs.open()` itself would hand it. */
   function buildDirectory (d: MainWorldDirectoryBridge): MainWorldDirectory {
     return Object.freeze({
@@ -73,6 +104,7 @@ export function installSurfaceFiles (
       rename: async (from: string, to: string) => { await callRevived(d.rename(from, to)) },
       readFile: async (path: string) => await callRevived(d.readFile(path)),
       writeFile: async (path: string, data: Uint8Array) => { await callRevived(d.writeFile(path, data)) },
+      watch: async (opts?: { path?: string, recursive?: boolean }) => buildWatch(await callRevived(d.watch(opts))),
       open: async (path: string, flags: string) => buildFile(await callRevived(d.open(path, flags))),
       close: async () => { await callRevived(d.close()) }
     })

@@ -28,6 +28,7 @@ import { createSiteBadges } from './site-badges.js'
 import { decorateTabBadges } from './tab-badges.js'
 import { decorateTabCrashed } from './tab-crashed.js'
 import { createTabGroups, decorateTabGroup, placeGroupChips } from './tab-groups.js'
+import { decorateTabMarks } from './tab-marks.js'
 import { decorateTabSleeping } from './tab-sleeping.js'
 import { createTabSearchButton } from './tab-search-button.js'
 import { createTabStrip } from './tab-strip.js'
@@ -40,6 +41,7 @@ export const TAB_DECORATORS: readonly TabDecorator[] = [
   decorateTabBadges,
   decorateTabCrashed,
   decorateTabGroup,
+  decorateTabMarks,
   decorateTabSleeping,
   panes.decorator
 ]
