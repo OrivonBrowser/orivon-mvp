@@ -28,6 +28,9 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
   }
 }
 
+/** A built-in tunnel kept as `idle`: an earlier build wrote it, whose tunnels could not be moved, so its place is no choice of the person's and it lands below what they added. */
+const placedByNobody = (row: IntegrationEntry, choice: BuiltInChoice): boolean => row.type === 'tunnel' && choice.state === 'idle'
+
 /** The place right after the nearest built-in of the same list that comes before `description` by its place and is in `rows` (the start when none is). */
 function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], description: NewBuiltIn): NewBuiltIn {
   if (description.position === undefined || !ONE_LIST_TYPES.has(description.type)) return description
@@ -161,7 +164,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     const existing = findEntry(rows, row)
     const choice = existing === undefined ? choices.get(choiceKey(row)) : choiceOf(existing)
     if (existing !== undefined) rows = rows.map((each) => each === existing ? placed(row, choice) : each)
-    else if (choice !== undefined) kept.push(placed(row, choice))
+    else if (choice !== undefined && !placedByNobody(row, choice)) kept.push(placed(row, choice))
     else if (description.placeholder === true && ordered.has(description.type)) fresh.push(withoutPlace(description))
     else fresh.push(description)
   }

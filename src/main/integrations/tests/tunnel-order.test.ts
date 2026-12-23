@@ -65,6 +65,25 @@ describe('the order of the tunnels', () => {
   })
 })
 
+describe('a profile an earlier build wrote, where no tunnel could be placed', () => {
+  const kept = (state: string): IntegrationsService => {
+    const folder = profile()
+    open(folder).install(installed(tunnel('alpha'), 'browser'))
+    const file = join(folder, 'integrations', 'installed.json')
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/"order":\d+/, '"order":2'))
+    writeFileSync(join(folder, 'integrations', 'builtins.json'), JSON.stringify({ version: 1, entries: [{ id: SOCKS5_ID, key: 'browser', order: 1, state }] }))
+    return open(folder)
+  }
+
+  it('shows the tunnel the person added above their own address, which is on', () => {
+    expect(entriesOf(kept('idle').entries(), 'tunnel', 'browser').map((row) => `${row.name}:${row.state}`)).toEqual(['alpha:on', 'Own:on'])
+  })
+
+  it('keeps the place and the switch of an address in a state of this build', () => {
+    expect(entriesOf(kept('off').entries(), 'tunnel', 'browser').map((row) => `${row.name}:${row.state}`)).toEqual(['Own:off', 'alpha:on'])
+  })
+})
+
 describe('an update of an installed tunnel', () => {
   it('leaves its row where the person had it', () => {
     const service = open()

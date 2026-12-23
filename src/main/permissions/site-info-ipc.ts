@@ -168,15 +168,15 @@ export type SiteInfoCommand =
  * ../networks/networks-ipc.ts's own `isFromNetworksPanel` checks the URL too --
  * see that function's doc. `popupUrl` is the address this popup was created
  * with, which `lock-navigation.ts` refuses to ever change. */
+export function isFromSiteInfoWindow (event: IpcMainInvokeEvent, siteInfoWebContents: WebContents, popupUrl: string): boolean {
+  return event.senderFrame !== null && event.senderFrame === siteInfoWebContents.mainFrame && event.senderFrame.url === popupUrl
+}
+
 /** Opens the page of the listed tunnel `kind`, if it is one and it has a page; a tunnel's key is all a document says. */
 export function openTunnelPage (controller: Pick<SiteInfoController, 'tunnelPageOf'>, kind: unknown, openInternal: (page: InternalPageId, path: string) => void): void {
   const name = isKnownTunnel(kind) ? controller.tunnelPageOf(kind) : undefined
   const place = name === undefined ? null : parseInternalUrl(`orivon://integrations/GUI/${encodeURIComponent(name)}`)
   if (place !== null) openInternal(place.page, place.path)
-}
-
-export function isFromSiteInfoWindow (event: IpcMainInvokeEvent, siteInfoWebContents: WebContents, popupUrl: string): boolean {
-  return event.senderFrame !== null && event.senderFrame === siteInfoWebContents.mainFrame && event.senderFrame.url === popupUrl
 }
 
 async function collectSiteData (
