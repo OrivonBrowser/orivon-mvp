@@ -4,15 +4,15 @@
 import { readDirectAsset } from '../../../payments/assets.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { sameAsset } from '../../../payments/types.js'
-import { abandonBitcoin, advanceBitcoin, startBitcoin, watchSend } from './bitcoin-transfer.js'
-import type { BitcoinDeps } from './bitcoin-transfer.js'
-import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthereum } from './ethereum-transfer.js'
-import type { EthereumDeps } from './ethereum-transfer.js'
+import { abandonBitcoin, advanceBitcoin, startBitcoin, watchSend } from './coins-transfer.js'
+import type { BitcoinDeps } from './coins-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthereum } from './numbered-transfer.js'
+import type { EthereumDeps } from './numbered-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
 import { createGraces, isConfirmedLeg, LegError, refuse, sendRecorded } from './executor.js'
-import { adoptStep, releaseHold, settleHold, stepHeld } from './ethereum-holds.js'
-import { createNonceLedger } from './nonce-ledger.js'
-import type { NonceLedger } from './nonce-ledger.js'
+import { adoptStep, releaseHold, settleHold, stepHeld } from './place-holds.js'
+import { createPlaceLedger } from './place-ledger.js'
+import type { PlaceLedger } from './place-ledger.js'
 import type { PaymentPorts } from './ports.js'
 import { createUnresolvedSends } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
@@ -29,7 +29,7 @@ export interface DirectExecutorDeps {
   /** The ports for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
   /** The ledger of nonces the person's addresses are signed with; every executor that signs for the same addresses shares one. */
-  readonly nonces?: NonceLedger
+  readonly nonces?: PlaceLedger
   /** The Bitcoin sends that were tried and that no node shows, which a new payment is built against; every executor that sends Bitcoin for the same coins shares one. */
   readonly unresolved?: UnresolvedSends
 }
@@ -38,7 +38,7 @@ export interface DirectExecutorDeps {
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger(deps.monotonic)
+  const nonces = deps.nonces ?? createPlaceLedger(deps.monotonic)
   const graces = createGraces(deps.now, deps.monotonic)
   const unresolved = deps.unresolved ?? createUnresolvedSends()
   const ethereumOver = ({ eth, sign }: PaymentPorts): EthereumDeps => ({ now: deps.now, graces, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AddressHeldError, HELD_UNSENT_WORDS } from '../executor.js'
 import type { LegError } from '../executor.js'
-import { createNonceLedger, GAP_AFTER_MS, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../nonce-ledger.js'
+import { createPlaceLedger, GAP_AFTER_MS, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../place-ledger.js'
 
 const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
@@ -25,7 +25,7 @@ function fakeTime (start = 1_000) {
 
 describe('the nonce ledger', () => {
   it('runs the work of one key one at a time, in the order it was asked', async () => {
-    const ledger = createNonceLedger()
+    const ledger = createPlaceLedger()
     const log: string[] = []
     const run = async (name: string, ms: number) => await ledger.exclusive('1:0xa', async (floor) => {
       log.push(`start ${name} ${String(floor)}`)
@@ -39,7 +39,7 @@ describe('the nonce ledger', () => {
   })
 
   it('lets two keys run side by side', async () => {
-    const ledger = createNonceLedger()
+    const ledger = createPlaceLedger()
     let inside = 0
     let most = 0
     const run = async (key: string) => await ledger.exclusive(key, async () => { inside += 1; most = Math.max(most, inside); await later(5); inside -= 1 })
@@ -48,13 +48,13 @@ describe('the nonce ledger', () => {
   })
 
   it('does not hold a key behind work that threw, and does not take a nonce for it', async () => {
-    const ledger = createNonceLedger()
+    const ledger = createPlaceLedger()
     await expect(ledger.exclusive('k', async () => { throw new Error('declined') })).rejects.toThrow('declined')
     expect(await ledger.exclusive('k', async (floor) => floor)).toBe(0)
   })
 
   it('keeps the highest nonce taken and forgets the oldest key when it is full', async () => {
-    const ledger = createNonceLedger()
+    const ledger = createPlaceLedger()
     ledger.take('k', 9)
     ledger.take('k', 3)
     expect(await ledger.exclusive('k', async (floor) => floor)).toBe(10)
@@ -63,7 +63,7 @@ describe('the nonce ledger', () => {
   })
 
   it('gives a nonce back only while it is the last one taken', async () => {
-    const ledger = createNonceLedger()
+    const ledger = createPlaceLedger()
     ledger.take('k', 5)
     ledger.take('k', 6)
     ledger.release('k', 5)
@@ -75,7 +75,7 @@ describe('the nonce ledger', () => {
   describe('a payment signed and held unsent', () => {
     function held (until = 1_000 + 600_000) {
       const time = fakeTime()
-      const ledger = createNonceLedger(time.now, time.after)
+      const ledger = createPlaceLedger(time.now, time.after)
       ledger.take('k', 5)
       ledger.hold('k', 5, until)
       return { time, ledger }
@@ -161,7 +161,7 @@ describe('the nonce ledger', () => {
 
   it('reads the hold against the clock it was given, so a hold on the executor\'s time is not seen as run out on another', async () => {
     // A clock far behind the machine's: a ledger that read the machine's would see this hold as run out at once.
-    const ledger = createNonceLedger(() => 1_000_000_000_000)
+    const ledger = createPlaceLedger(() => 1_000_000_000_000)
     ledger.hold('k', 5, 1_000_000_000_000 + 600_000)
     const cancel = new AbortController()
     const run = ledger.exclusive('k', async () => 'began', cancel.signal)
@@ -174,7 +174,7 @@ describe('the nonce ledger', () => {
   describe('payments queued behind a hold', () => {
     function held () {
       const time = fakeTime()
-      const ledger = createNonceLedger(time.now, time.after)
+      const ledger = createPlaceLedger(time.now, time.after)
       ledger.take('k', 5)
       ledger.hold('k', 5, 1_000 + 600_000)
       return { time, ledger }
@@ -205,7 +205,7 @@ describe('the nonce ledger', () => {
     })
 
     it('never let the next one begin beside work still in progress when one leaves early', async () => {
-      const ledger = createNonceLedger()
+      const ledger = createPlaceLedger()
       let finish: () => void = () => {}
       const log: string[] = []
       const running = ledger.exclusive('k', async () => { log.push('a begins'); await new Promise<void>((resolve) => { finish = resolve }); log.push('a ends') })
@@ -229,7 +229,7 @@ describe('the nonce ledger', () => {
     /** A turn of `k` that lasts until `finish` is called. */
     function turn () {
       const time = fakeTime()
-      const ledger = createNonceLedger(time.now, time.after)
+      const ledger = createPlaceLedger(time.now, time.after)
       let finish: () => void = () => {}
       const running = ledger.exclusive('k', async () => { await new Promise<void>((resolve) => { finish = resolve }) })
       return { time, ledger, running, finish: () => { finish() } }
@@ -306,7 +306,7 @@ describe('the nonce ledger', () => {
 
   it('tells when it starts and stops waiting, whichever way the wait ends', async () => {
     const time = fakeTime()
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     ledger.hold('k', 5, 1_000 + 600_000)
     const calls: boolean[] = []
     const run = ledger.exclusive('k', async () => 'began', undefined, (waiting) => { calls.push(waiting) })
@@ -328,14 +328,14 @@ describe('the nonce ledger', () => {
   describe('the clock', () => {
     it('tells its own time, so a hold is set in the time it reads', () => {
       const time = fakeTime(7_000)
-      expect(createNonceLedger(time.now, time.after).now()).toBe(7_000)
+      expect(createPlaceLedger(time.now, time.after).now()).toBe(7_000)
     })
   })
 
   describe('a hold that a payment that waits can see the end of', () => {
     function probed (answers: boolean[], throws = false) {
       const time = fakeTime()
-      const ledger = createNonceLedger(time.now, time.after)
+      const ledger = createPlaceLedger(time.now, time.after)
       let asked = 0
       ledger.take('k', 5)
       ledger.hold('k', 5, time.now() + 3 * 86_400_000, {
@@ -399,7 +399,7 @@ describe('the nonce ledger', () => {
 
   describe('a hold the person gives up on', () => {
     it('is let go by the id of its transaction, and the nonce goes back when it was the last one taken', async () => {
-      const ledger = createNonceLedger()
+      const ledger = createPlaceLedger()
       ledger.take('k', 5)
       ledger.hold('k', 5, ledger.now() + 600_000, { txid: '0xaa' })
       expect(ledger.holdOn('0xaa')).toEqual({})
@@ -409,7 +409,7 @@ describe('the nonce ledger', () => {
     })
 
     it('leaves a nonce that a later one is taken behind where it is', async () => {
-      const ledger = createNonceLedger()
+      const ledger = createPlaceLedger()
       ledger.take('k', 5)
       ledger.take('k', 6)
       ledger.hold('k', 5, ledger.now() + 600_000, { txid: '0xaa' })
@@ -418,7 +418,7 @@ describe('the nonce ledger', () => {
     })
 
     it('does nothing for a transaction it holds nothing for', () => {
-      const ledger = createNonceLedger()
+      const ledger = createPlaceLedger()
       expect(() => { ledger.letGo('0xbb') }).not.toThrow()
     })
   })
@@ -426,7 +426,7 @@ describe('the nonce ledger', () => {
   describe('a leg that waits behind a nonce no transaction is known at', () => {
     function stuck () {
       const time = fakeTime()
-      const ledger = createNonceLedger(time.now, time.after)
+      const ledger = createPlaceLedger(time.now, time.after)
       ledger.take('k', 7)
       ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xbb' })
       return { time, ledger }
@@ -494,7 +494,7 @@ describe('the nonce ledger', () => {
 describe('the floor read without waiting', () => {
   it('is the lowest nonce the payments left free, whatever holds or runs are in the way', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     expect(ledger.floorOf('k')).toBe(0)
     ledger.take('k', 6)
     ledger.hold('k', 7, time.now() + 90_000)
@@ -509,29 +509,29 @@ describe('the floor read without waiting', () => {
 describe('what a signer that does not queue may read of a key', () => {
   it('lists the holds of a key, lowest nonce first, with the probe each carries, and not the ones that ran out', () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     const probe = async (): Promise<boolean> => false
     expect(ledger.holdsOf('k')).toEqual([])
     ledger.hold('k', 9, time.now() + 90_000, { settled: probe })
     ledger.hold('k', 7, time.now() + 1_000)
     ledger.hold('other', 3, time.now() + 90_000)
-    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }, { nonce: 9, settled: probe }])
+    expect(ledger.holdsOf('k')).toEqual([{ place: 7 }, { place: 9, settled: probe }])
     time.advance(1_000)
-    expect(ledger.holdsOf('k')).toEqual([{ nonce: 9, settled: probe }])
+    expect(ledger.holdsOf('k')).toEqual([{ place: 9, settled: probe }])
     ledger.unhold('k', 9)
     expect(ledger.holdsOf('k')).toEqual([])
     ledger.hold('k', 9, time.now() + 90_000)
-    expect(ledger.holdsOf('k')).toEqual([{ nonce: 9 }])
+    expect(ledger.holdsOf('k')).toEqual([{ place: 9 }])
   })
 
   it('does not hand what a hold that ran out carried to the hold set at its nonce afterwards, though nothing looked at the key in between', () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     const probe = async (): Promise<boolean> => false
     ledger.hold('k', 7, time.now() + 1_000, { settled: probe, txid: '0xold' })
     time.advance(1_001)
     ledger.hold('k', 7, time.now() + 90_000)
-    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+    expect(ledger.holdsOf('k')).toEqual([{ place: 7 }])
     expect(ledger.holdOn('0xold')).toBeUndefined()
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xnew' })
     ledger.hold('k', 7, time.now() + 90_000)
@@ -540,23 +540,23 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('gives a hold made again for a nonce the probe it is given and none otherwise, and keeps its transaction and its gap through a renewal', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     const probe = async (): Promise<boolean> => false
     ledger.hold('k', 7, time.now() + 90_000, { settled: probe, txid: '0xsite' })
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xpayment' })
-    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+    expect(ledger.holdsOf('k')).toEqual([{ place: 7 }])
     expect(ledger.holdOn('0xpayment')).toBeDefined()
     expect(ledger.holdOn('0xsite')).toBeUndefined()
     ledger.hold('k', 7, time.now() + 90_000, { settled: probe })
-    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7, settled: probe }])
+    expect(ledger.holdsOf('k')).toEqual([{ place: 7, settled: probe }])
     expect(ledger.holdOn('0xpayment')).toBeDefined()
     ledger.hold('k', 7, time.now() + 90_000)
-    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+    expect(ledger.holdsOf('k')).toEqual([{ place: 7 }])
   })
 
   it('tracks a passive hold without making a run wait for it, names a hold a run waits for before it, and counts its nonce as spoken for', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true })
     expect(ledger.heldAt('k', 7)).toBe(true)
     expect(ledger.holdOn('0xsent')).toEqual({ passive: true })
@@ -574,7 +574,7 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('lets a run that waits for a hold go on when that hold becomes passive, and waits again for it when it is made again without', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent' })
     let began = false
     const waiting = ledger.exclusive('k', async (floor) => { began = true; return floor })
@@ -592,7 +592,7 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('ends a passive hold when its probe says a block has it, as the next run that begins asks', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     let mined = false
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => mined })
     await ledger.exclusive('k', async () => 0)
@@ -604,7 +604,7 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('asks the probe of the passive hold at one nonce alone, lets it go when the chain shows it over, and leaves every other hold as it is', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     const asked: number[] = []
     let over = false
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => { asked.push(7); return over } })
@@ -626,7 +626,7 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('asks the probe of a passive hold once in the time a payment that waits would, however often the legs behind its nonce step', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     let asked = 0
     ledger.hold('k', 7, time.now() + 3_600_000, { txid: '0xsent', passive: true, settled: async () => { asked += 1; return false } })
     for (let step = 0; step < 5; step += 1) await ledger.askPassive('k', 7)
@@ -641,7 +641,7 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('keeps a passive hold whose probe fails when it is asked at its nonce', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => { throw new Error('down') } })
     await ledger.askPassive('k', 7)
     expect(ledger.heldAt('k', 7)).toBe(true)
@@ -649,7 +649,7 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('says a key is working from the moment its work is let past the queue and the holds until the work ends, and not while it only waits', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     ledger.hold('k', 7, time.now() + 90_000)
     let finish: () => void = () => {}
     const gate = new Promise<void>((resolve) => { finish = resolve })
@@ -669,7 +669,7 @@ describe('what a signer that does not queue may read of a key', () => {
 
   it('says a key is no longer working when its work threw, and when a run behind it gave up while it worked', async () => {
     const time = fakeTime(5)
-    const ledger = createNonceLedger(time.now, time.after)
+    const ledger = createPlaceLedger(time.now, time.after)
     await expect(ledger.exclusive('k', async () => { throw new Error('declined') })).rejects.toThrow('declined')
     expect(ledger.working('k')).toBe(false)
     let finish: () => void = () => {}

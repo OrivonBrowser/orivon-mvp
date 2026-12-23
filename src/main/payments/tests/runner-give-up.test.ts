@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import { DISMISS_GAP_MS } from '../../wallet/dismiss-arm.js'
 import type { LegState, PendingStep } from '../executors/executor.js'
-import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
+import type { HoldNote, PlaceLedger } from '../executors/place-ledger.js'
 import { MAX_PAYMENTS } from '../in-progress-model.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
@@ -23,14 +23,14 @@ function fakeHolds (live: Map<string, HoldNote>) {
   const letGone: string[] = []
   const behinds = new Map<string, number | undefined>()
   const alsos = new Map<string, readonly number[] | undefined>()
-  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = {
+  const holds: Pick<PlaceLedger, 'holdOn' | 'letGo'> = {
     holdOn: (txid) => live.get(txid),
     letGo: (txid, behind, also) => { letGone.push(txid); behinds.set(txid, behind); alsos.set(txid, also); live.set(txid, { letGo: behind ?? live.get(txid)?.missing ?? 0 }) }
   }
   return { holds, letGone, behinds, alsos }
 }
 
-function runnerOf (executors: Fake[], holds: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs: string[] = []) {
+function runnerOf (executors: Fake[], holds: Pick<PlaceLedger, 'holdOn' | 'letGo'>, logs: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-give-up-'))
   const facilitator = fakeFacilitator()
   const runner = createPaymentRunner({

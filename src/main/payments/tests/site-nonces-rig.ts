@@ -5,10 +5,10 @@ import { vi } from 'vitest'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { ETH_ADDRESS_0, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import type { SiteNonceRequest, SiteNonces } from '../../wallet/site-nonces.js'
-import { holdLeg, keyOfLeg } from '../executors/ethereum-holds.js'
+import { holdLeg, keyOfLeg } from '../executors/place-holds.js'
 import { AddressHeldError } from '../executors/executor.js'
 import type { RequestHold } from '../executors/executor.js'
-import { createNonceLedger, PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
+import { createPlaceLedger, PROBE_EVERY_MS } from '../executors/place-ledger.js'
 import { createSiteNonces } from '../site-nonces.js'
 
 export const KEY = keyOfLeg({ chainId: 1, from: ETH_ADDRESS_0 })
@@ -64,7 +64,7 @@ export function fakeTime (start = 1_000) {
 /** The wallet over a ledger of its own, the node counting `count` transactions of the address at the latest block, and one tab of the site. */
 export async function world (count = 7) {
   const time = fakeTime()
-  const ledger = createNonceLedger(time.now, time.after)
+  const ledger = createPlaceLedger(time.now, time.after)
   const doorLogs: string[] = []
   /** The node: its count at the latest block, the transactions it knows that no block has, whether it answers the door's own reads, who those reads were made for, and what a count waits for before it answers. */
   const node = { count, pool: new Set<string>(), down: false, origins: [] as string[], stall: undefined as (() => Promise<void>) | undefined }

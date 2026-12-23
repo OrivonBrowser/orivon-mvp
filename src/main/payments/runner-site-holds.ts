@@ -5,7 +5,7 @@
 import { createPairArm, DISMISS_ARM_MS } from '../wallet/dismiss-arm.js'
 import { AddressHeldError } from './executors/executor.js'
 import type { RequestHold } from './executors/executor.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
+import type { PlaceLedger } from './executors/place-ledger.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { siteHoldOf } from './payment-holds.js'
 
@@ -32,7 +32,7 @@ export interface SiteHolds {
 }
 
 /** `now` is the clock the presses are timed on; `after` calls `fire` after `ms` and returns what cancels it; `changed` tells the panel that a press was made or forgotten. */
-export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | undefined, log: (message: string) => void, changed: () => void, now: () => number, after = afterMs): SiteHolds {
+export function createSiteHolds (holds: Pick<PlaceLedger, 'holdOn' | 'letGo'> | undefined, log: (message: string) => void, changed: () => void, now: () => number, after = afterMs): SiteHolds {
   const heldBy = new Map<string, string>()
   const requests = new Map<string, RequestHold>()
   const armed = new Set<string>()

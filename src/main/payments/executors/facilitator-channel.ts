@@ -22,16 +22,16 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/claimed-selectors.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
-import { abandonBitcoin, advanceBitcoin, DEPOSIT_LATE_FAILURE, SEEN_STEP_MS, signDeposit, watchSend } from './bitcoin-transfer.js'
-import type { BitcoinDeps } from './bitcoin-transfer.js'
+import { abandonBitcoin, advanceBitcoin, DEPOSIT_LATE_FAILURE, SEEN_STEP_MS, signDeposit, watchSend } from './coins-transfer.js'
+import type { BitcoinDeps } from './coins-transfer.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
-import type { EthereumDeps } from './ethereum-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum } from './numbered-transfer.js'
+import type { EthereumDeps } from './numbered-transfer.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
 import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, refuseFeeBounds, reportSent, sendRecorded, undelivered } from './executor.js'
-import { adoptStep, holdLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './ethereum-holds.js'
-import type { NonceLedger } from './nonce-ledger.js'
-import { createNonceLedger } from './nonce-ledger.js'
+import { adoptStep, holdLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './place-holds.js'
+import type { PlaceLedger } from './place-ledger.js'
+import { createPlaceLedger } from './place-ledger.js'
 import { payout, settled, transfersTo } from './facilitator-payout.js'
 import type { PayoutDeps } from './facilitator-payout.js'
 import type { EthLog } from './ports.js'
@@ -53,7 +53,7 @@ export interface ChannelExecutorDeps {
   /** Whether a mainnet receipt can be proven: provisionally, that the person's first Ethereum node is on and working (`../receipts-provable.ts`). */
   readonly receiptsProvable: () => boolean
   readonly portsFor: (origin: string) => PaymentPorts
-  readonly nonces?: NonceLedger
+  readonly nonces?: PlaceLedger
   /** The Bitcoin sends that were tried and that no node shows, which a deposit is built against; shared with every executor that sends Bitcoin for the same coins. */
   readonly unresolved?: UnresolvedSends
   /** Waits `ms`; ends early, quietly, when `signal` aborts. */
@@ -86,7 +86,7 @@ export function paidTo (logs: readonly EthLog[], token: string, to: string): big
 
 interface Run {
   readonly deps: ChannelExecutorDeps
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
   readonly graces: Graces
   readonly ports: PaymentPorts
   readonly payer: Payer
@@ -273,7 +273,7 @@ async function beginDeposit (deps: ChannelExecutorDeps, unresolved: UnresolvedSe
   }
 }
 
-async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, unresolved: UnresolvedSends, graces: Graces, facilitator: string, input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
+async function begin (deps: ChannelExecutorDeps, nonces: PlaceLedger, unresolved: UnresolvedSends, graces: Graces, facilitator: string, input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
   if (!isConfirmedLeg(input)) return refuse('a payment starts only from a route the person confirmed')
   const { leg, prepared, payer } = input
   const asset = readDirectAsset(leg.from)
@@ -335,7 +335,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, unresolved
 
 /** The executor of one installed facilitator's legs. */
 export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: string): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger(deps.monotonic)
+  const nonces = deps.nonces ?? createPlaceLedger(deps.monotonic)
   const claims = deps.claims ?? new Set<string>()
   const graces = createGraces(deps.now, deps.monotonic)
   const unresolved = deps.unresolved ?? createUnresolvedSends()

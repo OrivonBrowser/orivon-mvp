@@ -1,17 +1,17 @@
-// Ethereum nonces are given out one at a time for each paying address and chain. A payment holds its place from the moment it reads
-// the nonce until the signature is made or refused, so two tabs paying at once sign one after the other, and the second reads the
-// first's nonce as used. A sequence of sends and receipt waits (a swap's allowances and its swap, the steps of an installed facilitator) is one
-// place: it is held through all of them, and what it depends on is read inside it. A nonce that was used stays used here until the chain's
-// own count passes it. A transaction signed and not yet in a block, whether its bytes are held unsent or were sent, holds its address (`ethereum-holds.ts`): a
-// payment begun from it meanwhile waits, before it reads the nonce, for the hold to be let go, to be shown over by the chain, or to run out, because the readers
-// give the latest block, which counts neither the nonce nor what the transaction is still to take; and a payment queued behind another's place waits for that place
-// to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes. A hold of a request of a site that the
+// Places in line (the nonces of an Ethereum address) are given out one at a time for each paying address and line. A payment holds its turn from the moment it reads
+// the place until the signature is made or refused, so two tabs paying at once sign one after the other, and the second reads the
+// first's place as used. A sequence of sends and receipt waits (a swap's allowances and its swap, the steps of an installed facilitator) is one
+// turn: it is held through all of them, and what it depends on is read inside it. A place that was used stays used here until the chain's
+// own count passes it. A transaction signed and not yet in a block, whether its bytes are held unsent or were sent, holds its address (`place-holds.ts`): a
+// payment begun from it meanwhile waits, before it reads the place, for the hold to be let go, to be shown over by the chain, or to run out, because the readers
+// give the latest block, which counts neither the place nor what the transaction is still to take; and a payment queued behind another's turn waits for that turn
+// to end. Either wait is two minutes at most from the call, since a later place taken behind an unsent one is stuck if that one never goes. A hold of a request of a site that the
 // person has not answered (`awaiting`) is no wait for a payment: no block ends it, so a payment that meets it is told at once, naming the site. A site's own transaction (`patient`) waits
 // for it with no clock instead, since the person works through a site's requests in order, and the two minutes count from the end of that wait. Every time here, a hold's
 // end and a wait's, is read on the clock the ledger was made with, which the executors give as the monotonic one, so a wall clock stepped forward ends none. A signer whose transaction was sent and is not in a block
-// holds its nonce passively: it is tracked, the nonce is spoken for and the chain ends it, but no payment waits for it. The person
-// can let go of the address of a transaction that waits behind a nonce nothing is known at (`letGo`): the transaction may still be mined, so it holds nothing from then on,
-// is still followed, and keeps its own nonce spoken for.
+// holds its place passively: it is tracked, the place is spoken for and the chain ends it, but no payment waits for it. The person
+// can let go of the address of a transaction that waits behind a place nothing is known at (`letGo`): the transaction may still be mined, so it holds nothing from then on,
+// is still followed, and keeps its own place spoken for.
 
 import { AddressHeldError, LegError } from './executor.js'
 import type { RequestHold } from './executor.js'
@@ -21,13 +21,13 @@ export interface HoldOptions {
   /** The transaction the hold is for: a payment that waits for the hold and the panel name it by this. */
   readonly txid?: string
   /**
-   * Asked while a payment waits for the hold: true when the chain shows the hold over (a block has the nonce, or the network dropped the transaction), which lets
+   * Asked while a payment waits for the hold: true when the chain shows the hold over (a block has the place, or the network dropped the transaction), which lets
    * the hold go. A hold of a transaction that nothing else watches has one; it is asked no more often than `PROBE_EVERY_MS`, and an answer that fails is no.
    */
   readonly settled?: (signal: AbortSignal) => Promise<boolean>
   /**
-   * The hold only tracks a transaction that was sent: `heldAt` and `holdsOf` count it, the nonce is spoken for, and the probe still ends it, but no payment waits for it, since the
-   * payments go on behind it at the next nonce. A hold made again without this is the one a payment waits for.
+   * The hold only tracks a transaction that was sent: `heldAt` and `holdsOf` count it, the place is spoken for, and the probe still ends it, but no payment waits for it, since the
+   * payments go on behind it at the next place. A hold made again without this is the one a payment waits for.
    */
   readonly passive?: boolean
   /** The hold is of a transaction its signer sends later and has not sent yet: the signer will still send it, so the person has nothing to let go of. */
@@ -41,12 +41,12 @@ export interface HoldOptions {
 }
 
 /**
- * What the ledger knows of a transaction that holds an address beyond the fact: `missing` is the nonce no transaction is known at, behind which it has waited for
- * `GAP_AFTER_MS`; `letGo` is the nonce a transaction the person let go waits behind, which holds nothing now and is still followed: the one it waited behind when it was let
+ * What the ledger knows of a transaction that holds an address beyond the fact: `missing` is the place no transaction is known at, behind which it has waited for
+ * `GAP_AFTER_MS`; `letGo` is the place a transaction the person let go waits behind, which holds nothing now and is still followed: the one it waited behind when it was let
  * go, and then the one the chain's count stands at while no transaction of the address is on it. `taken` is set once one is (or the transaction is first in line), so that
- * no number is left to send; `first` is set with it when nothing of the address is ahead of the transaction: the count has reached the lowest nonce of its leg. `passive` is
+ * no number is left to send; `first` is set with it when nothing of the address is ahead of the transaction: the count has reached the lowest place of its leg. `passive` is
  * set on a hold that only tracks a sent transaction: no payment waits for it, so there is nothing for the person to let go of. `unsent` is set on a hold of a transaction its signer will
- * still send: letting go of it would hand its nonce to a payment.
+ * still send: letting go of it would hand its place to a payment.
  */
 export interface HoldNote {
   readonly missing?: number
@@ -57,9 +57,9 @@ export interface HoldNote {
   readonly unsent?: true
 }
 
-export interface NonceLedger {
+export interface PlaceLedger {
   /**
-   * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. It waits for
+   * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest place the earlier payments left free. It waits for
    * the earlier runs, and then, while a hold on `key` is in force, for the hold to be let go, to be shown over, or to run out: for at most `HOLD_WAIT_MS` from this
    * call in all, queued and held together (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal`
    * allows (then it throws `unavailable`, at once, also while it is queued). A hold of a request the person has not answered (`awaiting`) is not waited for: the call
@@ -69,84 +69,84 @@ export interface NonceLedger {
    * when the hold is one the person has not answered (which only a `patient` call waits for).
    */
   exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean, holder?: string, request?: RequestHold) => void, patient?: boolean) => Promise<T>
-  /** Records that `nonce` is spoken for. */
-  take: (key: string, nonce: number) => void
+  /** Records that `place` is spoken for. */
+  take: (key: string, place: number) => void
   /**
-   * Gives `nonce` back when the network finally refused its bytes and it is the last one taken: the floor then stands at it, over the nonces that a transaction the person let
-   * go or a passive hold speaks for. A later nonce taken past the ones spoken for keeps the floor where it is. A hold on a later nonce that nothing took yet does not:
-   * whoever holds it takes the nonce when its transaction is sent, and only while the floor is where it was.
+   * Gives `place` back when the network finally refused its bytes and it is the last one taken: the floor then stands at it, over the places that a transaction the person let
+   * go or a passive hold speaks for. A later place taken past the ones spoken for keeps the floor where it is. A hold on a later place that nothing took yet does not:
+   * whoever holds it takes the place when its transaction is sent, and only while the floor is where it was.
    */
-  release: (key: string, nonce: number) => void
+  release: (key: string, place: number) => void
   /**
-   * Marks `nonce` as signed and not yet in a block, unsent or sent, until `until` (on the ledger's clock, `now`): no other payment is begun for `key` while any nonce
-   * of it is held. Held again for the same nonce, it lasts the new time and keeps the transaction and the gap the ledger knows of it, but not its probe: that is the
+   * Marks `place` as signed and not yet in a block, unsent or sent, until `until` (on the ledger's clock, `now`): no other payment is begun for `key` while any place
+   * of it is held. Held again for the same place, it lasts the new time and keeps the transaction and the gap the ledger knows of it, but not its probe: that is the
    * hold's of the signer that gave it, so a hold made without one is never taken for that signer's. A transaction the person let go (`letGo`) is not held again.
    */
-  hold: (key: string, nonce: number, until: number, options?: HoldOptions) => void
+  hold: (key: string, place: number, until: number, options?: HoldOptions) => void
   /**
-   * Lets a hold go: a block shows the payment, or it ended. The transaction let go at `nonce` that `txid` names is no longer followed, and its nonces are no longer spoken
-   * for; a transaction let go at `nonce` that another transaction, or none, names stays followed.
+   * Lets a hold go: a block shows the payment, or it ended. The transaction let go at `place` that `txid` names is no longer followed, and its places are no longer spoken
+   * for; a transaction let go at `place` that another transaction, or none, names stays followed.
    */
-  unhold: (key: string, nonce: number, txid?: string) => void
+  unhold: (key: string, place: number, txid?: string) => void
   /** The time the ledger reads, which `hold` is given in. */
   now: () => number
-  /** The lowest nonce the payments of `key` left free, as `exclusive` hands it to its work, read at once and without waiting for any run or hold. */
+  /** The lowest place the payments of `key` left free, as `exclusive` hands it to its work, read at once and without waiting for any run or hold. */
   floorOf: (key: string) => number
-  /** Whether a transaction is tracked at `nonce` of `key`: a hold is in force on it, or a transaction the person let go is still followed there. */
-  heldAt: (key: string, nonce: number) => boolean
+  /** Whether a transaction is tracked at `place` of `key`: a hold is in force on it, or a transaction the person let go is still followed there. */
+  heldAt: (key: string, place: number) => boolean
   /**
-   * The holds in force on `key`, lowest nonce first, each with the probe it carries. A signer that does not queue tells its own holds from a payment's by the probe it gave: a
-   * hold made again for the nonce has the probe it is given and none otherwise, so a payment's hold over the signer's has none of the signer's.
+   * The holds in force on `key`, lowest place first, each with the probe it carries. A signer that does not queue tells its own holds from a payment's by the probe it gave: a
+   * hold made again for the place has the probe it is given and none otherwise, so a payment's hold over the signer's has none of the signer's.
    */
-  holdsOf: (key: string) => ReadonlyArray<{ readonly nonce: number, readonly settled?: HoldOptions['settled'] }>
+  holdsOf: (key: string) => ReadonlyArray<{ readonly place: number, readonly settled?: HoldOptions['settled'] }>
   /**
-   * Whether the work of a run for `key` is going on: it was let past the earlier runs and the holds, and has not ended. It may have read the nonce it will sign at and
+   * Whether the work of a run for `key` is going on: it was let past the earlier runs and the holds, and has not ended. It may have read the place it will sign at and
    * not yet taken it, so nothing else signs for `key` meanwhile. A run that still waits is not working.
    */
   working: (key: string) => boolean
   /**
-   * The first nonce at or after `nonce` of `key` that no transaction the person let go may still be mined at, nor a sent transaction a passive hold tracks. Every nonce a payment chooses to sign at goes through it, the
-   * one it reads from the chain and the floor as well as the one after a step of its own, because the floor alone is not read when the chain's count has reached such a nonce.
+   * The first place at or after `place` of `key` that no transaction the person let go may still be mined at, nor a sent transaction a passive hold tracks. Every place a payment chooses to sign at goes through it, the
+   * one it reads from the chain and the floor as well as the one after a step of its own, because the floor alone is not read when the chain's count has reached such a place.
    */
-  free: (key: string, nonce: number) => number
+  free: (key: string, place: number) => number
   /**
-   * Asks the probe of the passive hold at `nonce` of `key` whether the chain shows it over, and lets the hold go when it does. A passive hold is waited for by no payment, so
-   * no wait asks it: a leg that stands behind a nonce asks it for the nonce the chain's count stands at, to know whether that nonce is held by a transaction that is gone. It is
+   * Asks the probe of the passive hold at `place` of `key` whether the chain shows it over, and lets the hold go when it does. A passive hold is waited for by no payment, so
+   * no wait asks it: a leg that stands behind a place asks it for the place the chain's count stands at, to know whether that place is held by a transaction that is gone. It is
    * asked no more than once in `PROBE_EVERY_MS` for a hold, as a wait asks, however often the legs step. A hold that is not passive, has no probe, or whose probe fails is left as it is.
    */
-  askPassive: (key: string, nonce: number, signal?: AbortSignal) => Promise<void>
+  askPassive: (key: string, place: number, signal?: AbortSignal) => Promise<void>
   /**
-   * Notes that the transaction holding `nonce` of `key` has the chain's count below its nonce while no hold is on the nonce the count stands at, `missing`, or that it no
-   * longer has: told after every step of a sent leg. The note counts from the first time it was told for that nonce. `first` says, when `missing` is undefined, that the
-   * count has reached the lowest nonce of the leg, so that nothing of the address is ahead of it.
+   * Notes that the transaction holding `place` of `key` has the chain's count below its place while no hold is on the place the count stands at, `missing`, or that it no
+   * longer has: told after every step of a sent leg. The note counts from the first time it was told for that place. `first` says, when `missing` is undefined, that the
+   * count has reached the lowest place of the leg, so that nothing of the address is ahead of it.
    */
-  behind: (key: string, nonce: number, missing: number | undefined, first?: boolean) => void
+  behind: (key: string, place: number, missing: number | undefined, first?: boolean) => void
   /**
-   * The nonces a transaction the person let go may still be mined at: its own and those of its leg signed before it (`also`), or none for a transaction not let go. The
+   * The places a transaction the person let go may still be mined at: its own and those of its leg signed before it (`also`), or none for a transaction not let go. The
    * lowest is the place it is first in line at: below the chain's count no other transaction of the address is ahead of it.
    */
-  letGoNonces: (txid: string) => readonly number[]
+  letGoPlaces: (txid: string) => readonly number[]
   /** What the ledger knows of the hold on `txid`, while one is in force, or of the transaction the person let go, while it is followed. */
   holdOn: (txid: string) => HoldNote | undefined
   /**
-   * Lets the address go of `txid` on the person's word. A transaction that waited behind a missing nonce may still be mined, so it is let go of the address and
-   * not of the payment: the hold ends and no later `hold` of its id renews it, its nonce stays spoken for (no later nonce is given out on it), and the floor goes
-   * back to the missing nonce when no other hold is on it or past it, so the next payment takes the place the transaction waits for. `behind` is that missing nonce,
-   * given for a transaction the payment sent ahead of its own, which goes on with it; the stuck transaction itself needs none. `also` are the nonces of the same leg
-   * signed before the transaction and not held on their own (the allowance before a deposit): they are spoken for with it. Any other transaction gives its nonce
+   * Lets the address go of `txid` on the person's word. A transaction that waited behind a missing place may still be mined, so it is let go of the address and
+   * not of the payment: the hold ends and no later `hold` of its id renews it, its place stays spoken for (no later place is given out on it), and the floor goes
+   * back to the missing place when no other hold is on it or past it, so the next payment takes the place the transaction waits for. `behind` is that missing place,
+   * given for a transaction the payment sent ahead of its own, which goes on with it; the stuck transaction itself needs none. `also` are the places of the same leg
+   * signed before the transaction and not held on their own (the allowance before a deposit): they are spoken for with it. Any other transaction gives its place
    * back when it was the last one taken: the next payment may then be signed with the same number, and only one of the two is mined; a passive hold gives none back, because
-   * the network took the transaction. A passive hold is no payment to keep the floor above the nonce a stuck transaction waited behind.
+   * the network took the transaction. A passive hold is no payment to keep the floor above the place a stuck transaction waited behind.
    */
   letGo: (txid: string, behind?: number, also?: readonly number[]) => void
 }
 
-/** The longest a payment waits, queued behind another's place and for a hold on its address to be let go together, before it is told why it did not begin. */
+/** The longest a payment waits, queued behind another's turn and for a hold on its address to be let go together, before it is told why it did not begin. */
 export const HOLD_WAIT_MS = 120_000
 
 /** How often a payment that waits asks the chain whether the hold it waits for is over. */
 export const PROBE_EVERY_MS = 15_000
 
-/** How long a leg waits behind a nonce no transaction is known at before it is said to be stuck there. */
+/** How long a leg waits behind a place no transaction is known at before it is said to be stuck there. */
 export const GAP_AFTER_MS = 600_000
 
 const MAX_KEYS = 256
@@ -173,7 +173,7 @@ interface Hold {
 }
 
 /** `clock` is the time the holds and the waits are given in: the executors' monotonic one, so a hold set on their time is read on it. */
-export function createNonceLedger (clock: () => number = () => performance.now(), after: After = afterMs): NonceLedger {
+export function createPlaceLedger (clock: () => number = () => performance.now(), after: After = afterMs): PlaceLedger {
   const now = clock
   const tails = new Map<string, Promise<unknown>>()
   const next = new Map<string, number>()
@@ -184,19 +184,19 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   const watchers = new Map<string, Set<() => void>>()
   /** When the probe of a passive hold was last asked by `askPassive`, on the ledger's clock: a hold made again is a new one. */
   const askedAt = new WeakMap<Hold, number>()
-  /** The transactions the person let go while they waited behind a missing nonce, by id: their leg is still followed, and their nonce is spoken for until a block shows it or it is dropped. */
-  const letGone = new Map<string, { readonly key: string, readonly nonce: number, readonly missing: number, readonly also: readonly number[], readonly taken: boolean, readonly first?: boolean }>()
+  /** The transactions the person let go while they waited behind a missing place, by id: their leg is still followed, and their place is spoken for until a block shows it or it is dropped. */
+  const letGone = new Map<string, { readonly key: string, readonly place: number, readonly missing: number, readonly also: readonly number[], readonly taken: boolean, readonly first?: boolean }>()
 
-  /** The first nonce at or after `nonce` of `key` that no transaction let go may still be mined at, nor a sent transaction a passive hold tracks. */
-  function pastLetGo (key: string, nonce: number): number {
-    const spoken = new Set([...letGone.values()].filter((gone) => gone.key === key).flatMap((gone) => [gone.nonce, ...gone.also]))
+  /** The first place at or after `place` of `key` that no transaction let go may still be mined at, nor a sent transaction a passive hold tracks. */
+  function pastLetGo (key: string, place: number): number {
+    const spoken = new Set([...letGone.values()].filter((gone) => gone.key === key).flatMap((gone) => [gone.place, ...gone.also]))
     for (const [held, hold] of holds.get(key) ?? []) if (hold.passive === true) spoken.add(held)
-    let at = nonce
+    let at = place
     while (spoken.has(at)) at += 1
     return at
   }
 
-  /** Moves the next nonce of `key` past the ones a transaction let go may still be mined at. */
+  /** Moves the next place of `key` past the ones a transaction let go may still be mined at. */
   function lift (key: string): void {
     const next0 = next.get(key)
     if (next0 !== undefined) next.set(key, pastLetGo(key, next0))
@@ -204,21 +204,21 @@ export function createNonceLedger (clock: () => number = () => performance.now()
 
   /** The soonest time a hold on `key` that is still in force runs out; the ones that already did are dropped. */
   function soonest (key: string): number | undefined {
-    const nonces = holds.get(key)
-    if (nonces === undefined) return undefined
-    for (const [nonce, hold] of nonces) if (hold.until <= now()) nonces.delete(nonce)
-    if (nonces.size === 0) holds.delete(key)
-    const waited = [...nonces.values()].filter((hold) => hold.passive !== true)
+    const places = holds.get(key)
+    if (places === undefined) return undefined
+    for (const [place, hold] of places) if (hold.until <= now()) places.delete(place)
+    if (places.size === 0) holds.delete(key)
+    const waited = [...places.values()].filter((hold) => hold.passive !== true)
     return waited.length === 0 ? undefined : Math.min(...waited.map((hold) => hold.until))
   }
 
-  /** The hold a payment that waits is waiting for: the lowest nonce held that it waits for, which the chain's count reaches first. */
+  /** The hold a payment that waits is waiting for: the lowest place held that it waits for, which the chain's count reaches first. */
   function holderOf (key: string): string | undefined {
-    const nonces = [...holds.get(key)?.entries() ?? []].filter(([, hold]) => hold.passive !== true).sort(([a], [b]) => a - b)
-    return nonces.find(([, hold]) => hold.txid !== undefined)?.[1].txid
+    const places = [...holds.get(key)?.entries() ?? []].filter(([, hold]) => hold.passive !== true).sort(([a], [b]) => a - b)
+    return places.find(([, hold]) => hold.txid !== undefined)?.[1].txid
   }
 
-  /** The request of a site the person has not answered that holds `key` and that a payment waits for, lowest nonce first: only the person ends it. */
+  /** The request of a site the person has not answered that holds `key` and that a payment waits for, lowest place first: only the person ends it. */
   function unansweredOn (key: string): RequestHold | undefined {
     for (const [, hold] of [...holds.get(key)?.entries() ?? []].filter(([, each]) => each.passive !== true).sort(([a], [b]) => a - b)) {
       const request = hold.awaiting?.()
@@ -231,33 +231,33 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   const onRequests = new Map<string, number>()
   const wake = (key: string): void => { for (const watcher of [...(watchers.get(key) ?? [])]) watcher() }
 
-  /** Ends the hold on `nonce` of `key` and wakes what waits for it. */
-  function drop (key: string, nonce: number): void {
-    const nonces = holds.get(key)
-    if (nonces === undefined) return
-    nonces.delete(nonce)
-    if (nonces.size === 0) holds.delete(key)
+  /** Ends the hold on `place` of `key` and wakes what waits for it. */
+  function drop (key: string, place: number): void {
+    const places = holds.get(key)
+    if (places === undefined) return
+    places.delete(place)
+    if (places.size === 0) holds.delete(key)
     wake(key)
   }
 
-  function unhold (key: string, nonce: number, txid?: string): void {
+  function unhold (key: string, place: number, txid?: string): void {
     const gone = txid === undefined ? undefined : letGone.get(txid)
-    if (txid !== undefined && gone?.key === key && gone.nonce === nonce) letGone.delete(txid)
-    drop(key, nonce)
+    if (txid !== undefined && gone?.key === key && gone.place === place) letGone.delete(txid)
+    drop(key, place)
   }
 
-  /** Asks the probe of `hold`, the hold on `nonce` of `key`, and lets the hold go when the chain shows it over. False when the hold stays. */
-  async function askHold (key: string, nonce: number, hold: Hold, signal: AbortSignal | undefined): Promise<boolean> {
+  /** Asks the probe of `hold`, the hold on `place` of `key`, and lets the hold go when the chain shows it over. False when the hold stays. */
+  async function askHold (key: string, place: number, hold: Hold, signal: AbortSignal | undefined): Promise<boolean> {
     const over = await hold.settled?.(signal ?? new AbortController().signal).catch(() => false) === true
-    if (over && holds.get(key)?.get(nonce) === hold) drop(key, nonce)
+    if (over && holds.get(key)?.get(place) === hold) drop(key, place)
     return over
   }
 
   /** Asks the holds of `key` that the chain can show over whether they are, and lets go of the ones it does. True when one can still be asked. */
   async function askChain (key: string, signal: AbortSignal | undefined): Promise<boolean> {
     let more = false
-    for (const [nonce, hold] of [...holds.get(key) ?? []]) {
-      if (hold.settled !== undefined && !await askHold(key, nonce, hold, signal)) more = true
+    for (const [place, hold] of [...holds.get(key) ?? []]) {
+      if (hold.settled !== undefined && !await askHold(key, place, hold, signal)) more = true
     }
     return more
   }
@@ -295,7 +295,7 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const asking = await askChain(key, signal)
       const until = soonest(key)
       if (until === undefined) { mark(); return }
-      // Asked of the chain first, so a request whose nonce a block has since taken is let go of rather than told. What is left is held by a person's answer, which no wait ends.
+      // Asked of the chain first, so a request whose place a block has since taken is let go of rather than told. What is left is held by a person's answer, which no wait ends.
       const unanswered = unansweredOn(key)
       if (unanswered !== undefined) {
         if (!patient) throw new AddressHeldError(undefined, unanswered)
@@ -336,10 +336,10 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     }
   }
 
-  const found = (txid: string): { readonly key: string, readonly nonce: number, readonly hold: Hold } | undefined => {
+  const found = (txid: string): { readonly key: string, readonly place: number, readonly hold: Hold } | undefined => {
     for (const key of [...holds.keys()]) {
       soonest(key)
-      for (const [nonce, hold] of holds.get(key) ?? []) if (hold.txid === txid) return { key, nonce, hold }
+      for (const [place, hold] of holds.get(key) ?? []) if (hold.txid === txid) return { key, place, hold }
     }
     return undefined
   }
@@ -385,25 +385,25 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       void tail.then(() => { if (tails.get(key) === tail) tails.delete(key) }) // orivon:floating-ok -- `tail` cannot reject: `earlier` never does and `run` ends in a catch
       return run
     },
-    take (key, nonce) {
+    take (key, place) {
       if (next.size >= MAX_KEYS && !next.has(key)) next.delete(next.keys().next().value as string)
-      next.set(key, Math.max(next.get(key) ?? 0, nonce + 1))
+      next.set(key, Math.max(next.get(key) ?? 0, place + 1))
       lift(key)
     },
-    release (key, nonce) {
-      if (next.get(key) === pastLetGo(key, nonce + 1)) next.set(key, nonce)
+    release (key, place) {
+      if (next.get(key) === pastLetGo(key, place + 1)) next.set(key, place)
     },
-    hold (key, nonce, until, options = {}) {
+    hold (key, place, until, options = {}) {
       if (options.txid !== undefined && letGone.has(options.txid)) return
       if (holds.size >= MAX_KEYS && !holds.has(key)) holds.delete(holds.keys().next().value as string)
-      const nonces = holds.get(key) ?? new Map<number, Hold>()
+      const places = holds.get(key) ?? new Map<number, Hold>()
       // A hold that ran out is gone, though nothing has looked at the key since: what it carried (its transaction, its probe, its gap) is not the new hold's.
-      const found = nonces.get(nonce)
+      const found = places.get(place)
       const before = found !== undefined && found.until > now() ? found : undefined
       const txid = options.txid ?? before?.txid
       const settled = options.settled
-      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...options.unsent === true ? { unsent: true } : {}, ...options.awaiting === undefined ? {} : { awaiting: options.awaiting }, ...before?.gap === undefined ? {} : { gap: before.gap } })
-      holds.set(key, nonces)
+      places.set(place, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...options.unsent === true ? { unsent: true } : {}, ...options.awaiting === undefined ? {} : { awaiting: options.awaiting }, ...before?.gap === undefined ? {} : { gap: before.gap } })
+      holds.set(key, places)
       // A hold that nothing waits for any more lets the payments that waited for it go on, and so does a request that is no longer the person's to answer: what waited for it
       // looks again, and goes on to wait for what the chain ends.
       if (options.passive === true || (options.awaiting !== undefined && options.awaiting() === undefined)) wake(key)
@@ -411,34 +411,34 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     floorOf: (key) => next.get(key) ?? 0,
     unhold,
     now,
-    heldAt (key, nonce) {
+    heldAt (key, place) {
       soonest(key)
-      return holds.get(key)?.has(nonce) === true || [...letGone.values()].some((gone) => gone.key === key && (gone.nonce === nonce || gone.also.includes(nonce)))
+      return holds.get(key)?.has(place) === true || [...letGone.values()].some((gone) => gone.key === key && (gone.place === place || gone.also.includes(place)))
     },
     holdsOf (key) {
       soonest(key)
-      return [...holds.get(key)?.entries() ?? []].sort(([a], [b]) => a - b).map(([nonce, hold]) => ({ nonce, ...hold.settled === undefined ? {} : { settled: hold.settled } }))
+      return [...holds.get(key)?.entries() ?? []].sort(([a], [b]) => a - b).map(([place, hold]) => ({ place, ...hold.settled === undefined ? {} : { settled: hold.settled } }))
     },
     working: (key) => running.has(key),
     free: pastLetGo,
-    async askPassive (key, nonce, signal) {
-      const hold = holds.get(key)?.get(nonce)
+    async askPassive (key, place, signal) {
+      const hold = holds.get(key)?.get(place)
       if (hold?.passive !== true) return
       const last = askedAt.get(hold)
       if (last !== undefined && now() - last < PROBE_EVERY_MS) return
       askedAt.set(hold, now())
-      await askHold(key, nonce, hold, signal)
+      await askHold(key, place, hold, signal)
     },
-    behind (key, nonce, missing, first) {
-      const hold = holds.get(key)?.get(nonce)
+    behind (key, place, missing, first) {
+      const hold = holds.get(key)?.get(place)
       if (hold === undefined) {
         // A transaction let go holds nothing, and is told what the chain's count stands at all the same: that is the number to send.
-        for (const [txid, gone] of letGone) if (gone.key === key && gone.nonce === nonce) letGone.set(txid, { ...gone, missing: missing ?? gone.missing, taken: missing === undefined, first: missing === undefined && first === true })
+        for (const [txid, gone] of letGone) if (gone.key === key && gone.place === place) letGone.set(txid, { ...gone, missing: missing ?? gone.missing, taken: missing === undefined, first: missing === undefined && first === true })
         return
       }
       const { gap: _before, ...rest } = hold
       const gap = missing === undefined ? undefined : hold.gap?.missing === missing ? hold.gap : { missing, since: now() }
-      holds.get(key)?.set(nonce, { ...rest, ...gap === undefined ? {} : { gap } })
+      holds.get(key)?.set(place, { ...rest, ...gap === undefined ? {} : { gap } })
     },
     holdOn (txid) {
       const gone = letGone.get(txid)
@@ -448,26 +448,26 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const { gap, passive, unsent } = at.hold
       return { ...gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}, ...passive === true ? { passive: true as const } : {}, ...unsent === true ? { unsent: true as const } : {} }
     },
-    letGoNonces (txid) {
+    letGoPlaces (txid) {
       const gone = letGone.get(txid)
-      return gone === undefined ? [] : [gone.nonce, ...gone.also]
+      return gone === undefined ? [] : [gone.place, ...gone.also]
     },
     letGo (txid, behind, also = []) {
       const at = found(txid)
       if (at === undefined) return
-      const { key, nonce, hold } = at
+      const { key, place, hold } = at
       const stuck = behind ?? (hold.gap !== undefined && now() - hold.gap.since >= GAP_AFTER_MS ? hold.gap.missing : undefined)
-      drop(key, nonce)
+      drop(key, place)
       if (stuck === undefined) {
-        // A hold that only tracks a sent transaction ends without the give-back, as the network took the transaction. Nothing speaks for its nonce once the hold is gone, so a floor
-        // that stands below it (a lower nonce was given back) would hand it out over the transaction: the panel offers no Let go for a hold that no payment waits for (`passive`).
-        if (hold.passive !== true && next.get(key) === nonce + 1) next.set(key, nonce)
+        // A hold that only tracks a sent transaction ends without the give-back, as the network took the transaction. Nothing speaks for its place once the hold is gone, so a floor
+        // that stands below it (a lower place was given back) would hand it out over the transaction: the panel offers no Let go for a hold that no payment waits for (`passive`).
+        if (hold.passive !== true && next.get(key) === place + 1) next.set(key, place)
         return
       }
-      // It may still be mined, once the nonce it waits behind is taken: it stays followed, and no later nonce is given out on its own.
+      // It may still be mined, once the place it waits behind is taken: it stays followed, and no later place is given out on its own.
       if (letGone.size >= MAX_LET_GO) letGone.delete(letGone.keys().next().value as string)
-      letGone.set(txid, { key, nonce, missing: stuck, also, taken: false })
-      // A hold that only tracks a sent transaction does not keep the floor up: the payment that takes the missing nonce goes on past it, as `free` skips what it speaks for.
+      letGone.set(txid, { key, place, missing: stuck, also, taken: false })
+      // A hold that only tracks a sent transaction does not keep the floor up: the payment that takes the missing place goes on past it, as `free` skips what it speaks for.
       const others = [...holds.get(key)?.entries() ?? []].filter(([other, each]) => other >= stuck && each.passive !== true)
       if (others.length === 0 && (next.get(key) ?? 0) > stuck) next.set(key, stuck)
       lift(key)

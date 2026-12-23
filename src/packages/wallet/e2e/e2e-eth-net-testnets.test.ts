@@ -4,7 +4,7 @@
 // endpoint once; mainnet's endpoint is asked by a read of mainnet and never by one of Sepolia; Hoodi has no node in this run, so a read of it is `unavailable` and asks no endpoint.
 // The setting under Settings > Developer is the wallet's: the router answers a test network's code whatever it says, and the wallet and the payments offer a test network only while it is on.
 // That half is covered where it is made: `test/toolbar/e2e-wallet-popover.test.ts` ("offers the Ethereum networks only while test networks are on", the popover lists Mainnet alone with the setting
-// off), `src/main/wallet/tests/wallet-summary.test.ts` (a test network named while it is off is read as mainnet), `src/main/payments/executors/tests/ethereum-transfer.test.ts` ("test networks are
+// off), `src/main/wallet/tests/wallet-summary.test.ts` (a test network named while it is off is read as mainnet), `src/main/payments/executors/tests/numbered-transfer.test.ts` ("test networks are
 // off" refuses a test asset and a receipt) and `src/main/payments/tests/holdings.test.ts` (no holding of a test network while it is off). Here the person's own switch is what is read: off as a
 // profile starts, on once switched, off again.
 //

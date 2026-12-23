@@ -6,8 +6,8 @@ import { ethereumAsset } from '../../../../payments/assets.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState, PendingStep, SentStep } from '../executor.js'
-import { createNonceLedger, GAP_AFTER_MS, PROBE_EVERY_MS } from '../nonce-ledger.js'
-import type { After, NonceLedger } from '../nonce-ledger.js'
+import { createPlaceLedger, GAP_AFTER_MS, PROBE_EVERY_MS } from '../place-ledger.js'
+import type { After, PlaceLedger } from '../place-ledger.js'
 import { channelRig, CONTRACT, ETH_INPUT, preparedFor, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
 import { ask, ETH_ADDRESS, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
@@ -29,7 +29,7 @@ function recorded (leg: ConfirmedLeg, told: Told[]): ConfirmedLeg {
 }
 
 interface World {
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
   readonly signal: AbortSignal
   readonly eth: { readonly world: EthWorld }
   /** The first payment of the address, whose earlier transaction is sent and never mined: it ends when the quote does. */
@@ -42,7 +42,7 @@ interface World {
   /** Moves the clock the executors and the ledger read. */
   readonly pass: (ms: number) => void
   /** What the next launch has: an executor and a ledger of its own over the same chain. */
-  readonly restart: () => { readonly executor: LegExecutor, readonly nonces: NonceLedger }
+  readonly restart: () => { readonly executor: LegExecutor, readonly nonces: PlaceLedger }
 }
 
 const errorOf = async (run: Promise<unknown>): Promise<LegError> => {
@@ -61,7 +61,7 @@ async function channel (from: 'DAI' | 'ETH'): Promise<World> {
     const request = (value: bigint, data: string) => ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: CONTRACT, value: value.toString(), data } })
     r.world.prepare = () => preparedFor('ETH', { steps: [request(0n, '0x11'), request(ETH_INPUT, '0xaabbcc'), { kind: 'wait' }] })
   }
-  const nonces = createNonceLedger(() => r.world.now, quickly)
+  const nonces = createPlaceLedger(() => r.world.now, quickly)
   const executor = r.executor({ nonces })
   return {
     nonces, signal: r.signal, eth: r.eth,
@@ -71,7 +71,7 @@ async function channel (from: 'DAI' | 'ETH'): Promise<World> {
     signs: () => r.eth.world.signs,
     pass: (ms) => { r.world.now += ms },
     restart: () => {
-      const fresh = createNonceLedger(() => r.world.now, quickly)
+      const fresh = createPlaceLedger(() => r.world.now, quickly)
       return { executor: r.executor({ nonces: fresh }), nonces: fresh }
     }
   }
@@ -83,7 +83,7 @@ const cases: ReadonlyArray<readonly [string, () => Promise<World>, SentStep]> = 
 ]
 
 /** Whether the ledger makes a payment from the address wait: asked, and cancelled once it had no answer. */
-async function isHeld (nonces: NonceLedger): Promise<boolean> {
+async function isHeld (nonces: PlaceLedger): Promise<boolean> {
   const cancel = new AbortController()
   const outcome = nonces.exclusive(KEY, async () => false, cancel.signal).catch(() => true)
   await later(5)
@@ -184,7 +184,7 @@ describe('a leg sent behind a nonce nothing is known at', () => {
   /** A direct transfer of Ether signed at nonce 6 while the chain's count is 5 and nothing is held at 5. */
   async function behindGap () {
     const plain = rig()
-    const nonces = createNonceLedger(() => plain.clock.now)
+    const nonces = createPlaceLedger(() => plain.clock.now)
     const executor = createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     nonces.take(KEY, 5)
     const state = await executor.start(await plain.confirm(ask(ethereumAsset('mainnet', 'ETH'), 10n ** 17n), PAYEE), plain.signal)

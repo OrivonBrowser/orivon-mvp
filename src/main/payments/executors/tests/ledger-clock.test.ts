@@ -9,9 +9,9 @@ import { createDirectTransferExecutor } from '../direct-transfer.js'
 
 const clocks = vi.hoisted(() => ({ made: [] as Array<(() => number) | undefined> }))
 
-vi.mock('../nonce-ledger.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../nonce-ledger.js')>()
-  return { ...real, createNonceLedger: (now?: () => number, after?: Parameters<typeof real.createNonceLedger>[1]) => { clocks.made.push(now); return real.createNonceLedger(now, after) } }
+vi.mock('../place-ledger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../place-ledger.js')>()
+  return { ...real, createPlaceLedger: (now?: () => number, after?: Parameters<typeof real.createPlaceLedger>[1]) => { clocks.made.push(now); return real.createPlaceLedger(now, after) } }
 })
 
 const NEVER = (): never => { throw new Error('no ports here') }

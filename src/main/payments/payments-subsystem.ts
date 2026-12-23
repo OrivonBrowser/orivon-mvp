@@ -35,8 +35,8 @@ import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilita
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
 import { createLaterStep } from './executors/facilitator-step.js'
 import type { PaymentPorts } from './executors/ports.js'
-import { createNonceLedger } from './executors/nonce-ledger.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
+import { createPlaceLedger } from './executors/place-ledger.js'
+import type { PlaceLedger } from './executors/place-ledger.js'
 import { createUnresolvedSends } from './executors/unresolved-sends.js'
 import { createRouterPorts } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
@@ -89,7 +89,7 @@ export interface PaymentsServices {
   /** The integration a facilitator's row came from, when that integration is off or gone; undefined while its page can be asked, and for a facilitator of the browser's own. */
   readonly awayOf: (facilitatorId: string) => AwayIntegration | undefined
   /** What the nonce ledger the Ethereum executors share knows of the transactions that hold an address, for the runner's panel and its Dismiss. */
-  readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
+  readonly holds?: Pick<PlaceLedger, 'holdOn' | 'letGo'>
   /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
   readonly heldSends: () => ReadonlySet<string>
 }
@@ -143,7 +143,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses, freshBitcoin: refundAddressOf(options.readers) }
   }
   const portsFor = (origin: string): PaymentPorts => createRouterPorts(routerDeps())(origin)
-  const nonces = createNonceLedger(options.monotonic)
+  const nonces = createPlaceLedger(options.monotonic)
   const unresolved = createUnresolvedSends()
   const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved }
   const takeLegKey = createTakeLegKey({

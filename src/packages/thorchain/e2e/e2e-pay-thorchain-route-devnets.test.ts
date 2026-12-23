@@ -9,7 +9,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDirectTransferExecutor } from '../../../main/payments/executors/direct-transfer.js'
 import type { EthTransaction, PaymentPorts } from '../../../main/payments/executors/ports.js'
-import { createNonceLedger } from '../../../main/payments/executors/nonce-ledger.js'
+import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
 import { createDirectTransferFacilitator, DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import type { PaymentAsk } from '../../../payments/types.js'
@@ -92,7 +92,7 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       btc: wallet.btc,
       sign: { ethereum: ethereumSigner(account, asked), bitcoin: wallet.signBitcoin, leafSpend: async () => { throw new Error('no leaf spend in this rig') } }
     }
-    const nonces = createNonceLedger()
+    const nonces = createPlaceLedger()
     const swap = hostSwap({
       origin: THORCHAIN_ORIGIN,
       declarationId: SWAP_DECLARATION_ID,

@@ -1,7 +1,7 @@
 // The nonce ledger as a site's own Ethereum transaction takes it: after every nonce a payment holds, and ahead of the payments that follow. A site's transaction waits for
 // the payments of its address like a payment does, and holds the address while the person decides and from the signature on, so a payment begun meanwhile does not sign
 // behind a nonce that a Reject gives back, nor at the nonce of bytes that are in a pool. The floor rises only for bytes the network took. A hold is asked of the chain, as a
-// leg's is (`ethereum-holds.ts`): it goes when a block has the nonce, or when the node knows none of the transactions signed at it a grace after the last was signed or its
+// leg's is (`place-holds.ts`): it goes when a block has the nonce, or when the node knows none of the transactions signed at it a grace after the last was signed or its
 // send ended, and it stays while the node knows one that no block has, so the next payment is told why it did not begin rather than replacing the transaction. Once the
 // send at a nonce is told taken, the hold only tracks the transactions placed there: the payments go on behind them, and the nonce is not handed to one. A page that
 // names its nonce is let past the holds of this door alone: a payment that is going on or that holds a nonce is waited for like any other, because the page may name its nonce, and so
@@ -14,10 +14,10 @@
 import { readSignedTransaction } from '../../wallet/eth/eth-signed.js'
 import { AddressAwaitsAnswer } from '../wallet/site-nonces.js'
 import type { AddressHolder, SiteNonceClaim, SiteNonceRequest, SiteNonces } from '../wallet/site-nonces.js'
-import { keyOfLeg, PENDING_STEP_HOLD_MS } from './executors/ethereum-holds.js'
+import { keyOfLeg, PENDING_STEP_HOLD_MS } from './executors/place-holds.js'
 import { AddressHeldError } from './executors/executor.js'
 import type { RequestHold } from './executors/executor.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
+import type { PlaceLedger } from './executors/place-ledger.js'
 import type { EthPort } from './executors/ports.js'
 
 /**
@@ -85,7 +85,7 @@ export interface SiteNonceOptions {
 const warn = (message: string): void => { console.warn(message) }
 
 /** Every time here is read on the clock the ledger was made with. */
-export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions): SiteNonces {
+export function createSiteNonces (nonces: PlaceLedger, options: SiteNonceOptions): SiteNonces {
   const log = options.log ?? warn
   /** What this door holds, by the address and the nonce: a hold of a payment is not here, and a send reported for a transaction this door did not place changes nothing of the payments'. */
   const holders = new Map<string, Slot>()
@@ -106,7 +106,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
    * that a payment made again, is another's though this door still has the slot.
    */
   function whose (slot: Slot): 'ours' | 'none' | 'other' {
-    const hold = nonces.holdsOf(slot.key).find((candidate) => candidate.nonce === slot.nonce)
+    const hold = nonces.holdsOf(slot.key).find((candidate) => candidate.place === slot.nonce)
     return hold === undefined ? 'none' : hold.settled === slot.settled ? 'ours' : 'other'
   }
 
@@ -233,7 +233,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   }
 
   /** Whether the ledger holds `key` for something other than this door: a payment's run that may have read a nonce it has not taken, or a hold of a payment on a nonce. */
-  const foreign = (key: string): boolean => nonces.working(key) || nonces.holdsOf(key).some((hold) => hold.settled === undefined || holders.get(idOf(key, hold.nonce))?.settled !== hold.settled)
+  const foreign = (key: string): boolean => nonces.working(key) || nonces.holdsOf(key).some((hold) => hold.settled === undefined || holders.get(idOf(key, hold.place))?.settled !== hold.settled)
 
   /** Whether `nonce` of `key` is held for a transaction of a series whose send is not told yet. */
   const unsentSeriesAt = (key: string, nonce: number): boolean => {

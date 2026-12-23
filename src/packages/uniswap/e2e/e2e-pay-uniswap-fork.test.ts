@@ -12,7 +12,7 @@ import { bytesToHex as viemHex, encodeAbiParameters, encodeFunctionData, keccak2
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { confirmedLeg } from '../../../main/payments/executors/executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from '../../../main/payments/executors/executor.js'
-import { createNonceLedger } from '../../../main/payments/executors/nonce-ledger.js'
+import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import type { EthTransaction, PaymentPorts } from '../../../main/payments/executors/ports.js'
 import { ethereumAsset } from '../../../payments/assets.js'
 import { checkQuotedLeg } from '../../../payments/check-quote.js'
@@ -70,7 +70,7 @@ beforeAll(async () => {
   await rpc('anvil_setBalance', [account.address, `0x${(10_000n * 10n ** 18n).toString(16)}`])
   const reads = ethereumReads(rpc, account)
   ports = { eth: reads.eth, btc: {} as PaymentPorts['btc'], sign: { ethereum: ethereumSigner(account, signed), bitcoin: async () => { throw new Error('no Bitcoin here') }, leafSpend: async () => { throw new Error('no leaf spend in this rig') } } }
-  swap = hostUniswap(rpc, ports, createNonceLedger())
+  swap = hostUniswap(rpc, ports, createPlaceLedger())
 }, 600_000)
 
 afterAll(async () => {

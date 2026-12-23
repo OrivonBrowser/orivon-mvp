@@ -8,10 +8,10 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { advanceBitcoin, signPayment } from '../../../main/payments/executors/bitcoin-transfer.js'
+import { advanceBitcoin, signPayment } from '../../../main/payments/executors/coins-transfer.js'
 import { createGraces } from '../../../main/payments/executors/executor.js'
 import type { LegState } from '../../../main/payments/executors/executor.js'
-import { createNonceLedger } from '../../../main/payments/executors/nonce-ledger.js'
+import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import { BITCOIN_ASSET, LIGHTNING } from '../../../payments/assets.js'
 import { validInvoice } from '../../../payments/tests/invoice-builder.js'
 import type { PaymentAsk } from '../../../payments/types.js'
@@ -84,7 +84,7 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
       row: createSwapRow({ refusal: (words: string) => Object.assign(new Error(words), { code: 'invalid' }) }, { network: 'regtest' }),
       codes: { [BOLTZ_CODE]: boltzCode(boltz.api), [BTC_READ_CODE]: wallet.reads },
       ports: boltzPorts(wallet, FRESH, refunds),
-      nonces: createNonceLedger()
+      nonces: createPlaceLedger()
     })
     const facilitators = [swapHost.facilitator]
     const invoice = validInvoice({ hash: sha256(preimage), hrp: 'lnbcrt1m', timestamp: Math.floor(Date.now() / 1000), expirySeconds: 86_400 })

@@ -11,7 +11,7 @@ import { placeTransaction, WAIT_FOR_ADDRESS_MS } from '../../wallet/site-transac
 import type { Session } from '../../wallet/wallet-session.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, OTHER_SITE, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { AddressHeldError, HELD_BY_REQUEST_WORDS, HELD_BY_SIGNING_WORDS, HELD_UNSENT_WORDS } from '../executors/executor.js'
-import { HOLD_WAIT_MS } from '../executors/nonce-ledger.js'
+import { HOLD_WAIT_MS } from '../executors/place-ledger.js'
 import { claimOf, KEY, later, nonceOf, pass, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 

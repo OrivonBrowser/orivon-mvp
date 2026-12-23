@@ -7,7 +7,7 @@ import { createChannelFacilitators } from '../../src/main/payments/channel-facil
 import { createChannelExecutor } from '../../src/main/payments/executors/facilitator-channel.js'
 import { createLaterStep } from '../../src/main/payments/executors/facilitator-step.js'
 import type { LegExecutor, LegState } from '../../src/main/payments/executors/executor.js'
-import type { NonceLedger } from '../../src/main/payments/executors/nonce-ledger.js'
+import type { PlaceLedger } from '../../src/main/payments/executors/place-ledger.js'
 import type { PaymentPorts } from '../../src/main/payments/executors/ports.js'
 import { createTakeLegKey } from '../../src/main/payments/leg-key.js'
 import type { Facilitator } from '../../src/payments/facilitator.js'
@@ -24,7 +24,7 @@ export interface PackageSwap {
   readonly codes: CodeAnswers
   readonly ports: PaymentPorts
   /** Shared with every other executor that signs for the same address. */
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
 }
 
 export interface HostedSwap {

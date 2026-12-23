@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { AddressHeldError, HELD_BY_REQUEST_WORDS, HELD_BY_SIGNING_WORDS, HELD_UNSENT_WORDS } from '../executor.js'
 import type { RequestHold } from '../executor.js'
-import { createNonceLedger, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../nonce-ledger.js'
+import { createPlaceLedger, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../place-ledger.js'
 
 const SHOP = 'https://shop.example'
 
@@ -29,7 +29,7 @@ function fakeTime (start = 1_000) {
 
 const world = () => {
   const time = fakeTime()
-  return { time, ledger: createNonceLedger(time.now, time.after) }
+  return { time, ledger: createPlaceLedger(time.now, time.after) }
 }
 
 /** What a call that begins now is told: the error it ends with, or that it began. */
@@ -116,7 +116,7 @@ const recording = () => {
   const time = fakeTime()
   const delays: number[] = []
   const after = (ms: number, fire: () => void): (() => void) => { delays.push(ms); return time.after(ms, fire) }
-  return { time, delays, ledger: createNonceLedger(time.now, after) }
+  return { time, delays, ledger: createPlaceLedger(time.now, after) }
 }
 
 describe('a patient call behind a request of a site that the person has not answered', () => {

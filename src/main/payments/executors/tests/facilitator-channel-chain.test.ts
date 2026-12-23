@@ -2,10 +2,10 @@
 // go out gives back, and the time after which signed bytes are never sent.
 
 import { describe, expect, it } from 'vitest'
-import { DEPOSIT_LATE_FAILURE } from '../bitcoin-transfer.js'
+import { DEPOSIT_LATE_FAILURE } from '../coins-transfer.js'
 import { LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { LegState } from '../executor.js'
-import { createNonceLedger } from '../nonce-ledger.js'
+import { createPlaceLedger } from '../place-ledger.js'
 import { PortError } from '../ports.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
@@ -43,7 +43,7 @@ describe('what the calls of an installed facilitator need of the chain', () => {
 
   it('keeps nothing and leaves the nonce free when the quote ends while the person is signing', async () => {
     const r = channelRig()
-    const nonces = createNonceLedger(() => r.world.now)
+    const nonces = createPlaceLedger(() => r.world.now)
     const executor = r.executor({ nonces })
     const leg = await r.confirm()
     const sign = r.ports.sign.ethereum
@@ -66,7 +66,7 @@ describe('what the calls of an installed facilitator need of the chain', () => {
 
   it('is given up with its nonce handed back when the site stops accepting it and the network does not know it, and waits inside the grace', async () => {
     const r = channelRig()
-    const nonces = createNonceLedger(() => r.world.now)
+    const nonces = createPlaceLedger(() => r.world.now)
     const executor = r.executor({ nonces })
     const state = await executor.start(await r.confirm(), r.signal)
     expect(await executor.abandon?.(state, r.signal)).toBeUndefined()

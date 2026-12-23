@@ -5,7 +5,7 @@ import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
 import type { LegExecutor } from './executors/executor.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
+import type { PlaceLedger } from './executors/place-ledger.js'
 import type { StoredPayment } from './in-progress-model.js'
 import type { StoreProblem } from './kept-file.js'
 import type { PendingPayment, Problem } from './runner-problems.js'
@@ -38,7 +38,7 @@ export interface RunnerDeps {
   readonly now: () => number
   readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
   /** What the nonce ledger the executors share knows of the transactions that hold an address, and the person's word to let one go; left out, nothing is known of them. */
-  readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
+  readonly holds?: Pick<PlaceLedger, 'holdOn' | 'letGo'>
   readonly pollMs?: number
   /** The ids of the Bitcoin transactions the ledger of sends holds. */
   readonly heldSends?: () => ReadonlySet<string>

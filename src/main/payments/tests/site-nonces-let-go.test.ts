@@ -2,8 +2,8 @@
 // nonce, so no transaction of a site is signed over it unless the page names that nonce, and the Let go of a site's own transaction is not followed at all.
 import { describe, expect, it } from 'vitest'
 import type { LegState } from '../executors/executor.js'
-import { watchGap } from '../executors/ethereum-holds.js'
-import { GAP_AFTER_MS } from '../executors/nonce-ledger.js'
+import { watchGap } from '../executors/place-holds.js'
+import { GAP_AFTER_MS } from '../executors/place-ledger.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet } from '../../wallet/tests/wallet-fixture.js'
 import { KEY, nonceOf, site, txidOf, world } from './site-nonces-rig.js'
 
@@ -55,7 +55,7 @@ describe('a site\'s transaction beside a transaction the person let go of', () =
     w.fixture.auto.answer = undefined
     const pending = w.send({ ...site, nonce: 8 })
     const sheet = await nextSheet(w.fixture, 0)
-    expect(w.ledger.holdsOf(KEY).map((hold) => hold.nonce)).toEqual([8])
+    expect(w.ledger.holdsOf(KEY).map((hold) => hold.place)).toEqual([8])
     sheet.answer('reject')
     await codeOf(pending)
     expect(w.ledger.holdsOf(KEY)).toEqual([])

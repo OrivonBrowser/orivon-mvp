@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDirectTransferExecutor } from '../../../main/payments/executors/direct-transfer.js'
 import { LegError } from '../../../main/payments/executors/executor.js'
 import type { LegExecutor } from '../../../main/payments/executors/executor.js'
-import { createNonceLedger } from '../../../main/payments/executors/nonce-ledger.js'
+import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import type { EthTransaction, PaymentPorts } from '../../../main/payments/executors/ports.js'
 import { ethereumAsset } from '../../../payments/assets.js'
 import { createDirectTransferFacilitator, DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
@@ -61,7 +61,7 @@ describe('Ether into USDC into the payee, on a fork of Ethereum mainnet', () => 
     const reads = ethereumReads(rpc, account)
     const asked: EthTransaction[] = []
     const ports: PaymentPorts = { eth: reads.eth, btc: {} as PaymentPorts['btc'], sign: { ethereum: ethereumSigner(account, asked), bitcoin: noBitcoin, leafSpend: async () => { throw new Error('no leaf spend in this rig') } } }
-    const nonces = createNonceLedger()
+    const nonces = createPlaceLedger()
     const swap = hostUniswap(rpc, ports, nonces)
     const direct = createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     const executors: Record<string, LegExecutor> = {

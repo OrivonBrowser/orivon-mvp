@@ -1,7 +1,7 @@
 // What the nonce ledger does when the person lets go of a transaction that waited behind a missing nonce: the address is let go, the payment is not. The transaction may
 // still be mined, so no later hold renews its place and no later nonce is given out on it.
 import { describe, expect, it } from 'vitest'
-import { createNonceLedger, GAP_AFTER_MS } from '../nonce-ledger.js'
+import { createPlaceLedger, GAP_AFTER_MS } from '../place-ledger.js'
 
 /** A clock the test moves. */
 function fakeTime (start = 1_000) {
@@ -12,7 +12,7 @@ function fakeTime (start = 1_000) {
 /** A ledger with a transaction `0xbb` at nonce 7 that has waited behind a missing nonce 5 for long. */
 function stuck () {
   const time = fakeTime()
-  const ledger = createNonceLedger(time.now)
+  const ledger = createPlaceLedger(time.now)
   ledger.take('k', 7)
   ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xbb' })
   ledger.behind('k', 7, 5)
@@ -20,7 +20,7 @@ function stuck () {
   return { time, ledger }
 }
 
-const floorOf = async (ledger: ReturnType<typeof createNonceLedger>): Promise<number> => await ledger.exclusive('k', async (floor) => floor)
+const floorOf = async (ledger: ReturnType<typeof createPlaceLedger>): Promise<number> => await ledger.exclusive('k', async (floor) => floor)
 
 describe('a transaction the person let go while it waited behind a missing nonce', () => {
   it('is not held again by the next step of its leg, so the address stays free', async () => {
@@ -65,11 +65,11 @@ describe('a transaction the person let go while it waited behind a missing nonce
 
   it('names the nonces it may still be mined at, its own first and then those of its leg signed before it, and none when it was not let go', () => {
     const { ledger } = stuck()
-    expect(ledger.letGoNonces('0xbb')).toEqual([])
+    expect(ledger.letGoPlaces('0xbb')).toEqual([])
     ledger.letGo('0xbb', undefined, [6])
-    expect(ledger.letGoNonces('0xbb')).toEqual([7, 6])
+    expect(ledger.letGoPlaces('0xbb')).toEqual([7, 6])
     ledger.unhold('k', 7, '0xbb')
-    expect(ledger.letGoNonces('0xbb')).toEqual([])
+    expect(ledger.letGoPlaces('0xbb')).toEqual([])
   })
 
   it('keeps its nonce spoken for: the nonces before it are given out, and the next one after them is past it', async () => {
@@ -126,7 +126,7 @@ describe('a transaction the person let go while it waited behind a missing nonce
 
   it('keeps the nonce of an earlier transaction of its leg spoken for as well, when the leg goes on', async () => {
     const time = fakeTime()
-    const ledger = createNonceLedger(time.now)
+    const ledger = createPlaceLedger(time.now)
     ledger.take('k', 4)
     ledger.hold('k', 4, time.now() + 86_400_000, { txid: '0xaa' })
     ledger.take('k', 5)
@@ -142,7 +142,7 @@ describe('a transaction the person let go while it waited behind a missing nonce
   })
 
   it('lets a payment that is not behind a missing nonce be let go as before: its nonce goes back and nothing is followed', async () => {
-    const ledger = createNonceLedger()
+    const ledger = createPlaceLedger()
     ledger.take('k', 5)
     ledger.hold('k', 5, ledger.now() + 600_000, { txid: '0xaa' })
     ledger.letGo('0xaa')
@@ -153,7 +153,7 @@ describe('a transaction the person let go while it waited behind a missing nonce
 
   it('remembers a bounded number of them, newest kept', () => {
     const time = fakeTime()
-    const ledger = createNonceLedger(time.now)
+    const ledger = createPlaceLedger(time.now)
     for (let at = 0; at < 100; at += 1) {
       ledger.take('k', at + 10)
       ledger.hold('k', at + 10, time.now() + 86_400_000, { txid: `0x${String(at)}` })
@@ -217,7 +217,7 @@ describe('an unhold at the nonce of a transaction the person let go', () => {
 describe('a transaction let go together with the earlier ones of its leg', () => {
   it('keeps the nonces named with it spoken for as well, and ends them with it', async () => {
     const time = fakeTime()
-    const ledger = createNonceLedger(time.now)
+    const ledger = createPlaceLedger(time.now)
     ledger.take('k', 7)
     ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xbb' })
     ledger.behind('k', 7, 5)
@@ -238,7 +238,7 @@ describe('a transaction the person let go while a sent transaction of a site is 
   /** A site's transaction at nonce 8, sent and in a pool, tracked by a passive hold, and a payment at 9 stuck behind the missing 7. */
   function stuckBelowASite () {
     const time = fakeTime()
-    const ledger = createNonceLedger(time.now)
+    const ledger = createPlaceLedger(time.now)
     ledger.take('k', 8)
     ledger.hold('k', 8, time.now() + 86_400_000, { txid: '0xsite', passive: true })
     ledger.take('k', 9)
@@ -268,7 +268,7 @@ describe('a transaction the person let go while a sent transaction of a site is 
 describe('a hold that only tracks a sent transaction, when the person lets go of it', () => {
   it('ends without giving its nonce back, which the network took, though it is the last one taken', async () => {
     const time = fakeTime()
-    const ledger = createNonceLedger(time.now)
+    const ledger = createPlaceLedger(time.now)
     ledger.take('k', 7)
     ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xsite', passive: true })
     ledger.letGo('0xsite')
@@ -278,7 +278,7 @@ describe('a hold that only tracks a sent transaction, when the person lets go of
 
   it('gives the nonce back of a hold a payment waits for, as before', async () => {
     const time = fakeTime()
-    const ledger = createNonceLedger(time.now)
+    const ledger = createPlaceLedger(time.now)
     ledger.take('k', 7)
     ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xsigned' })
     ledger.letGo('0xsigned')

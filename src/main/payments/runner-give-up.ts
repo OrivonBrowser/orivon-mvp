@@ -3,7 +3,7 @@
 // transaction may still be mined, so it is let go of the address and never of the payment: the driver goes on with it, and the site is told what became of it. An ended
 // payment that holds the address for a transaction no block has shown loses that hold and its record.
 import type { LegState } from './executors/executor.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
+import type { PlaceLedger } from './executors/place-ledger.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 import { earlierStep, heldSteps, stuckBehind } from './payment-holds.js'
@@ -21,7 +21,7 @@ export interface GiveUps {
   readonly forget: (id: string) => void
 }
 
-export function createGiveUps (deps: { readonly holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | undefined, readonly log: (message: string) => void, readonly changed: () => void }): GiveUps {
+export function createGiveUps (deps: { readonly holds: Pick<PlaceLedger, 'holdOn' | 'letGo'> | undefined, readonly log: (message: string) => void, readonly changed: () => void }): GiveUps {
   const { holds } = deps
   /** The payments whose let-go waits for the end of the step in flight. */
   const asked = new Set<string>()

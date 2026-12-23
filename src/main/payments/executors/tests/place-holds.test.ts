@@ -6,10 +6,10 @@ import { ethereumAsset } from '../../../../payments/assets.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { REFUSAL_GRACE_MS } from '../executor.js'
 import type { LegExecutor, LegState } from '../executor.js'
-import { createNonceLedger } from '../nonce-ledger.js'
-import type { NonceLedger } from '../nonce-ledger.js'
+import { createPlaceLedger } from '../place-ledger.js'
+import type { PlaceLedger } from '../place-ledger.js'
 import { PortError } from '../ports.js'
-import { HOLD_STEP_MARGIN_MS } from '../ethereum-holds.js'
+import { HOLD_STEP_MARGIN_MS } from '../place-holds.js'
 import { channelRig } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
 import { ask, ETH_ADDRESS, NOW, PAYEE, receiptOf, rig } from './rig.js'
@@ -21,7 +21,7 @@ const later = async (ms: number): Promise<void> => { await new Promise((resolve)
 const HELD_FOR_MS = REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS
 
 /** Whether the ledger would make a payment from the rig's address wait: asked, and cancelled once it had no answer. */
-async function isHeld (nonces: NonceLedger): Promise<boolean> {
+async function isHeld (nonces: PlaceLedger): Promise<boolean> {
   const cancel = new AbortController()
   const outcome = nonces.exclusive(KEY, async () => false, cancel.signal).catch(() => true)
   await later(5)
@@ -30,7 +30,7 @@ async function isHeld (nonces: NonceLedger): Promise<boolean> {
 }
 
 interface World {
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
   readonly executor: LegExecutor
   readonly signal: AbortSignal
   /** Begins a payment from the rig's address; resolves with the leg signed. */
@@ -42,7 +42,7 @@ interface World {
   /** The chain shows the leg in a block. */
   readonly mine: (state: LegState) => void
   /** What the next launch has: an executor and a ledger of its own over the same chain. */
-  readonly restart: () => { readonly executor: LegExecutor, readonly nonces: NonceLedger, readonly pay: World['pay'] }
+  readonly restart: () => { readonly executor: LegExecutor, readonly nonces: PlaceLedger, readonly pay: World['pay'] }
 }
 
 function minedBy (eth: { readonly world: EthWorld }) {
@@ -56,8 +56,8 @@ function minedBy (eth: { readonly world: EthWorld }) {
 function direct (asset: typeof ETH, amount: bigint): () => Promise<World> {
   return async () => {
     const plain = rig()
-    const make = (nonces: NonceLedger): LegExecutor => createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
-    const nonces = createNonceLedger(() => plain.clock.now)
+    const make = (nonces: PlaceLedger): LegExecutor => createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    const nonces = createPlaceLedger(() => plain.clock.now)
     const executor = make(nonces)
     return {
       nonces, executor, signal: plain.signal, eth: plain.eth, mine: minedBy(plain.eth),
@@ -65,7 +65,7 @@ function direct (asset: typeof ETH, amount: bigint): () => Promise<World> {
       signs: () => plain.eth.world.signs,
       setNow: (ms) => { plain.clock.now = ms },
       restart: () => {
-        const fresh = createNonceLedger(() => plain.clock.now)
+        const fresh = createPlaceLedger(() => plain.clock.now)
         const next = make(fresh)
         return { executor: next, nonces: fresh, pay: async (signal) => await next.start(await plain.confirm(ask(asset, amount), PAYEE), signal ?? plain.signal) }
       }
@@ -76,7 +76,7 @@ function direct (asset: typeof ETH, amount: bigint): () => Promise<World> {
 async function channel (): Promise<World> {
   const r = channelRig()
   r.world.mine = false
-  const nonces = createNonceLedger(() => r.world.now)
+  const nonces = createPlaceLedger(() => r.world.now)
   const executor = r.executor({ nonces })
   return {
     nonces, executor, signal: r.signal, eth: r.eth, mine: minedBy(r.eth),
@@ -84,7 +84,7 @@ async function channel (): Promise<World> {
     signs: () => r.eth.world.signs,
     setNow: (ms) => { r.world.now = ms },
     restart: () => {
-      const fresh = createNonceLedger(() => r.world.now)
+      const fresh = createPlaceLedger(() => r.world.now)
       const next = r.executor({ nonces: fresh })
       return { executor: next, nonces: fresh, pay: async (signal) => await next.start(await r.confirm(PAYEE), signal ?? r.signal) }
     }

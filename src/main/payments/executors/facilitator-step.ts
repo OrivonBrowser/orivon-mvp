@@ -6,7 +6,7 @@
 
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { holdsLegKey } from '../leg-key.js'
-import { BITCOIN_CONFIRMATIONS } from './bitcoin-transfer.js'
+import { BITCOIN_CONFIRMATIONS } from './coins-transfer.js'
 import type { LegState, Payer } from './executor.js'
 import { LegError, RefundAccountError, refuse } from './executor.js'
 import type { PaymentPorts, PortsFor } from './ports.js'

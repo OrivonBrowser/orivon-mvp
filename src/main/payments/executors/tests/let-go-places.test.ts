@@ -7,9 +7,9 @@ import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { createGraces, REFUSAL_GRACE_MS } from '../executor.js'
 import type { LegState } from '../executor.js'
-import { releaseHold, settleHold, unholdStep } from '../ethereum-holds.js'
-import { createNonceLedger, GAP_AFTER_MS } from '../nonce-ledger.js'
-import type { NonceLedger } from '../nonce-ledger.js'
+import { releaseHold, settleHold, unholdStep } from '../place-holds.js'
+import { createPlaceLedger, GAP_AFTER_MS } from '../place-ledger.js'
+import type { PlaceLedger } from '../place-ledger.js'
 import { PortError } from '../ports.js'
 import { channelRig, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
@@ -23,7 +23,7 @@ const LET_GO = `0x${'bb'.repeat(32)}`
 const SATS = 50_000n
 
 /** A transaction of the address at `nonce`, waiting behind the missing `missing`, let go: the floor is `missing` again and `nonce` stays spoken for. */
-function letGoAt (nonces: NonceLedger, nonce: number, missing: number): void {
+function letGoAt (nonces: PlaceLedger, nonce: number, missing: number): void {
   nonces.take(KEY, nonce)
   nonces.hold(KEY, nonce, nonces.now() + 86_400_000, { txid: LET_GO })
   nonces.letGo(LET_GO, missing)
@@ -34,7 +34,7 @@ const sentNonces = (world: EthWorld): number[] => world.sent.map((raw) => readSi
 describe('a direct payment after a transaction was let go', () => {
   function direct () {
     const plain = rig()
-    const nonces = createNonceLedger(() => plain.clock.now)
+    const nonces = createPlaceLedger(() => plain.clock.now)
     const executor = createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     return { plain, nonces, executor }
   }
@@ -168,7 +168,7 @@ describe('the hold of a transaction let go is ended only by that transaction', (
   const graces = createGraces(() => 0, () => 0)
 
   it('is kept by the end of another leg at its nonce, whatever way that leg ends', () => {
-    const nonces = createNonceLedger(() => 0)
+    const nonces = createPlaceLedger(() => 0)
     letGoAt(nonces, 6, 5)
     const other = `0x${'cc'.repeat(32)}`
     settleHold(nonces, leg(other), 0)
@@ -180,7 +180,7 @@ describe('the hold of a transaction let go is ended only by that transaction', (
   })
 
   it('is ended by its own step, its own release and its own unhold', () => {
-    const nonces = createNonceLedger(() => 0)
+    const nonces = createPlaceLedger(() => 0)
     letGoAt(nonces, 6, 5)
     releaseHold(nonces, leg(LET_GO), graces)
     expect(nonces.holdOn(LET_GO)).toBeUndefined()
@@ -203,7 +203,7 @@ describe('the steps of a leg signed after a transaction was let go', () => {
     r.world.from = 'DAI'
     r.world.quote = () => [quoteFor('DAI', { expiresAt: r.world.now + 120_000 })]
     place(r.eth, count)
-    const nonces = createNonceLedger(() => r.world.now)
+    const nonces = createPlaceLedger(() => r.world.now)
     letGoAt(nonces, 6, 5)
     const state = await r.executor({ nonces }).start(await r.confirm(), r.signal)
     return [...sentNonces(r.eth.world), state.nonce ?? -1]

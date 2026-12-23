@@ -2,7 +2,7 @@
 // that node, and every answer is taken as proven, since the spec trusts the devnet it started.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex as viemHex } from 'viem'
-import type { NonceLedger } from '../../../main/payments/executors/nonce-ledger.js'
+import type { PlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import type { PaymentPorts } from '../../../main/payments/executors/ports.js'
 import { hostSwap } from '../../../../test/support/pay-channel-support.js'
 import type { HostedSwap } from '../../../../test/support/pay-channel-support.js'
@@ -10,7 +10,7 @@ import type { Rpc } from '../../../../test/support/pay-route-support.js'
 import { ETHEREUM_CODE, SWAP_DECLARATION, SWAP_DECLARATION_ID, UNISWAP_ORIGIN } from '../integration/declaration.js'
 import { createSwapRow } from '../integration/swap-row.js'
 
-export function hostUniswap (rpc: Rpc, ports: PaymentPorts, nonces: NonceLedger): HostedSwap {
+export function hostUniswap (rpc: Rpc, ports: PaymentPorts, nonces: PlaceLedger): HostedSwap {
   return hostSwap({
     origin: UNISWAP_ORIGIN,
     declarationId: SWAP_DECLARATION_ID,

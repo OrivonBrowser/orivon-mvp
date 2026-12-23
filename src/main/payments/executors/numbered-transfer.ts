@@ -11,8 +11,8 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { ConfirmedLeg, Graces, LegState } from './executor.js'
 import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sendRecorded, sentLately, stampSend } from './executor.js'
-import { holdLeg } from './ethereum-holds.js'
-import type { NonceLedger } from './nonce-ledger.js'
+import { holdLeg } from './place-holds.js'
+import type { PlaceLedger } from './place-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
 
@@ -26,7 +26,7 @@ export interface EthereumDeps {
   readonly receiptsProvable: () => boolean
   readonly eth: EthPort
   readonly sign: SignPort
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
 }
 
 type Ethereum = Exclude<DirectAsset, { readonly kind: 'bitcoin' }>
@@ -141,7 +141,7 @@ function judge (state: LegState, receipt: EthReceipt, verified: boolean, testNet
 async function dropped (deps: EthereumDeps, state: LegState, why: string, signal: AbortSignal): Promise<LegState> {
   if (state.chainId !== undefined && state.nonce !== undefined) {
     const key = keyOf(state.chainId, state.from)
-    const spoken = deps.nonces.letGoNonces(state.txid)
+    const spoken = deps.nonces.letGoPlaces(state.txid)
     if (spoken.length > 0) deps.nonces.unhold(key, state.nonce, state.txid)
     const gone = spoken.length > 0 ? spoken : [state.nonce]
     for (const nonce of [...gone].sort((a, b) => b - a)) deps.nonces.release(key, nonce)
@@ -156,7 +156,7 @@ async function dropped (deps: EthereumDeps, state: LegState, why: string, signal
  */
 async function mayBeDropped (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<boolean> {
   if (deps.nonces.holdOn(state.txid)?.letGo === undefined) return true
-  const first = Math.min(...deps.nonces.letGoNonces(state.txid))
+  const first = Math.min(...deps.nonces.letGoPlaces(state.txid))
   const count = await deps.eth.transactionCount(state.from, signal).catch((): undefined => undefined)
   if (count === undefined || count < first) return false
   const unseen = await deps.eth.receipt(state.txid, state.chainId ?? 0, signal).then((found) => found === null, () => false)
@@ -223,7 +223,7 @@ export async function abandonEthereum (deps: EthereumDeps, state: LegState, sign
   return known ? state : await dropped(deps, state, NOT_SENT_FAILURE, signal)
 }
 
-export function adoptEthereum (nonces: NonceLedger, state: LegState): void {
+export function adoptEthereum (nonces: PlaceLedger, state: LegState): void {
   if (state.network !== 'ethereum' || state.chainId === undefined || state.nonce === undefined || isAbsorbing(state.phase)) return
   nonces.take(keyOf(state.chainId, state.from), state.nonce)
 }
