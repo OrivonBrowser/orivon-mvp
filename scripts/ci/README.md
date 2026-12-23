@@ -14,7 +14,10 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `fetch-release-package.mjs` | Downloads a published release's package for the system it runs on (the deb, the Windows installer, the dmg of the Mac's architecture), checks its SHA-256 against the digest GitHub reports and prints the path. `release.yml` runs it to time a baseline release (section Other systems) |
 | `live-session.mjs` | Starts `.github/workflows/live-session.yml` and drives Orivon on one runner step by step from a terminal (section Live sessions) |
 | `eth-canary.mjs` | Runs the live `.eth` spec once per setting a computer can have (clock, time zone, language, profile path) and writes the table of what opened; `eth-canary-packaged.mjs` opens one `.eth` site in an installed package over Chromium's DevTools port; `eth-canary-sites.mjs` is the list of sites (section The eth canary) |
-| `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost), each in a network namespace of its own, and writes the table (section The eth canary) |
+| `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost) and on a weak computer, each in a network namespace of its own, and writes the table (section The eth canary); `eth-canary-probe.mjs` shows from inside that a row's blocks took, `eth-canary-ipv6.mjs` makes the network with only IPv6, `eth-canary-weak.mjs` the weak computer |
+| `eth-canary-network-table.mjs` | The words of that table |
+| `eth-canary-sleep.mjs` | The bad-network rows where the computer sleeps and wakes |
+| `eth-canary-inspect.mjs` | A program that inspects HTTPS with a root of its own, for the network rows; `eth-canary-probe.mjs` checks from inside a row's namespace that the network is as asked |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
 ## The rules
@@ -188,8 +191,8 @@ node scripts/build/build-e2e.mjs
 node scripts/ci/eth-canary.mjs --settings default,profile-non-ascii,profile-long
 ```
 
-To run some bad-network rows alone, give their ids as the workflow's `rows` input (`all` for every row; the other
-jobs are then skipped), and `repeat` to run each several times on different runners, for a before and after:
+To run some bad-network rows alone, give their ids as the workflow's `rows` input (`all` for every row the
+nightly run has; an `onDemand` row runs only when named; the other jobs are then skipped), and `repeat` to run each several times on different runners, for a before and after:
 
 ```bash
 gh workflow run eth-canary.yml --ref <branch> -f rows=drop-quad9,rate-512 -f repeat=3
@@ -200,6 +203,28 @@ what opening means), how much of the page's files had arrived, and how old the b
 A row on a slowed line waits 300 s for the whole page. A `known` mark is removed only once its row opens repeatedly.
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
+
+An `ipv6` row's namespace has no IPv4 route; one dummy adapter holds 172.17.0.1, as a container bridge does. Its DNS server (unbound) answers every name with an address
+inside `64:ff9b::/96`, and a translator outside (tayga) carries the connections on. A runner has no IPv6 of its own, so
+the servers Orivon is known to ask keep their own IPv6 address, mapped to their IPv4 one; a peer's IPv6 address cannot
+be reached. `connect.txt` in the row's evidence is every `connect()` of the browser, and the table lists what was
+dialled with no way there.
+
+A `limit` row puts Orivon, and nothing else, in a cgroup: half a processor core's worth of time, 3 GB of memory, or a
+disk of 30 MB and 120 operations a second. `cpu.json` says what each process used, second by second, and the table
+names the processor, since half of a runner's core is faster than half of an old laptop's. `measured` limits nothing
+and is what the others are read against.
+
+A `sleep-` row (`eth-canary-sleep.mjs`) puts the computer to sleep with the first page open, or while it loads: every
+process of the browser is stopped, the namespace's link goes down, and on waking every connection from before has its
+packets dropped for good. Then a second name opens in a new tab and the first is reloaded, each to be readable within
+20 s of what the first load took; `idle-second` leaves the browser alone as long instead, to tell a slow site from a
+slow waking. Both clocks move during the sleep, as on Windows: no runner can be made to stand its
+monotonic clock still, as a suspended Linux or macOS machine does. The 40 minute and 5 hour rows and `idle-second` run only when named:
+
+```bash
+gh workflow run eth-canary.yml --ref <branch> -f rows=sleep-40m,sleep-40m-late,sleep-5h
+```
 
 A `filtered` row gives the namespace a provider of its own, `eth-canary-filter.mjs`: its DNS server at 10.213.0.1 answers
 the names in `FILTERED` wrongly and passes the rest to the runner's upstream, and the names it takes to its own server

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { CID } from 'multiformats/cid'
 import { identity } from 'multiformats/hashes/identity'
 import { base36 } from 'multiformats/bases/base36'
-import { MAX_FEEDS, MAX_IPNS_KEYS, MAX_NAME_SCHEMES, VerifierStore } from '../verifier-store.js'
+import { MAX_FEEDS, MAX_IPNS_KEYS, MAX_NAME_SCHEMES, SILENT_BEACON_MS, VerifierStore } from '../verifier-store.js'
 
 const dirs: string[] = []
 function store (): { store: VerifierStore, dir: string } {
@@ -246,6 +246,29 @@ describe('VerifierStore', () => {
     s.saveIpnsSequence(KEY_1, '7')
     s.flushSync()
     expect(new VerifierStore(dir).ipnsSequences()).toEqual({ [KEY_1]: '7' })
+  })
+})
+
+describe('a beacon server found unreachable', () => {
+  const A = 'https://a.beacon'
+
+  it('is remembered for a while, and only for that server', () => {
+    const { store: kept } = store()
+    expect(kept.beaconSilent(A, 1_000)).toBe(false)
+    kept.saveBeaconSilent(A, true, 1_000)
+    expect(kept.beaconSilent(A, 1_000 + SILENT_BEACON_MS - 1)).toBe(true)
+    expect(kept.beaconSilent('https://b.beacon', 1_000)).toBe(false)
+    expect(kept.beaconSilent(A, 1_000 + SILENT_BEACON_MS)).toBe(false)
+    expect(kept.beaconSilent(A, 999)).toBe(false)
+  })
+
+  it('is forgotten once it answers', () => {
+    const { store: kept } = store()
+    kept.saveBeaconSilent(A, true)
+    kept.saveBeaconSilent('https://b.beacon', false)
+    expect(kept.beaconSilent(A)).toBe(true)
+    kept.saveBeaconSilent(A, false)
+    expect(kept.beaconSilent(A)).toBe(false)
   })
 })
 

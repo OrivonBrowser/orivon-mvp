@@ -95,10 +95,11 @@ describe('a read started before the browser is ready', () => {
     const { read, asked } = counting(UNREADABLE, MANUAL)
     const { mirror } = mirrorOver(readEarly(read))
     await mirror.start()
-    expect(asked()).toBe(1)
-    expect(mirror.status().reason).toBe('unreadable')
-    await mirror.refresh()
+    // The failed early read is made again at once; the pass after that reads for itself.
     expect(asked()).toBe(2)
+    expect(mirror.status().reason).toBe('copied')
+    await mirror.refresh()
+    expect(asked()).toBe(3)
     expect(mirror.status()).toMatchObject({ mode: 'manual', state: 'mirrored', reason: 'copied' })
     mirror.stop()
   })
@@ -131,10 +132,13 @@ describe('an early read that failed', () => {
 
 describe('which reader is started before the browser is ready', () => {
   it('is the reader of the computer\'s own settings source, and only that one', async () => {
-    expect(readerFor('gnome', {})).toBe(programs.gnome)
-    expect(readerFor('kde', {})).toBe(programs.kde)
-    expect(readerFor('windows', {})).toBe(programs.windows)
-    expect(readerFor('macos', {})).toBe(programs.macos)
+    for (const [source, program] of Object.entries(programs)) {
+      program.mockClear()
+      program.mockResolvedValueOnce(MANUAL as never)
+      expect(await readerFor(source as keyof typeof programs, {})?.(), source).toEqual(MANUAL)
+      expect(program, source).toHaveBeenCalledTimes(1)
+      for (const other of Object.values(programs)) if (other !== program) other.mockClear()
+    }
     expect(readerFor('environment', {})).toBeUndefined()
     expect(await readerFor('environment', { auto_proxy: 'http://wpad.test/proxy.pac' })?.()).toEqual({ kind: 'script', url: 'http://wpad.test/proxy.pac' })
   })

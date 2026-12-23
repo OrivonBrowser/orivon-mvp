@@ -45,7 +45,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   hosts that bypass it), or turn a tunnel on. Windows has "Automatically detect settings" ticked in a new installation, and the names open there while
   detection finds no script: Orivon asks Chromium which proxy it would use for two ordinary addresses, and detection counts as finding
   none while both answers are DIRECT, taken after the settings were last read and no more than ten seconds ago. A missing, late or
-  other answer means detection may have found a script, and the names are refused as above. What that leaves open: a hostile network
+  other answer means detection may have found a script, and the names are refused as above. Where nothing can be told yet (a read still under way or failed once, no recent answer), a name waits up to twenty seconds, and a page refused for that reason loads by itself once it can be told. Where the settings program cannot run at all (blocked by policy, missing), the names stay refused: turn the proxy off in a way Orivon can read, or use a tunnel. What that leaves open: a hostile network
   that serves a detection script answering DIRECT for every address is never noticed, and the script sees the names; each session runs
   its own detection, so between two samples a session may already have found a script the probe has not seen. A name asked for over plain `http:` is refused whatever the proxy is,
   except the developer names of a run that serves them. The settings are read every thirty seconds, and at once when Chromium's
@@ -69,7 +69,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
 - **The default secure DNS tells Quad9 the names you open.** Orivon looks site names up at Quad9
   over HTTPS, so the network you are on no longer sees them, and Quad9 does. When Quad9 cannot be
   reached the lookup goes to this computer's own DNS, so a network that blocks Quad9 still loads
-  pages, and its owner sees the names again. Settings > Privacy picks another provider or turns it
+  pages, and its owner sees the names again. On a network with only IPv6 that translates IPv4
+  (NAT64), the default asks this computer's own DNS, and choosing Quad9 or Cloudflare alone opens
+  no IPv4-only site there. Settings > Privacy picks another provider or turns it
   off. Sites you send through a tunnel are never looked up here, and `.eth` names are resolved
   apart from it.
 - **No automatic port forwarding.** There is no UPnP, so behind NAT an app listening for peers is

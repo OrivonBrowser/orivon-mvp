@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Fixed
+
+- A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
+
 ### Changed for apps
 
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from
@@ -46,6 +50,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- An error page says in words what the IPFS or Swarm node or the gateways answered, and what happens next; the addresses and status codes are in the log and a bug report.
 - **A problem report says which DNS the nodes use**: for the IPFS node and the Swarm node, whose answer came last, how often that changed, how many of the computer's answers were dropped as wrong, and whether DNS over HTTPS is resting.
 - **The blocker's list updates wait for the first page**, 25 seconds at most, so a slow line brings the page before the lists.
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
@@ -55,6 +60,13 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- A site's `_redirects` file is followed on `ipfs://`, `ipns://` and `.eth` (IPFS Web Redirects File), so a deep link or reload of a single-page site opens; a Swarm site's error document is sent with its 404.
+- **A `.eth` page no longer takes a minute or more where the first beacon server cannot be reached.** A server that has sent nothing is asked alongside the next after 2 s, and one found unreachable is asked last for the next hour, a restart included.
+- On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
+  `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
+  IPv4 peers through the translator.
+- **A `.eth` page keeps its files on a slow or interrupted line**: the IPFS node no longer puts every server aside for ten minutes after one lost connection, cuts off a file that is still arriving, fetches one twice, or gives a file up because the first directory it asked named only hosts it cannot reach.
+- **`.eth` sites open where an antivirus or a company proxy inspects HTTPS**: Orivon's own connections and its IPFS node trust the roots this computer trusts. Where the computer trusts nobody who signed the certificate, Settings and the error page say a program answers in the servers' place.
 - **A fast download over UDP loses fewer datagrams**: Orivon asks the system for a queue of up to 4 MB in front of each app
   socket, where it kept the system's own (64 KB on Windows, about 200 KB on Linux). Many Linux systems allow about 400 KB.
 - A `.eth` site opens on a line that is slow as Orivon starts, also where the internet provider filters DNS: Orivon asks Quad9 again within seconds after falling back to the computer's DNS, the IPFS and Swarm nodes no longer give up on every address of a slow line, and they drop a filtering provider's answer and ask over DNS-over-HTTPS again. Settings and the bug report say when Quad9 does not answer.

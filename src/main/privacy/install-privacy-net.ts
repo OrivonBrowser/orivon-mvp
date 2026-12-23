@@ -26,6 +26,7 @@ import { askQuad9 } from './quad9-ask.js'
 import { ownFetch } from '../route/own-requests.js'
 import type { Quad9Fallback } from './secure-dns-fallback.js'
 import type { SecureDnsValue } from './secure-dns.js'
+import { createNat64 } from '../../broker/adapters/nat64.js'
 import { createStorageAccessAsker } from './storage-access.js'
 import { announceNetworkReturn } from '../verifier/ethereum-signals.js'
 
@@ -40,7 +41,9 @@ const PLAIN_ADDRESS = (url: string): boolean => url.startsWith('http://')
 
 /** The default choice's Quad9-first logic on the real resolver: every session's host cache is dropped when Quad9 takes over again. */
 function quad9FallbackFor (app: App): Quad9Fallback {
+  const nat64 = createNat64()
   return createQuad9Fallback({
+    translated: async () => await nat64() !== undefined,
     configure: (options) => { configureResolver(app, options) },
     probe: async (timeoutMs) => await probeWithin(async (host, options) => await net.resolveHost(host, options), PROBE_NAME, timeoutMs),
     ask: async (timeoutMs) => await askQuad9(ownFetch(async (url, init) => await net.fetch(url, init)), timeoutMs),
@@ -128,7 +131,8 @@ export const installPrivacyNet: ShellInstaller = {
       const value = dns()
       if (value === 'off') return 'system'
       if (value !== 'quad9Fallback') return value
-      return quad9First?.mode() === 'fallback' ? 'system-quad9-silent' : 'quad9'
+      const mode = quad9First?.mode()
+      return mode === 'fallback' ? 'system-quad9-silent' : mode === 'translated' ? 'system-translated-network' : 'quad9'
     }
     history = () => {
       const seen = quad9First?.history()

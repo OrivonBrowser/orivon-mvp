@@ -9,6 +9,7 @@ import { watchReadiness } from './readiness.js'
 
 export const IPFS_NODE: NodeKind = {
   ...IPFS_NODE_IDENTITY,
+  extraRootsFile: 'extra-roots.pem',
   arguments: nodeArguments,
   prepare: async (dataDir) => { await prepareDataDir(dataDir) },
   watchReadiness

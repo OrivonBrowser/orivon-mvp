@@ -126,7 +126,9 @@ export async function lookUpSoc (address: string, deps: ChunkDeps, signal: Abort
     if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') throw error
     const endpoints = deps.pool.usable()
     if (endpoints.length > 0 && endpoints.every((endpoint) => answers.get(endpoint) === 'absent')) return undefined
-    throw new ResolutionError('unavailable', `no answer from the Swarm node about whether ${address} exists: ${error.message}`)
+    const unknown = new ResolutionError('unavailable', `no answer from the Swarm node about whether ${address} exists: ${error.message}`)
+    if (error.plain !== undefined) unknown.plain = error.plain
+    throw unknown
   }
 }
 
