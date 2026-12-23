@@ -29,6 +29,7 @@ export function viewSources (ctx: Pick<SubsystemContext, 'routes' | 'integration
     ...(integrations === undefined ? {} : { entries: () => integrations.entries() }),
     // The same question the package's card answers for its "Open GUI" button, so a tunnel is offered "Open" exactly when its package's page is.
     ...(integrations === undefined || names === undefined ? {} : { pageOf: (row: IntegrationEntry) => packagesOf({ entries: integrations.entries(), names }).find((card) => card.hasGui && card.members.some((member) => member.entry === row.id))?.name }),
+    iconOf: (rowId) => ctx.integrationInstall?.tunnelIcons?.of(rowId),
     conditionOf: (principal) => ctx.integrationHost?.tunnelHealth.conditionOf(principal),
     ...(ctx.privateTunnel === null || ctx.privateTunnel === undefined ? {} : { held: ctx.privateTunnel })
   }

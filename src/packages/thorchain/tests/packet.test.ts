@@ -86,38 +86,35 @@ describe('the files of the THORChain packet, made from the package folder', () =
 describe('the picture the packet carries', () => {
   const bytes = (): Uint8Array => built.files.get(`/${THORNODE_ICON}`) as Uint8Array
   const mark = new Uint8Array(readFileSync(new URL('../icon.png', import.meta.url)))
-  const NAME = 'orivon.thorchain'
   const bundles: Pick<IntegrationBundles, 'pinnedHash' | 'readFile' | 'readFetched'> = {
     pinnedHash: async () => 'tree-1',
     readFile: async (_origin, _path, max) => max !== undefined && bytes().byteLength > max ? undefined : bytes(),
     readFetched: async (_bundle, _path, max) => max !== undefined && bytes().byteLength > max ? undefined : bytes()
   }
   const entries = (): ReturnType<typeof seeded> => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(THORNODE_DECLARATION, THORNODE_CODE, THORCHAIN_ORIGIN))
-  const names = (held: Record<string, string>) => ({
-    of: (origin: string) => held[origin] === undefined ? undefined : { origin, name: held[origin] as string, title: 'THORChain' },
-    paired: (name: string, origin: string) => name === NAME && origin === THORCHAIN_ORIGIN
-  })
+  const carried = (origin: string, hash: string): boolean => origin === THORCHAIN_ORIGIN && hash === 'tree-1'
+  const fetchedFrom = (origin: string): FetchedBundle => ({ canonicalOrigin: origin, tree: { root: 'tree-1' } }) as unknown as FetchedBundle
 
   it('is a picture the browser draws as it draws any icon, by its content', () => {
     expect(vetIcon(bytes()).ok).toBe(true)
   })
 
-  it('is drawn beside the node because the build\'s list of packets pairs the name with the site', async () => {
+  it('is drawn beside the node because the build carries these files for the site', async () => {
     expect(bytes()).toEqual(mark)
     const url = `data:image/png;base64,${Buffer.from(mark).toString('base64')}`
-    const paired = createInstalledIcons(bundles, names({ [THORCHAIN_ORIGIN]: NAME }))
+    const paired = createInstalledIcons(bundles, carried)
     expect([...(await paired.urlsFor(entries())).values()]).toEqual([url])
     expect(await paired.picturesFor([{ origin: THORCHAIN_ORIGIN, title: 'THORChain', path: THORNODE_ICON }], entries())).toEqual(new Map([[THORCHAIN_ORIGIN, url]]))
-    expect(await paired.fromFetched({} as FetchedBundle, THORNODE_DECLARATION, entries(), { origin: THORCHAIN_ORIGIN, name: NAME })).toBe(url)
+    expect(await paired.fromFetched(fetchedFrom(THORCHAIN_ORIGIN), THORNODE_DECLARATION, entries())).toBe(url)
   })
 
   it('is refused beside the same name from any other origin: the file is a shipped package\'s mark, and an added copy is vetted as ever', async () => {
     const other = installed(THORNODE_DECLARATION, THORNODE_CODE, RIG_ORIGIN)
     const look = { names: ['THORChain'], marks: [digestOf(mark)], words: ownMarkWords('THORChain', [THORNODE_ICON]) }
     expect(look.words).toEqual(['thorchain'])
-    const icons = createInstalledIcons(bundles, names({ [RIG_ORIGIN]: NAME }), async () => look)
+    const icons = createInstalledIcons(bundles, carried, async () => look)
     expect((await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), other))).size).toBe(0)
-    expect(await icons.fromFetched({} as FetchedBundle, THORNODE_DECLARATION, entries(), { origin: RIG_ORIGIN, name: NAME })).toBeUndefined()
+    expect(await icons.fromFetched(fetchedFrom(RIG_ORIGIN), THORNODE_DECLARATION, entries())).toBeUndefined()
   })
 })
 

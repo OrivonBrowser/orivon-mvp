@@ -55,14 +55,13 @@ describe('the packet the Attila package is built into', () => {
     expect(vetIcon(bytes ?? new Uint8Array(), INTEGRATION_LIMITS.iconBytes).ok).toBe(true)
   })
 
-  it('is drawn beside its row from the origin the list pairs with the package, and from no other, though it equals the browser\'s own mark', async () => {
+  it('is drawn beside its row from the origin the build carries the package for, and from no other, though it equals the browser\'s own mark', async () => {
     const built = await builtAttila(ROOT)
     const bytes = built.files.get('/icon.png') as Uint8Array
     const bundles = { pinnedHash: async () => 'tree', readFile: async () => bytes, readFetched: async () => bytes }
     const origin = originOf(ATTILA_PACKET)
     const rows = seeded(installed(ATTILA_DECLARATION, 'web3-score', origin), installed({ ...ATTILA_DECLARATION, name: 'Another' }, 'web3-score', 'https://another.example'))
-    const names = { of: (each: string) => each === origin ? { origin, name: ATTILA_APP_ID, title: 'Attila' } : undefined, paired: (name: string, each: string) => name === ATTILA_APP_ID && each === origin }
-    const kept = await createInstalledIcons(bundles, names).urlsFor(rows)
+    const kept = await createInstalledIcons(bundles, (each, hash) => each === origin && hash === 'tree').urlsFor(rows)
     expect([...kept.keys()]).toEqual([`${origin}#attila`])
     expect(kept.get(`${origin}#attila`)).toMatch(/^data:image\/png;base64,/)
     expect((await createInstalledIcons(bundles).urlsFor(rows)).size).toBe(0)
