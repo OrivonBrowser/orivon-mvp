@@ -142,7 +142,7 @@ describe('the filtering provider', () => {
     expect(answer?.readUInt16BE(6)).toBe(0)
   })
 
-  it('has its rows: alone, on a slow line, and with Quad9 blocked', () => {
-    expect(ROWS.filter((row) => row.filtered !== undefined).map((row) => row.id)).toEqual(['filtered-dns', 'filtered-dns-slow', 'filtered-dns-quad9', 'nxdomain-first-beacon'])
+  it('has its rows: alone, on a slow line, with Quad9 blocked, and with every other kind of blocking', () => {
+    expect(ROWS.filter((row) => row.filtered !== undefined).map((row) => row.id)).toEqual(['filtered-dns', 'filtered-dns-slow', 'filtered-dns-quad9', 'nxdomain-first-beacon', 'strict-dns-first', 'strict-all'])
   })
 })

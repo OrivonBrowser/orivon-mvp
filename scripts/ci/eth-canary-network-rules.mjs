@@ -1,6 +1,7 @@
 /**
  * What a bad-network row does to the network, and whether it took (./eth-canary-network.mjs): pure.
  */
+import { capNotApplied, capRules, capSets } from './eth-canary-cap.mjs'
 import { NAT64_PREFIX } from './eth-canary-ipv6.mjs'
 import { verdict } from './eth-canary-network-table.mjs'
 import { portsNotApplied, webPortRules } from './eth-canary-ports.mjs'
@@ -22,15 +23,17 @@ export function netemArgs ({ delayMs, lossPct, rateKbit }) {
 }
 
 const fromInside = `iifname "${OUTER}"`
+const intoIt = `oifname "${OUTER}"`
 
 /**
  * The nftables ruleset of a row, on the forwarding hook, so a block is silent as a firewall's is and only the
  * namespace's traffic meets it. `drop` and `reject` are IPv4 addresses; `resolver` is the one DNS server UDP may reach;
  * `webPortsOnly` lets out only DNS and TCP 80 and 443 (eth-canary-ports.mjs), and `proxy` records every connection
- * and refuses them all where the system's proxy is the only way out (eth-canary-proxy.mjs).
- * @param {{ drop?: string[], reject?: string[], udp?: boolean, resolver: string, webPortsOnly?: 'drop' | 'reject', proxy?: { direct?: boolean } }} blocks
+ * and refuses them all where the system's proxy is the only way out (eth-canary-proxy.mjs); `cap` freezes connections
+ * that have carried 16 kB in (eth-canary-cap.mjs).
+ * @param {{ drop?: string[], reject?: string[], udp?: boolean, resolver: string, webPortsOnly?: 'drop' | 'reject', proxy?: { direct?: boolean }, cap?: string[] | 'all' }} blocks
  */
-export function ruleset ({ drop = [], reject = [], udp = false, resolver, webPortsOnly, proxy }) {
+export function ruleset ({ drop = [], reject = [], udp = false, resolver, webPortsOnly, proxy, cap }) {
   const rules = []
   if (drop.length > 0) rules.push(`${fromInside} ip daddr { ${drop.join(', ')} } counter drop`)
   if (reject.length > 0) {
@@ -40,10 +43,11 @@ export function ruleset ({ drop = [], reject = [], udp = false, resolver, webPor
   if (udp) rules.push(`${fromInside} ip daddr ${resolver} udp dport 53 accept`, `${fromInside} meta l4proto udp counter drop`)
   if (webPortsOnly !== undefined) rules.push(...webPortRules(fromInside, webPortsOnly))
   if (proxy !== undefined) rules.push(...proxyRules(fromInside, proxy.direct === true))
-  return `table inet ${TABLE} {\n${proxy === undefined ? '' : DIRECT_SET}  chain forward {\n    type filter hook forward priority -10; policy accept;\n${rules.map((rule) => `    ${rule}\n`).join('')}  }\n}\n`
+  if (cap !== undefined) rules.push(...capRules(intoIt, cap, resolver))
+  return `table inet ${TABLE} {\n${proxy === undefined ? '' : DIRECT_SET}${cap === undefined ? '' : capSets(cap)}  chain forward {\n    type filter hook forward priority -10; policy accept;\n${rules.map((rule) => `    ${rule}\n`).join('')}  }\n}\n`
 }
 
-export const goneRules = () => [`${fromInside} counter drop`, `oifname "${OUTER}" counter drop`]
+export const goneRules = () => [`${fromInside} counter drop`, `${intoIt} counter drop`]
 
 /** What a row's blocks did, from the probe run inside the namespace; `undefined` says they took. */
 export function notApplied (row, probe) {
@@ -58,6 +62,8 @@ export function notApplied (row, probe) {
   if (row.inspect !== undefined && probe.inspected !== 'inspected') return `the connections were not inspected: ${probe.inspected}`
   const ports = row.block?.webPortsOnly === undefined ? undefined : portsNotApplied(row.block.webPortsOnly, probe.closedPort)
   if (ports !== undefined) return ports
+  const uncapped = row.cap === undefined ? undefined : capNotApplied(probe.capped)
+  if (uncapped !== undefined) return uncapped
   const delay = row.netem?.delayMs
   if (delay !== undefined && probe.controlMs < delay * 0.8) return `a connection took ${probe.controlMs} ms, under the ${delay} ms added`
   return undefined

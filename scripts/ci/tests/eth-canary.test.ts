@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SETTINGS, UTC, registryToolsOffCommands, registryToolsOnCommands, busyShare, changesSystem, chosenSettings, clockCommands, clockMoveCommands, clockHeld, languageSetup, profileParent, rowPassed, settingSeen, siteCell, table, waitForQuiet, wakesOnRestore, wakesOnSet, zoneCommands } from '../eth-canary.mjs'
+import { SETTINGS, UTC, registryToolsOffCommands, registryToolsOnCommands, busyShare, changesSystem, chosenSettings, clockCommands, clockMoveCommands, clockHeld, languageSetup, leftoverBlob, proxyLeftoverCommands, profileParent, rowPassed, settingSeen, siteCell, table, waitForQuiet, wakesOnRestore, wakesOnSet, zoneCommands } from '../eth-canary.mjs'
 import { siteTarget } from '../eth-canary-packaged.mjs'
 
 const AT = Date.UTC(2027, 0, 2, 3, 4, 5)
@@ -50,6 +50,13 @@ describe('the eth canary\'s settings', () => {
     expect(registryToolsOffCommands(2)[0]?.[0]).toBe('powershell')
     expect(registryToolsOffCommands(2)[0]?.[1]?.at(-1)).toContain('DisableRegistryTools -Type DWord -Value 2')
     expect(registryToolsOnCommands()[0]?.[0]).toBe('powershell')
+  })
+
+  it('leaves a proxy switched off with no server named, whose blob still says one', () => {
+    const script = proxyLeftoverCommands()[0]?.[1]?.at(-1)
+    expect(script).toContain('ProxyEnable -Type DWord -Value 0')
+    expect(script).toContain('Remove-ItemProperty')
+    expect(leftoverBlob().readUInt32LE(8)).toBe(3)
   })
 
   it('refuses a setting it does not have', () => {

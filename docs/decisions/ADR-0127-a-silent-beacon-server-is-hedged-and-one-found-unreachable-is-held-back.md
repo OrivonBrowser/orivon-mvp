@@ -13,7 +13,9 @@
 2. **Of servers all set aside, the one that failed most softly is asked first**: one asked too often, then the one silent
    fewer times in a row. A server silent last time is given 2 s where another has only asked to be waited for.
 3. **A first server that gave nothing while another answered is remembered for an hour**, by its address and the time. A
-   light client started in that hour asks it after the others and tries it once beside the sync.
+   light client started in that hour asks it after the others and tries it once beside the sync. The memory orders
+   requests only: a checkpoint renewal waits for a remembered server's answer about a slot as long as for any other, so
+   the contradiction `ADR-0121` waits for is still heard.
 
 4. **A reading of the servers' time ends 2 s after most servers answered**, whatever the rest do.
 

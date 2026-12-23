@@ -9,7 +9,7 @@ export type SystemSettings =
   /** No proxy: connections leave directly. */
   | { readonly kind: 'none' }
   /** One or more proxy servers for named schemes, in the syntax `setProxy` takes, and the hosts that skip them, each in that syntax too. */
-  | { readonly kind: 'manual', readonly proxyRules: string, readonly exceptions: readonly string[] }
+  | { readonly kind: 'manual', readonly proxyRules: string, readonly exceptions: readonly string[], /** The system also looks for a script, so one may run beside these servers. */ readonly detect?: true }
   /** The system names a proxy script by address, as Chromium takes the setting: the address is fetched by `pac-fetch.ts`, and may be one it refuses. */
   | { readonly kind: 'script', readonly url: string }
   /** The system finds its proxy by looking for one; never copied. */

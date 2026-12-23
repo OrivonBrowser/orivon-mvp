@@ -50,6 +50,7 @@ export function table (entries) {
       outcome.proxy?.note,
       outcome.slept,
       outcome.blocks,
+      outcome.frozen,
       outcome.usage === undefined ? undefined : `${attempt?.steps?.syncedMs === undefined ? '' : `synced ${seconds(attempt.steps.syncedMs)}; `}${usageNote(outcome.usage)}`,
       outcome.deadDials === undefined ? undefined : `dialled with no way there: ${outcome.deadDials.slice(0, 8).map(([address, count]) => `${address} x${count}`).join(', ') || 'nothing'}`,
       got !== 'failed' ? undefined : `page: ${`${attempt.title}. ${attempt.words}`.slice(0, 200)}`,
