@@ -33,7 +33,7 @@ export type Asked =
   | { readonly ok: true, readonly kind: 'sign', readonly request: SignRequest, readonly carry: PlainValue, readonly asks: string, readonly keys: readonly KeyAsk[] }
 
 /** The most keys one call may name, the standard's bound; two are the request's own receive and change keys. */
-const MAX_KEYS = 64
+const MAX_KEYS = 128
 const MAX_OWN_ASKED = MAX_KEYS - 2
 const MAX_INDEX = 0x7fffffff
 

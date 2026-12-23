@@ -41,7 +41,8 @@ describe('the Tunnels section of a private window that always goes through Nym',
   it('says why, in one line, under each of them', async () => {
     const state = await loaded(HELD, 'nym')
     expect(heldNote(state)).toBe(HELD_LINE)
-    expect(HELD_LINE).toContain('always goes through Nym')
+    expect(HELD_LINE).toContain('always goes through one tunnel')
+    expect(HELD_LINE, 'the settings page names no service').not.toContain('Nym')
     for (const id of ['route-kind', 'route-everywhere']) expect(row(id).below, id).toBeDefined()
   })
 
