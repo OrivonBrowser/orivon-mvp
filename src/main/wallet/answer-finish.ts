@@ -57,10 +57,13 @@ export function finishing (crypto: Pick<CryptoProvider, 'finish'>, operation: Cr
  * The judging of the one path of the crypto codes: the Crypto's `finish` alone, handed the Account's bytes and the keys its `prepare` asked for. Its `bad-signature` is the
  * Account's lie; any other refusal, and silence, are nobody's.
  */
-export function finishingBy (crypto: Pick<CryptoClient, 'finish'>, operation: CryptoOperation, carry: string | undefined, keys: readonly AnsweredKey[]): Finish {
+export function finishingBy (crypto: Pick<CryptoClient, 'finish'>, operation: CryptoOperation, carry: string | undefined, keys: readonly AnsweredKey[], sent?: (id: string) => void): Finish {
   return async (signature) => {
     const done = await crypto.finish(operation, carry, signature, keys)
-    if (done.ok) return { ok: true, value: done.result }
+    if (done.ok) {
+      if (done.sent !== undefined) sent?.(done.sent.id)
+      return { ok: true, value: done.result }
+    }
     return done.reason === 'bad-signature' ? { ok: false, fault: 'account', reason: 'refused-by-crypto' } : { ok: false, fault: 'crypto' }
   }
 }

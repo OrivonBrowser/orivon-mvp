@@ -1,12 +1,14 @@
 // One request of a page door, or one look at what its page is owed: the Crypto's `page` answers a step, the browser does it as the page and calls again, until the Crypto answers or
 // fails. The Crypto says what; the browser does it through the origin's own `CompatTools`, so a grant, a decline, a deadline and a confirmation sheet are the ones `orivon.use` has.
-// Nothing runs once the page left or gave up, and a transaction signed in the request and not yet sent is then told to the nonce ledger as never sent.
+// Nothing runs once the page left or gave up, and bytes signed in the request and not yet sent are then told to the nonce ledger as never sent. A send is known by what it does (its
+// function writes, in the reach tables) and by the bytes it is handed, never by a function's name.
 import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatTools } from '../../broker/transport/control-ctx.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { PlainValue } from '../../wallet/crypto.js'
 import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
 import { NOT_YET_WORDS, pageInvalidWords, pageLimitWords } from '../standards/page-words.js'
+import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { sendOutcomeOf } from './site-nonces.js'
 import type { SiteNonces } from './site-nonces.js'
 
@@ -111,7 +113,8 @@ function eventOf (result: { readonly ok: true, readonly value: unknown } | { rea
   return encodePlain({ kind: 'failed', code: result.code, ...(result.words === undefined ? {} : { words: result.words }) }, MAX_TEXT) ?? JSON.stringify({ kind: 'failed', code: 'internal' })
 }
 
-interface Signed { readonly from: string, readonly raw: Uint8Array }
+/** Bytes a call of this request answered, with the address the call named. */
+interface Signed { readonly from: string | undefined, readonly raw: Uint8Array }
 
 /** A refusal of the step itself, with the code of the browser. */
 const codeOf = (error: unknown): string => isOrivonErrorLike(error) ? error.code : 'internal'
@@ -135,7 +138,7 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
     const args = typeof text === 'string' ? decodePlain(text, MAX_TEXT) : undefined
     if (typeof code !== 'string' || !env.codes.includes(code) || typeof fn !== 'string' || fn.length > 64 || !Array.isArray(args)) return undefined
     const [given] = args as unknown[]
-    const sending = fn === 'sendRawTransaction' && given instanceof Uint8Array ? signed.find((each) => bytesEqual(each.raw, given)) : undefined
+    const sending = OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] === 'writes' && given instanceof Uint8Array ? signed.find((each) => bytesEqual(each.raw, given)) : undefined
     const ended = (outcome: 'sent' | 'not-sent' | 'unknown'): void => {
       if (sending === undefined) return
       signed.splice(signed.indexOf(sending), 1)
@@ -145,7 +148,8 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
       const value = await tools.call(code, fn, args)
       ended(typeof value === 'string' ? 'sent' : 'unknown')
       const from = (record(given) ?? {})['from']
-      if (fn === 'signTransaction' && typeof from === 'string' && value instanceof Uint8Array) signed.push({ from, raw: value })
+      // Only bytes the ledger holds a place for answer to what is told of them, so keeping any others costs nothing.
+      if (value instanceof Uint8Array) signed.push({ from: typeof from === 'string' ? from : undefined, raw: value })
       return { ok: true, value }
     } catch (error) {
       ended(sendOutcomeOf(error))
