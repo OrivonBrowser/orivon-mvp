@@ -54,7 +54,7 @@ export interface FetchOptions {
   readonly bootstrapFallbacks?: readonly string[]
   /** Roots the consensus server was found to have no bootstrap for: none is taken, the walk goes on past it. */
   readonly unserved?: ReadonlySet<string>
-  /** Servers found unreachable lately: asked as the others are, but not waited for once enough have answered, and asked last for a bootstrap. */
+  /** Servers found unreachable lately: asked and waited for as the others are, since one may be back and contradict them, but asked last for a bootstrap. */
   readonly laggards?: ReadonlySet<string>
   readonly deadlineMs?: number
   /** Told how far the clock is behind the servers' (negative when ahead) each time their headers agree on it. */
@@ -166,7 +166,7 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
     } catch (error) {
       return silence(server, error)
     }
-  }, (answers) => [...answers.values()].some((a) => typeof a === 'object' && 'root' in a), options.laggards)
+  }, (answers) => [...answers.values()].some((a) => typeof a === 'object' && 'root' in a))
   for (const server of full) {
     const answer = heads.get(server)
     if (answer === undefined) silent.set(server, { server, problem: 'unreachable', detail: 'no answer while the others gave theirs' })
@@ -186,7 +186,9 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
   let nowSeconds: number | undefined
   let pastCap: number | undefined
   const refusedByDate = (problem: 'future' | 'too-old'): FetchOutcome => pastCap === undefined ? failed(problem) : failed('clock-off', { leadMs: pastCap })
-  const laggards = new Set([...silent.keys(), ...(options.laggards ?? [])])
+  // Not waited for again: what gave no head in this attempt. What an earlier one found silent only goes last for the bootstrap.
+  const unheard = new Set(silent.keys())
+  const last = new Set([...unheard, ...(options.laggards ?? [])])
   const newestEpochStart = head - head % SLOTS_PER_EPOCH
 
   for (let back = 0; back < MAX_EPOCHS_BACK && !expired(); back++) {
@@ -218,7 +220,7 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
       } catch (error) {
         return error instanceof NotFoundAnswer ? 'none' : silence(server, error)
       }
-    }, agreed, laggards)
+    }, agreed, unheard)
 
     for (const server of asked) {
       const answer = answers.get(server)
@@ -252,7 +254,7 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
     if (openOnly([...answers.values()].map((a) => typeof a === 'object' && 'root' in a ? a.finalized : undefined))) return failed('not-finalized')
     if (unserved.has(root)) continue
     // A server that has just said nothing is asked last: asked first, it is waited on for its whole time.
-    const bootstraps = [...new Set([consensusRpc, ...(options.bootstrapFallbacks ?? [])])].sort((a, b) => Number(laggards.has(a) || silent.has(a)) - Number(laggards.has(b) || silent.has(b)))
+    const bootstraps = [...new Set([consensusRpc, ...(options.bootstrapFallbacks ?? [])])].sort((a, b) => Number(last.has(a) || silent.has(a)) - Number(last.has(b) || silent.has(b)))
     const served = await servesBootstrap(ask, bootstraps, root, slot)
     if (served === 'none') continue
     if (served !== 'served') { silent.set(served.server, served); return failed(served.problem) }
