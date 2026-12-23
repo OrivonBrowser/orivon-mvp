@@ -506,6 +506,7 @@ describe('what the guard does with each thing the mirror can find', () => {
     { label: 'settings that could not be read', found: { mode: 'unreadable', state: 'system', reason: 'unreadable' }, config: SYSTEM, asked: false },
     { label: 'settings that cannot be carried', found: { mode: 'unsupported', state: 'system', reason: 'unsupported' }, config: SYSTEM, asked: false },
     { label: 'a manual proxy whose copy did not match', found: { mode: 'manual', state: 'system', reason: 'disagrees' }, config: SYSTEM, asked: false },
+    { label: 'a manual proxy whose copy did not match, with no script and no search for one', found: { mode: 'manual', state: 'system', reason: 'disagrees', codeFree: true }, config: SYSTEM, asked: true },
     { label: 'no proxy', found: {}, config: undefined, asked: true },
     { label: 'no proxy, a session set to the system\'s config', found: {}, config: SYSTEM, asked: true }
   ]

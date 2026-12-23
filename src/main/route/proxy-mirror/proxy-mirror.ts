@@ -52,6 +52,13 @@ const SCRIPT_CALL_MS = 35_000
 const SYSTEM_FACTS: ConfigFacts = { config: 'system' }
 const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 
+/**
+ * Whether manual settings name no search for a script beside their servers, so that asking the system's session about a name runs
+ * no code of the system's where no copy of them agreed (`../system-code.ts` adds the environment's own script).
+ */
+function codeFree (settings: SystemSettings): boolean {
+  return settings.kind === 'manual' && settings.detect !== true
+}
 
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   const log = deps.log ?? ((line: string) => { console.info(line) })
@@ -161,6 +168,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (attempt === 1) {
         current = await read(true)
         if (current.kind === 'unreadable') waits.count(true)
+        // The second read may find what the first did not: the guard stops asking at once, not when the pass ends.
+        doubt(current)
         checker.rechecking()
       }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
@@ -179,7 +188,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         // A composed script whose answers differ is checked once more after a fresh read, since the settings may have moved between the read and the question. Where it differs again it is not kept for a setting that has no plain copy to fall back on (the next pass tries it again), and where the bridge listens a manual or script setting is the bridge's, never the plain copy that has no name front in it.
         const plainCopyNext = (current.kind === 'manual' || current.kind === 'script') && deps.bridgePort?.() === undefined
         if (!plainCopyNext) {
-          if (attempt === 1) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
+          if (attempt === 1) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict }, codeFree: codeFree(settings) && codeFree(current) }
           continue
         }
       }
@@ -194,7 +203,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       checked = verdict
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
-    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', facts: { ...SYSTEM_FACTS, check: checked } }
+    // Both reads must say it: the second may have found what the first did not.
+    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', facts: { ...SYSTEM_FACTS, check: checked }, codeFree: codeFree(settings) && codeFree(current) }
   }
 
   /** The config for the script fetched from `url`, or undefined when none was fetched. */
@@ -346,12 +356,22 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       }
       readGeneration += 1
       waits.count(settings.kind === 'unreadable')
-      // The sessions that follow the system are put on its config only at the end of the pass, and the pass may wait on a script's fetch: until then the guard reads what the read found, where that may run code and the status said it did not.
-      if (applied === SYSTEM && settings.kind !== 'none' && settings.kind !== status.mode) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+      if (settings.kind !== 'none' && settings.kind !== status.mode) interimFor(settings)
+      doubt(settings)
       return await settle(read, settings)
     } finally {
       interim = undefined
     }
+  }
+
+  /** The sessions that follow the system are put on its config only at the end of a pass, which may wait on a script's fetch: until then the guard reads what a read found, where that may run code and the status said it did not. */
+  function interimFor (settings: SystemSettings): void {
+    if (applied === SYSTEM) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+  }
+
+  /** Takes back at once that nothing of the system's can run, when a read finds otherwise. */
+  function doubt (settings: SystemSettings): void {
+    if (status.codeFree === true && !codeFree(settings)) interimFor(settings)
   }
 
   async function settle (read: (patient?: boolean) => Promise<SystemSettings>, settings: SystemSettings): Promise<string | undefined> {
@@ -392,7 +412,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     lastInputs = inputs
     lastAnswers = answers
     lastRouting = routing
-    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.state ?? (outcome.config === SYSTEM ? 'system' : 'mirrored'), reason: outcome.reason, ...(deps.routing === undefined ? {} : outcome.facts) }
+    const asksSystem = outcome.codeFree === true && outcome.config === SYSTEM && outcome.reason === 'disagrees'
+    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.state ?? (outcome.config === SYSTEM ? 'system' : 'mirrored'), reason: outcome.reason, ...(asksSystem ? { codeFree: true } : {}), ...(deps.routing === undefined ? {} : outcome.facts) }
     const publish = (): void => {
       const said = statusWords(next)
       if (said !== lastSaid) log(said)

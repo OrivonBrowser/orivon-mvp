@@ -69,7 +69,7 @@ describe('a manual proxy', () => {
     expect(world.reads).toBe(2)
     expect(world.applied).toBe(0)
     expect(mirror.config()).toEqual({ mode: 'system' })
-    expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees' })
+    expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees', codeFree: true })
     expect(lines.filter((line) => !line.startsWith('[route] check differs'))).toEqual(['[route] system proxy: left to the system (gnome, manual, disagrees)'])
     expect(lines.filter((line) => line.startsWith('[route] check differs (gnome, manual, plain copy'))).toHaveLength(2)
     mirror.stop()
@@ -398,7 +398,7 @@ describe('what the guard reads while a pass is still deciding', () => {
     world.settings = MOVED
     await mirror.refresh()
     expect(world.applied, 'the sessions went back to the system\'s config').toBe(2)
-    expect(seen).toEqual([{ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees' }])
+    expect(seen).toEqual([{ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees', codeFree: true }])
     mirror.stop()
   })
 
