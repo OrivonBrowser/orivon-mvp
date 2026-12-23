@@ -189,7 +189,7 @@ note says how long it waited. Those rows are the last ones, so nothing else star
 
 The `system-proxy` setting (`eth-canary-system-proxy.mjs`) sets Windows' or macOS's manual proxy to a program on the
 computer, the network left open; it fails if that proxy is asked for a `.eth` name, or for none of
-the servers Orivon asks.
+the servers Orivon asks. `system-proxy-sign-in` is the same with a proxy that wants a username and password.
 
 The clock, time zone, language and proxy rows change the computer, so they run only on a GitHub runner. Anywhere else the
 script runs the rest and says which it left out:

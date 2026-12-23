@@ -62,6 +62,7 @@ const LOAD_CODES = ['invalid-name', 'not-found', 'unsupported', 'not-synced', 'u
 const NODE_REASONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^IPFS is read from public gateways/, 'switched-off'],
   [/^a test build/, 'test-build'],
+  [/^your system's proxy asks for a sign-in of a kind/, 'proxy-sign-in-kind'],
   [/^your system's proxy asks for a sign-in/, 'proxy-sign-in'],
   [/goes through the tunnel/, 'tunnel'],
   [/is missing from/, 'files-missing'],

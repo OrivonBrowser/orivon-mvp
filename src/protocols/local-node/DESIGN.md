@@ -55,9 +55,17 @@ refused connection at once, and a port other than 443 it refuses three times in 
 (the next paragraph). A name is looked up by DNS-over-HTTPS over a connection that goes the same way; this computer's resolver is
 asked only for a name the system itself sends `DIRECT`. No datagram leaves: the DNS questions a node may send in one are asked
 over DNS-over-HTTPS in the same bytes ([`dns-datagrams.ts`](dns-datagrams.ts)), which is how the Swarm node finds its bootnodes there.
-`route-reset` ends every connection opened under the old answer. A proxy that wants a sign-in is reported (`proxy-sign-in`) and main
-stops the node with that reason. The way out is
+`route-reset` ends every connection opened under the old answer. The way out is
 [`ADR-0126`](../../../docs/decisions/ADR-0126-the-local-nodes-connect-the-way-the-systems-proxy-settings-say-and-ask-about-each-connection.md).
+
+**A proxy that asks for a sign-in is answered with what the person gave main for it** ([`node-sign-in.ts`](node-sign-in.ts)). The
+process reads the proxy's challenge, asks main once for the proxy, kind and realm it names (`sign-in-ask`), however many connections
+wait, and main answers when the person has, which may take as long as they need: a connection's own time runs out meanwhile and the next
+one finds the answer. It is then sent ahead with every `CONNECT` to that proxy, on a fresh connection after a 407, so nothing the proxy
+said with its refusal is taken for the tunnel's. Digest answers are counted under the proxy's last nonce, and one refused as `stale` is
+made again. Basic is not sent where the proxy also offers a kind a browser takes first, unless main says Chromium itself is signed in
+there with Basic. With no answer the process says `proxy-sign-in` and main stops the node with that reason. A 407 after an answer was
+taken is a refusal of that connection.
 
 **A port a proxy refuses rests; port 443 never does.** Company proxies often carry `CONNECT` to 443 alone. A node dials hundreds of
 peers on other ports in its first minute, and each would be a refusal in the proxy's log, the pattern an alarm is built on. Three

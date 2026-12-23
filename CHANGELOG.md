@@ -13,6 +13,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 ### Fixed
 
 - A `.eth` name opens where a proxy was switched off but left behind in the settings, and where Orivon's copy of manual proxy settings does not match the system and no script or detection is set.
+- Behind a proxy that asks for a username and password, `.eth`, IPFS and Swarm pages open: Orivon asks once, over the page that waits, and its light client, updates and nodes use the answer until it closes. A node cannot give a Windows sign-in (NTLM, Kerberos).
 - On Windows computers whose policy blocks the registry editing tools, `.eth` names never opened: the proxy settings are now read through PowerShell there.
 - A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
 

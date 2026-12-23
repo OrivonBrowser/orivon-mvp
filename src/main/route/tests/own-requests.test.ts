@@ -51,6 +51,35 @@ describe('how Orivon\'s own requests leave', () => {
   })
 })
 
+describe('a request of Orivon\'s own that the system\'s proxy answers by asking for a sign-in', () => {
+  const signingIn = vi.fn(async () => new Response('signed in'))
+  const world = (more: Partial<Parameters<typeof setOwnRequests>[0] & object> = {}): void => { setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, signingIn, direct, directSession: () => SESSION, ...more }) }
+
+  it.each([
+    ['fails, as one for an https: address does', async () => { throw new Error('net::ERR_TUNNEL_CONNECTION_FAILED') }],
+    ['ends at the proxy\'s own 407', async () => new Response('denied', { status: 407 })]
+  ])('is made again by one that can give it, with all it carried, when it %s', async (_how, fails) => {
+    world()
+    const init = { method: 'POST', body: 'x' }
+    expect(await (await ownFetch(fails)('https://api.example/x', init)).text()).toBe('signed in')
+    expect(signingIn).toHaveBeenCalledWith('https://api.example/x', init)
+  })
+
+  it('is made once when it fails otherwise, was given up on, or passes', async () => {
+    world()
+    await expect(ownFetch(async () => { throw new Error('net::ERR_NAME_NOT_RESOLVED') })('https://api.example/x')).rejects.toThrow('NAME_NOT_RESOLVED')
+    await expect(ownFetch(async () => { throw new Error('net::ERR_TUNNEL_CONNECTION_FAILED') })('https://api.example/x', { signal: AbortSignal.abort() })).rejects.toThrow('TUNNEL')
+    expect(await (await ownFetch(ordinary)('https://api.example/x')).text()).toBe('ordinary')
+    expect(signingIn).not.toHaveBeenCalled()
+  })
+
+  it('is never made outside the tunnel that carries it', async () => {
+    world({ everywhere: () => true, tunnel: async () => { throw new Error('net::ERR_TUNNEL_CONNECTION_FAILED') } })
+    await expect(ownFetch(ordinary)('https://api.example/x')).rejects.toThrow('TUNNEL')
+    expect(signingIn).not.toHaveBeenCalled()
+  })
+})
+
 describe('a request about an origin that is routed on its own, with the whole browser off the tunnel', () => {
   const profile = vi.fn(async () => new Response('through its route'))
 

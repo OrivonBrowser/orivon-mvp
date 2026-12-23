@@ -35,9 +35,9 @@ export function systemProxyCommands (platform) {
   return { set: [], restore: [] }
 }
 
-/** Starts the proxy as a program of its own: the caller blocks while the spec runs. */
-export function startLocalProxy (log) {
-  const config = { listen: '127.0.0.1', port: PORT, socksPort: 0, scriptPort: 0, log }
+/** Starts the proxy as a program of its own: the caller blocks while the spec runs. `auth`: it asks for a username and password. */
+export function startLocalProxy (log, auth = false) {
+  const config = { listen: '127.0.0.1', port: PORT, socksPort: 0, scriptPort: 0, auth, log }
   const child = spawn(process.execPath, ['scripts/ci/eth-canary-proxy-server.mjs', JSON.stringify(config)], { stdio: 'ignore' })
   return () => { child.kill() }
 }

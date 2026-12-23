@@ -13,8 +13,8 @@ import { LIGHT_CLIENT_FAILURES } from '../../protocols/verifier-host/light-clien
 import { SERVER_OUTCOMES, SERVER_ROLES } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { ServerCounts } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { DdocReport, Refusal } from '../../protocols/resolution/providers.js'
-import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
-import type { FromNode } from '../../protocols/local-node/protocol.js'
+import { MAX_FAILURE_MESSAGE, MAX_SIGN_IN_REALM } from '../../protocols/local-node/protocol.js'
+import type { FromNode, SignInAsk } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DECIMAL } from './verifier-store.js'
 
@@ -189,6 +189,16 @@ export function isFromHost (message: unknown): message is FromHost {
 const MAX_WAY_HOST = 253
 const FAILURE_STAGES: ReadonlySet<unknown> = new Set(['artifact', 'compile', 'start', 'run', 'port'])
 
+const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65_535
+
+function isSignInAsk (value: unknown): value is SignInAsk {
+  if (!isRecord(value) || !isRecord(value['proxy'])) return false
+  const { scheme, host, port } = value['proxy']
+  return (scheme === 'http' || scheme === 'https') && typeof host === 'string' && host.length <= MAX_WAY_HOST && isPort(port) &&
+    (value['kind'] === 'basic' || value['kind'] === 'digest') && typeof value['realm'] === 'string' && value['realm'].length <= MAX_SIGN_IN_REALM &&
+    (value['stronger'] === undefined || value['stronger'] === true) && (value['tried'] === undefined || isCount(value['tried']))
+}
+
 /** Whether `message` is one the Swarm node's process may ever post. */
 export function isFromNode (message: unknown): message is FromNode {
   if (!isRecord(message)) return false
@@ -202,9 +212,10 @@ export function isFromNode (message: unknown): message is FromNode {
     case 'ready': return Number.isInteger(message['peers']) && (message['peers'] as number) >= 0
     case 'failed': return FAILURE_STAGES.has(message['stage']) && typeof message['message'] === 'string' && message['message'].length <= MAX_FAILURE_MESSAGE
     case 'route-ask': return isCount(message['id'])
-    case 'way-ask': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'].length <= MAX_WAY_HOST && Number.isInteger(message['port']) && (message['port'] as number) >= 1 && (message['port'] as number) <= 65_535
-    case 'no-peer-reached':
-    case 'proxy-sign-in': return true
+    case 'way-ask': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'].length <= MAX_WAY_HOST && isPort(message['port'])
+    case 'sign-in-ask': return isCount(message['id']) && isSignInAsk(message['ask'])
+    case 'proxy-sign-in': return message['unsupported'] === undefined || message['unsupported'] === true
+    case 'no-peer-reached': return true
     default: return false
   }
 }
