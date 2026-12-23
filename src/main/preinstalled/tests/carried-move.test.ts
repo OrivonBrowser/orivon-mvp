@@ -5,13 +5,14 @@ import type { Integration } from '../../../contracts/index.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { createInstallRunner } from '../../integrations/install-runner.js'
 import { createTurns } from '../../integrations/turns.js'
-import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
+import { ORIGIN, createRig, modelNodes, searchDeclaration, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
 import type { MoveExtras } from '../carried-move.js'
 import type { ListedSite } from '../listed.js'
 import { startPreinstalls } from '../start.js'
-import { listedFrom } from './site-fixture.js'
+import { PUBLISHER, listedFrom } from './site-fixture.js'
 
 const rigs: Rig[] = []
 const noted: NewProblem[] = []
@@ -144,6 +145,58 @@ describe('a copy an earlier build added', () => {
     await laterStart(made, await build(['search'], { integrations: [changed], version: '1.1.0' }))
     expect(noted.map((problem) => problem.detail)).toEqual([])
     expect(made.integrations.entries().find((entry) => !entry.builtIn)?.declaration).toMatchObject({ url: 'https://other.example/?q=%s' })
+  })
+})
+
+describe('a copy whose newer version runs a program on this computer', () => {
+  const program = (args: readonly string[], more: Record<string, unknown> = {}) => ({ name: 'tool', title: 'Tool', file: 'tool', commands: { run: args }, ...more })
+  const model = (programs?: readonly unknown[], name = 'Model'): Integration => ({ type: 'network-node', id: 'model', name, hosting: 'page', codes: ['LLM_0_1'], entry: 'node.html', ...(programs === undefined ? {} : { capabilities: { native: { programs } } }) }) as unknown as Integration
+  const site = (declaration: Integration, version: string) => ({ integrations: [declaration, standardDeclaration()], files: { 'node.html': '<!doctype html>', 'trade.json': tradeFile() }, version })
+  const node = integrationPrincipal(ORIGIN, 'model') ?? ''
+  const mayRun = async (made: Rig): Promise<readonly string[]> => (await made.broker.app.grants(node as never)).flatMap((grant) => grant.capability === 'native.run' ? grant.patterns : [])
+  const programsHeld = (made: Rig): unknown => made.integrations.entries().find((entry) => entry.principal === node)?.declaration?.capabilities?.native?.programs
+
+  /** A profile that holds the model of `held`: added by the person, who answered the question about its program. */
+  async function heldBy (held: Integration): Promise<Rig> {
+    const plain = rig({ site: site(held, '1.0.0') })
+    const made: Rig = { ...plain, deps: { ...plain.deps, nodes: modelNodes } }
+    expect(await createInstallRunner(made.deps).install({ hintedUrl: `${ORIGIN}/`, ids: ['model', 'trade'] })).toMatchObject({ outcome: 'installed' })
+    // Its publisher is the one the build records: another would keep the copy for that alone.
+    for (const grant of made.integrations.grants.list()) made.integrations.grants.put({ ...grant, publisher: PUBLISHER })
+    made.asked.length = 0
+    return made
+  }
+
+  it.each([
+    ['it ran none before', model(), []],
+    ['a command of the one the person allowed changed', model([program(['--serve'])]), ['tool']],
+    ['the file of the one the person allowed changed', model([program(['--listen'], { file: 'other' })]), ['tool']]
+  ])('stays as it is when %s, and nothing may run that the person was not asked about', async (_why, held, allowed) => {
+    const made = await heldBy(held)
+    const pinned = await made.bundles.pinnedHash(ORIGIN)
+    const before = programsHeld(made)
+    expect(await mayRun(made)).toEqual(allowed)
+    expect(await laterStart(made, await build(['model', 'trade'], site(model([program(['--listen'])]), '1.1.0')))).toBe(false)
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(pinned)
+    expect(programsHeld(made)).toEqual(before)
+    expect(await mayRun(made)).toEqual(allowed)
+    expect(noted.map((problem) => [problem.code, problem.detail])).toEqual([['carried-copy-kept', expect.stringContaining('only the person may allow')]])
+  })
+
+  it('moves when the program is the one the person allowed, word for word', async () => {
+    const made = await heldBy(model([program(['--listen'])]))
+    expect(await laterStart(made, await build(['model', 'trade'], site(model([program(['--listen'])], 'Newer model'), '1.1.0')))).toBe(true)
+    expect(noted).toEqual([])
+    expect(await mayRun(made)).toEqual(['tool'])
+  })
+
+  it('moves when the program is in an integration the person does not hold, and does not add it', async () => {
+    const made = rig()
+    await firstStart(made, await build(['trade'], trade))
+    expect(await laterStart(made, await build(['trade', 'model'], site(model([program(['--listen'])]), '1.1.0')))).toBe(true)
+    expect(noted).toEqual([])
+    expect(await mayRun(made)).toEqual([])
+    expect(made.integrations.entries().some((entry) => entry.principal === node)).toBe(false)
   })
 })
 
