@@ -20,6 +20,12 @@ describe('the deb', () => {
     expect(list('depends')).toEqual(expect.arrayContaining(['libgtk-3-0', 'libnss3', 'libgbm1', 'libasound2t64 | libasound2']))
   })
 
+  // The proxy's settings are read with the `gsettings` program; on a GNOME desktop where it is missing, no `.eth` page
+  // opens (src/main/route/proxy-mirror).
+  it('depends on the package that holds gsettings', () => {
+    expect(list('depends')).toContain('libglib2.0-bin')
+  })
+
   // The check electron-builder's script makes runs as root, who may make a user namespace where the person may not.
   it('makes the sandbox helper setuid root on every system, as Chromium browsers do', () => {
     expect(deb).toMatch(/^ {2}afterInstall: build\/linux\/after-install\.tpl$/m)

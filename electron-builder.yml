@@ -234,7 +234,8 @@ deb:
   # generally, not browsers specifically).
 
   # electron-builder's own list, plus libgbm1 and libasound2, which Electron links and neither GTK nor NSS brings in:
-  # without them the program does not start on a system that does not have them already.
+  # without them the program does not start on a system that does not have them already. libglib2.0-bin holds
+  # `gsettings`, which reads a GNOME desktop's proxy: unread, no `.eth` page opens.
   depends:
     - libgtk-3-0
     - libnotify4
@@ -247,6 +248,7 @@ deb:
     - libsecret-1-0
     - libgbm1
     - libasound2t64 | libasound2
+    - libglib2.0-bin
 
   # electron-builder's script, except that the sandbox helper is always setuid root (build/linux/after-install.tpl).
   afterInstall: build/linux/after-install.tpl
