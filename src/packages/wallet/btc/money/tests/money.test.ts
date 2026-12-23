@@ -74,15 +74,12 @@ describe('what is held', () => {
     expect((await holdings(w))[0]).not.toHaveProperty('usd')
   })
 
-  it('is no holding, never zero, when the paying address or its change address cannot be read; another address that cannot be read holds nothing', async () => {
-    for (const address of [FROM.address, CHANGE_ADDRESS]) {
-      const w = world([coin(100_000)])
+  it('cannot be answered, never as a smaller sum or zero, when any one of the addresses cannot be read', async () => {
+    for (const address of [FROM.address, CHANGE_ADDRESS, ownAddress(BIP84(3), 'p2wpkh')]) {
+      const w = world([coin(100_000), coin(9_000, 3)])
       w.broken.add(address)
-      expect(await holdings(w)).toEqual([])
+      await expect(holdings(w)).rejects.toThrow('unreachable')
     }
-    const w = world([coin(100_000), coin(9_000, 3)])
-    w.broken.add(ownAddress(BIP84(3), 'p2wpkh'))
-    expect((await holdings(w))[0]).toMatchObject({ units: '100000', spendable: '100000' })
   })
 
   it('is nothing for an asset not asked for', async () => {

@@ -42,7 +42,9 @@ export function createBtcMoney (): IntegrationImplementation {
     holdings: async (context: IntegrationCallContext, coin: unknown, sources: unknown, assets: unknown) => {
       if (coin !== BTC_CODE || !Array.isArray(sources) || sources.length > MAX_LIST || !strings(assets)) return []
       const addresses = sources.map((source) => record(source)?.['address'])
-      return strings(addresses) ? await btcHoldings(createBtcNode(context.use), addresses, assets) : []
+      // A source with no address to read is one that cannot be read.
+      if (!strings(addresses)) throw new Error('a source of a Bitcoin holding has no address')
+      return await btcHoldings(createBtcNode(context.use), addresses, assets)
     },
 
     cost: async (context: IntegrationCallContext, coin: unknown, moves: unknown) => coin !== BTC_CODE || !Array.isArray(moves) || moves.length > 64 ? BAD : await btcCost(createBtcNode(context.use), moves),
