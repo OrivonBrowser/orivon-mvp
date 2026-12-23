@@ -13,7 +13,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 const URL_ = 'http://site.example/'
 const HOUR = 3_600_000
 
-function setup (options: { method?: string } = {}) {
+function setup (options: { method?: string | undefined } = {}) {
   const contents = Object.assign(new EventEmitter(), { getURL: () => URL_, id: 7, isDestroyed: () => false })
   const state = { active: 't1', online: true }
   const listeners = new Set<() => void>()
