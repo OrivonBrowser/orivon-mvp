@@ -421,6 +421,7 @@ export function stubBroker (
       calls.push({ method: 'dropOrigin', origin, args: undefined })
       await (overrides.dropOrigin?.(origin) ?? Promise.resolve())
     },
+    dropRerouted: notStubbed,
     revokeIntegrations: async (match) => {
       calls.push({ method: 'revokeIntegrations', origin: '', args: match })
       await (overrides.revokeIntegrations?.(match) ?? Promise.resolve())

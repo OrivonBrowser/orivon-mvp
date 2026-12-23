@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { choiceForSwitch, choiceUnderHold, isTabTunnelChoice, offersPrivateWindow, profileForTab, setTabTunnelSource, tabChoiceOfContents, tabChoiceShowing, tabKindShowing, tabWebsitesTunnel, tunnelForTab, tunnelOfChoice, tunnelOfPage } from '../tab-tunnel.js'
+import { choiceForSwitch, choiceUnderHold, isTabTunnelChoice, offersPrivateWindow, profileForTab, setTabTunnelSource, tabChoiceOfContents, tabChoiceShowing, tabKindShowing, tabWebsitesTunnel, tunnelAcrossTabs, tunnelForTab, tunnelOfChoice, tunnelOfPage } from '../tab-tunnel.js'
 import type { TabTunnelChoice } from '../tab-tunnel.js'
 import type { Profile } from '../site-partition.js'
 import { knownTunnels } from '../tunnel-keys.js'
@@ -203,5 +203,31 @@ describe('the tunnel a page leaves by', () => {
 
   it('is none for this computer whatever the tab carries', () => {
     expect(tunnelOfPage('nym', 'http://localhost:3000', undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('the tunnel a website\'s sockets take while tabs show it', () => {
+  const INSTALLED = 't-0123456789abcdef'
+  const asked = (choices: ReadonlyArray<TabTunnelChoice | undefined>, own?: Profile, browser?: string) => tunnelAcrossTabs(choices, SITE, own, browser)
+
+  it('is the tunnel of a tab that has one, whatever tabs with none or direct show the website too', () => {
+    expect(asked(['socks5'])).toBe('socks5')
+    expect(asked([undefined, 'socks5', 'direct'])).toBe('socks5')
+    expect(asked(['nym', 'direct'], 'nym')).toBe('nym')
+    expect(asked([INSTALLED, undefined], 'direct', 'nym'), 'an entry that is off asks for no other tunnel').toBe(INSTALLED)
+  })
+
+  it('is refused when two tabs would send it through two tunnels, the website\'s own or the browser\'s counting for a tab with none', () => {
+    expect(asked(['nym', 'socks5'])).toBe('refused')
+    expect(asked([INSTALLED, 't-fedcba9876543210']), 'two installed tunnels').toBe('refused')
+    expect(asked(['nym', undefined], 'socks5')).toBe('refused')
+    expect(asked(['nym', 'direct'], 'socks5')).toBe('refused')
+    expect(asked(['nym', undefined], undefined, 'socks5')).toBe('refused')
+  })
+
+  it('is left to the website\'s own route when no tab has a tunnel, and for this computer', () => {
+    expect(asked([])).toBeUndefined()
+    expect(asked([undefined, 'direct'], 'nym', 'socks5')).toBeUndefined()
+    expect(tunnelAcrossTabs(['nym'], 'http://localhost:3000', undefined, undefined)).toBeUndefined()
   })
 })

@@ -15,45 +15,22 @@ import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import { TUNNEL_GONE_TITLE, tunnelGoneSentence } from './tunnel-gone.js'
 import type { TunnelKind } from './route-state.js'
+import { tabChoicesShowing, tunnelAcrossTabs } from './tab-tunnel.js'
+import type { OriginTunnel } from './tab-tunnel.js'
 import { defaultTunnelOfBuild } from './tunnel-keys.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
 import { answeredRoutes } from './answered-routes.js'
 import { answering, nodeRouteNoter, REFUSING_PROVIDER, REFUSING_ROUTE, resolvingByRoute, tracked } from './route-providers.js'
 import { noteTunnelAnswered } from './tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
+import { DIRECT_PROFILE_ORIGIN, keyOfProfileOrigin, profileOrigin, SHARED_ORIGIN } from './profile-identity.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 
 /** `switch`: the origin's routing changed (its own entry, or the default it follows), `proxy`: the tunnel changed. */
 export type RouteChangeCause = 'switch' | 'proxy'
 
-/**
- * The key of the shared tunnel identity: the one front and route every session that belongs to no origin of its own
- * shares (the default session, the shell's own, a local file's), on while the browser-wide setting is. Never an origin
- * a page can have, so no website or app can be mistaken for it.
- */
-export const SHARED_ORIGIN = 'orivon-shared-tunnel'
-/** The identity of the direct profile: never routed, so its session is never pointed at a front. */
-export const DIRECT_PROFILE_ORIGIN = 'orivon-direct-profile'
-
-/** The identities whose names are fixed; every other tunnel's profile is `TUNNEL_PROFILE_PREFIX` and its key. Neither is an origin a page can have. */
-const FIXED_ORIGINS: ReadonlyMap<TunnelKind, string> = new Map([['socks5', 'orivon-proxy-profile'], ['integration', 'orivon-third-party-tunnel-profile']])
-const TUNNEL_PROFILE_PREFIX = 'orivon-tunnel-profile:'
-
-/** The identity a profile's session is prepared under: one front and one set of tunnel credentials for every website whose entry is that tunnel. */
-export function profileOrigin (profile: Profile): string {
-  return profile === 'direct' ? DIRECT_PROFILE_ORIGIN : FIXED_ORIGINS.get(profile) ?? `${TUNNEL_PROFILE_PREFIX}${profile}`
-}
-
-/** The tunnel whose profile `identity` is, or undefined for any other origin (the direct profile's among them). */
-export function keyOfProfileOrigin (identity: string): TunnelKind | undefined {
-  for (const [key, origin] of FIXED_ORIGINS) if (origin === identity) return key
-  return identity.startsWith(TUNNEL_PROFILE_PREFIX) ? identity.slice(TUNNEL_PROFILE_PREFIX.length) : undefined
-}
-
-/** The identities of the person's proxy's profile and of the shared installed key's. */
-export const PROXY_PROFILE_ORIGIN = profileOrigin('socks5')
-export const THIRD_PARTY_PROFILE_ORIGIN = profileOrigin('integration')
+export { DIRECT_PROFILE_ORIGIN, keyOfProfileOrigin, PROXY_PROFILE_ORIGIN, profileOrigin, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from './profile-identity.js'
 
 /** The route a front asks the name chain on: a tunnel profile, or `undefined`, the verifier host's own road. */
 export interface FrontAskRoute {
@@ -155,6 +132,10 @@ export interface RouteHub {
   isApp: (origin: string) => boolean
   /** The tunnel the traffic of `origin` goes through now, or undefined when it is not routed. */
   kindOf: (origin: string) => TunnelKind | undefined
+  /** The tunnel what the script of a page at `origin` opens (`orivon.net`) goes through now: the one the tabs that show it ask for (`tunnelAcrossTabs`), else `kindOf`. Undefined when it goes through none or is refused. */
+  socketKindOf: (origin: string) => TunnelKind | undefined
+  /** The identity whose front carries a page the website at `origin` shows inside its own (`guest-routes.ts`): the profile of the tunnel its sockets take, its entry's profile, or the shared one; undefined where they are refused. */
+  guestIdentityOf: (origin: string) => string | undefined
   /**
    * The tunnel the requests of the host of the integration `principal` leave by now, or undefined when they leave directly. A network node's follow the person's
    * setting for nodes, or a proxy of the system's own that applies (the default tunnel while the whole browser is on it and the nodes follow it or a proxy applies, else
@@ -348,8 +329,18 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     }
     return viaTable(principal) ?? REFUSING_ROUTE
   }
+  const profileFor = (origin: string): Profile | undefined => isApp(origin) ? undefined : store.unreadable() ? profileOf(unreadableKind(defaultKind())) : profileOf(store.stateOf(origin))
+  /** What the tabs that show `origin` ask of its sockets (`tunnelAcrossTabs`), or undefined when none has a tunnel choice. */
+  const tabTunnelOf = (origin: string): OriginTunnel | undefined => {
+    const choices = tabChoicesShowing(origin)
+    return choices === undefined ? undefined : tunnelAcrossTabs(choices, origin, profileFor(origin), everywhere() ? defaultKind() : undefined)
+  }
   const routeFor: RouteFor = (key) => {
     if (integrationOf(key) !== undefined) return integrationRoute(key)
+    const asked = tabTunnelOf(key)
+    // A tunnel a tab asks for and that cannot be carried out refuses: it never yields to the website's own route or to none.
+    if (asked === 'refused') return REFUSING_ROUTE
+    if (asked !== undefined) return table(profileOrigin(asked)) ?? REFUSING_ROUTE
     return routed(key) ? table(identityOf(key)) ?? REFUSING_ROUTE : undefined
   }
 
@@ -379,6 +370,15 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     isRouted: routed,
     isApp,
     kindOf,
+    socketKindOf: (origin) => {
+      const asked = tabTunnelOf(origin)
+      return asked === undefined ? kindOf(origin) : asked === 'refused' ? undefined : asked
+    },
+    guestIdentityOf: (origin) => {
+      const asked = tabTunnelOf(origin)
+      const profile = asked ?? profileFor(origin)
+      return asked === 'refused' ? undefined : profile === undefined ? SHARED_ORIGIN : profileOrigin(profile)
+    },
     hostKindOf,
     hostKindBySetting,
     holdHosts: (match) => {
@@ -394,7 +394,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       for (const [, entry] of store.entries()) if (entry !== 'off') kinds.add(entry)
       return [...kinds]
     },
-    profileFor: (origin) => isApp(origin) ? undefined : store.unreadable() ? profileOf(unreadableKind(defaultKind())) : profileOf(store.stateOf(origin)),
+    profileFor,
     unreadable: () => store.unreadable(),
     state: (origin) => {
       const kind = kindOf(origin)

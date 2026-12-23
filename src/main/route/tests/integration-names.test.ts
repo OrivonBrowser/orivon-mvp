@@ -2,7 +2,9 @@
 
 import { Socket } from 'node:net'
 import { describe, expect, it } from 'vitest'
+import { createBroker } from '../../../broker/index.js'
 import type { RouteProvider } from '../../../broker/route/provider.js'
+import { APP, baseDeps, manifestWith, okUdpSocket } from '../../../broker/tests/index.test-helpers.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import { withoutIntegrationNames, withoutNames } from '../integration-names.js'
 import { createFoundNameJudge } from '../found-domain-fence.js'
@@ -52,6 +54,36 @@ describe('a route that carries names', () => {
     expect(route?.dialBudgetMs).toBe(90_000)
     expect(route?.resolve).toBeUndefined()
     expect(route?.udp).toBeUndefined()
+  })
+
+  it('is one route for as long as the route under it stands, so what was opened through it is told from what was not, and another when that one moves', () => {
+    let current: RouteProvider | undefined = provider([])
+    const first = current
+    const routeFor = withoutNames(withoutIntegrationNames(() => current === undefined ? undefined : { provider: current }, pathOf), () => false)
+    const opened = routeFor('app')
+    expect(routeFor('app')).toBe(opened)
+    expect(routeFor('other'), 'each caller is judged by its own names').not.toBe(opened)
+    current = undefined
+    expect(routeFor('app')).toBeUndefined()
+    current = first
+    expect(routeFor('app')).toBe(opened)
+    current = provider([])
+    expect(routeFor('app')?.provider).not.toBe(opened?.provider)
+  })
+
+  it('carries every datagram of an app\'s socket by one channel, and leaves its connections open while the route stands', async () => {
+    let channels = 0
+    const base = provider([], { udp: async () => { channels += 1; return { send: async () => {}, onDatagram: () => {}, onClose: () => {}, close: async () => {} } } })
+    const broker = createBroker(baseDeps({ bind: async () => okUdpSocket({ localAddress: '127.0.0.1' }), routeFor: withoutNames(withoutIntegrationNames(() => ({ provider: base }), pathOf), () => false) }))
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['peer.example:443'] }, udp: { bind: { local: ['40000-40010'] }, send: ['peer.example:53'] } } }))
+    for (const [kind, patterns] of [['tcp.connect', ['peer.example:443']], ['udp.bind.local', ['40000-40010']], ['udp.send', ['peer.example:53']]] as const) await broker.grant(APP, kind, patterns)
+    const socket = await broker.net.connect(APP, { host: 'peer.example', port: 443 })
+    const datagrams = await broker.net.udpBind(APP, { port: 40005 })
+    for (let sent = 0; sent < 3; sent += 1) expect(await datagrams.send({ data: new Uint8Array(1), address: 'peer.example', port: 53, family: 'IPv4' })).toEqual({ sent: true })
+    expect(channels).toBe(1)
+    await broker.dropRerouted()
+    expect(broker.app.socketUsageSync(APP).open).toBe(2)
+    await Promise.all([socket.close(), datagrams.close()])
   })
 
   it('is no route where the app has none, and reads the route anew on every call', () => {
