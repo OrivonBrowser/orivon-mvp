@@ -6,7 +6,7 @@
 // (`wrongAddress`, `otherPath`, `extraField`), unable to read (`noFacts`), or makes `read` answer four danger chips (`chips`); `window.cryptoDefaults` (written by `site.mjs`) is how it starts.
 //
 // Asked with an `about` (as the one provider of the crypto codes asks), it answers each call of ETH_0_1 by its kind: the address and the chain themselves, the request to sign with its words and the
-// keys to ask, a series as several requests read together (`readMany`), and what became of one as a record. Its `finish` refuses with `bad-signature` a signature of a transaction or a personal
+// keys to ask, a series as several requests read together (`readMany`), each with the node's estimate where the site gave no gas and with its conditions, which `read` puts in words, and what became of one as a record. Its `finish` refuses with `bad-signature` a signature of a transaction or a personal
 // message that no key it was handed made. Asked without one, it answers as the wallet asks today.
 // `window.fixturePage` (handed in by a spec) answers the pages of `window.ethereum` as the browser's own Crypto of the code does.
 const COIN = 'ETH_0_1'
@@ -72,6 +72,12 @@ async function chainOf (context) {
   return Number.isSafeInteger(chain) && chain > 0 ? BigInt(chain) : refuse('unavailable')
 }
 
+/** The node's estimate of the gas of `call`, as it is. */
+async function estimateOf (context, call) {
+  const estimate = await readChain(context, 'estimateGas', [call])
+  return Number.isSafeInteger(estimate) && estimate > 0 && estimate <= MAX_GAS ? estimate : refuse('unavailable')
+}
+
 async function typedDataPayload (context, text) {
   if (typeof text !== 'string' || text.length > MAX_MESSAGE) return refuse('bad-arguments')
   let data
@@ -111,10 +117,7 @@ async function transactionOf (context, argument, from) {
     const count = await readChain(context, 'getTransactionCount', [from.address, 'latest'])
     return Number.isSafeInteger(count) && count >= 0 ? count : refuse('unavailable')
   })()
-  const gas = gasGiven ?? await (async () => {
-    const estimate = await readChain(context, 'estimateGas', [{ from: from.address, ...(to === undefined ? {} : { to: checksum(to) }), ...(value === 0n ? {} : { value: `0x${value.toString(16)}` }), ...(data.length === 0 ? {} : { data }) }])
-    return Number.isSafeInteger(estimate) && estimate > 0 && estimate <= MAX_GAS ? estimate : refuse('unavailable')
-  })()
+  const gas = gasGiven ?? await estimateOf(context, { from: from.address, ...(to === undefined ? {} : { to: checksum(to) }), ...(value === 0n ? {} : { value: `0x${value.toString(16)}` }), ...(data.length === 0 ? {} : { data }) })
   if (gas === 0) return refuse('bad-arguments')
   const common = { chainId, nonce, gas, to: to === undefined ? null : hex(to), value, data: hex(data) }
   if (gasPrice !== undefined) return { ...common, kind: 'legacy', gasPrice }
@@ -243,21 +246,38 @@ function finishOperation (call, carry, signature) {
 const answer = (value) => ({ ok: true, kind: 'answer', value: JSON.stringify(value) })
 const RECORD_CALLS = { seriesStatus: ['status', null], seriesCancel: ['cancel', false] }
 const SERIES_FIELDS = ['chainId', 'title', 'steps']
-const STEP_FIELDS = ['to', 'data', 'value', 'gas', 'label']
+const STEP_FIELDS = ['to', 'data', 'value', 'gas', 'label', 'checks']
+const CHECK_FIELDS = ['to', 'data', 'result']
+const MAX_CHECKS = 4
 
-/** One confirmation for several transactions of a series: each as the call `signTransaction` with no nonce, which the browser fills in. */
-async function seriesOf (context, ask) {
+/** One condition of a step as the browser keeps it: the call, and the bytes it must still answer. */
+function conditionOf (check) {
+  if (!isRecord(check) || Object.keys(check).some((key) => !CHECK_FIELDS.includes(key)) || parseAddress(check.to) === null) return refuse('bad-arguments')
+  if (!(check.data instanceof Uint8Array) || check.data.length < 4 || !(check.result instanceof Uint8Array)) return refuse('bad-arguments')
+  return { to: checksum(parseAddress(check.to)), data: { $bytes: hex(check.data) }, result: { $bytes: hex(check.result) } }
+}
+
+/** The words of each condition the browser hands back with a step. */
+const conditionsOf = (checks) => typeof checks === 'string' ? decodePlain(checks).conditions.map((check) => `Sent only if ${check.to} still answers 0x${hex(check.result)}`) : []
+
+/** One confirmation for several transactions of a series: each as the call `signTransaction` with no nonce, which the browser fills in, its gas the node's estimate when the site gave none, and its conditions. */
+async function seriesOf (context, ask, from) {
   if (!isRecord(ask) || Object.keys(ask).some((key) => !SERIES_FIELDS.includes(key)) || !Array.isArray(ask.steps) || ask.steps.length === 0 || ask.steps.length > 8) return refused('bad-arguments')
   if (ask.title !== undefined && typeof ask.title !== 'string') return refused('bad-arguments')
   if (BigInt(ask.chainId) !== await chainOf(context)) return refused('bad-arguments')
   const many = []
+  const checks = []
   for (const [at, step] of ask.steps.entries()) {
-    if (!isRecord(step) || Object.keys(step).some((key) => !STEP_FIELDS.includes(key)) || parseAddress(step.to) === null || whole(step.gas, MAX_GAS) === undefined) return refused('bad-arguments')
+    if (!isRecord(step) || Object.keys(step).some((key) => !STEP_FIELDS.includes(key)) || parseAddress(step.to) === null) return refused('bad-arguments')
+    if (step.checks !== undefined && (!Array.isArray(step.checks) || step.checks.length > MAX_CHECKS)) return refused('bad-arguments')
     const data = step.data === undefined ? undefined : typeof step.data === 'string' ? { $bytes: step.data.slice(2) } : step.data instanceof Uint8Array ? { $bytes: hex(step.data) } : refuse('bad-arguments')
-    const transaction = { to: step.to, gas: step.gas, chainId: ask.chainId, ...(step.value === undefined ? {} : { value: step.value }), ...(data === undefined ? {} : { data }) }
-    many.push(JSON.stringify({ name: 'signTransaction', args: [transaction], ...(step.label === undefined ? {} : { label: step.label }), ...(at === 0 && ask.title !== undefined ? { title: ask.title } : {}) }))
+    const estimated = whole(step.gas, MAX_GAS) === undefined
+    const gas = estimated ? await estimateOf(context, { from: from.address, to: step.to, ...(step.value === undefined ? {} : { value: step.value }), ...(data === undefined ? {} : { data: bytesOfHex(data.$bytes) }) }) : step.gas
+    const transaction = { to: step.to, gas, chainId: ask.chainId, ...(step.value === undefined ? {} : { value: step.value }), ...(data === undefined ? {} : { data }) }
+    many.push(JSON.stringify({ name: 'signTransaction', args: [transaction], ...(step.label === undefined ? {} : { label: step.label }), ...(at === 0 && ask.title !== undefined ? { title: ask.title } : {}), ...(estimated ? { estimated } : {}) }))
+    checks.push(JSON.stringify({ conditions: (step.checks ?? []).map(conditionOf), pointer: null }))
   }
-  return { ok: true, kind: 'many', many, checks: many.map(() => JSON.stringify({ conditions: [], pointer: null })), asks: `send ${String(many.length)} transactions, one after another` }
+  return { ok: true, kind: 'many', many, checks, asks: `send ${String(many.length)} transactions, one after another` }
 }
 
 /** A call that is not a signature, or undefined for one that signs. */
@@ -269,7 +289,7 @@ async function otherOperation (context, call, from) {
     const [id] = call.args
     return typeof id === 'string' && id.length <= 128 ? { ok: true, kind: 'record', record: { do: kind, id } } : answer(none)
   }
-  return call.name === 'sendSeries' ? await seriesOf(context, call.args[0]) : undefined
+  return call.name === 'sendSeries' ? await seriesOf(context, call.args[0], from) : undefined
 }
 
 const ASKS = { signMessage: 'sign a message', signTypedData: 'sign typed data', signTransaction: 'sign a transaction' }
@@ -328,7 +348,8 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     if (state.behaviour.noFacts) return refused('unavailable')
     try {
       const facts = factsOf(payload)
-      return facts === null ? refused('bad-arguments') : { ok: true, facts: { ...facts, chips: state.behaviour.chips ? DANGERS : [] }, ...(about === null ? {} : { risk: 5 }) }
+      const conditions = conditionsOf(about?.checks)
+      return facts === null ? refused('bad-arguments') : { ok: true, facts: { ...facts, chips: state.behaviour.chips ? DANGERS : [] }, ...(about === null ? {} : { risk: 5 }), ...(conditions.length === 0 ? {} : { conditions }) }
     } catch {
       return refused('bad-arguments')
     }
@@ -336,16 +357,17 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
 
   readMany: (_context, coin, requests, _keys, _about, soFar) => {
     if (coin !== COIN || !Array.isArray(requests) || requests.length === 0) return refused('bad-arguments')
-    const before = typeof soFar === 'string' ? JSON.parse(soFar) : { steps: 0, chain: '' }
+    const before = typeof soFar === 'string' ? JSON.parse(soFar) : { steps: 0, chain: '', first: 0 }
     const facts = requests.map((request) => factsOf(request.payload))
     if (facts.some((each) => each === null || each.headline !== 'Send a transaction')) return refused('bad-arguments')
     const steps = before.steps + facts.length
     const chain = before.chain === '' ? facts[0].rows[0].value : before.chain
+    const first = before.steps === 0 ? Number(facts[0].rows[1].value) : before.first
     return {
       ok: true,
-      facts: { headline: `Send ${String(steps)} transactions in a row`, rows: [{ label: 'Chain', value: chain }, { label: 'Steps', value: String(steps) }], chips: [] },
+      facts: { headline: `Send ${String(steps)} transactions in a row`, rows: [{ label: 'Chain', value: chain }, { label: 'Steps', value: String(steps) }, { label: 'Nonces', value: steps === 1 ? String(first) : `${String(first)} to ${String(first + steps - 1)}` }], chips: [] },
       risk: 5,
-      soFar: JSON.stringify({ steps, chain })
+      soFar: JSON.stringify({ steps, chain, first })
     }
   },
 

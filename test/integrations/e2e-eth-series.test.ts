@@ -197,7 +197,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   await allowWithAccount(app)
   const sheet = await waitConfirm(app)
   const read = await readSeries(sheet)
-  // One sheet reads the whole series: the shell's totals, then each step with the site's words apart from the shell's and its condition in the shell's.
+  // One sheet reads the whole series: the totals, then each step with the site's words apart, and its condition in the box that names the Crypto that worded it.
   expect(read.totals.headline).toBe('Send 3 transactions in a row')
   expect(read.totals.rows).toEqual(expect.arrayContaining(['Steps: 3', `Nonces: ${String(first)} to ${String(first + 2)}`]))
   expect(read.title?.words).toBe('List my offer on the exchange')
@@ -206,6 +206,7 @@ it('[app:eth-0-1-series-sends-every-step-after-one-confirmation] shows every ste
   expect(read.steps.map((step) => step.checks.length)).toEqual([0, 1, 0])
   expect(read.steps[1]?.checks[0]).toMatch(/^Sent only if .+ still answers /)
   expect(read.steps.some((step) => step.checksInSiteBox)).toBe(false)
+  expect(read.steps[1]?.checksSaidIn).toBe('Said by Test Ethereum')
   expect(read.steps[1]?.gas).toContain('90,000')
   expect(read.closing).toContain('sent only after the one before is in a block and succeeded')
   expect((await chain.sent()).length).toBe(before)
