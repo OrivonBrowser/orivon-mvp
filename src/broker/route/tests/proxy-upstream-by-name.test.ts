@@ -5,8 +5,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { startSocks5Fixture } from './socks5-fixture.test-helpers.js'
 import { connectThroughProxyByName, UpstreamFailure } from '../proxy-upstream.js'
-import type { ProxyEntry, UpstreamEffect } from '../proxy-upstream.js'
-import { closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4aProxy } from './proxy-upstream-fixtures.test-helpers.js'
+import type { ProxyEntry, ProxySignIn, UpstreamEffect } from '../proxy-upstream.js'
+import { basicProxy, closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4aProxy } from './proxy-upstream-fixtures.test-helpers.js'
 
 afterEach(closeAll)
 
@@ -158,5 +158,23 @@ describe('an abandoned connection', () => {
     setTimeout(() => { abandoned.abort() }, 20)
     const error = await attempt.then(() => undefined, (caught: unknown) => caught)
     expect((error as Error).name).toBe('AbortError')
+  })
+})
+
+describe('a proxy that asks for a sign-in on the way to a name', () => {
+  const signIn = (answer: string | undefined): ProxySignIn => ({ ahead: () => undefined, asked: async () => answer === undefined ? undefined : { value: answer }, taken: () => {}, over: () => {} })
+
+  it('is signed in to, as on the way to an address', async () => {
+    const echo = await startEcho()
+    const proxy = await startConnectProxy({ byName: true, targets: { [`${NAME}:443`]: echo.port }, wants: basicProxy('ann', 'right') })
+    const socket = keep(await connectThroughProxyByName({ scheme: 'http', host: '127.0.0.1', port: proxy.port }, NAME, 443, signal(), { signIn: signIn(`Basic ${Buffer.from('ann:right').toString('base64')}`) }))
+    socket.write('hello')
+    expect(await readBytes(socket, 5)).toBe('hello')
+  })
+
+  it('still says whether only a connection can answer the challenge when nobody signs in', async () => {
+    const proxy = await startConnectProxy({ byName: true, wants: () => ['Negotiate'] })
+    const failed = await failure(connectThroughProxyByName({ scheme: 'http', host: '127.0.0.1', port: proxy.port }, NAME, 443, signal(), { signIn: signIn(undefined) }))
+    expect(failed).toMatchObject({ effect: 'final', word: 'sign-in', connectionBased: true })
   })
 })
