@@ -121,7 +121,7 @@ export interface RouteServiceOptions {
   readonly systemProxyApplies?: () => boolean
   /**
    * Hears of the moment the answer of `systemProxyApplies` changes, and returns the removal. A network node's host leaves by the route that answer decides, and each of its sockets
-   * keeps the route it was opened on, so they end then, as they do when the nodes setting moves.
+   * keeps the route it was opened on, so they end then, as they do when the nodes setting moves. So do the hosts and sockets of each tunnel whose own connections leave directly, when a proxy came.
    */
   readonly onSystemProxyChange?: (listener: () => void) => () => void
   readonly electron: Omit<RouteControllerDeps, 'hub'>
@@ -281,8 +281,19 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
       tunnelSwitching = false
     }
   }
-  // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved.
-  options.onSystemProxyChange?.(nodeRouteMoved)
+  /**
+   * A proxy of the system came: a tunnel whose own host leaves directly was connected before it did, and what it holds would carry on around the proxy, which the broker only refuses to a new connection (T20). Its
+   * sockets and its host end, whatever it carries, and its next connection is the broker's to refuse. One that leaves by another tunnel is not around the proxy, unless that tunnel is, which ends then.
+   */
+  const stopTunnelsAroundProxy = (): void => {
+    if (options.systemProxyApplies?.() !== true) return
+    const around = new Set(up.map((tunnel) => tunnel.principal).filter((principal) => hub.hostKindOf(principal) === undefined))
+    if (around.size === 0) return
+    endHosts((principal) => around.has(principal), 'running')
+    options.integrationBroker?.()?.revokeIntegrations((principal) => around.has(principal)).catch((error: unknown) => { console.error('[route] could not end the sockets of a tunnel around a proxy of the system:', error) })
+  }
+  // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved; a tunnel's own host reads nothing, so it is ended.
+  options.onSystemProxyChange?.(() => { nodeRouteMoved(); stopTunnelsAroundProxy() })
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
   const activeListeners = new Set<() => void>()
   const announceActive = (): void => { for (const listener of [...activeListeners]) listener() }
