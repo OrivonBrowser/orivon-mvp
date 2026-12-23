@@ -6,12 +6,14 @@ import { BITCOIN_ASSET, ETHEREUM_NETWORKS, ethereumAsset, NATIVE_SYMBOL } from '
 import type { EthereumNetwork } from '../../payments/assets.js'
 import { untilAborted } from '../../payments/compose.js'
 import { LATER_LEG_FEE_MARGIN_PERCENT } from '../../payments/fees.js'
-import type { HeldAt, Holding, Reach } from '../../payments/types.js'
+import type { AssetRef, HeldAt, Holding, Reach } from '../../payments/types.js'
 import { pinnedTokensOf } from '../../trust/payment-pins.js'
 import { compatibleAccounts } from '../../wallet/triage.js'
 import { accountName } from '../wallet/address-views.js'
 import type { CryptoMoney } from '../wallet/crypto-money.js'
-import type { SpendingPlaces } from '../wallet/paying-source.js'
+import type { CryptoClient } from '../wallet/crypto-client.js'
+import { spendingPlaces } from '../wallet/paying-source.js'
+import type { PayingSource, SpendingPlaces } from '../wallet/paying-source.js'
 import type { WalletService } from '../wallet/wallet-service.js'
 import type { EthPort } from './executors/ports.js'
 
@@ -80,6 +82,22 @@ export async function spendableAt (money: Pick<CryptoMoney, 'holdings'>, places:
   }
   const [every, paying] = await Promise.all([read(places.every), places.every.length === places.paying.length ? undefined : read(places.paying)])
   return every ?? paying
+}
+
+/** What reading the coin a payment can spend takes: the coin's Crypto, the one that spells its addresses, and where the wallet pays the coin from. */
+export interface SpendableReads {
+  readonly money: (code: string, signal: AbortSignal) => Pick<CryptoMoney, 'holdings' | 'payingKeys'> | undefined
+  readonly speller: (code: string) => Pick<CryptoClient, 'addressFromKey'> | undefined
+  readonly source: (code: string, signal: AbortSignal) => Promise<PayingSource>
+}
+
+/** What a payment can spend of `asset`, wherever the wallet pays the coin from; undefined while no Crypto of it is on or a place it is paid from cannot be named. */
+export async function readSpendable (reads: SpendableReads, { code, asset }: AssetRef, signal: AbortSignal): Promise<Spendable | undefined> {
+  const money = reads.money(code, signal)
+  const speller = reads.speller(code)
+  if (money === undefined || speller === undefined) return undefined
+  const places = await spendingPlaces(await reads.source(code, signal), asset, money, speller)
+  return places === null ? undefined : await spendableAt(money, places, asset, signal)
 }
 
 /**

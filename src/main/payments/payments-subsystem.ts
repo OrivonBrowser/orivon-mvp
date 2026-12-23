@@ -20,7 +20,7 @@ import type { TriageState } from '../../wallet/address-groups.js'
 import type { Subsystem } from '../registry.js'
 import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { paymentsFreshBitcoin } from '../wallet/fresh-address.js'
+import { paymentsFreshAddress } from '../wallet/fresh-address.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { paymentsFeed, providePaymentsFeed } from '../wallet/payments-feed.js'
@@ -47,13 +47,13 @@ import { createPlaceLedger } from './executors/place-ledger.js'
 import type { PlaceLedger } from './executors/place-ledger.js'
 import { createUnresolvedSends } from './executors/unresolved-sends.js'
 import type { SignOperation, SourceFor } from './executors/move-signer.js'
-import { payingSource, spendingPlaces } from '../wallet/paying-source.js'
+import { payingSource } from '../wallet/paying-source.js'
 import { createRouterPorts, payingAddress, signOver } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createTakeLegKey } from './leg-key.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
-import { createHoldings, mainAccountName, mostOf, payingBalancesOf, spendableAt } from './holdings.js'
+import { createHoldings, mainAccountName, mostOf, payingBalancesOf, readSpendable } from './holdings.js'
 import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
@@ -149,7 +149,7 @@ const ETHER_READ_MS = 15_000
 export function refundAddressOf (readers: () => WalletReaders | undefined): NonNullable<RouterPortsDeps['freshBitcoin']> {
   return async (signal) => {
     const held = readers()
-    return held === undefined ? { ok: false, reason: 'the wallet is not started' } : await paymentsFreshBitcoin(held.service)(() => undefined, signal)
+    return held === undefined ? { ok: false, reason: 'the wallet is not started' } : await paymentsFreshAddress(held.service, BITCOIN_ASSET.code, 'Bitcoin')(() => undefined, signal)
   }
 }
 
@@ -239,15 +239,12 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     testNetworks: options.testNetworks,
     ...(options.log === undefined ? {} : { log: options.log }),
     ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
-    bitcoinSpendable: async (origin) => {
-      // The sheet waits for the holdings, the Ethereum routes with them: one budget for the whole read.
-      const signal = AbortSignal.timeout(options.bitcoinReadMs ?? COIN_READ_MS)
-      const money = options.money(BITCOIN_ASSET.code, origin, signal)
-      const speller = options.readers()?.service.speller(BITCOIN_ASSET.code)
-      if (money === undefined || speller === undefined) return undefined
-      const places = await spendingPlaces(await source(BITCOIN_ASSET.code, { origin, background: true }, signal), BITCOIN_ASSET.asset, money, speller)
-      return places === null ? undefined : await spendableAt(money, places, BITCOIN_ASSET.asset, signal)
-    }
+    // The sheet waits for the holdings, the Ethereum routes with them: one budget for the whole read.
+    bitcoinSpendable: async (origin) => await readSpendable({
+      money: (code, signal) => options.money(code, origin, signal),
+      speller: (code) => options.readers()?.service.speller(code),
+      source: async (code, signal) => await source(code, { origin, background: true }, signal)
+    }, BITCOIN_ASSET, AbortSignal.timeout(options.bitcoinReadMs ?? COIN_READ_MS))
   })
   return {
     facilitators: registry.active,

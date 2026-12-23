@@ -12,7 +12,7 @@ import { mainIndexes } from '../../wallet/holdings.js'
 import { createDeriver } from '../../wallet/wallet-addresses.js'
 import { compatibleAccounts } from '../../../wallet/triage.js'
 import { lineOf, AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
-import { paymentsFreshBitcoin } from '../../wallet/fresh-address.js'
+import { paymentsFreshAddress } from '../../wallet/fresh-address.js'
 import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { btcMoneyOver, heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
@@ -24,6 +24,8 @@ import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
 import { MULTICALL3 } from '../../../trust/payment-pins.js'
 import { PINNED_TOKENS } from '../../../../test/support/recorded-coin-pins.js'
+
+const paymentsFreshBitcoin = (service: Parameters<typeof paymentsFreshAddress>[0]): ReturnType<typeof paymentsFreshAddress> => paymentsFreshAddress(service, 'BTC_0_1', 'Bitcoin')
 
 const SITE = 'https://shop.eth'
 const ACCEPT = (): undefined => undefined

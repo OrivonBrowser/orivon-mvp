@@ -74,11 +74,10 @@ function assetOf (code: string, asset: string | undefined, chain: string | undef
 
 const outOfForm = (code: string): string => `an address that is not in the form of ${code}`
 
-/** Whether `to` is the Ethereum zero address, which nobody holds: named in words of its own, whatever a Crypto says of it. */
-const isZeroAddress = (code: string, to: string): boolean => code === ETHEREUM_CODE && parseAddress(to)?.every((byte) => byte === 0) === true
+const isZeroAddress = (to: string): boolean => parseAddress(to)?.every((byte) => byte === 0) === true
 
 /** The coin of the chain a payee is on, which its address is judged for: the asset a page names may be one no Crypto lists, which is no fault of the address. */
-const coinOf = (code: string, chain: string | undefined): AssetRef => code === ETHEREUM_CODE ? ethereumAsset((chain ?? 'mainnet') as EthereumNetwork, NATIVE_SYMBOL) : BITCOIN_ASSET
+const coinOf = ({ code, asset }: AssetRef): AssetRef => ({ code, asset: code === BITCOIN_CODE ? asset : asset.replace(/^[^@]*/, NATIVE_SYMBOL) })
 
 /** Whole satoshis of an invoice's amount, or undefined when it names none or is not whole. */
 function invoiceSats (invoice: Bolt11Invoice): bigint | undefined {
@@ -109,19 +108,19 @@ export async function readOffer (request: PaymentRequest, now: number, judge: Pa
   const accepts: OfferAccept[] = []
   const priced: PaymentAskAccept[] = []
   const unitAsset: AssetRef | undefined = named.asset
-  const verdicts = new Map<number, Awaited<ReturnType<PayeeJudge>>>()
-  await Promise.all(request.accepts.map(async (accept, index) => {
-    // Only an address the loop below gets to is asked about: one of a chain the browser does not pay on is refused for that.
-    if ((accept.code !== ETHEREUM_CODE && accept.code !== BITCOIN_CODE) || typeof assetOf(accept.code, accept.asset, accept.chain) === 'string') return
-    verdicts.set(index, await judge(coinOf(accept.code, accept.chain), accept.to))
-  }))
-  let unjudged: string | undefined
+  const read: { readonly index: number, readonly accept: PaymentRequest['accepts'][number], readonly asset: AssetRef }[] = []
   for (const [index, accept] of request.accepts.entries()) {
     if (accept.code !== ETHEREUM_CODE && accept.code !== BITCOIN_CODE) return refuse(`a code with no address form (${accept.code.slice(0, 32)})`)
     const asset = assetOf(accept.code, accept.asset, accept.chain)
     if (typeof asset === 'string') return refuse(asset)
-    if (isZeroAddress(accept.code, accept.to)) return refuse('the zero address as a payee, where funds could not be taken back')
-    const verdict = verdicts.get(index)
+    // Named in words of its own, whatever a Crypto says of it: nobody holds it.
+    if (accept.code === ETHEREUM_CODE && isZeroAddress(accept.to)) return refuse('the zero address as a payee, where funds could not be taken back')
+    read.push({ index, accept, asset })
+  }
+  const verdicts = await Promise.all(read.map(async ({ asset, accept }) => await judge(coinOf(asset), accept.to)))
+  let unjudged: string | undefined
+  for (const [at, { index, accept, asset }] of read.entries()) {
+    const verdict = verdicts[at]
     if (verdict === 'refused') return refuse(outOfForm(accept.code))
     if (accept.lightning !== undefined && accept.code !== BITCOIN_CODE) return refuse('a Lightning invoice on a code that is not Bitcoin')
     let lightning: string | undefined

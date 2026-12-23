@@ -6,7 +6,7 @@ import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnused
 import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'
 import { mainIndexes } from '../holdings.js'
-import { paymentsFreshBitcoin } from '../fresh-address.js'
+import { paymentsFreshAddress } from '../fresh-address.js'
 import { payingSource, spendingPlaces } from '../paying-source.js'
 import type { SpendingPlaces } from '../paying-source.js'
 import { mostOf, spendableAt } from '../../payments/holdings.js'
@@ -15,6 +15,8 @@ import { btcMoneyOver } from '../../../packages/wallet/btc/money/tests/held-coin
 import type { WalletService } from '../wallet-service.js'
 
 import { BTC_ADDRESS_0, walletFixture } from './wallet-fixture.js'
+
+const paymentsFreshBitcoin = (service: Parameters<typeof paymentsFreshAddress>[0]): ReturnType<typeof paymentsFreshAddress> => paymentsFreshAddress(service, 'BTC_0_1', 'Bitcoin')
 
 const refusedAs = (reason: string): { ok: false, reason: string } => ({ ok: false, reason })
 const ACCEPT = (_candidate?: unknown): undefined => undefined
