@@ -131,16 +131,14 @@ export function createProxiedNetDeps (ask: AskWay, dohEndpoints: readonly string
   const shared = { endpoints: dohEndpoints, fetch, queryTimeoutMs: QUERY_TIMEOUT_MS, ...(options.log === undefined ? {} : { log: options.log }), ...(options.report === undefined ? {} : { report: options.report }) }
   const overProxy = createNodeLookup(shared)
   // For a name the system sends outside any proxy, which is then looked up as a node with no proxy looks it up.
-  const outside = createNodeLookup({ ...shared, system: resolveLookup, certifies: certifiesName })
+  const goesDirect = async (host: string): Promise<boolean> => (await ask(host, HTTPS_PORT).catch(() => undefined))?.kind === 'direct'
+  const outside = createNodeLookup({ ...shared, system: resolveLookup, certifies: async (address, hostname) => await goesDirect(address) ? await certifiesName(address, hostname) : undefined })
   return {
     deps: {
       dial: routedDial(source, options.trace, PROXY_DIALS),
       listen: listenTcp,
       bind: dnsOverHttpsBind(dohEndpoints, fetch, QUERY_TIMEOUT_MS),
-      lookup: async (hostname) => {
-        const way = await ask(hostname, HTTPS_PORT).catch(() => undefined)
-        return way?.kind === 'direct' ? await outside(hostname) : await overProxy(hostname)
-      }
+      lookup: async (hostname) => await goesDirect(hostname) ? await outside(hostname) : await overProxy(hostname)
     },
     reset: route.reset
   }

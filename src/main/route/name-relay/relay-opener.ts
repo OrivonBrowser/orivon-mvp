@@ -17,7 +17,7 @@ import type { LookupAnswer, NameLookup } from './proxied-lookup.js'
 import { RelayRefusal } from './relay-failures.js'
 import type { RelayFailures } from './relay-failures.js'
 import { abandoned, connectDirect, connectThroughProxy, UpstreamFailure } from '../../../broker/route/proxy-upstream.js'
-import type { UpstreamOptions } from '../../../broker/route/proxy-upstream.js'
+import type { ProxyEntry, UpstreamOptions } from '../../../broker/route/proxy-upstream.js'
 
 /** How many connections the relay carries at once, the opening ones included. */
 export const RELAY_MAX_OPEN = 512

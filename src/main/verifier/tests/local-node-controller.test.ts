@@ -670,7 +670,7 @@ describe('a node while the system has a proxy', () => {
     h.nodes.at(-1)?.say({ type: 'ready', peers: 0 })
   }
 
-  it.each([[true, 'there is one'], ['throws' as const, 'it cannot be told']])('starts, told to ask about each connection, when %s: %s', async (proxy) => {
+  it.each([[true, 'there is one'], ['throws' as const, 'it cannot be told']])('starts, told to ask about each connection, when %s: %s', async (proxy, _why) => {
     const h = harness()
     h.proxy = proxy
     await running(h)

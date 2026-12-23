@@ -1,12 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import { setMirrorStatusSource } from '../proxy-mirror/mirror-status.js'
 import { forgetSystemProxy, noteSystemPass, onSystemProxyMoved, systemProxyKnown, systemUsesProxy, systemWayTo } from '../system-ways.js'
 
-const status = (mode: MirrorStatus['mode']): MirrorStatus => ({ source: 'gnome', mode, state: 'system', reason: 'starting' })
+const status = (mode: MirrorStatus['mode']): MirrorStatus => ({ source: 'gnome', mode, state: 'system', reason: 'no-proxy' })
 const DIRECT = ['DIRECT', 'DIRECT']
 const PROXY = ['PROXY proxy.test:3128', 'PROXY proxy.test:3128']
 
+beforeEach(() => { setMirrorStatusSource(() => status('none')) })
 afterEach(() => {
   forgetSystemProxy()
   setMirrorStatusSource(undefined)
@@ -79,6 +80,14 @@ describe('whether the system has a proxy', () => {
   it.each(['script', 'manual', 'unsupported'] as const)('counts as one under a %s setting that sends ordinary addresses direct: another address may go elsewhere', async (mode) => {
     setMirrorStatusSource(() => status(mode))
     expect(await systemUsesProxy(system({}).ask)).toBe(true)
+  })
+
+  it('counts as one while nobody has read the settings yet, whatever ordinary addresses do', async () => {
+    setMirrorStatusSource(undefined)
+    const { ask, asked } = system({})
+    expect(await systemUsesProxy(ask)).toBe(true)
+    expect(asked).toEqual([])
+    expect(systemProxyKnown()).toBe(false)
   })
 
   it('counts as one when it cannot be told, and says nothing of what is known', async () => {

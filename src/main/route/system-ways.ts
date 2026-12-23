@@ -62,8 +62,10 @@ function note (answers: readonly string[], mode: Mode): void {
   for (const listener of [...listeners]) listener()
 }
 
-/** Whether the system may send a connection through a proxy. What cannot be told in time counts as one. */
+/** Whether the system may send a connection through a proxy. What cannot be told in time counts as one, and so do settings nobody has read yet: ordinary addresses going direct says nothing of a script. */
 export async function systemUsesProxy (ask: Ask = systemProxyFor): Promise<boolean> {
+  const { mode, reason } = mirrorStatus()
+  if (mode === 'unknown' && reason === 'starting') return true
   try {
     const answers = await within(Promise.all(BASE_CANARIES.map(async (url) => (await ask(url)).trim())), PROXY_ASK_MS, 'the system did not say whether it has a proxy')
     note(answers, mirrorStatus().mode)
