@@ -20,7 +20,8 @@ export function retryWhenPossible ({ host }: RetryDeps): void {
     noteProxySignIn()
     waitingPages.reloadFailed()
   })
-  onSystemProxyMoved(() => { proxySignIns.proxyMoved() })
+  // The proxy a sheet is up for is the same one when a read only says what its settings are.
+  onSystemProxyMoved((settled) => { if (!settled) proxySignIns.proxyMoved() })
 }
 
 /** A page of the verifier's loads in this tab. If a proxy refused what such a page needs, that is asked for again now, while there is a tab to ask over. */

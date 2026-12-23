@@ -35,7 +35,8 @@ connection that way itself:
   not read yet or that could not be read, count as a proxy whatever that answer is.
 - **A proxy that comes, goes or moves**, as the mirror of the system's settings sees it: a node that runs without one is stopped, and
   its next ask starts it with one; a node that asks about each connection ends every connection it has open, or is opening, and goes
-  on. An edit of the exceptions, and another script or another text of it, count as a move.
+  on. An edit of the exceptions, and another script or another text of it, count as a move; a read of the settings that failed, with
+  ordinary addresses going the way they went, does not.
 - **A proxy given to Chromium on the command line** (`--proxy-server` and its kin) carries the nodes too, unless the whole browser is on
   the tunnel.
 - **A proxy that refuses.** A refused `CONNECT` is a refused connection at once. A port other than 443 that is refused three times in a
@@ -76,9 +77,13 @@ and the nodes alike.
 - Behind a proxy that carries port 443 alone the IPFS node reads from servers on 443 and finds no peer. The Swarm node needs
   peers on other ports, so Swarm pages do not open there.
 - A script is run with the addresses a node dials and with its servers' and peers' host names, as every page load runs it with a site's.
-- For about two seconds after a proxy is turned on, until the mirror sees it, a node that runs without one keeps its connections. For a
-  script that leaves ordinary addresses alone it is until the settings are read again, thirty seconds at most, and the script is
-  fetched. They are also read as each node starts without a proxy.
+- For about two seconds after a proxy is turned on, until the mirror sees it, a node that runs without one keeps its connections. The
+  mirror sees it from Chromium's own answer, which it goes on asking for while a read of the settings is under way, so a read that takes
+  a minute (PowerShell in place of a blocked `reg.exe`) does not delay it. For a script that leaves ordinary addresses alone, and for a
+  script that gives way to other settings, it is until the settings are read again, thirty seconds and that read at most: a script's own
+  answers may differ each time and show nothing. The settings are also read as each node starts without a proxy.
+- Where the settings are read slowly, a proxy that comes ends the connections of a node twice: when Chromium's answer shows it, and when
+  the read says what the settings are, since an exception may have been edited in between.
 - The IPFS node's own resolver may ask `1.1.1.1`, through the proxy and in plain text, for a host a peer's record names, whatever it is.
 
 ## Reversibility

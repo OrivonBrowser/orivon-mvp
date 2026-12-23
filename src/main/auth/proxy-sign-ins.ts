@@ -1,9 +1,10 @@
 // The person's answers to proxies that ask for a sign-in, kept in memory for this run, and the questions that get them. An answer is
 // given for the very proxy it was typed for and nothing else: the same transport, host, port, kind of sign-in and realm. One question is
-// open for a proxy at a time, over a tab that waits for it, and whoever meets the same proxy meanwhile waits for its answer. Pure: the
-// sheet and the tabs come in.
+// open for a proxy at a time, over a tab that waits for it, and whoever meets the same proxy meanwhile waits for its answer, which is
+// given to nobody before the proxy has said what it makes of it (`proxy-trial.ts`). Pure: the sheet, the trial and the tabs come in.
 
 import type { Credentials } from './auth-queue.js'
+import type { ProxyWord } from './proxy-trial.js'
 
 /** A proxy as its own challenge names it. `transport` is how it is reached: an answer given over TLS is never sent to it in the clear, and one given where it could not be told is not kept. */
 export interface ProxyServer {
@@ -19,6 +20,8 @@ export interface ProxyAsk<Tab> {
   readonly server: ProxyServer
   /** `page`: a request of `tab`'s own page. `own`: a request of Orivon's. `node`: a connection of a local node. */
   readonly from: 'page' | 'own' | 'node'
+  /** An address that is reached through the proxy, for the trial of an answer. */
+  readonly url?: string
   /** The tab a `page` request is made for. */
   readonly tab?: Tab
   /** The person opened the page or loaded it again themselves, so a proxy they turned away asks again. */
@@ -29,8 +32,8 @@ export interface ProxyAsk<Tab> {
   readonly knownOnly?: boolean
 }
 
-/** `stands`: the answer given is good, and the proxy refuses that one connection. */
-export type ProxyAnswer = Credentials & { readonly revision: number } | { readonly none: 'unanswered' | 'stands' }
+/** `taken`: the proxy let a request through with it. `stands`: the answer given is good, and the proxy refuses that one connection. */
+export type ProxyAnswer = Credentials & { readonly revision: number, readonly taken?: true } | { readonly none: 'unanswered' | 'stands' }
 
 export interface ProxySignInDeps<Tab> {
   /** A tab that waits for something Orivon asks the network for, or one of `others` still open, the one in front first and `besides` left out; undefined when there is none. */
@@ -44,6 +47,8 @@ export interface ProxySignInDeps<Tab> {
    * it had. Returns what takes the sheet away.
    */
   readonly raise: (tab: Tab, server: ProxyServer, first: boolean, username: string, done: (answer: Credentials | null | undefined) => void) => () => void
+  /** One request with the answer, for `url` through that proxy, given up on when `moved` fires: what the proxy says of it. Undefined where none can be made; never rejects. */
+  readonly attempt?: (server: ProxyServer, answer: Credentials, url: string, moved: AbortSignal) => Promise<ProxyWord> | undefined
   /** Whether a proxy asks Orivon's own requests for a sign-in nobody gave (`asks`) may have changed. */
   readonly changed: () => void
   /** The person answered: what failed for want of it is worth trying again. */
@@ -57,6 +62,7 @@ export interface ProxySignInDeps<Tab> {
 interface Held extends Credentials {
   readonly server: ProxyServer
   readonly revision: number
+  readonly taken: boolean
   /** Chromium was handed it. It asks again when a proxy refuses it, so a node's refusal then says nothing of the password. */
   used: boolean
 }
@@ -66,8 +72,11 @@ interface Waiter<Tab> { readonly node: boolean, readonly tab: Tab | undefined, r
 
 interface Question<Tab> {
   readonly server: ProxyServer
-  readonly first: boolean
-  readonly username: string
+  first: boolean
+  username: string
+  url: string | undefined
+  /** The person answered, and the proxy has not said yet what it makes of it: no sheet is up. */
+  tried: boolean
   tab: Tab
   /** How many tabs it has been over: a sheet no tab can show is given up on. */
   moves: number
@@ -77,6 +86,8 @@ interface Question<Tab> {
 
 const UNANSWERED: ProxyAnswer = { none: 'unanswered' }
 const MAX_MOVES = 5
+/** How many proxies that went unanswered are remembered: whether any did is all that is asked. */
+const MAX_UNANSWERED = 20
 /** The proxy itself, whatever it asks for: what the person turns away. */
 const addressOf = ({ host, port }: ProxyServer): string => JSON.stringify([host.toLowerCase(), port])
 const keyOf = ({ transport, host, port, kind, realm }: ProxyServer): string => JSON.stringify([transport, host.toLowerCase(), port, kind.toLowerCase(), realm])
@@ -86,7 +97,7 @@ export class ProxySignIns<Tab> {
   private readonly questions = new Map<string, Question<Tab>>()
   /** The addresses of proxies the person turned away since they last opened a page. */
   private readonly turnedAway = new Set<string>()
-  /** Proxies a request of Orivon's own, or a node's connection, met and has no answer for. */
+  /** The addresses of proxies a request of Orivon's own, or a node's connection, met and has no answer for: by address, since a proxy may name another realm in each challenge. */
   private readonly unanswered = new Set<string>()
   private revision = 0
 
@@ -102,12 +113,12 @@ export class ProxySignIns<Tab> {
     const node = ask.from === 'node'
     const held = this.held.get(key)
     if (held !== undefined && ask.tried !== held.revision) return this.handOver(held, node)
-    if (held?.used === true && node) return { none: 'stands' }
+    if (held !== undefined && (held.used || held.taken) && node) return { none: 'stands' }
     // Refused, so it is never sent again, by anybody: a password tried over and over locks an account.
     if (this.held.delete(key)) this.deps.renewed()
     if (ask.knownOnly === true) return UNANSWERED
-    if (ask.from !== 'page') this.note(key)
     const address = addressOf(ask.server)
+    if (ask.from !== 'page') this.note(address)
     if (ask.opened === true) this.turnedAway.delete(address)
     const open = this.questions.get(key)
     if (open === undefined) {
@@ -115,10 +126,13 @@ export class ProxySignIns<Tab> {
       const refused = this.turnedAway.has(address) || (node && [...this.questions.values()].some(({ server }) => addressOf(server) === address))
       const tab = refused ? undefined : ask.tab ?? this.deps.waitingTab()
       if (tab === undefined) return UNANSWERED
-      const question: Question<Tab> = { server: ask.server, first: ask.tried === undefined, username: held?.username ?? '', tab, moves: 0, withdraw: () => {}, waiting: [] }
+      const question: Question<Tab> = { server: ask.server, first: ask.tried === undefined, username: held?.username ?? '', url: ask.url, tried: false, tab, moves: 0, withdraw: () => {}, waiting: [] }
       this.questions.set(key, question)
       this.raise(key, question, tab)
-    } else if (ask.tab !== undefined) this.follow(key, open, ask.tab)
+    } else {
+      open.url ??= ask.url
+      if (ask.tab !== undefined) this.follow(key, open, ask.tab)
+    }
     // A sheet no tab could show has ended its question by now.
     const question = this.questions.get(key)
     return question === undefined ? UNANSWERED : await new Promise<ProxyAnswer>((resolve) => { question.waiting.push({ node, tab: ask.tab, resolve }) })
@@ -133,8 +147,9 @@ export class ProxySignIns<Tab> {
     const tab = this.questions.size === 0 ? undefined : this.deps.waitingTab()
     if (tab !== undefined) for (const [key, question] of [...this.questions]) this.follow(key, question, tab)
     // One with its question up is asking still.
-    const over = [...this.unanswered].filter((key) => !this.questions.has(key))
-    for (const key of over) this.unanswered.delete(key)
+    const asking = new Set([...this.questions.values()].map(({ server }) => addressOf(server)))
+    const over = [...this.unanswered].filter((address) => !asking.has(address))
+    for (const address of over) this.unanswered.delete(address)
     if (over.length > 0) this.deps.changed()
     return over.length > 0
   }
@@ -146,7 +161,7 @@ export class ProxySignIns<Tab> {
         question.waiting.splice(question.waiting.indexOf(waiter), 1)
         waiter.resolve(UNANSWERED)
       }
-      if (waits || !this.deps.same(question.tab, tab)) continue
+      if (waits || question.tried || !this.deps.same(question.tab, tab)) continue
       question.withdraw()
       this.answered(key, question, undefined)
     }
@@ -177,19 +192,19 @@ export class ProxySignIns<Tab> {
 
   private handOver (held: Held, node: boolean): ProxyAnswer {
     if (!node) held.used = true
-    return { username: held.username, password: held.password, revision: held.revision }
+    return { username: held.username, password: held.password, revision: held.revision, ...(held.taken ? { taken: true as const } : {}) }
   }
 
-  private note (key: string): void {
-    if (this.unanswered.has(key)) return
-    this.unanswered.add(key)
+  private note (address: string): void {
+    if (this.unanswered.has(address) || this.unanswered.size >= MAX_UNANSWERED) return
+    this.unanswered.add(address)
     this.deps.log("the system's proxy asks for a sign-in")
     this.deps.changed()
   }
 
   /** The question goes to `tab` when the person sees that one and not the tab the sheet is over. */
   private follow (key: string, question: Question<Tab>, tab: Tab): void {
-    if (this.deps.inFront(question.tab) || !this.deps.inFront(tab)) return
+    if (question.tried || this.deps.inFront(question.tab) || !this.deps.inFront(tab)) return
     question.withdraw()
     this.raise(key, question, tab)
   }
@@ -220,14 +235,45 @@ export class ProxySignIns<Tab> {
       this.end(key, question, UNANSWERED)
       return
     }
-    this.revision += 1
-    const held: Held = { server: question.server, username: answer.username, password: answer.password, revision: this.revision, used: false }
-    if (held.server.transport !== 'unknown') this.held.set(key, held)
     this.turnedAway.delete(addressOf(question.server))
     this.deps.log("a sign-in to the system's proxy was given")
+    const moved = new AbortController()
+    question.withdraw = () => { moved.abort() }
+    const word = question.url === undefined ? undefined : this.deps.attempt?.(question.server, answer, question.url, moved.signal)
+    if (word === undefined) {
+      this.give(key, question, answer, false)
+      return
+    }
+    question.tried = true
+    void word.then((said) => { this.judged(key, question, answer, said) }) // orivon:floating-ok -- an attempt never rejects
+  }
+
+  /** The proxy has said what it makes of `answer`, or nothing in the time it had. */
+  private judged (key: string, question: Question<Tab>, answer: Credentials, word: ProxyWord): void {
+    // The system's proxy moved meanwhile, and the question ended with it.
+    if (this.questions.get(key) !== question) return
+    question.tried = false
+    if (word !== 'refused') {
+      this.give(key, question, answer, word === 'taken')
+      return
+    }
+    this.deps.log("the system's proxy refused the sign-in")
+    question.first = false
+    question.username = answer.username
+    question.moves = 0
+    const tab = this.deps.waitingTab(undefined, question.waiting.flatMap((waiter) => waiter.tab ?? []))
+    if (tab === undefined) this.end(key, question, UNANSWERED)
+    else this.raise(key, question, tab)
+  }
+
+  /** Everybody who waits is given `answer`, and it is kept for whoever meets the same proxy next. */
+  private give (key: string, question: Question<Tab>, answer: Credentials, taken: boolean): void {
+    this.revision += 1
+    const held: Held = { server: question.server, username: answer.username, password: answer.password, revision: this.revision, taken, used: false }
+    if (held.server.transport !== 'unknown') this.held.set(key, held)
     this.questions.delete(key)
     for (const { node, resolve } of question.waiting) resolve(this.handOver(held, node))
-    if (this.unanswered.delete(key)) this.deps.changed()
+    if (this.unanswered.delete(addressOf(question.server))) this.deps.changed()
     this.deps.renewed()
     this.deps.given()
   }

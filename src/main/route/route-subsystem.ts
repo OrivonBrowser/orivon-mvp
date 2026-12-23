@@ -262,7 +262,7 @@ export const routeSubsystem: Subsystem = {
     const systemSessions = createSystemSessions({ makeSession: (partition) => session.fromPartition(partition), startProxy, follow: async (made) => { await routes.controller.mirrorSystem(made) } })
     const { proxy: systemProxySession, mirror: systemMirrorSession, check: systemCheckSession } = systemSessions
     // Ordinary hosts only: a name on the integration path is asked of no session.
-    setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url))
+    setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url), systemProxySession)
     // Made now, so that the first question finds its proxy set; and asked once, so that the answer a network node's route reads is not the unknown one for long.
     systemProxySession()
     systemProxyAppliesNow()

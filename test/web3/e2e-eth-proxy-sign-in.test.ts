@@ -185,6 +185,7 @@ describe.skipIf(process.platform !== 'linux')('a computer whose proxy asks for a
     await answer({ ...ANN, password: 'a-typo' })
     expect(await waitFor(async () => { sheet = await waitOverlay(running(), 'auth-sheet'); return await sheet.locator('.problem').count() === 1 }), 'a wrong password asks again').toBe(true)
     expect(await sheet.inputValue('#auth-username')).toBe(ANN.username)
+    expect(proxy.authorizations, 'a typing error is sent once, however many requests wait').toEqual([basicOf({ ...ANN, password: 'a-typo' })])
     await answer(ANN)
     const opened = await waitForTab(chrome, { title: TITLE }, 60_000)
     expect(opened.ok, `the page opened by itself: ${JSON.stringify(opened.info)}`).toBe(true)
@@ -198,6 +199,7 @@ describe.skipIf(process.platform !== 'linux')('a computer whose proxy asks for a
     expect(proxy.seen.length).toBeGreaterThan(asked)
     expect(proxy.seen.some(({ what, signedIn }) => what === `CONNECT ${READER_HOST}:443` && signedIn === 'right'), 'the site\'s files came through the proxy, asked for by name').toBe(true)
     expect(verifierNames(proxy.seen.map(({ what }) => what)), 'no name the verifier serves was put to the proxy').toEqual([])
+    expect(new Set(proxy.authorizations.slice(1)), 'and never again').toEqual(new Set([basicOf(ANN)]))
     expectNothingWritten(ANN, { ...ANN, password: 'a-typo' })
   }, TIMEOUT_MS)
 

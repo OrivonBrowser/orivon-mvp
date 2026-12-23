@@ -1,10 +1,10 @@
 // What a name that cannot be judged yet waits on: a failed read is made again soon, whoever waits is told once something can be
 // told, and Chromium's own answer for ordinary addresses is kept only while it is fresh. Free of Electron, over the calls it is handed.
 
-import { BASE_CANARIES } from './canaries.js'
+import { BASE_CANARIES, UNANSWERED } from './canaries.js'
+import { createListeners } from './listeners.js'
 import { nothingTold } from './mirror-status.js'
 import type { MirrorProbe, MirrorStatus } from './mirror-status.js'
-import type { MirrorPass } from './mirror-types.js'
 import type { SettingsSourceName } from './settings-source.js'
 
 /** How soon a failed read is made again, one wait after another; past the last, at `READ_EVERY_MS` as any read. */
@@ -27,7 +27,7 @@ export function createMirrorWaits (deps: ReadRetryDeps): {
   onTold: (listener: () => void) => () => void
   stop: () => void
 } {
-  const listeners = new Set<() => void>()
+  const findings = createListeners<[]>()
   /** Failed reads in a row, and the read waiting to be made again after the last. */
   let failed = 0
   let again: ReturnType<typeof setTimeout> | undefined
@@ -43,20 +43,8 @@ export function createMirrorWaits (deps: ReadRetryDeps): {
       again.unref()
     },
     forGood: () => failed >= FAILS_FOR_GOOD,
-    tell: () => {
-      if (deps.stopped() || nothingTold(deps.published())) return
-      for (const listener of [...listeners]) {
-        try {
-          listener()
-        } catch (error) {
-          console.error('[route] a listener of the system proxy mirror failed:', error instanceof Error ? error.message : 'unexpected error')
-        }
-      }
-    },
-    onTold: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
+    tell: () => { if (!deps.stopped() && !nothingTold(deps.published())) findings.tell() },
+    onTold: findings.add,
     stop: () => { clearTimeout(again) }
   }
 }
@@ -69,36 +57,16 @@ export function createProbe (ask: (url: string) => Promise<string | undefined>, 
       const asked = generation()
       // An answer is as old as its question: a stall or a sleep between the two must not make it look fresh.
       const at = Date.now()
-      const answers = await Promise.all(BASE_CANARIES.map(async (url) => await ask(url) ?? 'unanswered'))
+      const answers = await Promise.all(BASE_CANARIES.map(async (url) => await ask(url) ?? UNANSWERED))
       const direct = answers.every((answer) => answer === 'DIRECT')
       // A proxy in one answer is a finding; a question that got none tells nothing.
-      const answered = direct || answers.some((answer) => answer !== 'DIRECT' && answer !== 'unanswered')
+      const answered = direct || answers.some((answer) => answer !== 'DIRECT' && answer !== UNANSWERED)
       if (asked === generation()) probe = { direct, answered, at, generation: asked }
       return answers.join('\n')
     },
     now: () => {
       if (probe === undefined || probe.generation !== generation() || Date.now() - probe.at > freshMs || !probe.answered) return 'unsure'
       return probe.direct ? 'direct' : 'not-direct'
-    }
-  }
-}
-
-/** Who follows the mirror instead of reading the settings again. A listener that throws is skipped. */
-export function createPassListeners (): { onPass: (listener: (pass: MirrorPass) => void) => () => void, announce: (pass: MirrorPass) => void } {
-  const listeners = new Set<(pass: MirrorPass) => void>()
-  return {
-    onPass: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    announce: (pass) => {
-      for (const listener of listeners) {
-        try {
-          listener(pass)
-        } catch (error) {
-          console.error('[route] a listener of the system proxy mirror failed:', error instanceof Error ? error.message : 'unexpected error')
-        }
-      }
     }
   }
 }

@@ -27,9 +27,9 @@ export interface SignInAsk {
   readonly tried?: number
 }
 
-/** The person's answer for one proxy, numbered so that a refused one is told from the one that replaced it; or that there is none; or that theirs stands and the proxy refuses that one connection. */
+/** The person's answer for one proxy, numbered so that a refused one is told from the one that replaced it, and `taken` once that proxy has let the browser through with it; or that there is none; or that theirs stands and the proxy refuses that one connection. */
 export type SignInAnswer =
-  | { readonly username: string, readonly password: string, readonly revision: number }
+  | { readonly username: string, readonly password: string, readonly revision: number, readonly taken?: true }
   | { readonly none: 'unanswered' | 'stands' }
 
 /** Names looked up over DNS-over-HTTPS, every connection to its servers opened by the provider it was made over. */

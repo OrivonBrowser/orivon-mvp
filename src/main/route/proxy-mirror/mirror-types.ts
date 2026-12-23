@@ -79,7 +79,7 @@ export interface ProxyMirror {
    */
   signIn: (connectionBased?: boolean) => void
   status: () => MirrorStatus
-  /** Calls `listener` at the end of every pass, including one that changed nothing, with what that pass saw. Returns the call that removes it. A listener that throws is skipped and the mirror goes on. */
+  /** Calls `listener` at the end of every pass, including one that changed nothing, with what that pass saw, and when Chromium's answers move between two or during one, with nothing told of the settings yet. Returns the call that removes it. A listener that throws is skipped and the mirror goes on. */
   onPass: (listener: (pass: MirrorPass) => void) => () => void
   /** Reads once (bounded), then keeps reading. Resolves with nothing read at all when this computer's settings cannot be read yet. */
   start: () => Promise<void>
