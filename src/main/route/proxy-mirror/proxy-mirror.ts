@@ -375,11 +375,12 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     return answers
   }
 
-  /** Tells the listeners what was seen; `unread`: Chromium's answers moved and no read has said since what the settings are. The probe joins the answers with a newline, which no answer holds. */
+  /**
+   * Tells the listeners what was seen. `unread`: Chromium's answers moved and no read begun since has ended, so whatever the settings were found to be, nothing is told of them.
+   * The probe joins the answers with a newline, which no answer holds.
+   */
   function announce (answers: string, unread: boolean): void {
-    const now = published()
-    // Settings that name no proxy, or only a search, say nothing of one that Chromium names now, whatever the sessions are set to.
-    const told = unread && (now.mode === 'none' || now.mode === 'detect') ? { ...status, mode: untold.mode, reason: untold.reason } : now
+    const told = !unread ? published() : applied === SYSTEM ? untold : { ...status, mode: untold.mode, reason: untold.reason }
     passes.tell({ status: told, answers: answers.split('\n'), revision })
   }
 
