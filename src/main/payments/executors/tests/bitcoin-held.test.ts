@@ -70,6 +70,17 @@ describe('a payment begun when the coin of a send that may still arrive is not i
     expect(r.btc.world.signs).toBe(1)
   })
 
+  it('signs nothing from the other coins once the node has said the send spent its own coin, however often it is asked', async () => {
+    const { r, executor, state } = await mayArrive()
+    r.btc.world.coins = [fundedCoin(2), coinOf(r.btc.world, 7, 3_000_000)]
+    r.btc.world.outspends.set(COIN, { spent: true, txid: state.txid, confirmations: 0 })
+    for (const amount of [AMOUNT, 60_000n, 2_000_000n]) {
+      const error = await refusal(r, executor, amount)
+      expect(error).toMatchObject({ message: ARRIVED_REFUSAL, arrived: true })
+    }
+    expect(r.btc.world.signs).toBe(1)
+  })
+
   it('is refused, with words that offer the dismissal, when nothing can be read about the send', async () => {
     const { r, executor } = await mayArrive()
     r.btc.world.coins = [fundedCoin(2)]
@@ -340,7 +351,9 @@ describe('an earlier transaction of this wallet that a node names as the spender
     r.btc.world.outspends.set(COIN, { spent: true, txid: stalled.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     r.clock.now += SPEND_READ_STEP_MS
     expect(await executor.watch?.(state, r.signal)).toEqual(state)
-    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
+    // The spender is held too, and the node says it spent its own coin: it is taken as arrived, and nothing more is signed.
+    expect((await refusal(r, executor))?.message).toBe(ARRIVED_REFUSAL)
+    expect(r.btc.world.signs).toBe(2)
   })
 
   it('does not end the send when the spender is a payment of this wallet that was tried and that no node shows', async () => {
@@ -354,9 +367,9 @@ describe('an earlier transaction of this wallet that a node names as the spender
     r.btc.world.coins = [fundedCoin(2)]
     r.btc.world.outspends.set(COIN, { spent: true, txid: tried.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     r.clock.now += SPEND_READ_STEP_MS
-    // The provider's word that a payment no node has shown was mined is not believed: the send stays held, and a payment from other coins is refused.
+    // The provider's word that a payment no node has shown was mined ends nothing: the send stays held, and a payment from other coins is refused.
     expect(await executor.watch?.(state, r.signal)).toEqual(state)
-    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(ARRIVED_REFUSAL)
     expect(r.btc.world.signs).toBe(2)
   })
 
