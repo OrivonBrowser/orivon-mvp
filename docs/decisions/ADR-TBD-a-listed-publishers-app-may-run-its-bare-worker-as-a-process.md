@@ -1,14 +1,15 @@
-# ADR-TBD: A listed publisher's app may run its Bare worker as a process of the person's computer, behind three gates, until the WebAssembly worker replaces it
+# ADR-TBD: A listed publisher's app may run its Bare worker as a process of the person's computer, behind three gates, beside the WebAssembly worker
 
-- **Status:** accepted (2026-12-22). It amends [ADR-0040](./ADR-0040-native-shaped-node-features-run-as-webassembly.md) as
-  [ADR-0046](./ADR-0046-an-app-s-children-live-until-its-last-page-closes.md) did. Everything it builds stays
-  provisional until the WebAssembly worker replaces it.
+- **Status:** accepted (2026-12-22; 2026-12-23: kept beside the WebAssembly worker for now). It amends
+  [ADR-0040](./ADR-0040-native-shaped-node-features-run-as-webassembly.md) as
+  [ADR-0046](./ADR-0046-an-app-s-children-live-until-its-last-page-closes.md) did. Everything it builds stays provisional.
 - **Date:** 2026-12-21
 - **Type:** security / architecture
 - **Decided by:** owner (who is asked, and that a listed key is not asked; that a loopback page always is; the list's
-  timing; that the whole is temporary; the loopback prompt's wording and this record, approved when the owner asked for the
-  feature to be merged); AI recommendation accepted with it (the mechanism, and four calls: a developer's key is the IPNS key their app is published under, the runtime
-  ships in the installer, Pear's own updater is off, Linux and macOS come first)
+  timing; that the whole is temporary; the loopback prompt's wording and this record; that it is kept beside the WebAssembly
+  worker for now, for listed apps that need its speed or an add-on that one lacks); AI recommendation accepted with it (the
+  mechanism, and four calls: a developer's key is the IPNS key their app is published under, the runtime ships in the installer,
+  Pear's own updater is off, Linux and macOS come first)
 
 ## Decision
 
@@ -28,7 +29,10 @@ with no broker rule applying to it, and Orivon stops it whenever what authorised
 
 The allow-list is one IPNS file the owner publishes, read again every hour, whose last good copy stands for 24 hours.
 **The whole of it is temporary and provisional**: the member `orivon.bare`, the capability, the three limits and the
-list are removed on the day the WebAssembly worker is the default for Pear desktop apps. This version never reaches
+list. It stands beside the WebAssembly worker a site ships for itself ([`ADR-TBD-a-site-brings-its-own-bare-as-a-webassembly-program`](./ADR-TBD-a-site-brings-its-own-bare-as-a-webassembly-program.md)),
+which any site may use with no list and no question and which the shim starts wherever the site ships one. The process is
+for a listed app that needs a real process's speed, or an add-on the WebAssembly program lacks, and it is removed when no
+listed app needs either. This version never reaches
 the person's ordinary use of an app that is not from a listed publisher.
 
 ## Context
@@ -36,9 +40,9 @@ the person's ordinary use of an app that is not from a listed publisher.
 Pear desktop apps are Electron apps whose peer-to-peer backend is a Bare worker, a separate process running
 Holepunch's `bare` runtime and loading native add-ons: of the 530 npm packages Holepunch publishes, 117 declare one, and
 only a real Bare runs all of them on the first day. The owner wants those apps to keep their behaviour when a developer
-ports one to Orivon, and to ship a way for developers to do it soon. A WebAssembly worker, with the add-ons compiled to
-WebAssembly and a `Bare` global over a Web Worker, is the planned way and is not built; the hardest piece, RocksDB as
-threaded WebAssembly, has no existing port that was found.
+ports one to Orivon, and to ship a way for developers to do it soon. A WebAssembly worker that a site ships itself runs in
+the page's own sandbox and needs no vouching, but its JavaScript is interpreted, many times slower than under native Bare,
+and it loads only the add-ons linked into its program.
 
 ADR-0040 says Orivon never starts an operating-system process for an app and offers no grant that means everything the
 computer's user can do, and `security-model.md` requires an ADR before one exists.
@@ -180,7 +184,7 @@ The row a listed publisher's app shows in the site's permissions, granted and sw
 
 | # | Point | This version |
 |---|---|---|
-| 1 | A named app with no WASI route | **Met.** Pear desktop apps load native add-ons, RocksDB among them, that have no WebAssembly build today. The WebAssembly route is planned and unbuilt |
+| 1 | A named app with no WASI route | **Met in part.** A Pear desktop app has a WebAssembly route. One that needs an add-on with no WebAssembly build, or more speed than an interpreter gives, has none |
 | 2 | A separate kind, never merged, never silenced at Level 4, whose prompt says "Run a program on your computer with everything you can do on it." | **Met for a loopback page, and not for a listed key.** The kind is its own (`bare.worker`) and no level silences the loopback prompt. A listed key is granted with no question, on the owner's decision, so the sentence is a row there and not a question |
 | 3 | The binary is a pinned bundle asset | **Met for the runtime, in part for what it runs.** The runtime is pinned and verified before every start, with the limit above. The app's `.bare` add-ons are pinned by the bundle hash for a listed key and unpinned for loopback |
 | 4 | Network reach declared as the app's own `tcp.connect`, `udp.send` and listen grants, offered only to an app that holds the unlimited forms | **Not met.** The process dials outside the broker, so nothing the app declares or is granted bounds it; refusing a start while a tunnel or proxy route applies is the only network gate |
@@ -190,8 +194,8 @@ The row a listed publisher's app shows in the site's permissions, granted and sw
 
 ## Alternatives considered
 
-- **Wait for the WebAssembly worker.** It is the intended end state and is not built, and the owner wants developers to
-  see Pear apps working now. This version is the bridge, with its removal named.
+- **Only the WebAssembly worker.** It is for everyone and needs no list. It leaves out an app whose worker computes a lot or
+  loads an add-on that is not linked into the program, so listed apps keep this one for now.
 - **Ask for every start, listed key or not.** Rejected by the owner: a published app from a developer he lists must
   work on first open, and a question about a program the person has never heard of teaches them to press Allow.
 - **A Developer setting that lets loopback pages through unasked.** Rejected by the owner: every loopback page is asked,
@@ -217,7 +221,8 @@ and `pack.json`, the origin by the key. What cannot be, the process's own behavi
 write it and by the person's switch.
 
 The version is built to be removed: one member, one capability, three limits and one list, each marked provisional, and
-a shim stand-in that keeps the app's own code unchanged between this and the WebAssembly worker.
+a shim stand-in that keeps the app's own code unchanged between this and the WebAssembly worker: it starts the one the
+site ships, and this one where the site ships none.
 
 ## Consequences
 
@@ -242,15 +247,17 @@ a shim stand-in that keeps the app's own code unchanged between this and the Web
 
 ## Removal
 
-The day the WebAssembly worker is the default for Pear desktop apps, this feature is removed in one change: the member,
-the capability kind and its limits, the allow-list, the spawner, the consent question, the pinned runtime and this
-document's amendment of ADR-0040. Apps change nothing: the shim's stand-in starts a Web Worker where it started a
-process. Apps whose add-ons have no WebAssembly build stay unsupported until containment exists for a native tier.
+When no listed app needs a process any more, this feature is removed in one change: the member, the capability kind and its
+limits, the allow-list, the spawner, the consent question, the pinned runtime and this document's amendment of ADR-0040.
+An app that still used it ships its worker as a WebAssembly program first; its own code stays as it is, since the shim's
+stand-in starts either. An app whose add-ons have no WebAssembly build is then unsupported until containment exists for a
+native tier.
 
 ## Reversibility
 
 - **Cost to reverse:** moderate. It is one contracts file, one subsystem and a shim stand-in, and no app contract
   outside Pear desktop apps depends on it.
-- **What would make us revisit:** the WebAssembly worker becoming the default; a listed key's code being used to run
+- **What would make us revisit:** the WebAssembly worker running an app's code fast enough, with the add-ons it needs, for
+  every listed app; a listed key's code being used to run
   something on a person's computer that its publisher did not mean (the key is removed from the list at once); or the
   list's own key being at risk (a build that carries a new list name replaces it).

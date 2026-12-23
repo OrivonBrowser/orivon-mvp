@@ -8,7 +8,7 @@ import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world
 import { call, TIMEOUT_MS } from './control-call.js'
 import { barePathsBridge, bareRunBridge, readBareVersions } from './bare.js'
 import { fetchOpen } from './fetch.js'
-import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLookupBridge, netUdpBindBridge } from './net.js'
+import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { payRequestBridge } from './pay.js'
 import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
@@ -320,7 +320,7 @@ function exposeFallback (): void {
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection, mark: deniedRejection },
     integrations: { installed: deniedRejection, install: deniedRejection },
-    net: { lookup: deniedRejection },
+    net: { lookup: deniedRejection, localAddresses: deniedRejection },
     use: deniedRejection,
     pay: deniedRejection,
     fetch: deniedRejection,
@@ -394,6 +394,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     netListen: netListenBridge,
     netListenSecure: netListenSecureBridge,
     netLookup: netLookupBridge,
+    netLocalAddresses: netLocalAddressesBridge,
     bareVersions: readBareVersions(),
     bareRun: bareRunBridge,
     barePaths: barePathsBridge,

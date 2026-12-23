@@ -46,6 +46,10 @@ import { relayoutOnSizeChange } from './window-size-settle.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { noteWindowSystemEnd } from '../diagnostics/diagnostics-runner.js'
 
+/** About ten subsystems each watch the toolbar's page for `destroyed` once, and its load adds one while it lasts:
+ * past Node's limit of ten, with a ceiling just above so that a listener added again and again still warns. */
+const CHROME_LISTENER_ROOM = 16
+
 /** The new-tab page's own URL: the dev server's nested path, or its address on the shell scheme. */
 export function resolveDashboardUrl (): string {
   return rendererEntryUrl(validatedDevServerUrl(app.isPackaged, process.env['ELECTRON_RENDERER_URL']), '/newtab/', 'newtab')
@@ -78,6 +82,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
       additionalArguments: [`--orivon-shell-url=${chromeUrl}`, ...(pointerIsLocal() ? [NATIVE_TAB_DRAG_ARGUMENT] : [])]
     }
   })
+  chrome.webContents.setMaxListeners(Math.max(chrome.webContents.getMaxListeners(), CHROME_LISTENER_ROOM))
   // Set BEFORE addChildView: a freshly created WebContentsView defaults to
   // an opaque white, painted the instant it is attached -- the SAME white
   // flash tab-view.ts and popover-view.ts fix, for the same reason (this

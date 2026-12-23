@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isCreditMessage, isWriteAbortMessage, isWriteEndMessage, isWriteMessage, parseRendererToBrokerMessage
+  isCreditMessage, isSendMessage, isWriteAbortMessage, isWriteEndMessage, isWriteMessage, parseRendererToBrokerMessage
 } from '../port-messages.js'
 import { LIMITS } from '../../../../contracts/index.js'
 
@@ -96,5 +96,17 @@ describe('parseRendererToBrokerMessage', () => {
     ['no kind at all', { handleId: HANDLE }]
   ])('returns undefined for %s', (_name, value) => {
     expect(parseRendererToBrokerMessage(value)).toBeUndefined()
+  })
+})
+
+describe('isSendMessage -- ttl', () => {
+  const message = { kind: 'send', handleId: HANDLE, data: new Uint8Array(1), address: '127.0.0.1', port: 9 }
+
+  it.each([undefined, 1, 64, 255])('accepts %s', (ttl) => {
+    expect(isSendMessage({ ...message, ttl })).toBe(true)
+  })
+
+  it.each([0, 256, 1.5, '5', null])('rejects %s', (ttl) => {
+    expect(isSendMessage({ ...message, ttl })).toBe(false)
   })
 })

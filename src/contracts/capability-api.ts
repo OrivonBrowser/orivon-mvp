@@ -222,6 +222,12 @@ export interface OrivonNet {
    * no second round trip either way.
    */
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
+  /**
+   * This computer's own IPv4 addresses on its networks (a VPN's and a virtual machine's bridge too, loopback left out), in the system's order: address and family alone; empty with no network.
+   * Only for an origin that holds `udp.bind.network`, which may be reached there; otherwise 'denied', and 'denied' while a tunnel or a proxy applies to it or a tab with a tunnel choice shows it.
+   * No IPv6 address is told in this build: `udpBind` and `listen` bind IPv4 alone. Read at each call; no event says when the networks change.
+   */
+  localAddresses(): Promise<readonly LookupAddress[]>
 }
 
 /**

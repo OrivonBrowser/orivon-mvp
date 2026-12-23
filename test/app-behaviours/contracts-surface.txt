@@ -119,6 +119,7 @@ export interface OrivonNet {
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
   udpBind(opts: { port: number, scope?: BindScope }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
+  localAddresses(): Promise<readonly LookupAddress[]>
 }
 export interface OrivonFs {
   readFile(path: string): Promise<Uint8Array>
@@ -228,6 +229,20 @@ export interface CoinAsset {
   readonly test?: true
   readonly coinType?: number
 }
+== datagram.ts
+import type { OrivonErrorCode } from './errors.js'
+export interface Datagram {
+  data: Uint8Array
+  address: string
+  port: number
+  family: 'IPv4' | 'IPv6'
+  ttl?: number
+}
+export interface SendRefusal {
+  readonly address: string
+  readonly port: number
+  readonly code: OrivonErrorCode
+}
 == devices.ts
 export interface HidDeviceFilter {
   readonly vendorId: number
@@ -274,7 +289,9 @@ export interface OrivonFetchResponse extends Response {
 }
 export type OrivonFetch = (input: string, init?: OrivonFetchInit) => Promise<OrivonFetchResponse>
 == handles.ts
+import type { Datagram, SendRefusal } from './datagram.js'
 import type { OrivonErrorCode } from './errors.js'
+export type { Datagram, SendRefusal }
 export interface Handle {
   readonly id: string
   readonly closed: Promise<void>
@@ -313,17 +330,6 @@ export interface TcpServer extends Handle {
   readonly connections: ReadableStream<TcpSocket>
   readonly localAddress: string
   readonly localPort: number
-}
-export interface Datagram {
-  data: Uint8Array
-  address: string
-  port: number
-  family: 'IPv4' | 'IPv6'
-}
-export interface SendRefusal {
-  readonly address: string
-  readonly port: number
-  readonly code: OrivonErrorCode
 }
 export interface UdpSocket extends Handle {
   readonly readable: ReadableStream<Datagram>
@@ -978,6 +984,7 @@ export interface SendMessage {
   readonly data: Uint8Array
   readonly address: string
   readonly port: number
+  readonly ttl?: number
 }
 export interface SendAckMessage {
   readonly kind: 'send-ack'

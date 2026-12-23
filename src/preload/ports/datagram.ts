@@ -22,6 +22,8 @@ export interface WireDatagram {
   readonly address: string
   readonly port: number
   readonly family: 'IPv4' | 'IPv6'
+  /** Outbound only. Passed on as the app gave it: the broker judges it. */
+  readonly ttl?: number
 }
 
 export interface DatagramPortOptions {
@@ -153,7 +155,9 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
 
   function settleOutstanding (count: number): void {
     outstanding = Math.max(0, outstanding - count)
-    if (outstanding === 0) disarmSilence()
+    // Any answer ends a silence: a steady sender always has something outstanding.
+    disarmSilence()
+    if (outstanding > 0) armSilence()
     drainWaiting()
   }
 
@@ -249,7 +253,8 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
       }
       try {
         port.postMessage({
-          kind: 'send', handleId, data: datagram.data, address: datagram.address, port: datagram.port
+          kind: 'send', handleId, data: datagram.data, address: datagram.address, port: datagram.port,
+          ...(datagram.ttl === undefined ? {} : { ttl: datagram.ttl })
         })
       } catch {
         // Never posted, so no reply will ever settle it: it must hold no

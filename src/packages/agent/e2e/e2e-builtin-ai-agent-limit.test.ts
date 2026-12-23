@@ -105,7 +105,9 @@ it('[app:builtin-ai-agent-has-no-daily-limit-unless-set] the built-in agent star
       await report.waitForSelector('#report-what')
       let metered: Array<Record<string, unknown>> = []
       check('and states the agent\'s use with no limit beside it, as a kind and numbers', await waitFor(async () => {
-        const body = JSON.parse((await report.locator('#report-preview').textContent()) || '{}') as { diagnostics?: { browser?: { metered?: Array<Record<string, unknown>> } } | null }
+        const text = await report.locator('#report-preview').textContent() || ''
+        if (text === '') return false // The report is written a moment after its page shows.
+        const body = JSON.parse(text) as { diagnostics?: { browser?: { metered?: Array<Record<string, unknown>> } } | null }
         metered = body.diagnostics?.browser?.metered ?? []
         return metered.some((entry) => entry['kind'] === 'integration' && entry['budget'] === 'no limit' && entry['used'] === second && entry['refused'] === 1)
       }), JSON.stringify(metered))
