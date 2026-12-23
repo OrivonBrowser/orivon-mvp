@@ -117,6 +117,23 @@ export interface BoundUdpSocket {
   /** Live, not a snapshot: implementations expose it as a getter. */
   readonly droppedInbound: number
   readonly destroy: DestroyResource
+  /** Absent on a socket that cannot take part in multicast, as one of Orivon's own tunnels cannot. */
+  readonly multicast?: BoundMulticast
+}
+
+/**
+ * A bound socket's multicast and broadcast controls. `card` is what the system
+ * takes to name a network card for the family (../policy/discovery.ts's
+ * `cardArgument`). Each call throws the system's error.
+ */
+export interface BoundMulticast {
+  readonly families: ReadonlyArray<'IPv4' | 'IPv6'>
+  readonly join: (family: 'IPv4' | 'IPv6', group: string, card: string, source?: string) => void
+  readonly leave: (family: 'IPv4' | 'IPv6', group: string, card: string, source?: string) => void
+  readonly setInterface: (family: 'IPv4' | 'IPv6', card: string) => void
+  readonly setLoopback: (on: boolean) => void
+  /** Lets the socket send to a broadcast address, which the system refuses until asked. */
+  readonly allowBroadcast: () => void
 }
 
 /**
@@ -128,13 +145,15 @@ export interface BoundUdpSocket {
  *
  * `scope` is the interface: `'local'` binds loopback only, `'network'` every
  * interface (ADR-0034). `family` is `IpFamily`, `'ipv4'` when omitted.
- * `localAddress` reports what was actually bound.
+ * `localAddress` reports what was actually bound. `reuseAddress` shares the
+ * port with sockets that allow it, and only the broker's own check decides
+ * which port may be shared.
  *
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
  */
 /** `ownsIpv4` answers whether the binding origin already holds a port on IPv4; an `'ipv6'` bind takes a port anyone else holds there as taken. */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => boolean) => Promise<BoundUdpSocket>
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => boolean, reuseAddress?: boolean) => Promise<BoundUdpSocket>
 
 // `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
 export type { Listen, ListenedServer } from './listen-contracts.js'
@@ -300,7 +319,7 @@ export interface Broker {
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */
-    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<FailableUdpSocket>
+    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: boolean }): Promise<FailableUdpSocket>
     /**
      * Opens a TCP listening socket on `port`, with `udpBind`'s `scope` rule
      * over `tcp.listen.local` and `tcp.listen.network` (ADR-0034). `port: 0`

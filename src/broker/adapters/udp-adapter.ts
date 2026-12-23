@@ -12,6 +12,7 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import type { BindScope, Datagram, IpFamily, OrivonErrorCode } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { BoundUdpSocket, SendOutcome } from '../broker-contracts.js'
+import { multicastOf } from './udp-multicast.js'
 import type { PortRange } from '../policy/bind.js'
 import { errnoOf, fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
@@ -139,6 +140,10 @@ export function readableOf (sockets: DgramSocket | readonly DgramSocket[], dropp
  * `'local'` is loopback, only `'network'` every interface; `family` omitted is
  * IPv4. An IPv6 socket is IPv6-only, so under `'both'` an IPv4 peer arrives on
  * the IPv4 socket and is checked by the IPv4 rules.
+ *
+ * `reuseAddress` shares the port with sockets that allow it: `SO_REUSEADDR` on
+ * Linux and Windows, `SO_REUSEPORT` on macOS. Windows also lets it share with
+ * one that did not ask. The broker decides which ports may ask.
  */
 export async function bindUdp (
   ranges: readonly PortRange[],
@@ -146,10 +151,11 @@ export async function bindUdp (
   scope: BindScope,
   family: IpFamily = 'ipv4',
   ownsIpv4?: (port: number) => boolean,
+  reuseAddress: boolean = false,
   windowBytes: number = LIMITS.inboundDatagramWindowBytes
 ): Promise<BoundUdpSocket> {
   const { sockets, address, port } = await bindFamilies<DgramSocket>({
-    ranges, family, scope, signal, ownsIpv4, open: async (at, chosen) => await openOne(at, chosen, signal), close: closeSocket
+    ranges, family, scope, signal, ownsIpv4, open: async (at, chosen) => await openOne(at, chosen, signal, reuseAddress), close: closeSocket
   })
   for (const socket of sockets) askReceiveBuffer(socket)
 
@@ -164,6 +170,7 @@ export async function bindUdp (
     readable,
     localAddress: address,
     localPort: port,
+    multicast: multicastOf(sockets),
     get droppedInbound () { return dropped.count },
     // The socket of the destination's family; with none, the one there is, whose own refusal says why.
     send: async (datagram) => {
@@ -180,8 +187,8 @@ export async function bindUdp (
 }
 
 /** One socket bound to `address`:`port`, or nothing held. */
-async function openOne (address: string, port: number, signal: AbortSignal): Promise<DgramSocket> {
-  const socket = createSocket(address.includes(':') ? { type: 'udp6', ipv6Only: true } : { type: 'udp4' })
+async function openOne (address: string, port: number, signal: AbortSignal, reuseAddr: boolean): Promise<DgramSocket> {
+  const socket = createSocket(address.includes(':') ? { type: 'udp6', ipv6Only: true, reuseAddr } : { type: 'udp4', reuseAddr })
   // Guarded via closeSocket, not a raw socket.close(): this callback runs
   // inside an AbortSignal listener, so a synchronous ERR_SOCKET_DGRAM_NOT_RUNNING
   // here (a redundant close racing another) would be an uncaught exception on

@@ -50,6 +50,9 @@ does not cover.
 told.** It drops what a peer on the local network could not use and what would name the hardware
 or a VPN, as far as `os.networkInterfaces` allows; its header says what it cannot tell apart.
 
+**[`discovery.ts`](discovery.ts) decides what `udp.discovery` reaches**: the groups that stay on the local network,
+what is a broadcast address, the ports that may be shared and the network cards that take part.
+
 **[`own-loopback.ts`](own-loopback.ts) is the exclusion a loopback grant never overrides.** The
 loopback listeners Orivon runs (the verifier, held local nodes, route fronts) are kept from pages by
 a webRequest gate that an `orivon.net` socket never passes through, so `connect` and `connectSecure`

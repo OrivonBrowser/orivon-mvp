@@ -161,7 +161,7 @@ export function classifyAddress (addr: string): AddressClass {
 }
 
 /** The strict dotted-quad spelling of a packed IPv4 address: four decimal octets, no leading zeros. */
-function formatIpv4 (value: number): string {
+export function formatIpv4 (value: number): string {
   return `${(value >>> 24) & 0xff}.${(value >>> 16) & 0xff}.${(value >>> 8) & 0xff}.${value & 0xff}`
 }
 
