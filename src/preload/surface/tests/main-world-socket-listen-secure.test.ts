@@ -4,8 +4,7 @@
 // bridge as they are, a connection arrives with its handshake frozen onto it, and a plain listener's does not.
 
 import { describe, expect, it, vi } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, tick, installOrivon } from './main-world-socket.test-helpers.js'
 
 type Page = { net: { listenSecure: (opts: unknown) => Promise<Record<string, unknown>>, listen: (opts: unknown) => Promise<Record<string, unknown>> } }
 

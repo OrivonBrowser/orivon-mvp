@@ -3,8 +3,7 @@
 // peer reset carries. Kept apart from main-world-socket.test.ts, which
 // covers the ordinary lifecycle.
 import { afterEach, describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick, installOrivon } from './main-world-socket.test-helpers.js'
 
 interface PageSocket {
   readable: ReadableStream<Uint8Array>
