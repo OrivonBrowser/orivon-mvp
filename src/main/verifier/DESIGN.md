@@ -22,7 +22,9 @@ reloaded by both; neither count restarts the other while one host stands. Only a
 **A beacon server that sends nothing is not waited out.** The bootstrap a checkpoint must have is asked of the next
 server when the first has sent nothing for 2 s, and last of one that already gave no head. A first server found
 unreachable while another answered is remembered for an hour (`verifier-store.ts`), by the renewal and by the light
-client: it is then not waited for once the others have answered, and the light client asks it after them.
+client: the renewal then asks it last for a bootstrap, and the light client asks it after the others. The renewal still
+waits the short time for what it says about a slot: it may be back, and its contradiction refuses the checkpoint
+([`ADR-0121`](../../../docs/decisions/ADR-0121-a-run-time-checkpoint-needs-two-of-three-servers-to-name-it-and-none-to-say-otherwise.md)).
 
 ## Settings that apply at once
 
