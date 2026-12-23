@@ -120,6 +120,20 @@ async function files (): Promise<object> {
   return { workerRead: answer.read, pageRead: read, output: worker.output.join('') }
 }
 
+/** The page keeps a mode and a time of a file first, as an app's main process does: the store it keeps them in is read before a rename. */
+async function store (): Promise<object> {
+  await fs.writeFile('kept.txt', 'kept')
+  await fs.chmod('kept.txt', 0o600)
+  await fs.utimes('kept.txt', 1, 2)
+  const worker = start(['store'])
+  await worker.next()
+  worker.sidecar.write('{}\n')
+  const answer = await worker.next()
+  worker.sidecar.end()
+  await worker.closed
+  return { ...answer, output: worker.output.join('') }
+}
+
 const udx = new Map<string, Worker>()
 
 async function udxStart (side: 'server' | 'client', own: number, other: number, size: number, address = '127.0.0.1'): Promise<object> {
@@ -240,5 +254,5 @@ function timings (): object {
 const spent = timings()
 
 Object.assign(globalThis, {
-  bareE2e: { talk, idle, kill, round, many, files, udxStart, udxNext, udxLater, udxStop, udxKill, filesLoad, filesDone, pageFiles, measure, felt: () => measuring?.(), spent: () => spent, isolated: () => globalThis.crossOriginIsolated }
+  bareE2e: { talk, idle, kill, round, many, files, store, udxStart, udxNext, udxLater, udxStop, udxKill, filesLoad, filesDone, pageFiles, measure, felt: () => measuring?.(), spent: () => spent, isolated: () => globalThis.crossOriginIsolated }
 })

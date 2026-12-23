@@ -50,7 +50,7 @@ function manifestFor (id: string, isolated: boolean, udp: boolean): Manifest {
 function siteFiles (build: string, wasm: string): Record<string, Uint8Array> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-bare-'))
   try {
-    execFileSync('node', [join(build, 'tests/lay-modules.mjs'), dir, 'bare-fs', 'udx-native', 'b4a'], { stdio: 'pipe' })
+    execFileSync('node', [join(build, 'tests/lay-modules.mjs'), dir, 'bare-fs', 'udx-native', 'rocksdb-native', 'b4a'], { stdio: 'pipe' })
     copyFileSync(fileURLToPath(new URL('./bare-worker/worker.js', import.meta.url)), join(dir, 'worker.js'))
     execFileSync('node', [join(build, 'src/.bundler/node_modules/cmake-bare-bundle/bundle.js'), join(dir, 'worker.js'), join(dir, 'worker.bundle'), join(build, 'bare/addons.json'), 'wasix-wasm32', '0', '0'], { cwd: dir, stdio: 'pipe' })
     const program = readFileSync(wasm)
@@ -208,6 +208,10 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
     expect(result.workerRead).toBe('written by the page')
     expect(result.pageRead).toBe('written by the worker')
   }, 90_000)
+
+  it('renames over a file that is there, and opens, writes and reads a RocksDB, where the page has kept a mode and a time', async () => {
+    expect(await call(view, 'store')).toEqual({ renamed: 'after', there: false, value: 'value', output: '' })
+  }, 180_000)
 
   it('carries 1 MB over a UDX stream between the workers of two tabs, on loopback', async () => {
     const size = 1024 * 1024

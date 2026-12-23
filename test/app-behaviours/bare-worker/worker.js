@@ -42,6 +42,35 @@ const modes = {
     say({ ready: true })
   },
 
+  // A rename over a file that is there, then a database, which renames as it opens: each says what went wrong instead.
+  store () {
+    const fs = require('bare-fs')
+    const RocksDB = require('rocksdb-native')
+    onLines(async () => {
+      try {
+        fs.writeFileSync('over', 'before')
+        fs.writeFileSync('new', 'after')
+        fs.renameSync('new', 'over')
+        const renamed = fs.readFileSync('over', 'utf8')
+        const db = new RocksDB('store')
+        await db.ready()
+        // `close` waits for every batch that was not destroyed.
+        const write = db.write({ autoDestroy: true })
+        write.put('key', 'value')
+        await write.flush()
+        const read = db.read({ autoDestroy: true })
+        const got = read.get('key')
+        read.flush()
+        const value = (await got).toString()
+        await db.close()
+        say({ renamed, there: fs.existsSync('new'), value })
+      } catch (error) {
+        say({ error: error.message, code: error.code })
+      }
+    })
+    say({ ready: true })
+  },
+
   files () {
     const fs = require('bare-fs')
     const total = Number(rest[0])
