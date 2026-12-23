@@ -69,8 +69,8 @@ it('lists a card for each node that runs on this computer, then the Nym tunnel, 
     for (const id of [IPFS_CARD, SWARM_CARD]) expect(read.map((card) => card.id), `no card for the node ${id}`).toContain(id)
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running', 'Needs setup', 'Needs your OK']).toContain(card.status)
     expect(await popup.locator('#cards .card .switch').count()).toBe(read.length)
-    // Each node's card wears its mark, the icon its install vetted (the popup's CSP allows nothing else); a tunnel's card wears none.
-    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn === (mark.id !== 'nym')) && (await marksOf(popup)).length === read.length), JSON.stringify(await marksOf(popup))).toBe(true)
+    // Each card wears its mark, the icon its install vetted (the popup's CSP allows nothing else), a tunnel's as a node's.
+    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === read.length), JSON.stringify(await marksOf(popup))).toBe(true)
     expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(read.map((card) => card.id))
     // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
     expect(await popup.locator('.card-report:visible').count()).toBe(0)
