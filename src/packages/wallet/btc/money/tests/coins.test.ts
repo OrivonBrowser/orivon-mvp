@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_OWN_INDEXES } from '../../../wallet/address-groups.js'
-import { MAX_PROOF_READS } from '../../../wallet/btc/btc-build.js'
-import { COIN_READ_WIDTH, confirmedCoinsOf } from '../bitcoin-own-coins.js'
+import { MAX_OWN_INDEXES } from '../../../../../wallet/address-groups.js'
+import { MAX_PROOF_READS } from '../../../../../wallet/btc/btc-build.js'
+import { READ_WIDTH, spendable, utxosOf } from '../coins.js'
+import type { OwnCoin } from '../coins.js'
+import type { Utxo } from '../node.js'
+
+type Net = (fn: string, args: readonly unknown[]) => Promise<unknown>
+const confirmedCoinsOf = async (addresses: readonly string[], net: Net): Promise<OwnCoin[]> => spendable(await utxosOf({ utxos: async (address) => await net('getUTXOs', [address]) as readonly Utxo[] }, addresses))
 
 const txidOf = (n: number): string => n.toString(16).padStart(64, '0')
 const MAIN = 'bc1qmain'
@@ -68,11 +73,11 @@ describe('the confirmed coins a payment can spend', () => {
     await expect(confirmedCoinsOf([MAIN, CHANGE, ...refunds(2)], down(CHANGE).net)).rejects.toThrow('no node')
   })
 
-  it('are read at most COIN_READ_WIDTH at a time, and no more addresses than the pair and the most refund addresses a wallet keeps', async () => {
+  it('are read at most READ_WIDTH at a time, each address once', async () => {
     const found = node(new Map())
-    await confirmedCoinsOf([MAIN, CHANGE, ...refunds(MAX_OWN_INDEXES + 40)], found.net)
+    await confirmedCoinsOf([MAIN, CHANGE, MAIN, ...refunds(MAX_OWN_INDEXES), CHANGE], found.net)
     expect(found.asked).toHaveLength(MAX_OWN_INDEXES + 2)
-    expect(found.widest()).toBeLessThanOrEqual(COIN_READ_WIDTH)
+    expect(found.widest()).toBeLessThanOrEqual(READ_WIDTH)
     expect(found.widest()).toBeGreaterThan(1)
   })
 })

@@ -7,6 +7,7 @@ import type { Facilitator } from '../../../../payments/facilitator.js'
 import { laterLegRate } from '../../../../payments/fees.js'
 import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
 import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
+import { heldCoins, mostHeld } from '../../../../packages/wallet/btc/money/tests/held-coins.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { FeeNotCovered, LegError } from '../executor.js'
 import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
@@ -33,13 +34,13 @@ const refusalOf = async (promise: Promise<unknown>): Promise<LegError | undefine
 }
 
 async function offered (r: Rig, holdings: readonly Holding[], plan: PaymentAsk): Promise<boolean> {
-  return (await composeRoutes({ ask: plan, holdings, quoters: [r.facilitator], supported: SUPPORTED, now: NOW, payeeHasCode: async () => false })).routes.length > 0
+  return (await composeRoutes({ ask: plan, holdings, quoters: [r.facilitator], supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, most: mostHeld })).routes.length > 0
 }
 
 /** The sats the Bitcoin world holds, as the planner and the executor are each given them. */
 function holdSats (r: Rig, coins: readonly number[]): Holding {
   r.btc.world.coins = coins.map((value, index) => coinOf(r.btc.world, index + 1, value))
-  return { asset: BITCOIN_ASSET, balance: BigInt(coins.reduce((sum, value) => sum + value, 0)), coins: { sats: coins, kind: 'p2wpkh' } }
+  return heldCoins(coins)
 }
 
 const bitcoinAsk: PaymentAsk = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: BITCOIN_ASSET, amount: '0.0005' }] }
@@ -105,7 +106,7 @@ describe('Bitcoin after a swap: the planner reserves the payment at a rate above
     r.btc.world.rate = RATE
     const holding = holdSats(r, own)
     const quoters = [swap as unknown as Facilitator, r.facilitator]
-    const routes = (await composeRoutes({ ask: bitcoinAsk, holdings: [{ asset: ETH, balance: 10n ** 18n }, holding], quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false })).routes
+    const routes = (await composeRoutes({ ask: bitcoinAsk, holdings: [{ asset: ETH, balance: 10n ** 18n }, holding], quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, most: mostHeld })).routes
     return routes.some((route) => route.legs.length === 2)
   }
 

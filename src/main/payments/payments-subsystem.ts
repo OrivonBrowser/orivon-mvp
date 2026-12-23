@@ -7,18 +7,20 @@ import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { BITCOIN_ASSET } from '../../payments/assets.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
+import { untilAborted } from '../../payments/compose.js'
 import { sameAsset } from '../../payments/types.js'
-import type { Holding, SupportedAsset } from '../../payments/types.js'
+import type { Holding, Reach, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import type { Subsystem } from '../registry.js'
 import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { paymentsFreshBitcoin } from '../wallet/fresh-address.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { paymentsFeed, providePaymentsFeed } from '../wallet/payments-feed.js'
@@ -45,13 +47,13 @@ import { createPlaceLedger } from './executors/place-ledger.js'
 import type { PlaceLedger } from './executors/place-ledger.js'
 import { createUnresolvedSends } from './executors/unresolved-sends.js'
 import type { SignOperation, SourceFor } from './executors/move-signer.js'
-import { payingSource } from '../wallet/paying-source.js'
+import { payingSource, spendingPlaces } from '../wallet/paying-source.js'
 import { createRouterPorts, payingAddress, signOver } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createTakeLegKey } from './leg-key.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
-import { createHoldings, mainAccountName, payingBalancesOf } from './holdings.js'
+import { createHoldings, mainAccountName, mostOf, payingBalancesOf, spendableAt } from './holdings.js'
 import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
@@ -78,6 +80,8 @@ export interface PaymentsServices {
   readonly supportedAssets: () => readonly SupportedAsset[]
   /** What the person holds, read as the payments principal on behalf of the site at `origin`. */
   readonly holdings: (origin: string) => Promise<readonly Holding[]>
+  /** The most units one payment can carry from where the person's money lies, as the Crypto of the coin answers for the site at `origin`; undefined, or a failure, when it does not. */
+  readonly most: (origin: string, asked: Reach, signal?: AbortSignal) => Promise<bigint | undefined>
   /** The executor of the legs of a facilitator, or undefined for one that has none. */
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
   /** The ids of the executors a stored leg may name. */
@@ -130,7 +134,7 @@ export interface PaymentsOptions {
   readonly rules?: PaymentRulesStore
   /** Where the lines that tell why a holding was not read go; the console when left out. */
   readonly log?: (message: string) => void
-  /** The budget of one read of the Bitcoin a payment can spend, and of each node call in it, in milliseconds; 15 seconds when left out. */
+  /** The budget of one read of the Bitcoin a payment can spend, and of one question of what a payment of it can carry, in milliseconds; 15 seconds when left out. */
   readonly bitcoinReadMs?: number
 }
 
@@ -152,9 +156,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const routerDeps = (): RouterPortsDeps => {
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
-    const readers = options.readers()
-    const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
-    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses, freshBitcoin: refundAddressOf(options.readers) }
+    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses: async (receive) => await Promise.resolve([receive]), freshBitcoin: refundAddressOf(options.readers) }
   }
   const portsFor = (origin: string): PaymentPorts => createRouterPorts(routerDeps())(origin)
   const nonces = createPlaceLedger(options.monotonic)
@@ -233,22 +235,24 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     ...(options.log === undefined ? {} : { log: options.log }),
     ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
     bitcoinSpendable: async (origin) => {
-      const readers = options.readers()
-      const callInternal = options.callInternal()
-      if (readers === undefined || callInternal === undefined) return undefined
-      // The sheet waits for the holdings, the Ethereum routes with them: one budget for the whole read, and each call is bounded as well. A refund address
-      // that the budget ran out before is read as holding nothing, and the paying address and its change address, which are read first, must be read.
-      const budgetMs = options.bitcoinReadMs ?? COIN_READ_MS
-      return await paymentsSpendableBitcoin(readers.service, (paying) => {
-        const whole = AbortSignal.timeout(budgetMs)
-        return async (fn, args) => await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: paying, signal: AbortSignal.any([AbortSignal.timeout(budgetMs), whole]) })
-      })(origin)
+      // The sheet waits for the holdings, the Ethereum routes with them: one budget for the whole read.
+      const signal = AbortSignal.timeout(options.bitcoinReadMs ?? COIN_READ_MS)
+      const money = options.money(BITCOIN_ASSET.code, origin, signal)
+      const speller = options.readers()?.service.speller(BITCOIN_ASSET.code)
+      if (money === undefined || speller === undefined) return undefined
+      const places = await spendingPlaces(await source(BITCOIN_ASSET.code, { origin, background: true }, signal), BITCOIN_ASSET.asset, money, speller)
+      return places === null ? undefined : await spendableAt(money, places, BITCOIN_ASSET.asset, signal)
     }
   })
   return {
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
+    most: async (origin, asked, signal) => {
+      const limit = AbortSignal.any([AbortSignal.timeout(options.bitcoinReadMs ?? COIN_READ_MS), ...(signal === undefined ? [] : [signal])])
+      const money = options.money(asked.asset.code, origin, limit)
+      return money === undefined ? undefined : await untilAborted(mostOf(money, asked), limit)
+    },
     executorFor: (facilitatorId) => options.privateSession ? undefined : channelExecutorFor(facilitatorId),
     awayOf,
     executorIds: () => new Set([CHANNEL_EXECUTOR_ID]),

@@ -10,7 +10,7 @@ import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { allocateGroup } from '../../../wallet/address-groups.js'
-import { paymentsFreshBitcoin } from '../bitcoin-own-coins.js'
+import { paymentsFreshBitcoin } from '../fresh-address.js'
 import { BTC_ADDRESS_0, codeOf, INTEGRATION, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 

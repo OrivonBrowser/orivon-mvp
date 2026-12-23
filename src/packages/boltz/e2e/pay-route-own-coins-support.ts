@@ -2,7 +2,7 @@
 // and the receive addresses a Boltz refund was paid to. The payment is built by the wallet's own Crypto and signed by the signer's own handler
 // over the fixtures' phrase, as the app does after the person confirms, and the explorer is the chain it reads and sends to.
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { confirmedCoinsOf } from '../../../main/wallet/bitcoin-own-coins.js'
+import { confirmedCoinsOf } from '../../../main/payments/executors/coins-held.js'
 import type { BtcPort, SignPort } from '../../../main/payments/executors/ports.js'
 import type { SignRequest } from '../../../wallet/account.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'

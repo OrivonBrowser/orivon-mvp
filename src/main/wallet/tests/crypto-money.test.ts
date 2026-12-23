@@ -57,7 +57,7 @@ describe('a Bitcoin payment built through the client', () => {
     const built = await bitcoin(world([coin(1_000)])).build(pay(500_000), BTC_FROM, context)
     expect(built).toEqual({ ok: true, value: { ok: false, reason: 'fee-short', words: expect.stringContaining('does not hold enough') as string } })
     const saying = (reason: unknown) => createCryptoMoney({ code: 'BTC_0_1', by: { id: 'x', name: 'X' }, requires: BTC_REQUIRES, call: async () => ({ ok: false, reason }), strike: () => {} })
-    expect(await saying('held').cost([pay(1)], BTC_FROM)).toEqual({ ok: true, value: { ok: false, reason: 'held' } })
+    expect(await saying('held').cost([pay(1)])).toEqual({ ok: true, value: { ok: false, reason: 'held' } })
     for (const odd of ['dead', 7, undefined]) expect(await saying(odd).build(pay(1), BTC_FROM, context)).toEqual({ ok: true, value: { ok: false, reason: 'other' } })
   })
 
@@ -121,7 +121,7 @@ describe('the money of the Ethereum Crypto', () => {
     expect(await eth.recipient('ETH', ETH_PAYEE)).toMatchObject({ ok: true, value: { ok: true, id: expect.stringContaining('caip10:eip155:1:') as string } })
     expect(await eth.recipient('ETH', 'name.eth')).toEqual({ ok: true, value: { ok: false } })
     const move = { kind: 'transfer' as const, asset: 'ETH', to: ETH_PAYEE, amount: '1' }
-    expect(await eth.cost([move], ETH_FROM)).toMatchObject({ ok: true, value: { ok: true } })
+    expect(await eth.cost([move])).toMatchObject({ ok: true, value: { ok: true } })
     expect(await eth.place({ name: 'signTransaction', args: [{ to: ETH_PAYEE }] }, ETH_FROM)).toEqual({ ok: true, value: { key: 'eip155:1', next: 5 } })
     expect(await eth.build(move, ETH_FROM, { place: 5, spent: [], receive: [], key: async () => null })).toMatchObject({ ok: true, value: { ok: true, operation: { name: 'signTransaction' } } })
   })
@@ -144,7 +144,7 @@ describe('an answer that is not one', () => {
     ['holdings of an asset not asked for', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'ETH', units: '1', proven: false }]],
     ['holdings spendable above the balance', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'BTC', units: '1', spendable: '2', proven: false }]],
     ['a negative amount', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'BTC', units: '-1', proven: false }]],
-    ['a cost with no fee', async (money) => await money.cost([pay(1)], BTC_FROM), { ok: true }],
+    ['a cost with no fee', async (money) => await money.cost([pay(1)]), { ok: true }],
     ['a place with no next', async (money) => await money.place({ name: 'x', args: [] }, BTC_FROM), { key: 'a' }],
     ['a built operation that is not one', async (money) => await money.build(pay(1), BTC_FROM, context), { ok: true, operation: 'nonsense' }],
     ['a state it has not', async (money) => await money.look('a', '00', null), { state: 'dead', proven: false }]

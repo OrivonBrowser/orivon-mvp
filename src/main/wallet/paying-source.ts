@@ -3,8 +3,9 @@
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { SiteAddress } from '../../wallet/triage.js'
-import type { KeyAsk } from './crypto-client.js'
-import type { BuildContext, MoneySource } from './crypto-money.js'
+import type { CryptoClient, KeyAsk } from './crypto-client.js'
+import type { BuildContext, CryptoMoney, HeldSource, MoneySource } from './crypto-money.js'
+import { inPool } from './holdings.js'
 import type { WalletService } from './wallet-service.js'
 
 /** The paying source of a coin, whole. `receive` and `key` are what `build` is handed (`BuildContext`). */
@@ -47,4 +48,34 @@ export async function payingSource (service: Pick<WalletService, 'siteAddress' |
       return key?.ok === true ? key.publicKey : null
     }
   }
+}
+
+/** Where the money of a payment may lie. `paying` is the paying address and what the Crypto pays from beside it (a change address), which must all be read; `every` adds the wallet's own receiving addresses. */
+export interface SpendingPlaces {
+  readonly paying: readonly HeldSource[]
+  readonly every: readonly HeldSource[]
+}
+
+/** Addresses spelled at once: the Account and the Crypto answer other callers meanwhile. */
+const SPELL_WIDTH = 4
+
+/**
+ * The places a payment of `asset` signed from `from` may spend from: the ones `build` is handed the keys of. The Crypto says which keys it pays from beside the paying address and spells each address, so
+ * what the planner counts is what a payment is built from. Null when one of the paying places cannot be named; a receiving address that cannot be is left out.
+ */
+export async function spendingPlaces (from: PayingSource, asset: string, money: Pick<CryptoMoney, 'payingKeys'>, speller: Pick<CryptoClient, 'addressFromKey'>): Promise<SpendingPlaces | null> {
+  const format = from.format === undefined ? {} : { format: from.format }
+  const spelled = async ({ scheme, path }: KeyAsk): Promise<HeldSource | null> => {
+    const key = await from.key({ scheme, path })
+    const address = key === null ? null : await speller.addressFromKey(key, { path, ...format }).catch(() => null)
+    return address === null ? null : { path, address, ...format }
+  }
+  const asked = await money.payingKeys(asset, from)
+  if (!asked.ok) return null
+  const beside = await inPool(asked.value.filter((ask) => ask.path !== from.path), SPELL_WIDTH, spelled)
+  if (beside.includes(null)) return null
+  const named = (found: readonly (HeldSource | null)[]): HeldSource[] => found.filter((place): place is HeldSource => place !== null)
+  const paying = [{ path: from.path, address: from.address, ...format }, ...named(beside)]
+  const receiving = named(await inPool(from.receive, SPELL_WIDTH, spelled)).filter((place) => !paying.some((other) => other.address === place.address))
+  return { paying, every: [...paying, ...receiving] }
 }

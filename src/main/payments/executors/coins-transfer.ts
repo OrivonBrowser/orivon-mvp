@@ -4,7 +4,7 @@
 
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
-import { bitcoinCovers, heldCoinsOf } from '../../../payments/network-fee.js'
+import { bitcoinCovers, heldCoinsOf } from './coins-held.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { dataScriptOf, MAX_DATA_BYTES } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'

@@ -44,20 +44,31 @@ export interface SupportedAsset {
   readonly decimals: number
 }
 
-/** The coins a holding of Bitcoin is made of: how many a payment of an amount takes decides what the network charges for it. */
-export interface HeldCoins {
-  /** Satoshis of each coin one payment can be built from. */
-  readonly sats: readonly number[]
-  /** The kind of address they sit at, which decides the size of an input and of the change. */
-  readonly kind: 'p2wpkh' | 'p2tr'
+/** Where a holding lies, as the Crypto of its coin is told it. */
+export interface HeldAt {
+  readonly path: string
+  readonly address: string
+  readonly format?: string
 }
 
 /** What the person holds in one asset. It never reaches a facilitator. */
 export interface Holding {
   readonly asset: AssetRef
   readonly balance: bigint
-  /** For Bitcoin, the coins `balance` is the sum of. Absent, the holding is priced as one coin of the whole balance. */
-  readonly coins?: HeldCoins
+  /** For a coin whose Crypto says what a payment of it can carry, the addresses `balance` lies at. */
+  readonly sources?: readonly HeldAt[]
+}
+
+/** What the planner asks the Crypto of a coin: the most units one payment can carry from `sources`, its network fee paid. It names no payee, which the planner does not know. */
+export interface Reach {
+  readonly asset: AssetRef
+  readonly sources: readonly HeldAt[]
+  /** The least the payment pays the network, in the coin's own measure of it. */
+  readonly rate: number
+  /** The size of the memo the payment carries. */
+  readonly memoBytes?: number
+  /** For a payment made after others, the units the one before it delivers to `sources`: it is then priced at the margin of a later leg (`LATER_LEG_FEE_MARGIN_PERCENT`). */
+  readonly arriving?: bigint
 }
 
 /** One way the payee can be paid, with the amount in that asset's own unit as a decimal string. */

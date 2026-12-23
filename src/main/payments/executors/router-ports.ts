@@ -3,7 +3,7 @@
 // person's nodes; a receipt is read with proof: only a node that says it checked the answer is asked.
 
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { confirmedCoinsOf } from '../../wallet/bitcoin-own-coins.js'
+import { confirmedCoinsOf } from './coins-held.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
