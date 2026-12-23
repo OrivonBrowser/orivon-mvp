@@ -4,7 +4,7 @@
 - **Date:** 2026-12-23
 - **Type:** security / architecture
 - **Decided by:** owner (services live outside core); AI recommendation accepted by default for the split
-- **Builds on:** [ADR-TBD](ADR-TBD-a-third-party-facilitator-quotes-over-the-channel-and-the-browser-signs.md) (the channel
+- **Builds on:** [ADR-TBD](ADR-TBD-a-third-party-facilitator-quotes-and-plans-legs-over-the-integration-channel-and-the-browser-signs-and-sends.md) (the channel
   and its bounds)
 
 ## Decision
