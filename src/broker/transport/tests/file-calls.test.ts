@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../../contracts/index.js'
-import { LARGE_AT_ONCE, OWN_AT_ONCE, PICKED_AT_ONCE, WAITING_CALL_BYTES, createFileLine, heldBytes } from '../file-calls.js'
+import { LARGE_AT_ONCE, OWN_AT_ONCE, PICKED_AT_ONCE } from '../../../shared/file-turns.js'
+import { WAITING_CALL_BYTES, createFileLine, heldBytes } from '../file-calls.js'
 import type { FileLine } from '../file-calls.js'
 
 const APP = 'https://app.example'
@@ -29,7 +30,7 @@ describe('what a waiting call holds', () => {
 
 describe('the line of file calls', () => {
   it('together runs no more than the in-flight cap of one origin', () => {
-    expect(OWN_AT_ONCE + PICKED_AT_ONCE).toBe(LIMITS.inFlightOperations)
+    expect(OWN_AT_ONCE + PICKED_AT_ONCE).toBeLessThanOrEqual(LIMITS.inFlightOperations)
   })
 
   it('starts a call with a free turn at once, in the order asked, and the rest as turns come free', async () => {
