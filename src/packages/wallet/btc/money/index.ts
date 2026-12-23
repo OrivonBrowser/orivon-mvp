@@ -14,6 +14,8 @@ import { btcSend } from './send.js'
 import { BTC_ASSET } from './assets.js'
 
 const MAX_LIST = 256
+/** The keys a call may name, the standard's bound. */
+const MAX_KEYS = 128
 const OUTPOINT = /^[0-9a-f]{64}:\d{1,10}$/
 
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
@@ -21,7 +23,7 @@ const strings = (value: unknown): value is string[] => Array.isArray(value) && v
 
 function keysOf (value: unknown): readonly AnsweredKey[] | undefined {
   if (value === null || value === undefined) return []
-  if (!Array.isArray(value) || value.length > 64) return undefined
+  if (!Array.isArray(value) || value.length > MAX_KEYS) return undefined
   const keys: AnsweredKey[] = []
   for (const each of value as unknown[]) {
     const key = record(each)

@@ -1,6 +1,8 @@
 // The browser's client of the money of an installed Crypto, over the wallet package's own Cryptos on fake networks: every call and answer is held to the shape `CRYPTO_RULES_0_2` declares,
 // hostile answers are struck, silence says nothing of the money, and what is proven is what the router saw.
 import { describe, expect, it } from 'vitest'
+import { hex } from '@scure/base'
+import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
 import { coin, FROM as BTC_FROM, outpoint, PAYEE as BTC_PAYEE, world, money as btcMoneyOver } from '../../../packages/wallet/btc/money/tests/rig.js'
 import { chain, FROM as ETH_FROM, moneyOver, PAYEE as ETH_PAYEE } from '../../../packages/wallet/eth/money/tests/support.js'
 import { checkArgs, checkResult } from '../../../standards/call-shape.js'
@@ -41,6 +43,16 @@ const context = { place: null, spent: [] as string[], receive: RECEIVE, key: acc
 const pay = (amount: number) => ({ kind: 'transfer' as const, asset: 'BTC', to: BTC_PAYEE, amount: String(amount) })
 
 describe('a Bitcoin payment built through the client', () => {
+  it('spends a coin at the receive address of index 90, whose key the browser hands unasked with the ones the Crypto asks for', async () => {
+    const far = coin(500_000, 90)
+    const built = await bitcoin(world([coin(20_000), far])).build(pay(200_000), BTC_FROM, context)
+    expect(built).toMatchObject({ ok: true, value: { ok: true, operation: { name: 'signTransaction' } } })
+    if (!built.ok || !built.value.ok) return
+    const tx = readPsbt(built.value.operation.args[0] as Uint8Array)
+    const spent = Array.from({ length: tx?.inputsLength ?? 0 }, (_, at) => hex.encode(tx?.getInput(at).txid ?? new Uint8Array()))
+    expect(spent).toContain(far.txid)
+  })
+
   it('keeps a refusal in the Crypto\'s words', async () => {
     const built = await bitcoin(world([coin(1_000)])).build(pay(500_000), BTC_FROM, context)
     expect(built).toEqual({ ok: true, value: { ok: false, words: expect.stringContaining('does not hold enough') as string } })

@@ -110,7 +110,7 @@ export interface CryptoClientDeps {
   readonly strike: (reason: string) => void
 }
 
-export const MAX_KEY_ASKS = 64
+export const MAX_KEY_ASKS = 128
 const MAX_SPELLED = 1_024
 const MAX_MANY = 256
 const MAX_SUBJECTS = 4
