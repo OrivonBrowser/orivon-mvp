@@ -24,7 +24,7 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   it: it reads no signature. For a coin with a Crypto the Crypto's `finish` says, before the person's sheet closes, whether the answer is the signature of the request
   against the keys its `prepare` named, which the wallet asked the Account for once, before the person was asked. A Crypto that says it is not ends the call, the sheet
   naming the Crypto as the one that says so, and nobody is struck: the browser cannot tell a lying Account from a wrong Crypto. For a coin a site defines itself the
-  wallet checks the digest signature (`src/wallet/answer-check.ts`), and a wrong one is a strike against the Account. An answer that is not bytes, or is longer than the standard allows, ends the call
+  wallet checks the digest signature (`src/wallet/digest-check.ts`), and a wrong one is a strike against the Account. An answer that is not bytes, or is longer than the standard allows, ends the call
   the same way from the proxy, so the person reads the same words for both, and each leaves a note for a report. This stands in for a conformance badge: an Account is checked by what it does,
   call by call.
 - **What it may reach is fixed at install, for the whole declaration.** Keys held `here` or on a `device`: no uses and no network.

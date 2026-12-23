@@ -43,7 +43,7 @@ site.eth points` with Name, Now and New. People learn to press through warnings.
 The words stay the browser's, so a declaration cannot write a reassuring sentence. What the browser can check by itself (the
 selector, the argument types, the code, the proxy slots, the namespace of the name) bounds the shape of a claim, and an
 independent reading of the verified source bounds its meaning. The person's Web3 Score providers already supply that reading
-for a call's function, and their facts already lower a call's risk under `src/wallet/policy/call-risk.ts`; asking them to
+for a call's function, and their facts already lower a call's risk under `src/packages/wallet/eth/told/call-risk.ts`; asking them to
 confirm a declaration adds no new party to trust. Keeping the risk out of reach, structurally, means a wrong confirmation can
 mislabel a call but can never remove the High label or its two presses that the browser's rule sets.
 
