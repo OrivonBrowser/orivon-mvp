@@ -91,12 +91,16 @@ it('[app:ai-agent-install-ticks-only-what-reads] an AI agent a site offers is ad
 }, TEST_TIMEOUT_MS)
 
 /** The functions the agent's own page is handed for the wallet's Ethereum code and for the page reader, `null` for one it does not hold. */
-const handedTo = async (app: ElectronApplication, principal: string): Promise<{ readonly wallet: string[] | null, readonly web: string[] | null }> =>
-  await seam(app, 'call', principal, 'eval', `(async () => {
+async function handedTo (app: ElectronApplication, principal: string): Promise<{ readonly wallet: string[] | null, readonly web: string[] | null }> {
+  // An agent's host starts when its panel opens or a call needs it: nothing here opens one.
+  const started = await seam<{ ok: boolean }>(app, 'start', principal)
+  expect(started.ok, JSON.stringify(started)).toBe(true)
+  return await seam(app, 'call', principal, 'eval', `(async () => {
     const [wallet, web] = await window.orivonIntegration.use(['ETH_0_1', 'WEB_FETCH_0_1'])
     const names = (handle) => handle === null ? null : Object.keys(handle).filter((name) => typeof handle[name] === 'function').sort()
     return { wallet: names(wallet), web: names(web) }
   })()`)
+}
 
 it('[app:ai-agent-holds-the-wallet-and-the-web-after-the-persons-yes] an AI agent a site offers is offered the wallet beside the page reader, its question says what that means, and it holds both once the person said yes, after a restart too', async () => {
   await runPhase('ai-agent-wallet-and-web', async (check) => {
