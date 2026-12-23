@@ -9,8 +9,8 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { SigHash, Transaction } from '@scure/btc-signer'
 import { concat, hash160, scriptKind } from '../../../../wallet/btc/btc-address.js'
 
-/** The most inputs a spender may have for its signature to be checked: a Taproot signature commits to every input, and each one is a read of the node. */
-export const MAX_PROOF_INPUTS = 24
+/** The most inputs a spender may have for a Taproot signature of it to be checked: that signature commits to every input, and each one is a read of the node. As many as a payment may have. */
+export const MAX_PROOF_INPUTS = 100
 
 interface Previous {
   readonly script: Uint8Array
@@ -77,7 +77,7 @@ function verifyP2tr (tx: Transaction, at: number, previous: readonly Previous[],
  */
 export async function spenderSigns (spender: Uint8Array, spenderTxid: string, spent: Outpoint, parentOf: (txid: string) => Promise<Uint8Array | null>): Promise<boolean> {
   const tx = load(spender)
-  if (tx === null || idOf(tx) !== spenderTxid || tx.inputsLength === 0 || tx.inputsLength > MAX_PROOF_INPUTS) return false
+  if (tx === null || idOf(tx) !== spenderTxid || tx.inputsLength === 0) return false
   const outpoints = Array.from({ length: tx.inputsLength }, (_, at): Outpoint | null => {
     const input = tx.getInput(at)
     return input.txid === undefined || input.index === undefined ? null : { txid: bytesToHex(input.txid), index: input.index }
@@ -103,6 +103,7 @@ export async function spenderSigns (spender: Uint8Array, spenderTxid: string, sp
   switch (scriptKind(mine.script)) {
     case 'p2wpkh': return verifyP2wpkh(tx, at, mine, witness)
     case 'p2tr': {
+      if (tx.inputsLength > MAX_PROOF_INPUTS) return false
       const every: Previous[] = []
       for (const outpoint of outpoints as Outpoint[]) {
         const previous = await previousOf(outpoint)
