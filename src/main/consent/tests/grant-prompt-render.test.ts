@@ -535,7 +535,7 @@ describe('describeInstallConsent', () => {
       '- ⚠ Unlimited network access: load anything from any website, without the browser\'s usual limits\n' +
       '  This app can connect to any website, not just specific ones.\n' +
       '- ⚠ Accept incoming connections on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this app, not only computers it reached out to first.\n' +
+      '  This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if your router lets it in -- can connect to this app, not only computers it reached out to first.\n' +
       'https://app.example'
     )
   })
@@ -575,7 +575,7 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Accepts connections and data from other computers on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this app, not only computers this app contacted first.\n' +
+      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this app, not only computers this app contacted first.\n' +
       'https://app.example'
     )
   })
@@ -614,7 +614,7 @@ describe('describeInstallConsent', () => {
       '- ⚠ Unlimited network access: open direct connections to any computer on the internet\n' +
       '  This app can connect to any computer on the internet, not just specific ones.\n' +
       '- ⚠ Accepts connections and data from other computers on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this app, not only computers this app contacted first.\n' +
+      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this app, not only computers this app contacted first.\n' +
       '- ⚠ Unlimited network access: send data directly to any computer (used for peer-to-peer transfers and calls)\n' +
       '  This app can send data to any computer on the internet, not just specific ones.\n' +
       '- Store files in a private folder for this app on this device\n' +
