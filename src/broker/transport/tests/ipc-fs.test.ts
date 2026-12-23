@@ -130,3 +130,37 @@ describe('fs control operations reject a malformed payload as invalid, without c
     expect(calls).toEqual([])
   })
 })
+
+describe('the listing with kinds, rmdir and utimes', () => {
+  it('asks for kinds only when the payload says so', async () => {
+    const calls: BrokerCall[] = []
+    const broker = stubBroker(calls, { readdir: async () => [], readdirKinds: async () => [] })
+
+    await handleControlRequest(broker, frameFor(APP), envelope('fs.readdir', { path: '.', kinds: true }))
+    await handleControlRequest(broker, frameFor(APP), envelope('fs.readdir', { path: '.', kinds: false }))
+
+    expect(calls.map((call) => call.method)).toEqual(['fs.readdirKinds', 'fs.readdir'])
+  })
+
+  it('passes rmdir its path and utimes only the dates given', async () => {
+    const calls: BrokerCall[] = []
+    const broker = stubBroker(calls, { rmdir: async () => {}, utimes: async () => {} })
+
+    await handleControlRequest(broker, frameFor(APP), envelope('fs.rmdir', { path: 'd' }))
+    await handleControlRequest(broker, frameFor(APP), envelope('fs.utimes', { path: 'f', mtimeMs: 5 }))
+
+    expect(calls).toEqual([
+      { method: 'fs.rmdir', origin: APP, args: 'd' },
+      { method: 'fs.utimes', origin: APP, args: { path: 'f', times: { mtimeMs: 5 } } }
+    ])
+  })
+
+  it('rejects a date that is not a number before the broker is reached', async () => {
+    const calls: BrokerCall[] = []
+
+    const response = await handleControlRequest(stubBroker(calls, {}), frameFor(APP), envelope('fs.utimes', { path: 'f', mtimeMs: 'now' }))
+
+    expect(response).toMatchObject({ ok: false, code: 'invalid' })
+    expect(calls).toEqual([])
+  })
+})

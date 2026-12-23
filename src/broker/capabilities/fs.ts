@@ -24,6 +24,8 @@ import { fail, isOrivonErrorLike } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { CONFINEMENT_ERROR_CODE, confinePath, fileNameOf } from '../policy/paths.js'
 import { createFileHandleWrapper, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
+import { createFsEntries, READS_ROOT } from './fs-entries.js'
+import type { ConfinedForOrigin } from './fs-entries.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { FailableFileHandle, OperationScope } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
@@ -73,13 +75,13 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
    * a slow filesystem can still block other origins' pending calls through
    * this exact function; making `realpath` async is the fix, not this one).
    */
-  function confineForOrigin (key: string, path: string): { resolved: string, grant: Grant } {
+  function confineForOrigin (key: string, path: string, options?: { allowRoot?: boolean }): ConfinedForOrigin {
     const grant = ledger.currentGrant(key, 'fs')
     if (grant === undefined) throw fail('denied', 'fs is not granted to this origin')
     const root = deps.fs.rootFor(key)
-    const confined = confinePath(root, path, deps.fs.realpathSync)
+    const confined = confinePath(root, path, deps.fs.realpathSync, options)
     if (!confined.ok) throw fail(CONFINEMENT_ERROR_CODE, "the path is outside this app's files directory")
-    return { resolved: confined.resolved, grant }
+    return { root, resolved: confined.resolved, grant }
   }
 
   /**
@@ -260,11 +262,11 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
   }
 
   function readdirSync (origin: string, path: string): readonly string[] {
-    return syncIo().readdir(confineForOrigin(canonical(origin), path).resolved)
+    return syncIo().readdir(confineForOrigin(canonical(origin), path, READS_ROOT).resolved)
   }
 
   function statSync (origin: string, path: string): RawFileStat {
-    return syncIo().stat(confineForOrigin(canonical(origin), path).resolved)
+    return syncIo().stat(confineForOrigin(canonical(origin), path, READS_ROOT).resolved)
   }
 
   /** `rm`'s blocking twin: what it removed goes back to the quota, measured just before. */
@@ -338,13 +340,13 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
 
   async function readdir (origin: string, path: string): Promise<readonly string[]> {
     const key = canonical(origin)
-    const { resolved, grant } = confineForOrigin(key, path)
+    const { resolved, grant } = confineForOrigin(key, path, READS_ROOT)
     return await runFsIo(key, grant, async () => await deps.fs.readdir(resolved))
   }
 
   async function stat (origin: string, path: string): Promise<RawFileStat> {
     const key = canonical(origin)
-    const { resolved, grant } = confineForOrigin(key, path)
+    const { resolved, grant } = confineForOrigin(key, path, READS_ROOT)
     return await runFsIo(key, grant, async () => await deps.fs.stat(resolved))
   }
 
@@ -453,5 +455,8 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     return fail('denied', 'no such file handle for this origin', handleId)
   }
 
-  return { readFile, writeFile, confineSync, sync: { writeFile: writeFileSync, mkdir: mkdirSync, readdir: readdirSync, stat: statSync, rm: rmSync, rename: renameSync }, mkdir, readdir, stat, rm, rename, open, handleGone }
+  const entries = createFsEntries({ deps, canonical, confineForOrigin, runFsIo, syncIo })
+  const { readdirKinds, rmdir, utimes } = entries
+  const sync = { writeFile: writeFileSync, mkdir: mkdirSync, readdir: readdirSync, stat: statSync, rm: rmSync, rename: renameSync, ...entries.sync }
+  return { readFile, writeFile, confineSync, sync, mkdir, readdir, readdirKinds, stat, rmdir, utimes, rm, rename, open, handleGone }
 }

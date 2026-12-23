@@ -52,6 +52,9 @@ export function stubBroker (
     /** SYNCHRONOUS, same reasoning as `isRegisteredSync`/`hasGrantsSync` above -- A200's `Broker.app.socketAllowanceSync` has no CONTROL_CHANNEL method (its one caller is electron/serve.ts's loader-side reach path, never ipc.ts), but the stub still needs to satisfy Broker's shape. */
     socketAllowanceSync: (origin: string) => number
     connect: (origin: string, opts: ConnectOptions) => Promise<FailableTcpSocket>
+    readdirKinds: Broker['fs']['readdirKinds']
+    rmdir: Broker['fs']['rmdir']
+    utimes: Broker['fs']['utimes']
     /** A plain `FailableTcpSocket` is given a verified handshake's facts, so a test about the byte relay need not spell them out. */
     connectSecure: (origin: string, opts: SecureConnectOptions) => Promise<FailableTcpSocket | FailableSecureTcpSocket>
     udpBind: (origin: string, opts: { port: number }) => Promise<FailableUdpSocket>
@@ -197,6 +200,9 @@ export function stubBroker (
         mkdir: () => { throw new Error('this stub method was not configured for this test') },
         readdir: () => { throw new Error('this stub method was not configured for this test') },
         stat: () => { throw new Error('this stub method was not configured for this test') },
+        readdirKinds: () => { throw new Error('this stub method was not configured for this test') },
+        rmdir: () => { throw new Error('this stub method was not configured for this test') },
+        utimes: () => { throw new Error('this stub method was not configured for this test') },
         rm: () => { throw new Error('this stub method was not configured for this test') },
         rename: () => { throw new Error('this stub method was not configured for this test') }
       },
@@ -207,6 +213,18 @@ export function stubBroker (
       readdir: async (origin, path) => {
         calls.push({ method: 'fs.readdir', origin, args: path })
         return await (overrides.readdir?.(origin, path) ?? notStubbed())
+      },
+      readdirKinds: async (origin, path) => {
+        calls.push({ method: 'fs.readdirKinds', origin, args: path })
+        return await (overrides.readdirKinds?.(origin, path) ?? notStubbed())
+      },
+      rmdir: async (origin, path) => {
+        calls.push({ method: 'fs.rmdir', origin, args: path })
+        await (overrides.rmdir?.(origin, path) ?? notStubbed())
+      },
+      utimes: async (origin, path, times) => {
+        calls.push({ method: 'fs.utimes', origin, args: { path, times } })
+        await (overrides.utimes?.(origin, path, times) ?? notStubbed())
       },
       stat: async (origin, path) => {
         calls.push({ method: 'fs.stat', origin, args: path })

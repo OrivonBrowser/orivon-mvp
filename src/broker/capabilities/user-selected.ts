@@ -24,12 +24,14 @@ import { CONFINEMENT_ERROR_CODE, confinePath, fileNameOf } from '../policy/paths
 import { pickerBlockReason } from '../policy/picker-blocklist.js'
 import type { PickerGuardRoots } from '../policy/picker-blocklist.js'
 import { createFileHandleWrapper, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
+import { describeEntries, rmdirFailure } from './fs-entries.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { Authorisation, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { PickedPathLedger } from '../grants/picked-path-ledger.js'
 import type { BrokerFsMethods, OpenedFile } from '../fs-contracts.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
+import type { DirectoryEntry } from '../../contracts/index.js'
 
 /**
  * Builds the one predicate both this capability and `PickedPathLedger`'s own
@@ -105,8 +107,8 @@ export function createUserSelectedCapability (
   const pending = new Set<string>()
 
   /** `confineForOrigin`'s own root-parametrised twin -- same `confinePath` call, a picked folder in place of `deps.fs.rootFor(origin)`. */
-  function confineToRoot (root: string, path: string): string {
-    const confined = confinePath(root, path, deps.fs.realpathSync)
+  function confineToRoot (root: string, path: string, options?: { allowRoot?: boolean }): string {
+    const confined = confinePath(root, path, deps.fs.realpathSync, options)
     if (!confined.ok) throw fail(CONFINEMENT_ERROR_CODE, 'the path is outside the picked folder')
     return confined.resolved
   }
@@ -135,9 +137,19 @@ export function createUserSelectedCapability (
    * itself, only paths relative to it).
    */
   function toFailableDirectoryHandle (key: string, entry: HandleEntry, root: string): FailableDirectoryHandle {
-    /** `readdir`/`stat` alone may omit `path` to mean the root itself -- `handles.ts`'s own doc on `DirectoryHandle`. `confinePath` itself would refuse that (`'is-root'`, by design, for an APP-supplied path): the broker's own `root` bypasses it here rather than being asked to accept a value it exists to reject. */
+    /** `readdir`/`stat` alone may omit `path`, or give '.', to mean the root itself -- `handles.ts`'s own doc on `DirectoryHandle`. */
     function resolveOptional (path: string | undefined): string {
-      return path === undefined ? root : confineToRoot(root, path)
+      return path === undefined ? root : confineToRoot(root, path, { allowRoot: true })
+    }
+
+    async function readdir (path: string | undefined, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
+    async function readdir (path?: string): Promise<readonly string[]>
+    async function readdir (path?: string, opts?: { kinds: true }): Promise<readonly DirectoryEntry[] | readonly string[]> {
+      return await runDirIo<readonly DirectoryEntry[] | readonly string[]>(key, entry.id, async () => {
+        const resolved = resolveOptional(path)
+        if (opts?.kinds !== true) return await deps.fs.readdir(resolved)
+        return await describeEntries(await deps.fs.readdirKinds(resolved), { root, path: path ?? '.', realpath: deps.fs.realpathSync }, async (target) => await deps.fs.stat(target))
+      })
     }
 
     return {
@@ -146,7 +158,15 @@ export function createUserSelectedCapability (
       close: async (): Promise<void> => { await handleTable.release(key, entry.id) },
       fail: (code, platformCode) => { handleTable.fail(key, entry.id, code, platformCode) },
       onUnlink: (listener) => { handleTable.onUnlink(key, entry.id, listener) },
-      readdir: async (path) => await runDirIo(key, entry.id, async () => await deps.fs.readdir(resolveOptional(path))),
+      readdir,
+      rmdir: async (path) => await runDirIo(key, entry.id, async () => {
+        const resolved = confineToRoot(root, path)
+        try {
+          await deps.fs.rmdir(resolved)
+        } catch (error) {
+          throw rmdirFailure(error)
+        }
+      }),
       stat: async (path) => await runDirIo(key, entry.id, async () => await deps.fs.stat(resolveOptional(path))),
       mkdir: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.mkdir(confineToRoot(root, path), opts) }),
       rm: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.rm(confineToRoot(root, path), opts) }),

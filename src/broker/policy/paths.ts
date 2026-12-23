@@ -160,13 +160,16 @@ function deny (reason: ConfineDenialReason): ConfineResult {
  *   throw for a path that does not exist yet; that is expected and handled
  *   (a file being created, or a directory tree not yet made). In the broker
  *   this is `fs.realpathSync`.
+ * @param allowRoot The two reads of a directory, listing and `stat`, may name
+ *   the root itself ('.'); every other call leaves this out and is refused.
  * @returns The absolute path to open, or a rejection reason for the log.
  *   Every rejection is reported to the app as CONFINEMENT_ERROR_CODE.
  */
 export function confinePath (
   root: string,
   requested: string,
-  realpath: (p: string) => string
+  realpath: (p: string) => string,
+  { allowRoot = false }: { readonly allowRoot?: boolean } = {}
 ): ConfineResult {
   const flavour = flavourFor(root)
 
@@ -203,7 +206,7 @@ export function confinePath (
   // Check 1. Textual: collapses `..`, and settles the sibling-prefix case.
   const resolved = flavour.resolve(normRoot, requested)
   const rel = flavour.relative(normRoot, resolved)
-  if (rel === '') return deny('is-root')
+  if (rel === '' && !allowRoot) return deny('is-root')
   if (escapes(rel, flavour)) return deny('escapes-root')
 
   // `relative` output is normalised and, having survived `escapes`, contains

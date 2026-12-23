@@ -18,7 +18,7 @@
 // ever reaches the main world; only installOrivon's own compiled body does.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
+import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
 import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -78,7 +78,8 @@ export interface MainWorldWebContextBridge {
  */
 export interface MainWorldDirectoryBridge {
   readonly id: string
-  readdir: (path?: string) => Promise<readonly string[]>
+  readdir: (path?: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  rmdir: (path: string) => Promise<void>
   stat: (path?: string) => Promise<FileStat>
   mkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   rm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -87,6 +88,11 @@ export interface MainWorldDirectoryBridge {
   writeFile: (path: string, data: Uint8Array) => Promise<void>
   open: (path: string, flags: string) => Promise<MainWorldFileBridge>
   close: () => Promise<void>
+}
+
+/** The folder handle a page holds: the bridge's calls, with `readdir` taking `DirectoryHandle`'s own options. */
+export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir'> {
+  readdir: (path?: string, opts?: { kinds?: boolean }) => Promise<readonly string[] | readonly DirectoryEntry[]>
 }
 
 export interface OrivonLimits {
@@ -212,7 +218,9 @@ export interface MainWorldBridge {
   // wrapping needed, exactly like fsReadFile/fsWriteFile above, so these
   // four are plain proxied closures too.
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
-  fsReaddir: (path: string) => Promise<readonly string[]>
+  fsReaddir: (path: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  fsRmdir: (path: string) => Promise<void>
+  fsUtimes: (path: string, atimeMs?: number, mtimeMs?: number) => Promise<void>
   fsStat: (path: string) => Promise<FileStat>
   fsRm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsRename: (from: string, to: string) => Promise<void>
