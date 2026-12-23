@@ -10,7 +10,7 @@ runs the module's behaviour vectors against any implementation of the Crypto. `e
 
 `claimed-selectors.ts` holds the functions no declaration may claim (`isClaimedSelector`: every function a reader here matches or
 the wallet writes, the token, NFT and Permit2 functions, the forwarding and authority functions) and the contracts the browser pins on any
-chain (`isPinnedContract`). The checks of a name system's declaration of its contracts, the code walk and the explaining of a call are the Ethereum Crypto's ([`packages/wallet/eth/told/`](../../packages/wallet/eth/told/README.md)).
+chain (`isPinnedContract`). The checks of a name system's declaration of its contracts, the code walk and the explaining of a call are the Ethereum Crypto's ([`packages/wallet/eth/told/`](../../packages/wallet/eth/told/README.md)). `code-walk.ts` and `code-trace.ts` stay here until the library moves, for the ENS package's test of its declaration.
 
 **What it depends on.** [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts), [`../address-list.ts`](../address-list.ts),
 the payload readers named above, `src/standards/conformance.ts` (for the adapter), `@noble/curves` and `@noble/hashes`, and

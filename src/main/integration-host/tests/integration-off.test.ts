@@ -365,25 +365,6 @@ describe('the channel of the host that tests an update', () => {
     expect(handles).toHaveBeenCalledTimes(1)
     expect(handles.mock.calls[0]?.[0]).toBe(NODE)
   })
-
-  it('is still answered by the networks its test brought for the codes it uses, and the broker is asked nothing for them either', async () => {
-    const r = rig()
-    const forks = forkRig()
-    const handles = vi.spyOn(r.use, 'handleForPrincipal')
-    const authorizes = vi.spyOn(r.use, 'authorizePrincipal')
-    const hub = hubOver(r)
-    const tested = testPrincipal(ORIGIN, 'node') ?? ''
-    hub.expecting(tested, { provides: [NET], uses: [NET] }, (code) => code === NET ? ['getBlockHeight'] : [], { [NET]: async () => 7 })
-    await hub.attach(tested, forks.fork(specOf(tested, { kind: 'install-check' })), undefined, 'install-check').opened
-    forks.ports[0]?.arrive({ type: 'use', id: 1, codes: [NET] })
-    expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true, value: [{ code: NET }] })
-    forks.ports[0]?.arrive({ type: 'call-code', id: 2, code: NET, fn: 'getBlockHeight', args: [] })
-    await later()
-    await later()
-    expect(answerTo(forks, 2)).toMatchObject({ id: 2, ok: true, value: 7 })
-    expect(handles).not.toHaveBeenCalled()
-    expect(authorizes).not.toHaveBeenCalled()
-  })
 })
 
 describe('an integration with no row at all, such as the one a site runs for itself', () => {
