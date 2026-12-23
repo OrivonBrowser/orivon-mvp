@@ -4,7 +4,7 @@
 import { fail } from '../../broker/errors.js'
 import type { ProvedAnswer } from '../../broker/use-contracts.js'
 import type { StandardRouter } from './standard-router.js'
-import { MAINNET_CHAIN_ID, HOODI_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../wallet/eth/tokens.js'
+import { MAINNET_CHAIN_ID, HOODI_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../trust/payment-pins.js'
 
 /** The `ETH_NET` networks the browser reads: mainnet and two test networks, which only the wallet and the payments read, and only while the person has test networks on. */
 export type EthReadNetwork = 'mainnet' | 'sepolia' | 'hoodi'

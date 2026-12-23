@@ -6,11 +6,8 @@
 // paid by a Bitcoin deposit signs no Ethereum call: its one step is read by `readDeposit`. Pure.
 
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { PERMIT2 } from '../wallet/eth/eth-known.js'
-import { MULTICALL3 } from '../wallet/eth/eth-token-calls.js'
-import { decodeApprove } from '../wallet/eth/thorchain-calls.js'
-import { isPinnedContract } from '../wallet/eth/tokens.js'
-import { parseAddress, toChecksumAddress } from '../wallet/sign-payloads/eth-address.js'
+import { decodeApprove, isTokenContract, MULTICALL3, PERMIT2 } from '../trust/payment-pins.js'
+import { parseAddress, toChecksumAddress } from '../trust/evm-address.js'
 import { readDirectAsset } from './assets.js'
 import type { PreparedDeposit } from './facilitator.js'
 import { MAX_BTC_FEE_RATE } from './fees.js'
@@ -76,7 +73,7 @@ export function readContracts (raw: unknown): readonly string[] | undefined {
  * request to them may say is `holdRequest`'s.
  */
 export function namesKnownContract (contracts: readonly string[], inToken: string | undefined): boolean {
-  return contracts.some((named) => (inToken === undefined || !sameAddress(named, inToken)) && (isPinnedContract(named) || sameAddress(named, MULTICALL3)))
+  return contracts.some((named) => (inToken === undefined || !sameAddress(named, inToken)) && (isTokenContract(named) || sameAddress(named, MULTICALL3)))
 }
 
 /**
@@ -107,7 +104,7 @@ function decodePermit2Approve (data: Uint8Array): { readonly token: string, read
 /** A spender an approval may name: a contract the quote named that is no token, or the refusal of it. */
 function spenderOf (address: string, bounds: StepBounds): string | undefined {
   const spender = checksumOf(address)
-  return spender !== undefined && !isPinnedContract(spender) && bounds.contracts.some((named) => sameAddress(named, spender)) ? spender : undefined
+  return spender !== undefined && !isTokenContract(spender) && bounds.contracts.some((named) => sameAddress(named, spender)) ? spender : undefined
 }
 
 /** How far a leg's requests have come when the next is judged. */
@@ -160,7 +157,7 @@ export function holdRequest (request: SignStep, before: SignProgress, bounds: St
     if (spender !== undefined && !sameAddress(spender, PERMIT2)) return 'approval-spenders'
     granted = named
     owed = false
-  } else if (isPinnedContract(request.to) || ALLOWANCE_SELECTORS.has(selectorOf(request.data))) {
+  } else if (isTokenContract(request.to) || ALLOWANCE_SELECTORS.has(selectorOf(request.data))) {
     if (inToken === undefined || !sameAddress(request.to, inToken)) return 'token-call'
     const approval = decodeApprove(request.data)
     if (approval === null) return 'token-call'

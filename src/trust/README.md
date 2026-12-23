@@ -17,7 +17,11 @@ Nothing here observes what an app connects to or which operations it runs: the b
 per-app connection log, so the site-info view shows those rows as a provider's judgement or as
 "Not observed yet".
 
-**What it depends on.** [`src/contracts/`](../contracts/), the one definition of the
+`claimed-calls.ts`, `payment-pins.ts` and `evm-address.ts` hold what core judges a declaration and a payment by without a coin library: the selectors
+no declaration of a name system's contract may claim and the contracts it may not name, the addresses and words of a payment, and an account address
+as text. They are literal data and noble alone; the coin library's tests hold each to its readers (`../wallet/eth/tests/core-tables.test.ts`).
+
+**What it depends on.** [`src/contracts/`](../contracts/), `@noble/hashes` (`evm-address.ts`), the one definition of the
 characters that draw as blank ([`src/standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts)),
 which `provider-name.ts` cuts a name by, and the table of look-alikes in [`../protocols/resolution/`](../protocols/resolution/) (`confusables.ts`, the skeleton of a label);
 otherwise each module is a pure function of what its caller passes in.

@@ -2,8 +2,8 @@
 // it may go to. A transfer moves one asset to the payee and nothing between, so none of these is taken from whoever offered the leg. Pure.
 
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
-import { isPinnedContract } from '../../wallet/eth/tokens.js'
-import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
+import { isTokenContract } from '../../trust/payment-pins.js'
+import { parseAddress } from '../../trust/evm-address.js'
 import { BITCOIN_ASSET, ETHEREUM_CODE, NATIVE_SYMBOL, readDirectAsset } from '../assets.js'
 import type { DirectAsset } from '../assets.js'
 import { btcFeeOf, btcPricedRate, ethFeeOf, ETHER_TRANSFER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../fees.js'
@@ -50,7 +50,7 @@ export function transferTarget (asset: DirectAsset, destination: string): Transf
   const bytes = parseAddress(destination)
   if (bytes === null) return refuse('destination', 'not an Ethereum address')
   if (bytes.every((byte) => byte === 0)) return refuse('lost-funds', 'the zero address cannot give funds back')
-  if (isPinnedContract(destination)) return refuse('lost-funds', 'a token contract cannot give funds back')
+  if (isTokenContract(destination)) return refuse('lost-funds', 'a token contract cannot give funds back')
   return { ok: true, target: asset.kind === 'token' ? asset.token.contract : destination }
 }
 
