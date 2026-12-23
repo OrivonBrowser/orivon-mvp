@@ -17,7 +17,7 @@ import { dirname } from 'node:path'
  * one, writes another profile's `profile.json` from whichever process the person is renaming or deleting it
  * from -- and a name shared between them would let one process's temp file collide with, or its failure
  * cleanup unlink, the other's. */
-const tmpPathFor = (path: string): string => `${path}.${String(process.pid)}.tmp`
+export const tmpPathFor = (path: string): string => `${path}.${String(process.pid)}.tmp`
 
 /** How many files or folders a closing group makes durable at once. */
 const GROUP_SYNCS_AT_ONCE = 8

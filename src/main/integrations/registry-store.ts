@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
@@ -367,7 +368,7 @@ export class RegistryStore {
     if (this.#blocked.has(name)) throw new RegistryStoreError(`${name} could not be read and is not written over`)
     try {
       mkdirSync(this.#dir, { recursive: true, mode: 0o700 })
-      writeFileAtomic(join(this.#dir, name), text)
+      writeFileBehind(join(this.#dir, name), text)
     } catch (error) {
       throw new RegistryStoreError(`${name} could not be written: ${String(error)}`)
     }

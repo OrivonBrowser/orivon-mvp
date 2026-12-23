@@ -6,7 +6,8 @@
 
 import { readFileSync, mkdirSync } from 'node:fs'
 import { mkdir, open, rename } from 'node:fs/promises'
-import { whileHeldAsync, writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { whileHeldAsync } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 import { readKeptJson } from './kept-json.js'
 
 /** A decimal, up to 20 digits (past uint64's own ceiling): the shape of a floor's value. */
@@ -120,7 +121,7 @@ export class FloorFile {
     if (this.floors === undefined) return
     try {
       mkdirSync(this.dir, { recursive: true })
-      writeFileAtomic(this.path, JSON.stringify(Object.fromEntries(this.floors)))
+      writeFileBehind(this.path, JSON.stringify(Object.fromEntries(this.floors)))
     } catch (error) {
       // At quit, on a full or read-only profile: what was learned this run is lost, and the quit goes on.
       console.error(`[verifier] failed to save ${this.what}:`, error)
