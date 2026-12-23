@@ -108,7 +108,7 @@ function absoluteHttpTarget (text: string): { host: string, port: number, author
  * setting answers each scheme for itself, so every port but 443 is asked about under both. Undefined for a host that is no URL's,
  * which only a front with `open` refuses.
  */
-function connectUrls (host: string, port: number): readonly string[] | undefined {
+export function connectUrls (host: string, port: number): readonly string[] | undefined {
   const authority = host.includes(':') ? `[${host}]` : host
   const about = (scheme: 'http' | 'https'): string => new URL(`${scheme}://${authority}:${String(port)}/`).href
   try {

@@ -1,16 +1,18 @@
 // When a local node runs, and what it is doing: it starts when something that
 // reads from it asks for it (`ensure`), sleeps when the verifier host sleeps or after ten
 // minutes with no ask, and restarts with the supervisor's backoff when it
-// crashes. A start that cannot succeed (a proxy, files that are missing or are
-// not the pinned ones, an API port that is taken) is refused once and stays
-// down until it is asked for again. No `electron` import: the process, the
-// artifact, the proxy check and the clock come in (local-node-launch.ts).
+// crashes. A start that cannot succeed (files that are missing or are not the
+// pinned ones, an API port that is taken) is refused once and stays down until
+// it is asked for again. It also says how the node leaves this computer:
+// direct, through the tunnel, or the way the system sends each connection when
+// the system has a proxy. No `electron` import: the process, the artifact, the
+// system's proxy and the clock come in (local-node-launch.ts).
 
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
 import type { NodeDns } from '../diagnostics/eth-names-facts.js'
-import type { LocalNodeConfig, LocalNodeState, NodeDnsReading, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
+import type { LocalNodeConfig, LocalNodeState, NodeDnsReading, PinnedFile, RouteEndpoint, SystemWay } from '../../protocols/local-node/protocol.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { RefusedToStart } from './process-supervisor.js'
 import type { HostProcess, ProcessInfo } from './process-supervisor.js'
@@ -19,11 +21,24 @@ import { LocalNodeSupervisor } from './local-node-supervisor.js'
 
 /** Within the 30 s a mount may take, how long `ensure` waits for the node to find its peers. */
 export const READY_WAIT_MS = 20_000
-/** A refusal is answered from memory for this long before the files and the proxy are looked at again. */
+/** A refusal is answered from memory for this long before the files are looked at again. */
 export const REFUSAL_MEMORY_MS = 10_000
 
-export function proxyReason (identity: NodeIdentity): string {
-  return `a proxy is configured, and the ${identity.noun}'s connections would go around it`
+export function signInReason (identity: NodeIdentity): string {
+  return `your system's proxy asks for a sign-in, which the ${identity.noun} cannot give it`
+}
+
+/** How a node leaves this computer: on its own sockets, through the tunnel, or the way the system sends each of its connections. */
+export type NodePath = 'direct' | 'tunnel' | 'proxy'
+
+/** The proxy the system sets, which carries a node that does not run through the tunnel. */
+export interface NodeProxy {
+  /** Whether the system may send a connection through a proxy; true, too, when it cannot be told: each connection is then asked about. */
+  readonly applies: () => Promise<boolean>
+  /** Which way the system sends a connection. Never rejects: what cannot be told is refused. */
+  readonly wayTo: (host: string, port: number) => Promise<SystemWay>
+  /** Called when the system's proxy came, went or moved. Returns the unsubscribe. */
+  readonly onMoved: (listener: () => void) => () => void
 }
 
 /** The tunnel that carries a node while the whole browser is on the tunnel. */
@@ -49,8 +64,8 @@ export interface ControllerDeps {
   readonly artifact: () => Promise<ArtifactStatus>
   /** The files the node is made of, as pinned: handed to the process, which checks the bytes it runs. */
   readonly files: readonly PinnedFile[]
-  /** Whether a proxy applies that would not carry the node's connections. Not asked while the node runs through the tunnel: the tunnel is then its only way out. */
-  readonly proxyConfigured: () => Promise<boolean>
+  /** The system's proxy. Not asked while the node runs through the tunnel: the tunnel is then its only way out. */
+  readonly proxy: NodeProxy
   /** The tunnel the node runs through while the whole browser is on it. Absent: the node always runs directly. */
   readonly route?: NodeRoute
   /** The lead for the node's wall clock (node-clock.ts), and when it changes. Absent: the node reads this computer's. */
@@ -75,8 +90,9 @@ export interface ControllerDeps {
   readonly now?: () => number
 }
 
-/** `routed`: the check was made for a node that runs through the tunnel, which skips the question of a proxy. */
-type Verdict = { readonly directory: string, readonly routed: boolean } | { readonly reason: string }
+/** `path`: how the node the check was made for leaves this computer; `moves`: how often the system's proxy had moved when it was asked about. */
+interface Approval { readonly directory: string, readonly path: NodePath, readonly moves: number }
+type Verdict = Approval | { readonly reason: string }
 
 function sleepFor (ms: number): Promise<void> {
   return new Promise((resolve) => { setTimeout(resolve, ms).unref() })
@@ -93,13 +109,18 @@ export class LocalNodeController {
   /** The one check in flight: asks that arrive meanwhile share it. */
   private checking: Promise<Verdict> | undefined
   /** What a check just approved, for the start it was made for: one check per start. */
-  private approved: Extract<Verdict, { directory: string }> | undefined
+  private approved: Approval | undefined
   /** A refusal made by `configure`, which `down` then need not turn into a failure. */
   private refusal: string | undefined
   private portWasTaken = false
   /** The last word of the newest process on its lookups, kept while it sleeps. */
   private lookups: { readonly reading: NodeDnsReading, readonly at: number } | undefined
   private readonly stopWatchingRoute: (() => void) | undefined
+  private readonly stopWatchingProxy: () => void
+  /** How the newest process was told to leave this computer; undefined until it was. */
+  private leaves: NodePath | undefined
+  /** Counts the moves of the system's proxy, so that an answer about it from before one starts no node. */
+  private proxyMoves = 0
   private readonly stopWatchingClock: (() => void) | undefined
   /** Counts the starts of the process, so an answer to a route ask goes only to the process that asked. */
   private starts = 0
@@ -112,7 +133,7 @@ export class LocalNodeController {
       fork: deps.fork,
       config: async () => await this.configure(),
       events: {
-        starting: () => { this.starts += 1; this.lookups = undefined; this.set({ state: 'starting' }) },
+        starting: () => { this.starts += 1; this.leaves = undefined; this.lookups = undefined; this.set({ state: 'starting' }) },
         idle: () => { this.set({ state: 'off' }) },
         failed: (stage) => {
           this.portWasTaken = stage === 'port'
@@ -122,6 +143,12 @@ export class LocalNodeController {
         dns: (reading) => { this.lookups = { reading, at: this.now() } },
         peers: (count) => { this.set(this.current.state === 'ready' ? { state: 'ready', peers: count } : { state: 'starting', peers: count }) },
         ready: (peers) => { this.set({ state: 'ready', peers }) },
+        wayAsk: (id, host, port) => { this.answerWay(id, host, port).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for a way failed:`, error) }) },
+        proxySignIn: () => {
+          console.error(`[${deps.kind.name}] ${signInReason(deps.kind)}`)
+          this.supervisor.idle()
+          this.refuse(signInReason(deps.kind))
+        },
         routeAsk: (id) => { this.answerRoute(id).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for its route failed:`, error) }) },
         down: (reason, restarting) => {
           if (this.refusal !== undefined) { this.refusal = undefined; return }
@@ -140,6 +167,7 @@ export class LocalNodeController {
       this.supervisor.send({ type: 'route-reset' })
       this.recheckRoute().catch((error: unknown) => { console.error(`[${deps.kind.name}] checking the tunnel after it moved failed:`, error) })
     })
+    this.stopWatchingProxy = deps.proxy.onMoved(() => { this.proxyMoved() })
     this.stopWatchingClock = deps.clock?.onMoved(() => { this.supervisor.send({ type: 'clock', leadMs: deps.clock?.lead() ?? 0 }) })
     this.lifecycle = new HostLifecycle({
       start: () => { this.supervisor.start() },
@@ -153,6 +181,11 @@ export class LocalNodeController {
 
   state (): LocalNodeState {
     return this.current
+  }
+
+  /** How the node leaves this computer, from the moment it was told until it stops; undefined otherwise. */
+  path (): NodePath | undefined {
+    return this.current.state === 'starting' || this.current.state === 'ready' ? this.leaves : undefined
   }
 
   /** How the node's newest process has looked names up; null when it has said nothing. */
@@ -235,6 +268,7 @@ export class LocalNodeController {
 
   stop (): void {
     this.stopWatchingRoute?.()
+    this.stopWatchingProxy()
     this.stopWatchingClock?.()
     this.lifecycle.dispose()
     this.supervisor.stop()
@@ -245,7 +279,7 @@ export class LocalNodeController {
     this.set({ state: 'off', reason })
   }
 
-  /** Whether the node may start now: the directory its files are in, or why not. Asked once at a time. The proxy, or the tunnel that replaces the question, comes first, so nothing is read from disk while one is set. */
+  /** Whether the node may start now: the directory its files are in and how it leaves, or why not. Asked once at a time. */
   private async check (): Promise<Verdict> {
     if (this.checking === undefined) {
       // Only its own entry is cleared: a check that `reconsider` dropped must not clear the one that replaced it.
@@ -258,28 +292,34 @@ export class LocalNodeController {
   private async look (): Promise<Verdict> {
     const disabled = this.deps.disabled?.()
     if (disabled !== undefined) return { reason: disabled }
-    const routed = this.deps.route?.required() === true
-    if (routed) {
+    let path: NodePath = 'tunnel'
+    let moves = this.proxyMoves
+    if (this.deps.route?.required() === true) {
       // The tunnel is the node's only way out, so the question of a proxy does not arise; whether the tunnel can carry it does.
       try {
         await this.deps.route?.endpoint()
       } catch (error) {
         return { reason: tunnelReason(this.deps.kind, error) }
       }
-    } else if (await this.deps.proxyConfigured().catch(() => true)) {
-      return { reason: proxyReason(this.deps.kind) }
+    } else {
+      path = await this.deps.proxy.applies().catch(() => true) ? 'proxy' : 'direct'
+      moves = this.proxyMoves
     }
     const artifact = await this.deps.artifact()
-    return artifact.ok ? { directory: artifact.directory, routed } : { reason: artifact.reason }
+    return artifact.ok ? { directory: artifact.directory, path, moves } : { reason: artifact.reason }
+  }
+
+  /** Whether a check still says how the node must leave: neither the tunnel setting nor the system's proxy moved since. */
+  private stands (approval: Approval): boolean {
+    if (this.deps.route?.required() === true) return approval.path === 'tunnel'
+    return approval.path !== 'tunnel' && approval.moves === this.proxyMoves
   }
 
   /** The config of a start: the check an ask just made, or, at a restart on the backoff, a new one: the files may have changed and a proxy may have been set. */
   private async configure (): Promise<LocalNodeConfig> {
     const taken = this.approved
     this.approved = undefined
-    // A check made for the other path (the tunnel was switched on or off since) says nothing about this one.
-    const approved = taken !== undefined && taken.routed === (this.deps.route?.required() === true) ? taken : undefined
-    const verdict: Verdict = approved ?? await this.check()
+    const verdict: Verdict = taken !== undefined && this.stands(taken) ? taken : await this.check()
     const disabled = this.deps.disabled?.()
     if (disabled !== undefined) {
       this.refusal = disabled
@@ -293,11 +333,10 @@ export class LocalNodeController {
     }
     const options = this.deps.options?.()
     const clockLeadMs = this.deps.clock?.lead() ?? 0
-    // Read again after every wait above: the setting can have moved, and a node started direct while the tunnel should carry it is the one thing this must not do.
-    const routed = this.deps.route?.required() === true
-    // The setting moved during the waits above: what was approved is for the other path, so the check is made again.
-    if (routed !== verdict.routed) return await this.configure()
-    return { ...(routed ? { routed: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }), ...(clockLeadMs === 0 ? {} : { clockLeadMs }) }
+    // Asked after every wait above: the setting or the system's proxy can have moved, and a node started direct while either should carry it is the one thing this must not do.
+    if (!this.stands(verdict)) return await this.configure()
+    this.leaves = verdict.path
+    return { ...(verdict.path === 'tunnel' ? { routed: true as const } : {}), ...(verdict.path === 'proxy' ? { proxied: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }), ...(clockLeadMs === 0 ? {} : { clockLeadMs }) }
   }
 
   /** A node that runs while its tunnel cannot carry it is stopped and says why, so its card never reads as running with nothing to run on. */
@@ -311,6 +350,33 @@ export class LocalNodeController {
       this.supervisor.idle()
       this.refuse(tunnelReason(this.deps.kind, error))
     }
+  }
+
+  /**
+   * The system's proxy came, went or moved. A node that runs direct is stopped when there is a proxy now, and its next ask starts
+   * it on the way through it; one that asks about each connection ends what it opened under the old answer.
+   */
+  private proxyMoved (): void {
+    this.proxyMoves += 1
+    const path = this.path()
+    if (path === 'proxy') this.supervisor.send({ type: 'route-reset' })
+    if (path !== 'direct') return
+    this.stopIfProxied().catch((error: unknown) => { console.error(`[${this.deps.kind.name}] checking the system's proxy after it moved failed:`, error) })
+  }
+
+  private async stopIfProxied (): Promise<void> {
+    const moves = this.proxyMoves
+    const applies = await this.deps.proxy.applies().catch(() => true)
+    if (!applies || moves !== this.proxyMoves || this.path() !== 'direct') return
+    console.error(`[${this.deps.kind.name}] the system has a proxy now, so the node stops and starts again through it when it is needed`)
+    this.supervisor.idle()
+  }
+
+  /** Which way a proxied node's connection goes, answered only to the process that asked, and only while it is the system's to say. */
+  private async answerWay (id: number, host: string, port: number): Promise<void> {
+    const asker = this.starts
+    const way = this.leaves === 'proxy' && this.deps.route?.required() !== true ? await this.deps.proxy.wayTo(host, port) : { kind: 'refused' as const }
+    if (asker === this.starts) this.supervisor.send({ type: 'way', id, way })
   }
 
   /** A routed node asks where its tunnel is; it is answered with the address, or with why there is none, and only if it is still the process that asked and the tunnel still carries it. */

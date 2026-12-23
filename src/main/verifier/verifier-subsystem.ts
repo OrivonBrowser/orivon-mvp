@@ -350,7 +350,7 @@ export function ethNamesReading (): EthNamesReading {
     ownServers: ethServers.current().own,
     checkpointLeadMs: renewal.clockLeadMs(),
     nodeDns: { ipfs: ipfsNode.dns(), swarm: swarmNode.dns() },
-    ipfsNode: { source: ipfsFromNode(ethTestSeam()) ? 'node' : 'gateways', ...node }
+    ipfsNode: { source: ipfsFromNode(ethTestSeam()) ? 'node' : 'gateways', ...node, path: ipfsNode.path() }
   })
 }
 

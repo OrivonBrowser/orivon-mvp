@@ -47,8 +47,8 @@ export interface ProcessFacts {
 }
 
 export interface NodeFacts {
-  /** Set while the whole browser is on a tunnel, which then carries the node: the tunnel as the person knows it. Absent: the node connects directly. */
-  readonly through?: 'Nym' | 'your tunnel'
+  /** What carries the node, as the person knows it: the tunnel the whole browser is on, or the proxy the system sets. Absent: the node connects directly. */
+  readonly through?: 'Nym' | 'your tunnel' | 'your system\'s proxy'
   readonly state: LocalNodeState
   readonly process?: ProcessFacts
   /** Reads in flight and bytes read this session, as the verifier host counted them. */
@@ -163,7 +163,7 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
     return { ...base, status: 'Off', tone: 'idle', note: ipfs ? 'Switched off: ipfs:// pages load through public gateways, which learn which sites you open.' : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
   }
   const { state, through } = facts
-  const slower = through === undefined ? undefined : `Connected through ${through}: its peers see ${through === 'Nym' ? "Nym's exit" : 'your tunnel'}, not your address. This is slower than a direct connection.`
+  const slower = through === undefined ? undefined : through === 'your system\'s proxy' ? 'Connected through your system\'s proxy, as your pages are.' : `Connected through ${through}: its peers see ${through === 'Nym' ? "Nym's exit" : 'your tunnel'}, not your address. This is slower than a direct connection.`
   const peers = state.state === 'ready' || state.state === 'starting' ? state.peers : undefined
   const metrics = (): Metric[] => [
     ...(!ipfs && peers !== undefined ? [{ label: 'Peers', value: String(peers) }] : []),

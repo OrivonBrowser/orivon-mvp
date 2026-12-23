@@ -1,13 +1,11 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FromNode, LocalNodeConfig, RouteEndpoint } from '../../../protocols/local-node/protocol.js'
+import type { FromNode, LocalNodeConfig, RouteEndpoint, SystemWay } from '../../../protocols/local-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
 import type { HostProcess } from '../process-supervisor.js'
 import type { ArtifactStatus } from '../local-node-artifact.js'
-import { READY_WAIT_MS, REFUSAL_MEMORY_MS, LocalNodeController, proxyReason } from '../local-node-controller.js'
+import { READY_WAIT_MS, REFUSAL_MEMORY_MS, LocalNodeController, signInReason } from '../local-node-controller.js'
 import type { ControllerDeps, NodeRoute } from '../local-node-controller.js'
-
-const PROXY_REASON = proxyReason(SWARM_NODE_IDENTITY)
 
 class FakeNode extends EventEmitter implements HostProcess {
   readonly sent: unknown[] = []
@@ -26,7 +24,11 @@ interface Harness {
   artifact: ArtifactStatus
   proxy: boolean | 'throws'
   disabled: string | undefined
-  readonly calls: { artifact: number, proxy: number }
+  readonly calls: { artifact: number, proxy: number, ways: Array<[string, number]> }
+  /** What the system answers about one connection. */
+  way: SystemWay
+  /** The system's proxy came, went or moved. */
+  readonly proxyMoves: () => void
   readonly portsTaken: number[]
   readonly clock: { now: number }
 }
@@ -35,8 +37,9 @@ function harness (options?: () => Readonly<Record<string, string>>, removed?: st
   const nodes: FakeNode[] = []
   const sleeps: Harness['sleeps'] = []
   const timers: Harness['timers'] = []
-  const state = { artifact: { ok: true, directory: '/artifact' } as ArtifactStatus, proxy: false as boolean | 'throws', disabled: undefined as string | undefined }
-  const calls = { artifact: 0, proxy: 0 }
+  const state = { artifact: { ok: true, directory: '/artifact' } as ArtifactStatus, proxy: false as boolean | 'throws', disabled: undefined as string | undefined, way: { kind: 'direct' } as SystemWay }
+  const calls: Harness['calls'] = { artifact: 0, proxy: 0, ways: [] }
+  let proxyMoved: (() => void) | undefined
   const portsTaken: number[] = []
   const clock = { now: 1_000_000 }
   const deps: ControllerDeps = {
@@ -46,7 +49,11 @@ function harness (options?: () => Readonly<Record<string, string>>, removed?: st
     files: [],
     apiPortTaken: () => { portsTaken.push(24_242) },
     now: () => clock.now,
-    proxyConfigured: async () => { calls.proxy += 1; if (state.proxy === 'throws') throw new Error('no answer'); return state.proxy },
+    proxy: {
+      applies: async () => { calls.proxy += 1; if (state.proxy === 'throws') throw new Error('no answer'); return state.proxy },
+      wayTo: async (host, port) => { calls.ways.push([host, port]); return state.way },
+      onMoved: (listener) => { proxyMoved = listener; return () => { proxyMoved = undefined } }
+    },
     disabled: () => state.disabled,
     apiPort: () => 24_242,
     dataDir: () => '/profile/swarm-node',
@@ -58,7 +65,8 @@ function harness (options?: () => Readonly<Record<string, string>>, removed?: st
     ...extra
   }
   const controller = new LocalNodeController(deps)
-  return Object.defineProperties({ controller, nodes, sleeps, timers, calls, portsTaken, clock } as unknown as Harness, {
+  return Object.defineProperties({ controller, nodes, sleeps, timers, calls, portsTaken, clock, proxyMoves: () => { proxyMoved?.() } } as unknown as Harness, {
+    way: { get: () => state.way, set: (value: SystemWay) => { state.way = value } },
     artifact: { get: () => state.artifact, set: (value: ArtifactStatus) => { state.artifact = value } },
     proxy: { get: () => state.proxy, set: (value: boolean | 'throws') => { state.proxy = value } },
     disabled: { get: () => state.disabled, set: (value: string | undefined) => { state.disabled = value } }
@@ -138,15 +146,6 @@ describe('a node that must not start', () => {
     expect(h.nodes).toEqual([])
   })
 
-  it('is off when a proxy is configured, and also when the proxy check cannot answer', async () => {
-    const h = harness()
-    h.proxy = true
-    expect(await h.controller.ensure()).toEqual({ state: 'off', reason: PROXY_REASON })
-    h.proxy = 'throws'
-    expect(await h.controller.ensure()).toEqual({ state: 'off', reason: PROXY_REASON })
-    expect(h.nodes).toEqual([])
-  })
-
   it('is off in a build that serves Swarm from its own endpoints', async () => {
     const h = harness()
     h.disabled = 'a test build serves Swarm from its own endpoints'
@@ -156,9 +155,9 @@ describe('a node that must not start', () => {
 
   it('starts once the obstacle is gone', async () => {
     const h = harness()
-    h.proxy = true
+    h.artifact = { ok: false, reason: 'the Swarm node is not installed' }
     await h.controller.ensure()
-    h.proxy = false
+    h.artifact = { ok: true, directory: '/artifact' }
     h.clock.now += REFUSAL_MEMORY_MS
     const pending = h.controller.ensure()
     await settle()
@@ -397,20 +396,13 @@ describe('a start that cannot succeed', () => {
     errors.mockRestore()
   })
 
-  it('is refused for a proxy before any file is read', async () => {
-    const h = harness()
-    h.proxy = true
-    expect(await h.controller.ensure()).toEqual({ state: 'off', reason: PROXY_REASON })
-    expect(h.calls).toEqual({ artifact: 0, proxy: 1 })
-  })
-
   it('answers a refusal from memory for a while, then looks again', async () => {
     const h = harness()
     h.artifact = { ok: false, reason: 'the Swarm node is not installed' }
     await h.controller.ensure()
     await h.controller.ensure()
     await h.controller.ensure()
-    expect(h.calls).toEqual({ artifact: 1, proxy: 1 })
+    expect(h.calls).toMatchObject({ artifact: 1, proxy: 1 })
     h.clock.now += REFUSAL_MEMORY_MS
     h.artifact = { ok: true, directory: '/artifact' }
     const asked = h.controller.ensure()
@@ -665,5 +657,111 @@ describe('a node while the whole browser is on the tunnel', () => {
     await settle()
     expect(h.nodes).toHaveLength(1)
     expect((h.nodes[0]?.sent[0] as { config: LocalNodeConfig }).config.routed).toBe(true)
+  })
+})
+
+describe('a node while the system has a proxy', () => {
+  const PROXY: SystemWay = { kind: 'proxies', proxies: [{ scheme: 'http', host: 'proxy.test', port: 3128 }] }
+  const configOf = (node: FakeNode | undefined): LocalNodeConfig => (node?.sent[0] as { config: LocalNodeConfig }).config
+
+  async function running (h: Harness): Promise<void> {
+    void h.controller.ensure()
+    await settle()
+    h.nodes.at(-1)?.say({ type: 'ready', peers: 0 })
+  }
+
+  it.each([[true, 'there is one'], ['throws' as const, 'it cannot be told']])('starts, told to ask about each connection, when %s: %s', async (proxy) => {
+    const h = harness()
+    h.proxy = proxy
+    await running(h)
+    expect(configOf(h.nodes[0]).proxied).toBe(true)
+    expect(configOf(h.nodes[0]).routed).toBeUndefined()
+    expect(h.controller.path()).toBe('proxy')
+  })
+
+  it('is told nothing of a proxy when the system has none', async () => {
+    const h = harness()
+    await running(h)
+    expect(configOf(h.nodes[0]).proxied).toBeUndefined()
+    expect(h.controller.path()).toBe('direct')
+  })
+
+  it('is told which way the system sends each connection it asks about', async () => {
+    const h = harness()
+    h.proxy = true
+    h.way = PROXY
+    await running(h)
+    h.nodes[0]?.say({ type: 'way-ask', id: 3, host: '8.8.8.8', port: 4001 })
+    await settle()
+    expect(h.calls.ways).toEqual([['8.8.8.8', 4001]])
+    expect(h.nodes[0]?.sent).toContainEqual({ type: 'way', id: 3, way: PROXY })
+  })
+
+  it('refuses the ask of a node that was started direct, without asking the system', async () => {
+    const h = harness()
+    await running(h)
+    h.nodes[0]?.say({ type: 'way-ask', id: 1, host: '8.8.8.8', port: 4001 })
+    await settle()
+    expect(h.calls.ways).toEqual([])
+    expect(h.nodes[0]?.sent).toContainEqual({ type: 'way', id: 1, way: { kind: 'refused' } })
+  })
+
+  it('stops a node that runs direct when a proxy appears, and the next ask starts it on the way through it', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = harness()
+    await running(h)
+    h.proxy = true
+    h.proxyMoves()
+    await settle()
+    expect(h.nodes[0]?.killed).toBe(true)
+    expect(h.controller.state()).toEqual({ state: 'off' })
+    h.nodes[0]?.exit(0)
+    await running(h)
+    expect(configOf(h.nodes[1]).proxied).toBe(true)
+    errors.mockRestore()
+  })
+
+  it('leaves a node that runs direct alone when what moved is no proxy', async () => {
+    const h = harness()
+    await running(h)
+    h.proxyMoves()
+    await settle()
+    expect(h.nodes[0]?.killed).toBe(false)
+  })
+
+  it('tells a node that asks about each connection to end the ones it has when the proxy moved, and keeps it', async () => {
+    const h = harness()
+    h.proxy = true
+    await running(h)
+    h.proxyMoves()
+    await settle()
+    expect(h.nodes[0]?.sent).toContainEqual({ type: 'route-reset' })
+    expect(h.nodes[0]?.killed).toBe(false)
+  })
+
+  it('checks again when a proxy appeared between the check and the start, so a node never starts around it', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const h = harness(undefined, undefined, { artifact: async () => { await gate; return { ok: true, directory: '/artifact' } } })
+    void h.controller.ensure()
+    await settle()
+    h.proxy = true
+    h.proxyMoves()
+    release()
+    await settle()
+    expect(h.nodes).toHaveLength(1)
+    expect(configOf(h.nodes[0]).proxied).toBe(true)
+  })
+
+  it('stops and says why when the proxy asks for a sign-in', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = harness()
+    h.proxy = true
+    await running(h)
+    h.nodes[0]?.say({ type: 'proxy-sign-in' })
+    expect(h.nodes[0]?.killed).toBe(true)
+    expect(h.controller.state()).toEqual({ state: 'off', reason: signInReason(SWARM_NODE_IDENTITY) })
+    expect(h.controller.path()).toBeUndefined()
+    errors.mockRestore()
   })
 })

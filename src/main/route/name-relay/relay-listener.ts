@@ -6,7 +6,8 @@ import { startRouteFront } from '../front.js'
 import type { RelayListener } from './relay-switch.js'
 import { createRelayOpener } from './relay-opener.js'
 import type { DirectLookup } from './relay-opener.js'
-import type { NameLookup, ProxyEntry } from './proxied-lookup.js'
+import type { ProxyEntry } from '../../../broker/route/proxy-upstream.js'
+import type { NameLookup } from './proxied-lookup.js'
 import type { RefusalWord, RelayFailures } from './relay-failures.js'
 
 export interface RelayListenerDeps {

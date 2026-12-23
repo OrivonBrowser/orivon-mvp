@@ -18,13 +18,15 @@ import type { NodeNetDeps } from './node-net.js'
 import { createNodeLookup } from './node-dns.js'
 import { certifiesName } from './name-certificate.js'
 import { createRoutedNetDeps } from './node-route.js'
+import { createProxiedNetDeps } from './node-proxy.js'
+import type { WaySource } from './way-source.js'
 import { bindThroughNat64, throughNat64 } from './node-nat64.js'
 import { bindUdp } from '../../broker/adapters/udp-adapter.js'
 import type { RouteSource } from './node-route.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
 import { resolveLookup } from '../../broker/adapters/node-adapters.js'
 import { failure } from './protocol.js'
-import type { FromNode, LocalNodeConfig } from './protocol.js'
+import type { FromNode, LocalNodeConfig, NodeDnsReading } from './protocol.js'
 
 export interface NodeServiceDeps {
   readonly post: (message: FromNode) => void
@@ -32,6 +34,8 @@ export interface NodeServiceDeps {
   readonly net?: NodeNetDeps
   /** Where the tunnel is, for a node started with `routed`: the process asks main (route-source.ts). Such a node with no route has no network. */
   readonly route?: RouteSource
+  /** Which way the system sends each connection, for a node started with `proxied`: the process asks main (way-source.ts). Such a node with no way to ask has no network. */
+  readonly ways?: WaySource
   /** The fetch behind the node's DNS-over-HTTPS lookups, which only ever reaches `config.dohEndpoints`; the process's own `fetch` by default. */
   readonly dohFetch?: WebFetch
   /** The system's trusted roots that Node's list lacks, for a kind with an `extraRootsFile`. */
@@ -168,14 +172,22 @@ export function movedWallClock (clock: WallClock, leadMs: () => number): WallClo
   }
 }
 
-/** The sockets and names a node reaches: this computer's, or only the tunnel's when the config says `routed`. A routed node with no route to ask for gets no network at all, never a direct one. */
+/** The sockets and names a node reaches: this computer's, only the tunnel's when the config says `routed`, or whichever way the system sends each connection when it says `proxied`. A node with nobody to ask gets no network at all, never a direct one. */
 function netFor (config: LocalNodeConfig, deps: NodeServiceDeps, trace: ((line: string) => void) | undefined): NodeNetDeps {
   if (config.routed === true) {
     if (deps.route === undefined) throw new Error('the node must run through a tunnel, and this process has no way to reach one')
     return createRoutedNetDeps(deps.route, config.dohEndpoints ?? [], undefined, trace)
   }
+  const log = (line: string): void => { console.warn(`[local-node] ${line}`) }
+  const report = (reading: NodeDnsReading): void => { deps.post({ type: 'dns', reading }) }
+  if (config.proxied === true) {
+    if (deps.ways === undefined) throw new Error('the system has a proxy, and this process has no way to ask which way it sends a connection')
+    const proxied = createProxiedNetDeps(deps.ways.ask, config.dohEndpoints ?? [], { log, report, onSignIn: () => { deps.post({ type: 'proxy-sign-in' }) }, ...(trace === undefined ? {} : { trace }) })
+    deps.ways.onReset(proxied.reset)
+    return proxied.deps
+  }
   const bind6: typeof bindUdp = async (ranges, signal, scope) => await bindUdp(ranges, signal, scope, undefined, 'udp6')
-  return { ...REAL, dial: throughNat64(REAL.dial), bind: bindThroughNat64(REAL.bind, bind6), lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) }, report: (reading) => { deps.post({ type: 'dns', reading }) } }) }
+  return { ...REAL, dial: throughNat64(REAL.dial), bind: bindThroughNat64(REAL.bind, bind6), lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log, report }) }
 }
 
 /** A node that ended after its own API port was refused to it died of that, whatever it printed. */
