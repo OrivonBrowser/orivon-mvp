@@ -136,9 +136,11 @@ describe('the place of a transaction', () => {
     expect(world.calls.find((each) => each.fn === 'getTransactionCount')?.args).toEqual([PAYER, 'latest'])
   })
 
-  it('is none for a call that signs no transaction, and an error for a node that cannot be read or another network', async () => {
+  it('is none for a call that signs no transaction, and an error for a chain that cannot be read or another network', async () => {
     expect(await place(chain(), JSON.stringify({ name: 'signMessage', args: [] }))).toBeNull()
-    await expect(place(chain({ getTransactionCount: () => { throw new Error('down') } }), await operation(chain()))).rejects.toThrow()
+    await expect(place(chain({ chainId: () => { throw new Error('down') } }), await operation(chain()))).rejects.toThrow()
+    // A count that cannot be read is no number: it is left out, never made up.
+    await expect(place(chain({ getTransactionCount: () => { throw new Error('down') } }), await operation(chain()))).resolves.not.toHaveProperty('next')
     await expect(place(chain({ chainId: () => 11155111 }), await operation(chain()))).rejects.toThrow()
   })
 })

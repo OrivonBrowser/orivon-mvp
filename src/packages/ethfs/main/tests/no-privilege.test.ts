@@ -39,7 +39,7 @@ describe('the eth:// integration holds no privilege', () => {
     const settings = [...SETTINGS.flatMap(sourcesUnder), ...SETTINGS_FILES]
     expect(serving.length).toBeGreaterThan(60)
     expect(settings.length).toBeGreaterThan(60)
-    expect(settings).toEqual(expect.arrayContaining(['src/main/integration-host/channel.ts', 'src/main/standards/registry-providers.ts', 'src/main/wallet/sign-plan.ts']))
+    expect(settings).toEqual(expect.arrayContaining(['src/main/integration-host/channel.ts', 'src/main/standards/registry-providers.ts', 'src/main/wallet/places.ts']))
     const offending = [
       ...serving.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8')).map((line) => `${path}: ${line.trim()}`)),
       ...settings.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8'), false).map((line) => `${path}: ${line.trim()}`))
