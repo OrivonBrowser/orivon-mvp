@@ -130,7 +130,8 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   proxies do) leaves the IPFS node its lookup servers and the servers that hold a site, and no peers; the Swarm node
   needs peers on other ports, so `bzz://` pages do not open there, nor on any other network that lets out only web traffic: the page says that no peer answered. The nodes look names up by DNS-over-HTTPS at the servers Orivon ships and ask the proxy to
   connect to the address, so a proxy that blocks those services, or any connection made by address, leaves the IPFS node with nobody to ask, and the
-  page offers public gateways. For about two seconds after a proxy is turned on, a node keeps the connections it had; for a script that sends ordinary sites direct, for thirty at most.
+  page offers public gateways. The servers an integration names one by one in what it declares, the Ethereum servers and the public gateways Orivon ships among
+  them, are asked of the proxy by name; an Ethereum server of your own is not, so behind such a proxy it does not answer. For about two seconds after a proxy is turned on, a node keeps the connections it had; for a script that sends ordinary sites direct, for thirty at most.
   An installed app that is not on a tunnel still gets no sockets behind a proxy.
 - **A proxy that asks for a sign-in is asked about at each start, and the nodes cannot give every kind.** Orivon keeps a proxy's username
   and password in memory until it closes, and offers to save neither. The IPFS and Swarm nodes answer the kinds called Basic and Digest

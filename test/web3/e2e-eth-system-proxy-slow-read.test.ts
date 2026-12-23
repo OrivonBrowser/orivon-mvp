@@ -57,7 +57,7 @@ describe.skipIf(!LINUX)('a computer whose proxy settings are slow to be read', (
   let running: Running
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: gateway })
     // Killed with the program that waits, so nothing keeps its output open.
     running = await launch(proxy, heldBackGsettings(`sleep ${String(SLOW_SECONDS)} >/dev/null 2>&1 & wait $!`).path)
   }, SETUP_TIMEOUT_MS)
@@ -82,7 +82,7 @@ describe.skipIf(!LINUX)('a computer whose proxy settings cannot be read for a wh
   let failing = ''
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: gateway })
     failing = join(scratch, 'gsettings-fails')
     writeFileSync(failing, '')
     running = await launch(proxy, heldBackGsettings(`[ -e '${failing}' ] && exit 2`).path)

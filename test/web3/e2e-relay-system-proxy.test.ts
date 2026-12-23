@@ -188,7 +188,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
   }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     doh = await startFakeDoh(tls)
     tlsSite = await startFakeSite('relayed site', tls, ICON_HOST, APP_HOST)
     plainSite = await startFakeSite('plain relayed site')

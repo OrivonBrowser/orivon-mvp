@@ -89,7 +89,7 @@ describe.skipIf(!LINUX)('a computer whose desktop names a proxy script, and a na
   }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     proxy.serve('hints.test:8080', 'live hints', HINTS_BODY)
     scripts = await startScriptServer()

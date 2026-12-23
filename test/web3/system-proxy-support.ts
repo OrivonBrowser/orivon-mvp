@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
+import { GATEWAY_SERVERS, ipfsGatewayEnv, NAME_SERVICE_SERVERS, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import type { Rig } from './app-update-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -34,9 +34,20 @@ export interface LoggingProxy {
 }
 
 export interface LoggingProxyOptions {
+  /** The fixture gateway a site's files are read from, which the proxy then carries (`carryContent`). */
+  readonly content?: Awaited<ReturnType<typeof startFixtureGateway>>
   /** The ports a `CONNECT` may be carried to, as a stock proxy allows only 443 (`http_access deny CONNECT !SSL_ports`): a `CONNECT` to another is answered 403 whatever `tunnelTo` says. Every port when left out. */
   readonly tunnelPorts?: readonly number[]
 }
+
+/** Has `proxy` carry the reads of a site's files to `gateway`: the package that reads them asks the servers its grant names, by name, of the proxy the computer has. */
+export function carryContent (proxy: Pick<LoggingProxy, 'tunnelTo'>, gateway: Awaited<ReturnType<typeof startFixtureGateway>>): void {
+  for (const [server, { port }] of Object.entries(tunnelGatewayNames(gateway))) proxy.tunnelTo(server, port)
+}
+
+const CONTENT_READS: ReadonlySet<string> = new Set([...GATEWAY_SERVERS, ...NAME_SERVICE_SERVERS].map((server) => `CONNECT ${server}`))
+/** Whether a line of a proxy's log is a read of a site's files: a tunnel to one of the servers the package that reads them names, which says which server and not which site. */
+export const readsContent = (line: string): boolean => CONTENT_READS.has(line)
 
 /**
  * A proxy that logs what it is asked and refuses what it was not told to serve: a `CONNECT` is answered 502 unless
@@ -78,7 +89,7 @@ export async function startLoggingProxy (options: LoggingProxyOptions = {}): Pro
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   const port = (server.address() as AddressInfo).port
-  return {
+  const proxy: LoggingProxy = {
     port,
     url: `http://127.0.0.1:${String(port)}`,
     seen,
@@ -91,6 +102,8 @@ export async function startLoggingProxy (options: LoggingProxyOptions = {}): Pro
       await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
     }
   }
+  if (options.content !== undefined) carryContent(proxy, options.content)
+  return proxy
 }
 
 /** Every variable Chromium reads on Linux to find a proxy, in both cases. */
@@ -397,10 +410,10 @@ export const verifierNames = (log: readonly string[]): string[] => log.filter((l
  * The `CONNECT` lines of `log` that the shell could have sent. On macOS every program of the computer follows the system-wide proxy a
  * spec sets, and Apple's own services (iCloud, CloudKit, software updates, certificate checks) tunnel through it at moments no spec
  * controls, so there a tunnel counts only when it names a host the verifier serves; elsewhere any tunnel counts but the component
- * updater of Chromium.
+ * updater of Chromium and the reads of a site's files (`readsContent`).
  */
 export const tunnelsOpened = (log: readonly string[]): string[] =>
-  log.filter((line) => line.startsWith('CONNECT') && (process.platform === 'darwin' ? verifierNames([line]).length > 0 : !line.includes('gvt1.com')))
+  log.filter((line) => line.startsWith('CONNECT') && (process.platform === 'darwin' ? verifierNames([line]).length > 0 : !line.includes('gvt1.com') && !readsContent(line)))
 
 export interface Running { app: ElectronApplication, chrome: Page }
 

@@ -29,7 +29,7 @@ import { namesUnder, openIntegrations } from '../support/integrations-page-suppo
 import { selfSigned } from '../support/self-signed.js'
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, startLoggingProxy, visitReporting } from '../web3/system-proxy-support.js'
+import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, carryContent, startLoggingProxy, visitReporting } from '../web3/system-proxy-support.js'
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
 import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
@@ -86,6 +86,7 @@ it.skipIf(process.platform !== 'linux')('the verifier host reads a DNS-over-HTTP
     const proxy = await startLoggingProxy()
     const resolver = await withDeclaredTree(web2ResolverFiles({ title: RESOLVER, namespaces: ['*'], addresses: { [GATEWAY_HOST]: '127.0.0.1' } }))
     const rig = await startRig({ resolver, below: sitePage(TITLES.below), above: sitePage(TITLES.above), named: sitePage(TITLES.named) }, {}, {}, tls)
+    carryContent(proxy, rig.gateway)
     rig.dnslinks[DNSLINK_DOMAIN] = 'named'
     rig.dnslinks[DNSLINK_BELOW_DOMAIN] = 'named'
     const gatewayPort = Number(new URL(rig.gateway.url).port)

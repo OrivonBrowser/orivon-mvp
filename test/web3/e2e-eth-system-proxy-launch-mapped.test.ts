@@ -45,7 +45,7 @@ describe.skipIf(!LINUX)('a launch that maps names with --host-resolver-rules, on
   let facts: { here: Awaited<ReturnType<typeof visitReporting>>, viaProxy: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, hereSessions: Record<string, string>, publicSessions: Record<string, string> }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy({ tunnelPorts: [443] })
+    proxy = await startLoggingProxy({ tunnelPorts: [443], content: rig.gateway })
     proxy.serve(`${PUBLIC}:8080`, 'through the proxy')
     site = createServer((_request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>reached here</title>') })
     await new Promise<void>((done) => { site.listen(0, '127.0.0.1', done) })

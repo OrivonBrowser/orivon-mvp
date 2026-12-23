@@ -87,8 +87,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, other: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ethRootDot: Record<string, string>, ordinarySessions: Record<string, string>, otherSessions: Record<string, string>, fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
-    first = await startLoggingProxy()
-    second = await startLoggingProxy()
+    first = await startLoggingProxy({ content: rig.gateway })
+    second = await startLoggingProxy({ content: rig.gateway })
     first.serve('ordinary.test:8080', 'ordinary via the first proxy')
     second.serve('other.test:8080', 'other via the second proxy')
     scripts = await startScriptServer()
@@ -198,8 +198,8 @@ const HOSTILE: ReadonlyArray<{ readonly name: string, readonly text: (proxy: str
 
 for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer whose ${computer.name} name a proxy script that goes after the copy`, () => {
   it.each(HOSTILE)('$name: a .eth name is answered with the name front in every session and neither proxy is asked about it', async (hostile) => {
-    const first = await startLoggingProxy()
-    const second = await startLoggingProxy()
+    const first = await startLoggingProxy({ content: rig.gateway })
+    const second = await startLoggingProxy({ content: rig.gateway })
     first.serve('ordinary.test:8080', 'ordinary via the first proxy')
     const scripts = await startScriptServer()
     scripts.serve(hostile.text(`PROXY 127.0.0.1:${String(first.port)}`))
@@ -243,7 +243,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
   let scratchDir: string
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     proxy.serve('plain.eth', 'served by the proxy as plain.eth')
     scripts = await startScriptServer()

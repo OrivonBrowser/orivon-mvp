@@ -52,7 +52,7 @@ describe.skipIf(!LINUX)('a computer that finds its own proxy script', () => {
   }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     scripts = await startScriptServer()
     scripts.serve(script(proxy.port))

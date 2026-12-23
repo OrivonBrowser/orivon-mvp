@@ -43,9 +43,9 @@ describe('a start that names a proxy of its own', () => {
   let facts: { ordinary: Visit, eth: Visit, mirror: Awaited<ReturnType<typeof reportedMirror>>, front: string, ordinarySessions: Record<string, string>, ethSessions: Record<string, string> }
 
   beforeAll(async () => {
-    started = await startLoggingProxy()
+    started = await startLoggingProxy({ content: rig.gateway })
     started.serve('ordinary.test:8080', 'ordinary via the proxy')
-    computer = await startLoggingProxy()
+    computer = await startLoggingProxy({ content: rig.gateway })
     computer.serve('ordinary.test:8080', 'ordinary via the computer\'s proxy')
     // A desktop Chromium reads no proxy settings of its own for, so on Linux it reads the environment: the computer's proxy is the second one.
     running = await launchShellOn(rig.gateway, { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(computer.url) }, undefined, [HERMETIC_RESOLVER, `--proxy-server=127.0.0.1:${String(started.port)}`])
