@@ -26,7 +26,7 @@ describe('the wallet package\'s declaration', () => {
 
   it('declares the Ethereum Crypto as a Crypto run as a Worker, of ETH_0_1 that reads the chain through its read code and a price by an optional one, sends nothing, and holds no network of its own', () => {
     expect(ETH_CRYPTO_DECLARATION).toMatchObject({ type: 'crypto', id: ETH_CRYPTO_DECLARATION_ID, hosting: 'worker', entry: 'eth-host.js', codes: ['ETH_0_1'] })
-    expect(ETH_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[ETH_READ_CODE, undefined], ['SEPOLIA_NET_0_1_READONLY', true], ['ETH_PRICE_0_1', true]])
+    expect(ETH_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[ETH_READ_CODE, undefined], ['SEPOLIA_NET_0_1_READONLY', true], ['HOODI_NET_0_1_READONLY', true], ['ETH_PRICE_0_1', true]])
     expect(ETH_CRYPTO_DECLARATION.sends).toEqual([
       { code: 'ETH_0_1', node: 'ETH_NET_0_1', fn: 'sendRawTransaction', takes: 'bytes' },
       { code: 'ETH_0_1', node: 'SEPOLIA_NET_0_1', fn: 'sendRawTransaction', takes: 'bytes', assets: ['ETH@sepolia', 'USDC@sepolia'] }

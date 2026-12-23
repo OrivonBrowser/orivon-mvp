@@ -31,6 +31,22 @@ describe('what the addresses hold', () => {
     expect(world.calls.find((each) => each.fn === 'price')).toMatchObject({ code: 'ETH_PRICE_0_1', args: ['USD'] })
   })
 
+  it('reads at most six addresses at a time, so the router\'s limit of calls in flight is never reached', async () => {
+    let flying = 0
+    let most = 0
+    const world = chain({
+      getBalance: async () => {
+        most = Math.max(most, ++flying)
+        await new Promise((resolve) => setImmediate(resolve))
+        flying -= 1
+        return hex(1n)
+      }
+    })
+    const many = Array.from({ length: 40 }, (_, at) => ({ path: String(at), address: `0x${(at + 1).toString(16).padStart(40, '0')}` }))
+    expect(await holdings(world, ['ETH'], many)).toMatchObject([{ asset: 'ETH', units: '40' }])
+    expect(most).toBe(6)
+  })
+
   it('says unproven when a node did not check what it answered', async () => {
     const world = chain({ call: tokens({ [USDC.toLowerCase()]: 1n }) })
     world.proves = false

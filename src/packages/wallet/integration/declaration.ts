@@ -4,7 +4,7 @@
 import type { AccountDescriptor, AccountIntegration, CryptoIntegration, LinkSchemeIntegration } from '../../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
 import { BTC_ASSETS } from '../btc/money/assets.js'
-import { ETH_ASSETS } from '../eth/money/assets.js'
+import { ETH_ASSETS, ETH_VIEW_ASSETS } from '../eth/money/assets.js'
 import { BITCOIN_DOOR, ETHEREUM_DOOR, NOSTR_DOOR, WEBLN_DOOR } from './doors.js'
 import { LIST_DECLARATIONS } from './lists.js'
 import { BITCOIN_MARK, ETHEREUM_MARK, NOSTR_MARK, ORIVON_MARK } from './marks.js'
@@ -58,8 +58,9 @@ export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
 export const ETH_SEND_CODE = 'ETH_NET_0_1'
 /** The code a payment of the Sepolia test network is sent through. */
 export const SEPOLIA_CODE = 'SEPOLIA_NET_0_1'
-/** The code the Sepolia test network is read through: the read functions alone. */
+/** The codes the test networks are read through: the read functions alone. */
 export const SEPOLIA_READ_CODE = 'SEPOLIA_NET_0_1_READONLY'
+export const HOODI_READ_CODE = 'HOODI_NET_0_1_READONLY'
 
 /** The Ethereum Crypto: a Worker that builds the requests an Account signs for ETH_0_1, reads them for the person, and reads, builds and follows payments of its assets. It declares no network of its own and sends nothing: `sends` names the nodes the browser sends a signed payment through. */
 export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
@@ -71,10 +72,11 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   entry: ETH_HOST_ENTRY,
   codes: ['ETH_0_1'],
   page: [ETHEREUM_DOOR],
-  assets: ETH_ASSETS,
+  assets: [...ETH_ASSETS, ...ETH_VIEW_ASSETS],
   uses: [
     { code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' },
     { code: SEPOLIA_READ_CODE, optional: true, why: 'Reads the Sepolia test network, from your Sepolia nodes.' },
+    { code: HOODI_READ_CODE, optional: true, why: 'Reads what your addresses hold on the Hoodi test network, from your Hoodi nodes.' },
     { code: 'ETH_PRICE_0_1', optional: true, why: 'Shows what your ether is worth in dollars.' }
   ],
   sends: [

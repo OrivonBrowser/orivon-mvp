@@ -11,7 +11,7 @@ switch for an address of its own, the lists, and whether the rule answers withou
 each grant came about, and `site-wallet.ts` what the site info shows and changes. `wallet-domain.ts` is what the `orivon://wallet` page may ask of the accounts it holds itself (the Saved passwords card and the notices about the file of saved Account keys); `wallet-sites-domain.ts` what it may ask of the addresses
 sites are given, the connections and the signing log; `wallet-domain-runner.ts` gives them the clipboard,
 the question panel and the services. The toolbar's Wallet button opens the popover of `wallet-popover.ts`: the account, its
-main addresses, what they hold and the last things it signed, built by `wallet-summary.ts` from `balances.ts`'s reads.
+main addresses, what they hold and the last things it signed, built by `wallet-summary.ts` from `holdings.ts`'s reads.
 
 | File | Job |
 |---|---|
@@ -106,9 +106,9 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `log-rows.ts` | `readLog`: a page of the signing log in the words a person reads, and the callers for the filter |
 | `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
 | `wallet-service-seat.ts` | `seatWalletService`: keeps the service `installWalletCodes` built for a page that reads it later |
-| `balances.ts` | `createWalletBalances`: the one reader of what the person's own addresses hold (the main range and the indexes taken for own receiving); walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network; with `tokens` set it also reads each pinned token of the network in one batched call to Multicall3, for a payment's holdings |
-| `balances-source.ts` | `balancesOverStandards`: wires the reader to the router, the built-in light client's proven read, the connection levels and the call tracker |
-| `wallet-readers.ts` | `publishWalletReaders`, `walletReaders()`: the service and the reader the popover reads once the wallet has started |
+| `holdings.ts` | `createWalletHoldings`: what the person's own addresses (the main range and the indexes taken for own receiving) hold of one asset, asked of the Crypto of the coin one asset a call, labelled from the nodes the router saw answer, with a 30 second memory and one read in flight for each account and asset |
+| `holdings-source.ts` | `holdingsOverStandards`: wires the reader to the money of the active Cryptos, the node names and the connection levels |
+| `wallet-readers.ts` | `publishWalletReaders`, `walletReaders()`: the service, the declared assets and the reader the popover reads once the wallet has started |
 | `wallet-addresses.ts` | `createDeriver`, `codesServedBy`: the address an Account's key has at an index of a code, spelled by the code's Crypto |
 | `wallet-summary.ts` | `createWalletSummary`: the popover's view for one window: privacy first, then the accounts that serve a wallet code, their main addresses, balances, recent signing log lines and the backup line |
 | `wallet-popover-view.ts` | the view's types and the words and numbers it is made of (pure); the series' items are `SeriesItemView` (id, site, status, `now`, `then`, and `stop` while it is being sent) |
@@ -224,7 +224,7 @@ has that switch on; once one has, that its account works on sites in the window 
 window. An Account kept for private windows is neither listed nor read and no balance is asked. A wallet that has not started answers 'setting up',
 and the popover reads the wallet only when it is shown, never when it is made ahead.
 
-**One reader, one burst.** `balances.ts` reads the balances of the person's own addresses only: the first 20 indexes of each chain
+**One reader, one burst.** `holdings.ts` reads the person's own addresses only: the first 20 indexes of each coin
 and every index the triage state lists as taken for the person's own receiving (`ownIndexes`: a Boltz swap's refund address is one,
 whatever its index), less every index a separate group holds, so no node sees a site's separate address beside the person's others.
 The list is what the wallet itself handed out, not a scan past the highest index taken: a scan would reach the separate addresses
@@ -234,14 +234,12 @@ address and the receive address at each of those own indexes no separate group h
 serves the payments' address and checked against its pinned keys, and only for an index an input of the transaction names, so a site and an integration never spend them. A payment that
 spends a refund's coin together with a coin of the paying address puts both in one transaction, and anyone who reads the chain, the payee and Boltz among them, can
 then tell that the two addresses belong to one wallet. The refund already links its address to the payment that funded the lockup; this links it to the paying address as well. In this build the person does not choose
-which coins a payment spends. A caller that takes a chain's
-amount from another reader names the chains it wants (`chains`), and the others are neither derived nor asked; a read of some chains is a flight of its
-own that waits for the others of the account and network, so the addresses are never asked twice. It takes the
-principal it reads as from its caller, walks the person's order of nodes with the router's provider option and labels the
-answer with the node that gave it. 'verified' comes only from the proof the node says it checked for the value shown
-(`createRoutedProvenRead`, `../standards/routed-proven-read.ts`); any other answer shows the node's name and level. Reads start
-when the popover asks for its view, are held to one flight per account and network, and are remembered for 30 seconds, which
-nothing the popover sends resets. A balance on a test network is never priced.
+which coins a payment spends. Which coins exist, their units and their decimals are what each active Crypto declares (`assets`); the reads are the Crypto's, on
+its own grants, one asset a call, so each amount has a label of its own. 'verified' is shown only when the Crypto says it proved the
+amount and every read the router saw asked with proof was proven; any other amount shows the name and level of the node that
+answered, the lowest rated one when several did. An amount that cannot be read is shown as unavailable, never as a smaller sum.
+Reads start when the popover asks for its view and are remembered for 30 seconds (10 after a failure), which nothing the popover
+sends resets. A balance on a test network is never priced.
 
 **A `bitcoin:` link is paid from the same sheet a page's call asks on.** The wallet package's links row (`src/packages/wallet/links/`) reads the
 link into a payment request: the on-chain address with the amount, and a Lightning way to be paid only when the link's invoice decodes, has not

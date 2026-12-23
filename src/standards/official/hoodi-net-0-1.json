@@ -5,8 +5,9 @@
   "nodeKind": "chain",
   "title": "Hoodi network",
   "waitWords": "your Hoodi node",
-  "description": "Read the Hoodi test network, and send a transaction already signed. Only the browser's own wallet and payments ask it: a site's ask for it is answered as for a code nothing defines.",
+  "description": "Read the Hoodi test network, and send a transaction already signed. The browser's own wallet and payments ask it, and an installed integration you allow; a site's ask for it is answered as for a code nothing defines.",
   "browserOnly": true,
+  "openToIntegrations": true,
   "profiles": {
     "READONLY": [
       "read"

@@ -47,7 +47,7 @@ import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createTakeLegKey } from './leg-key.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
-import { createHoldings, firstHoldingsAccount, mainAccountName, payingBalancesOf } from './holdings.js'
+import { createHoldings, mainAccountName, payingBalancesOf } from './holdings.js'
 import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
@@ -218,12 +218,6 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const rules = options.rules ?? createPaymentRulesStore({ path: null })
   const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
-    balances: () => walletReaders()?.balances,
-    account: async () => {
-      const readers = options.readers()
-      return readers === undefined ? undefined : await firstHoldingsAccount(readers.service)
-    },
-    triage: options.triage,
     testNetworks: options.testNetworks,
     ...(options.log === undefined ? {} : { log: options.log }),
     ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS), options.log),

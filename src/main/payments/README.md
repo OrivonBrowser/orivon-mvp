@@ -4,7 +4,7 @@
 and the runner read (`paymentsServices()`): the facilitators the person has on, the assets the planner may ask quotes for, the person's
 holdings, and the executor of a facilitator's legs. `facilitator-registry.ts` turns the registry's rows of the payment type that are on, in
 the person's order, into facilitators made for the paying site. The direct transfer is no part of core: it is the wallet package's `transfer` payment
-integration (`../../packages/wallet/transfer/`), an installed row like any other. `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
+integration (`../../packages/wallet/transfer/`), an installed row like any other. `holdings.ts` asks what the paying address holds and what a payment can spend in Bitcoin. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
 executors of an installed facilitator's legs, a plain transfer's among them, and the ports they reach the world through. A payment integration the person installed is a facilitator too: `channel-facilitators.ts` makes one from each of the registry's installed payment rows and asks it through the router's internal door as `internal:payments` for the paying site, `facilitator-channel.ts` is the adapter that holds the quote and the steps in memory between the sheet and the executor, and `executors/facilitator-channel.ts` signs the steps it returned and calls a leg done only on a receipt that shows the output token paid to the destination.
 
 | File | Job |
@@ -391,8 +391,7 @@ none while the wallet's Ethereum reads answer on another chain), and the Bitcoin
 of the paying address, its change address and the addresses the wallet took for the person's own receiving (a Boltz refund's, unless a separate group holds the index),
 which is all a payment can build from, so the planner offers no route it could not pay and a refunded coin funds the next payment. The payment that spends a
 refund's coin names its index to the sealed signer, which derives the key and signs only when it is the key the input's script pays to; the change still goes to the
-change address of the paying address. The holdings do not ask the balance reader for Ether or for Bitcoin
-at all: only the paying address's reads and the spendable reader do, and the balance reader is asked for neither, and it reads the paying address, its change address and those refund addresses and no other. The coins counted are the largest ones one payment can prove and fit: the
+change address of the paying address. The holdings read the paying address, its change address and those refund addresses and no other. The coins counted are the largest ones one payment can prove and fit: the
 funding transaction of each P2WPKH input is read for the build, at most 25 of them (the bound counts a Taproot input's transaction too, though the build reads none for it), and a transaction has at most 100 inputs, so the holdings and the
 executor take the same set (`buildableCoins`) and count no coin that one build cannot prove or fit. Each Bitcoin holding carries those coins (`Holding.coins`, when they are all at addresses of one kind a build pays from), because whether the network fee is also covered depends on how many inputs the amount takes (see "A route is offered only when what the person holds also covers the network fee"). A refund address that cannot be read, because the node did
 not answer, the limit on the paying site's reads was reached or the 16 reads in flight that the payments share across sites were taken, holds nothing in that read; the paying address and its change address must be read or the read fails.

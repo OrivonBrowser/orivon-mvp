@@ -1,11 +1,15 @@
-// What the wallet popover reads that the codes install builds: the service that says which Accounts serve a code, and the one balance
+// What the wallet popover reads that the codes install builds: the service that says which Accounts serve a code, and the one holdings
 // reader of the process. Published once by `installWalletCodes`, read by each window when its popover is asked for.
-import type { WalletBalances } from './balances.js'
+import type { CoinAsset, StandardCode } from '../../contracts/index.js'
+import type { WalletHoldings } from './holdings.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface WalletReaders {
   readonly service: WalletService
-  readonly balances: WalletBalances
+  readonly holdings: WalletHoldings
+  /** What the active Cryptos declare can be held, and the title of a code. */
+  readonly assets: () => readonly CoinAsset[]
+  readonly title: (code: StandardCode) => string
 }
 
 let published: WalletReaders | undefined

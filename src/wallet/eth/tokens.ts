@@ -15,6 +15,7 @@ export interface PinnedToken {
 
 export const MAINNET_CHAIN_ID = 1
 export const SEPOLIA_CHAIN_ID = 11155111
+export const HOODI_CHAIN_ID = 560_048
 
 const CIRCLE = 'Circle, developers.circle.com/stablecoins/usdc-contract-addresses'
 

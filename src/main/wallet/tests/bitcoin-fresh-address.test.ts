@@ -5,7 +5,7 @@ import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnusedIndex } from '../../../wallet/address-groups.js'
 import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'
-import { mainIndexes } from '../balances.js'
+import { mainIndexes } from '../holdings.js'
 import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsRefundIndexes, paymentsSpendableAddresses, paymentsSpendableBitcoin } from '../bitcoin-own-coins.js'
 
 import { BTC_ADDRESS_0, walletFixture } from './wallet-fixture.js'

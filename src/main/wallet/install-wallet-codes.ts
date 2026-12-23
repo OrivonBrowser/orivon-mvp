@@ -14,7 +14,7 @@ import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { hasOpenDocument } from '../shell/tab-origin-liveness.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
-import { balancesOverStandards } from './balances-source.js'
+import { holdingsOverStandards } from './holdings-source.js'
 import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { createDeclarations } from './crypto-told.js'
@@ -178,7 +178,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   const providers = [...createWalletProviders(answering).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(answering).map((provider) => ({ provider, core: true }))]
 
-  publishWalletReaders({ service, balances: balancesOverStandards(standards, now) })
+  publishWalletReaders({ service, holdings: holdingsOverStandards(standards, cryptos, now), assets: () => cryptos.assets(), title: (code) => standards.view.lookup(code)?.title ?? code })
 
   // What a request that finds no Account waits for: the Accounts' first reads, and the wallet's following of them (`refresh`), both of which a host still starting has not given yet. Set below, once `refresh` is made.
   let followed: () => Promise<void> = async () => {}

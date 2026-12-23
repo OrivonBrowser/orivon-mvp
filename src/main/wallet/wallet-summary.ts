@@ -1,6 +1,7 @@
 // What the wallet popover shows, built from what the wallet holds: the account, its main addresses, what each holds, and the
 // last things it signed. Privacy is decided here from the window's runtime before the wallet service is asked, never from the
 // popover or from an empty list of accounts, which reads as needing setup.
+import type { CoinAsset, StandardCode } from '../../contracts/index.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { MAIN_GROUP_ID, counterOf, groupOf, indexOf } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
@@ -9,23 +10,21 @@ import { compatibleAccounts } from '../../wallet/triage.js'
 import type { TriageSources } from '../../wallet/triage.js'
 import { ago } from '../verifier/status-view.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import type { BalanceChain, BalanceSnapshot, ChainBalance, WalletBalances, WalletNetwork } from './balances.js'
+import { mainIndexes } from './holdings.js'
+import type { ChainBalance, HeldAsset, HoldingsQuery, WalletHoldings } from './holdings.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
 import { ACCOUNTS_ADDRESS } from './wallet-notice.js'
 import { accountName } from './address-views.js'
 import { createDeriver, codesServedBy } from './wallet-addresses.js'
 import type { AccountRef, WalletCode } from './wallet-addresses.js'
-import { NETWORK_LABELS, PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE, dollarsOf, formatUnits, shortAddress, shown } from './wallet-popover-view.js'
-import type { AccountView, ActivityView, BalanceView, PopoverChain, PopoverView, RowView, WalletTarget } from './wallet-popover-view.js'
+import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE, dollarsOf, formatUnits, shortAddress, shown } from './wallet-popover-view.js'
+import type { AccountView, ActivityView, BalanceView, NetworkOption, PopoverChain, PopoverView, RowView, WalletNetwork, WalletTarget } from './wallet-popover-view.js'
 
 const RECENT = 5
 const LOG_WINDOW = 100
-const NAMES: Readonly<Record<WalletCode, { readonly chain: PopoverChain, readonly name: string }>> = {
-  ETH_0_1: { chain: 'ethereum', name: 'Ethereum' },
-  BTC_0_1: { chain: 'bitcoin', name: 'Bitcoin' },
-  NOSTR_0_1: { chain: 'nostr', name: 'Nostr' }
-}
-const NETWORKS: readonly WalletNetwork[] = ['mainnet', 'sepolia', 'hoodi']
+/** The code the built-in Ethereum light client reads for: its rows say that it is syncing, or that the node is off. */
+const LIGHT_CLIENT_CODE = 'ETH_0_1'
+const MAINNET = 'mainnet'
 
 export interface SummaryDeps {
   /** The runtime of this window is a private session. */
@@ -35,7 +34,11 @@ export interface SummaryDeps {
   readonly sources: () => Promise<TriageSources>
   readonly accountOf: (entryId: string) => AccountProvider | undefined
   readonly triage: () => TriageState
-  readonly balances: Pick<WalletBalances, 'peek' | 'read'>
+  readonly holdings: Pick<WalletHoldings, 'peek' | 'read'>
+  /** What the active Cryptos declare can be held. */
+  readonly assets: () => readonly CoinAsset[]
+  /** The title of a code, as its standard gives it. */
+  readonly title: (code: StandardCode) => string
   /** The newest lines of the signing log first, at most `limit`. */
   readonly recent: (limit: number) => readonly SigningLogEntry[]
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
@@ -72,7 +75,27 @@ export function parseRef (text: unknown): AccountRef | undefined {
   return cut < 1 || cut === text.length - 1 ? undefined : { entryId: text.slice(0, cut), accountId: text.slice(cut + 1) }
 }
 
-export const isNetwork = (value: unknown): value is WalletNetwork => typeof value === 'string' && (NETWORKS as readonly string[]).includes(value)
+/** The network an asset names after its `@`, or mainnet. */
+const networkOf = (asset: CoinAsset): string => asset.asset.split('@')[1] ?? MAINNET
+
+/** The coin of a code on a network: the first asset the Crypto lists there, else the first it lists on mainnet. */
+function coinOn (assets: readonly CoinAsset[], code: StandardCode, network: WalletNetwork): CoinAsset | undefined {
+  const own = assets.filter((asset) => asset.code === code)
+  return own.find((asset) => networkOf(asset) === network) ?? own.find((asset) => networkOf(asset) === MAINNET)
+}
+
+/** The networks the switcher offers: mainnet, then each test network an asset is declared on, each with the title of the code that declares it. */
+function networksOf (assets: readonly CoinAsset[], title: SummaryDeps['title']): readonly NetworkOption[] {
+  const tests = new Map<string, NetworkOption>()
+  let coin: string | undefined
+  for (const asset of assets) {
+    const id = networkOf(asset)
+    if (asset.test !== true || tests.has(id)) continue
+    coin ??= title(asset.code)
+    tests.set(id, { id, label: asset.title, title: `${title(asset.code)} ${asset.title}` })
+  }
+  return [{ id: MAINNET, label: 'Mainnet', title: coin === undefined ? 'Mainnet' : `${coin} Mainnet` }, ...tests.values()]
+}
 
 const NOUNS: Readonly<Record<string, string>> = {
   'eth-transaction': 'a transaction',
@@ -115,35 +138,30 @@ function mainIndex (triage: TriageState, code: string): number {
   return (main === undefined ? undefined : indexOf(main, code)) ?? counterOf(triage, code)
 }
 
-const DECIMALS: Readonly<Record<BalanceChain, { readonly decimals: number, readonly places: number, readonly unit: string }>> = {
-  ethereum: { decimals: 18, places: 6, unit: 'ETH' },
-  bitcoin: { decimals: 8, places: 8, unit: 'BTC' }
-}
-
-function nodeLabel (chain: BalanceChain, name: string, level: number | null): string {
+function nodeLabel (title: string, name: string, level: number | null): string {
   const cleaned = shown(name.replace(/\s*\([^)]*\)\s*$/, ''), 40)
   // A node names itself: one that calls itself verified must not read as the checked answer next to its amount.
-  const plain = /verif/i.test(cleaned) ? `Your ${chain === 'ethereum' ? 'Ethereum' : 'Bitcoin'} node` : cleaned
+  const plain = /verif/i.test(cleaned) ? `Your ${title} node` : cleaned
   return level === null ? `${plain}, not rated` : `${plain} L${String(level)}`
 }
 
-function balanceView (chain: BalanceChain, balance: ChainBalance, price: string | undefined, deps: Pick<SummaryDeps, 'ethNode'>): BalanceView {
-  const syncing = chain === 'ethereum' && deps.ethNode() === 'starting'
+function balanceView (code: StandardCode, title: string, coin: CoinAsset, { balance, usd }: HeldAsset, mainnet: boolean, deps: Pick<SummaryDeps, 'ethNode'>): BalanceView {
+  const light = code === LIGHT_CLIENT_CODE
+  const syncing = light && deps.ethNode() === 'starting'
   if (balance.state === 'pending') return { state: 'loading', words: syncing ? 'verifying...' : 'reading...' }
   // A read waits a few seconds for the light client and gives up long before it has synced: the row keeps waiting and is read again.
-  if (balance.state === 'none') return syncing ? { state: 'loading', words: 'verifying...' } : chain === 'ethereum' && deps.ethNode() === 'off' ? { state: 'node-off' } : { state: 'unavailable' }
-  const { decimals, places, unit } = DECIMALS[chain]
-  const dollars = price === undefined || balance.units === 0n ? null : dollarsOf(balance.units, decimals, price)
+  if (balance.state === 'none') return syncing ? { state: 'loading', words: 'verifying...' } : light && deps.ethNode() === 'off' ? { state: 'node-off' } : { state: 'unavailable' }
+  const price = mainnet ? usd : undefined
+  const dollars = price === undefined || balance.units === 0n ? null : dollarsOf(balance.units, coin.decimals, price)
   return {
     state: 'ready',
-    amount: formatUnits(balance.units, decimals, places),
-    unit,
+    // Eight places for a coin of eight decimals, six for one with more.
+    amount: formatUnits(balance.units, coin.decimals, coin.decimals > 8 ? 6 : coin.decimals),
+    unit: coin.asset.split('@')[0] as string,
     ...(dollars === null ? {} : { fiat: `about ${dollars} USD` }),
-    badge: balance.badge.kind === 'verified' ? { kind: 'verified' } : { kind: 'node', label: nodeLabel(chain, balance.badge.name, balance.badge.level) }
+    badge: balance.badge.kind === 'verified' ? { kind: 'verified' } : { kind: 'node', label: nodeLabel(title, balance.badge.name, balance.badge.level) }
   }
 }
-
-const holdsCoins = (snapshot: BalanceSnapshot): boolean => [snapshot.ethereum, snapshot.bitcoin].some((balance) => balance.state === 'ready' && balance.units > 0n)
 
 export interface WalletSummary {
   /** `reads` false builds from what is known and starts no read: a push after a balance landed. */
@@ -171,29 +189,37 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
     }
 
     const provider = deps.accountOf(chosen.ref.entryId)
-    const network: WalletNetwork = isNetwork(selection.network) && (selection.network === 'mainnet' || deps.testnets()) ? selection.network : 'mainnet'
+    const assets = deps.assets()
+    const networks = deps.testnets() ? networksOf(assets, deps.title) : [{ id: MAINNET, label: 'Mainnet', title: 'Mainnet' }]
+    const network = networks.find((each) => each.id === selection.network)?.id ?? MAINNET
     const triage = deps.triage()
-    const derive = provider === undefined ? async (): Promise<string | null> => null : createDeriver(sources, chosen.ref, provider)
+    const derive = provider === undefined ? undefined : createDeriver(sources, chosen.ref, provider)
     const served = codesServedBy(sources, chosen.ref)
 
     const rows: RowView[] = []
     const addresses: Partial<Record<PopoverChain, string>> = {}
+    const pending: HoldingsQuery[] = []
+    let holdsCoins = false
     for (const code of served) {
-      const address = await derive(code, mainIndex(triage, code))
-      if (address === null) continue
-      const { chain, name } = NAMES[code]
+      const address = (await derive?.(code, mainIndex(triage, code)))?.address
+      if (address === undefined || derive === undefined) continue
+      const name = deps.title(code)
+      const chain = name.toLowerCase()
       addresses[chain] = address
-      rows.push({ chain, name, address, short: shortAddress(address) })
+      const row = { chain, name, address, short: shortAddress(address) }
+      const coin = coinOn(assets, code, network)
+      if (coin === undefined) {
+        rows.push(row)
+        continue
+      }
+      const query: HoldingsQuery = { accountKey: refOf(chosen.ref), code, asset: coin.asset, indexes: mainIndexes(triage, code), derive: async (index) => await derive(code, index) }
+      const held = deps.holdings.peek(query)
+      if (held.balance.state === 'pending') pending.push(query)
+      if (held.balance.state === 'ready' && held.balance.units > 0n) holdsCoins = true
+      rows.push({ ...row, balance: balanceView(code, name, coin, held, network === MAINNET, deps) })
     }
-
-    const query = { principal: WALLET_PRINCIPAL, accountKey: refOf(chosen.ref), network, triage, derive: async (code: 'ETH_0_1' | 'BTC_0_1', index: number) => await derive(code, index) }
-    const snapshot = deps.balances.peek(query)
-    const waiting = [snapshot.ethereum, snapshot.bitcoin].some((balance) => balance.state === 'pending')
     // The reads start from here and nowhere else: the popover asks for its view only while it is shown, so the burst is the one the notice describes.
-    if (reads && waiting && rows.some((row) => row.chain !== 'nostr')) deps.balances.read(query).catch((error: unknown) => { console.warn(`[wallet] reading the balances failed: ${String(error)}`) })
-    const withBalances = rows.map((row): RowView => row.chain === 'nostr'
-      ? row
-      : { ...row, balance: balanceView(row.chain, snapshot[row.chain], network === 'mainnet' ? snapshot.prices[row.chain] : undefined, deps) })
+    if (reads) for (const query of pending) deps.holdings.read(query).catch((error: unknown) => { console.warn(`[wallet] reading the balances failed: ${String(error)}`) })
 
     const activity = deps.recent(LOG_WINDOW)
       .filter((entry) => entry.accountEntryId === chosen.ref.entryId && entry.accountId === chosen.ref.accountId)
@@ -206,13 +232,13 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
         state: 'ready',
         account: { ref: refOf(chosen.ref), label: chosen.label },
         accounts: accountViews,
-        rows: withBalances,
+        rows,
         activity,
-        backup: !chosen.backedUp && holdsCoins(snapshot),
+        backup: !chosen.backedUp && holdsCoins,
         network,
-        ...(offered ? { networks: NETWORKS.map((id) => ({ id, label: NETWORK_LABELS[id] })) } : {})
+        ...(offered ? { networks } : {})
       },
-      shown: { account: chosen.ref, accounts: accountViews.map((account) => account.ref), network, networks: offered ? NETWORKS : ['mainnet'], addresses }
+      shown: { account: chosen.ref, accounts: accountViews.map((account) => account.ref), network, networks: networks.map((each) => each.id), addresses }
     }
   }
 

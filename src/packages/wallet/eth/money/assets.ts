@@ -1,9 +1,9 @@
-// What can be held and paid with Ether's coin: Ether and the pinned tokens of mainnet, and of Sepolia. The declaration lists them and the money functions find a
+// What can be held and paid with Ether's coin: Ether and the pinned tokens of mainnet and of Sepolia, and Ether of Hoodi, which is only shown. The declaration lists them and the money functions find a
 // move's asset here, so no symbol or contract a page supplied ever becomes one. An asset of a test network is its symbol, `@` and the network. The title is the
 // network's name, which a list draws beside the symbol. Pure data.
 import type { CoinAsset } from '../../../../contracts/index.js'
 import { ETH_CODE } from '../../../../wallet/eth/eth-code.js'
-import { MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
+import { HOODI_CHAIN_ID, MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
 import type { PinnedToken } from '../../../../wallet/eth/tokens.js'
 
 const NATIVE_SYMBOL = 'ETH'
@@ -26,16 +26,24 @@ export interface EthAsset {
   readonly token?: PinnedToken
 }
 
-const listed = NETWORKS.flatMap((network) => [undefined, ...pinnedTokensOf(network.chainId)].map((token) => {
+interface Network { readonly chainId: number, readonly suffix: string, readonly title: string, readonly test?: true }
+
+const listOf = (networks: readonly Network[]) => networks.flatMap((network) => [undefined, ...pinnedTokensOf(network.chainId)].map((token) => {
   const unit = token?.symbol ?? NATIVE_SYMBOL
   const id = `${unit}${network.suffix}`
   const asset: EthAsset = { id, unit, chainId: network.chainId, ...(token === undefined ? {} : { token }) }
-  const declared: CoinAsset = { code: ETH_CODE, asset: id, title: network.title, decimals: token?.decimals ?? NATIVE_DECIMALS, coinType: coinTypeOf(network.chainId), ...('test' in network ? { test: true as const } : {}) }
+  const declared: CoinAsset = { code: ETH_CODE, asset: id, title: network.title, decimals: token?.decimals ?? NATIVE_DECIMALS, coinType: coinTypeOf(network.chainId), ...(network.test === true ? { test: true as const } : {}) }
   return { asset, declared }
 }))
 
-export const ETH_ASSETS: readonly CoinAsset[] = listed.map((each) => each.declared)
+const listed = listOf(NETWORKS)
+/** Networks whose coin is shown and never offered by a payment. */
+const viewed = listOf([{ chainId: HOODI_CHAIN_ID, suffix: '@hoodi', title: 'Hoodi', test: true }])
 
-const BY_ID: ReadonlyMap<string, EthAsset> = new Map(listed.map((each) => [each.asset.id, each.asset]))
+export const ETH_ASSETS: readonly CoinAsset[] = listed.map((each) => each.declared)
+/** Held and shown, never paid: a test network the payments do not read. */
+export const ETH_VIEW_ASSETS: readonly CoinAsset[] = viewed.map((each) => each.declared)
+
+const BY_ID: ReadonlyMap<string, EthAsset> = new Map([...listed, ...viewed].map((each) => [each.asset.id, each.asset]))
 
 export const ethAsset = (id: unknown): EthAsset | undefined => typeof id === 'string' ? BY_ID.get(id) : undefined

@@ -3,8 +3,8 @@
 // read this way: a site's transaction is for the chain its reads answer on.
 import type { OrivonUse, StandardCode } from '../../../contracts/index.js'
 import type { EthNetCall } from '../../../wallet/eth/eth-code.js'
-import { SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
-import { ETH_READ_CODE, SEPOLIA_READ_CODE } from '../integration/declaration.js'
+import { HOODI_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
+import { ETH_READ_CODE, HOODI_READ_CODE, SEPOLIA_READ_CODE } from '../integration/declaration.js'
 import { chainOf } from './crypto.js'
 import { createChainReader } from './net.js'
 
@@ -17,11 +17,13 @@ export interface ChainNodes {
 /** The nodes of the chain `chainId`, or the Ethereum nodes when none is named. */
 export type ChainPicker = (use: OrivonUse, chainId?: number) => Promise<ChainNodes>
 
-export function createChainPicker (ethereum: ReturnType<typeof createChainReader>, sepolia: ReturnType<typeof createChainReader> = createChainReader(Date.now, SEPOLIA_READ_CODE)): ChainPicker {
+export function createChainPicker (ethereum: ReturnType<typeof createChainReader>, sepolia: ReturnType<typeof createChainReader> = createChainReader(Date.now, SEPOLIA_READ_CODE), hoodi: ReturnType<typeof createChainReader> = createChainReader(Date.now, HOODI_READ_CODE)): ChainPicker {
+  const tests = new Map([[SEPOLIA_CHAIN_ID, { net: sepolia, read: SEPOLIA_READ_CODE }], [HOODI_CHAIN_ID, { net: hoodi, read: HOODI_READ_CODE }]])
   return async (use, chainId) => {
     const main: ChainNodes = { net: ethereum(use), read: ETH_READ_CODE }
-    if (chainId !== SEPOLIA_CHAIN_ID) return main
+    const test = chainId === undefined ? undefined : tests.get(chainId)
+    if (test === undefined) return main
     const on = await chainOf(main.net).then(Number, (): undefined => undefined)
-    return on === chainId ? main : { net: sepolia(use), read: SEPOLIA_READ_CODE }
+    return on === chainId ? main : { net: test.net(use), read: test.read }
   }
 }
