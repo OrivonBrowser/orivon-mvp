@@ -2,74 +2,44 @@
 // makes under its grants. The website has no tunnel of its own. Its sockets go to this computer's LAN address, which a
 // direct socket reaches (a counting server listens there) and which the SOCKS5 fixture maps elsewhere, so each socket is
 // seen either at the proxy or directly. A name only the proxy knows, a datagram, a network bind, a network listener and a
-// name lookup are tried too. The second case holds a socket opened before any tab had a tunnel, and the third gives the other
-// tab a tunnel that is no longer installed. The last opens the website from a routed app, "through my tunnel": the
-// temporary session that shows it is not the website's own, so its calls are refused and nothing leaves.
+// name lookup are tried too; then the same while the tab loads another address, moves to one and closes, with the page
+// dialling all the time; then beside a tab of the same website that has no tunnel, which stays as it is, also when the
+// tunnel's tab is on one that is no longer installed. The last opens the website from a routed app, "through my tunnel":
+// the temporary session that shows it is not the website's own, so its calls are refused and nothing leaves.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tab-tunnel-page-sockets.test.ts
-import { createSocket } from 'node:dgram'
 import { writeFileSync } from 'node:fs'
-import { createServer as createHttpServer } from 'node:http'
-import { createServer as createTcpServer } from 'node:net'
-import type { AddressInfo, Socket } from 'node:net'
-import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { appManifest, grantApp } from './app-behaviour-support.js'
+import { activeId, counting, countingDatagrams, giveProxy, HERE, newTab, openSite, viewShowing, website } from './tab-tunnel-support.js'
+import type { Counting, CountingDatagrams, Website } from './tab-tunnel-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, waitForPageGlobal } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { serveApp } from '../node-runtime/pinned-app.js'
-import { activeTabInfo, delay, readTabDocument, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 const SITE = 'site.socks.test'
+/** A website that takes a connection and never answers. */
+const SLOW = 'slow.socks.test'
+const NEXT = 'next.socks.test'
 const NAMED = 'named.socks.test'
+/** An installed app whose page opens the website. */
 const APP = 'https://tab-tunnel-opener-e2e.orivon.test'
-const HERE = Object.values(networkInterfaces()).flatMap((list) => list ?? []).find((card) => card.family === 'IPv4' && !card.internal)?.address
-
-/** A TCP echo on every interface that counts what reaches it. */
-async function counting (): Promise<{ port: number, connections: () => number, closed: () => number, close: () => Promise<void> }> {
-  const open = new Set<Socket>()
-  let connections = 0
-  let closed = 0
-  const server = createTcpServer((socket) => {
-    connections += 1
-    open.add(socket)
-    socket.on('error', () => {})
-    socket.on('close', () => { open.delete(socket); closed += 1 })
-    socket.on('data', (chunk) => socket.write(chunk))
-  })
-  await new Promise<void>((resolve) => { server.listen(0, '0.0.0.0', resolve) })
-  return {
-    port: (server.address() as AddressInfo).port,
-    connections: () => connections,
-    closed: () => closed,
-    close: async () => {
-      for (const socket of open) socket.destroy()
-      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-    }
-  }
-}
-
-async function datagrams (): Promise<{ port: number, hits: () => number, close: () => void }> {
-  const socket = createSocket('udp4')
-  let hits = 0
-  socket.on('message', () => { hits += 1 })
-  await new Promise<void>((resolve) => { socket.bind(0, '0.0.0.0', resolve) })
-  return { port: socket.address().port, hits: () => hits, close: () => { socket.close() } }
-}
 
 /** The website's own script: the calls run in the page, so `window.orivon` answers them as the website's. */
 const SCRIPT = `
 const net = () => window.orivon.net
 const code = (error) => String(error && (error.code || error.message) || error)
 const attempt = async (work) => { try { return await work() } catch (error) { return code(error) } }
-let held
+let held, bound
+const send = async (socket, host, port) => { const writer = socket.writable.getWriter(); await writer.write({ data: new Uint8Array([1]), address: host, port, family: 'IPv4' }); writer.releaseLock() }
 window.probe = {
   tcp: (host, port) => attempt(async () => { const socket = await net().connect({ host, port }); await socket.close(); return 'open' }),
   secure: (host, port) => attempt(async () => { const socket = await net().connectSecure({ host, port }); await socket.close(); return 'open' }),
@@ -77,44 +47,66 @@ window.probe = {
   bind: (scope) => attempt(async () => { const socket = await net().udpBind({ port: 0, scope }); await socket.close(); return 'bound' }),
   datagram: (host, port) => attempt(async () => {
     const socket = await net().udpBind({ port: 0, scope: 'network' }).catch(async () => await net().udpBind({ port: 0, scope: 'local' }))
-    const writer = socket.writable.getWriter()
-    await writer.write({ data: new Uint8Array([1]), address: host, port, family: 'IPv4' })
+    await send(socket, host, port)
     await new Promise((resolve) => setTimeout(resolve, 500))
     await socket.close()
     return 'written'
   }),
+  bindAndKeep: () => attempt(async () => { bound = await net().udpBind({ port: 0, scope: 'network' }); return 'bound' }),
+  sendFromKept: (host, port) => attempt(async () => { await send(bound, host, port); return 'written' }),
   listen: () => attempt(async () => { const server = await net().listen({ port: 0, scope: 'network' }); await server.close(); return 'listening' }),
-  lookup: (hostname) => attempt(async () => { await net().lookup({ hostname }); return 'resolved' })
+  lookup: (hostname) => attempt(async () => { await net().lookup({ hostname }); return 'resolved' }),
+  dialAllTheTime: (host, port) => { setInterval(() => { for (let i = 0; i < 4; i += 1) window.probe.tcp(host, port) }, 5); return 'started' },
+  // Tells the website's server what each call answered: a page can be asked nothing from outside while its tab loads another address.
+  tryAllTheTime: (host, tcp, udp, name) => {
+    const round = async () => {
+      const told = { tcp: await window.probe.tcp(host, tcp), datagram: await window.probe.datagram(host, udp), lookup: await window.probe.lookup(name), listen: await window.probe.listen(), bind: await window.probe.bind('network') }
+      await fetch('/told', { method: 'POST', body: JSON.stringify(told) }).catch(() => {})
+      setTimeout(round, 100)
+    }
+    round()
+    return 'started'
+  }
 }
 `
 
 let socks: Socks5Fixture
-let tcp: Awaited<ReturnType<typeof counting>>
-let tls: Awaited<ReturnType<typeof counting>>
-let held: Awaited<ReturnType<typeof counting>>
-let udp: Awaited<ReturnType<typeof datagrams>>
-let through: Awaited<ReturnType<typeof counting>>
-let sitePort = 0
-let throughUdp: Awaited<ReturnType<typeof datagrams>>
-const cleanups: Array<() => Promise<void> | void> = []
+let site: Website
+let siteAsked = 0
+let slow: Website
+let slowAsked = 0
+/** What the page's calls answered, as it tells them itself. */
+const told: string[] = []
+let tcp: Counting
+let tls: Counting
+let held: Counting
+let through: Counting
+let udp: CountingDatagrams
+let throughUdp: CountingDatagrams
 
 beforeAll(async () => {
-  const site = createHttpServer((request, response) => {
+  site = await website((request, response) => {
+    siteAsked += 1
+    if (request.url === '/told') {
+      let body = ''
+      request.on('data', (chunk) => { body += String(chunk) }).on('end', () => { told.push(body); response.end() })
+      return
+    }
     const script = request.url === '/app.js'
     response.writeHead(200, { 'content-type': script ? 'text/javascript' : 'text/html', 'cache-control': 'no-store' })
-    response.end(script ? SCRIPT : '<!doctype html><title>sockets</title><body><script src="/app.js"></script></body>')
+    response.end(script ? SCRIPT : `<!doctype html><title>${request.headers.host?.startsWith(NEXT) === true ? 'next' : 'sockets'}</title><body><script src="/app.js"></script></body>`)
   })
-  await new Promise<void>((resolve) => { site.listen(0, '127.0.0.1', resolve) })
-  sitePort = (site.address() as AddressInfo).port
+  slow = await website(() => { slowAsked += 1 })
   ;[tcp, tls, held, through] = [await counting(), await counting(), await counting(), await counting()]
-  udp = await datagrams()
-  throughUdp = await datagrams()
+  ;[udp, throughUdp] = [await countingDatagrams(), await countingDatagrams()]
   const to = (port: number): { host: string, port: number } => ({ host: '127.0.0.1', port })
   socks = await startSocks5Fixture({
     preferAuth: true,
     refuseUnmapped: true,
     names: {
-      [`${SITE}:${String(sitePort)}`]: to(sitePort),
+      [`${SITE}:${String(site.port)}`]: to(site.port),
+      [`${NEXT}:${String(site.port)}`]: to(site.port),
+      [`${SLOW}:${String(slow.port)}`]: to(slow.port),
       [`${String(HERE)}:${String(tcp.port)}`]: to(through.port),
       [`${String(HERE)}:${String(tls.port)}`]: to(through.port),
       [`${String(HERE)}:${String(held.port)}`]: to(through.port),
@@ -122,20 +114,14 @@ beforeAll(async () => {
       [`${String(HERE)}:${String(udp.port)}`]: to(throughUdp.port)
     }
   })
-  cleanups.push(
-    async () => { await new Promise<void>((resolve) => { site.close(() => { resolve() }); site.closeAllConnections() }) },
-    ...[tcp, tls, held, through].map((server) => async () => { await server.close() }),
-    udp.close, throughUdp.close,
-    async () => { await socks.close() }
-  )
 }, 60_000)
 
 afterAll(async () => {
-  for (const cleanup of cleanups) await cleanup()
+  for (const one of [site, slow, tcp, tls, held, through, udp, throughUdp, socks]) await one.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const url = (): string => `http://${SITE}:${String(sitePort)}/`
+const url = (host = SITE): string => `http://${host}:${String(site.port)}/`
 
 async function start (): Promise<{ app: ElectronApplication, chrome: Page }> {
   const launched = await launchShell({
@@ -148,53 +134,32 @@ async function start (): Promise<{ app: ElectronApplication, chrome: Page }> {
   const connect = [...lan, `${NAMED}:${String(tcp.port)}`]
   const send = [`${String(HERE)}:${String(udp.port)}`]
   const ports = ['1024-65535']
-  await grantApp(launched.app, new URL(url()).origin,
-    appManifest('tab-tunnel-sockets', { net: { tcp: { connect, listen: { network: ports } }, udp: { bind: { local: ports, network: ports }, send }, https: { connect: lan } } }),
+  const manifest = appManifest('tab-tunnel-sockets', { net: { tcp: { connect, listen: { network: ports } }, udp: { bind: { local: ports, network: ports }, send }, https: { connect: lan } } })
+  await grantApp(launched.app, new URL(url()).origin, manifest,
     [
       { capability: 'tcp.connect', patterns: connect }, { capability: 'https.connect', patterns: lan }, { capability: 'udp.send', patterns: send },
       { capability: 'udp.bind.local', patterns: ports }, { capability: 'udp.bind.network', patterns: ports }, { capability: 'tcp.listen.network', patterns: ports }
     ])
+  // Registered too, so that the tab goes to them in the view it has: a page then runs on in it until the next one answers.
+  for (const origin of [new URL(url(NEXT)).origin, `http://${SLOW}:${String(slow.port)}`]) await grantApp(launched.app, origin, manifest, [{ capability: 'tcp.connect', patterns: connect }])
   return launched
 }
 
-const activeId = async (chrome: Page): Promise<string> => (await activeTabInfo(chrome)).activeId as string
-
-async function giveTunnel (app: ElectronApplication, tabId: string, choice = 'socks5'): Promise<void> {
-  const done = await app.evaluate((_electron, given) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string) => boolean } }).__orivonDevTabTunnel?.set(given.tabId, given.choice), { tabId, choice })
-  expect(done, 'the test seam found the tab').toBe(true)
-}
-
-/** Types the website's address in the tab in front and returns its view once its script has run: a view not in `others`. */
-async function open (app: ElectronApplication, chrome: Page, others: readonly Page[] = []): Promise<Page> {
-  await clickAddressBarRetrying(chrome, url())
-  expect((await waitForTab(chrome, { address: url(), title: 'sockets' })).ok, 'the website shows').toBe(true)
-  let found: Page | undefined
-  expect(await waitFor(async () => {
-    for (const view of tabViews(app, chrome) as Page[]) {
-      try {
-        if (!others.includes(view) && (await readTabDocument(view) as { href?: string } | undefined)?.href === url()) { found = view; return true }
-      } catch {
-        // a view that closed under the read is not the one
-      }
-    }
-    return false
-  }), 'a view shows the website').toBe(true)
-  await waitForPageGlobal(found as Page, 'probe')
-  return found as Page
-}
+const open = async (app: ElectronApplication, chrome: Page, others: readonly Page[] = []): Promise<Page> => await openSite(app, chrome, url(), 'sockets', 'probe', others)
 
 async function probe (view: Page, name: string, ...args: ReadonlyArray<string | number>): Promise<string> {
   return await view.evaluate(async ({ method, values }) => await (window as unknown as { probe: Record<string, (...a: unknown[]) => Promise<string>> }).probe[method]?.(...values) as string, { method: name, values: [...args] })
 }
 
 const connected = (host: string, port: number): number => socks.requests.filter((request) => request.command === 'connect' && request.destination === host && request.port === port).length
+const datagramsThrough = (): number => socks.datagrams.filter((key) => key === `${String(HERE)}:${String(udp.port)}`).length
 
 it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel reaches a peer only through it: TCP, TLS, a name and a datagram go to the proxy, and a network bind, a network listener and a lookup are refused', async () => {
   expect(HERE, 'this computer has a LAN address for the test to reach').toBeDefined()
   const here = String(HERE)
   const { app, chrome } = await start()
   try {
-    await giveTunnel(app, await activeId(chrome))
+    await giveProxy(app, chrome)
     const view = await open(app, chrome)
     await probe(view, 'tcp', here, tcp.port)
     await probe(view, 'secure', here, tls.port)
@@ -204,7 +169,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel
     await delay(1000)
     expect({
       direct: { tcp: tcp.connections(), tls: tls.connections(), datagrams: udp.hits() },
-      proxy: { tcp: connected(here, tcp.port), tls: connected(here, tls.port), named: connected(NAMED, tcp.port), datagrams: socks.datagrams.filter((key) => key === `${here}:${String(udp.port)}`).length },
+      proxy: { tcp: connected(here, tcp.port), tls: connected(here, tls.port), named: connected(NAMED, tcp.port), datagrams: datagramsThrough() },
       refused
     }).toEqual({
       direct: { tcp: 0, tls: 0, datagrams: 0 },
@@ -216,52 +181,89 @@ it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:tab-tunnel-carries-the-page-sockets] a socket opened before another tab of the same website took a tunnel is closed, and the tab with no choice goes through the tunnel from then on', async () => {
+it('[app:tab-tunnel-carries-the-page-sockets] a page that runs on while its tab loads another address, moves to one or closes still reaches a peer only through the tunnel', async () => {
   const here = String(HERE)
   const { app, chrome } = await start()
   try {
-    const plain = await open(app, chrome)
-    expect(await probe(plain, 'hold', here, held.port)).toBe('open')
-    expect(await waitFor(() => held.connections() === 1), 'with no tunnel anywhere the socket is direct').toBe(true)
-
-    const before = (await tabIds(chrome)).length
-    await chrome.click('#new-tab')
-    expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
-    await giveTunnel(app, await activeId(chrome))
-    const tunnelled = await open(app, chrome, [plain])
-
-    expect(await waitFor(() => held.closed() === 1), 'the direct socket is closed').toBe(true)
+    const plainTab = await activeId(chrome)
+    await newTab(chrome)
+    await giveProxy(app, chrome)
+    const view = await open(app, chrome)
     const direct = tcp.connections()
     const asked = connected(here, tcp.port)
-    await probe(plain, 'tcp', here, tcp.port)
-    await probe(tunnelled, 'tcp', here, tcp.port)
+
+    // The address that never answers: the page typed over is on screen and running meanwhile.
+    await probe(view, 'tryAllTheTime', here, tcp.port, udp.port, NAMED)
+    await clickAddressBarRetrying(chrome, `http://${SLOW}:${String(slow.port)}/`)
+    expect(await waitFor(() => slowAsked > 0), 'the other address is being asked for').toBe(true)
+    // The first round to end now began before it.
+    const before = told.length
+    expect(await waitFor(() => told.length > before + 2, 15_000), 'the page runs on').toBe(true)
+    expect(told.slice(before + 1).map((one) => JSON.parse(one) as unknown)).toEqual(told.slice(before + 1).map(() => ({ tcp: 'open', datagram: 'written', lookup: 'denied', listen: 'denied', bind: 'denied' })))
+    expect({ tcp: tcp.connections() - direct, datagrams: udp.hits() }, 'nothing left directly while the other address loads').toEqual({ tcp: 0, datagrams: 0 })
+    expect(connected(here, tcp.port) - asked).toBeGreaterThan(1)
+    await clickAddressBarRetrying(chrome, url(NEXT))
+    expect((await waitForTab(chrome, { address: url(NEXT), title: 'next' })).ok, 'the tab moved on').toBe(true)
+    expect(tcp.connections() - direct, 'nor while the page gave way to the next').toBe(0)
+
+    const second = await open(app, chrome)
+    await probe(second, 'dialAllTheTime', here, tcp.port)
+    const dialled = connected(here, tcp.port)
+    expect(await waitFor(() => connected(here, tcp.port) - dialled > 20), 'the page dials through the tunnel').toBe(true)
+    await chrome.click(`[data-id="${await activeId(chrome)}"] .close`)
+    expect(await waitFor(async () => (await tabIds(chrome)).join() === plainTab)).toBe(true)
     await delay(1000)
-    expect({ direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked }).toEqual({ direct: 0, proxy: 2 })
+    expect(tcp.connections() - direct, 'nor while the tab closed').toBe(0)
   } finally {
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:tab-tunnel-carries-the-page-sockets] while a tab on a tunnel that is gone is at the website, no socket of the website opens in any tab, and one open before is closed', async () => {
+it('[app:tab-tunnel-carries-the-page-sockets] a tab of the same website with no tunnel keeps its sockets and goes on directly, while and after another of its tabs is in a tunnel', async () => {
+  const here = String(HERE)
+  const { app, chrome } = await start()
+  try {
+    const plain = await open(app, chrome)
+    const plainTab = await activeId(chrome)
+    expect(await probe(plain, 'hold', here, held.port)).toBe('open')
+    expect(await waitFor(() => held.connections() === 1), 'with no tunnel the socket is direct').toBe(true)
+    expect(await probe(plain, 'bindAndKeep')).toBe('bound')
+
+    await newTab(chrome)
+    await giveProxy(app, chrome)
+    const tunnelled = await open(app, chrome, [plain])
+    const [direct, asked, sent] = [tcp.connections(), connected(here, tcp.port), udp.hits()]
+    await probe(plain, 'tcp', here, tcp.port)
+    await probe(tunnelled, 'tcp', here, tcp.port)
+    await probe(plain, 'sendFromKept', here, udp.port)
+    await delay(1000)
+    expect({ direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked, datagrams: udp.hits() - sent }, 'each page by its own way').toEqual({ direct: 1, proxy: 1, datagrams: 1 })
+
+    await chrome.click(`[data-id="${await activeId(chrome)}"] .close`)
+    expect(await waitFor(async () => (await tabIds(chrome)).join() === plainTab)).toBe(true)
+    await probe(plain, 'sendFromKept', here, udp.port)
+    await delay(1000)
+    expect({ closed: held.closed(), datagrams: udp.hits() - sent }, 'and what the direct page opened is as it was').toEqual({ closed: 0, datagrams: 2 })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:tab-tunnel-carries-the-page-sockets] a tab on a tunnel that is gone asks the website nothing, and a tab with no tunnel beside it goes on directly', async () => {
   const here = String(HERE)
   const { app, chrome } = await start()
   try {
     const plain = await open(app, chrome)
     const before = held.closed()
     expect(await probe(plain, 'hold', here, held.port)).toBe('open')
-
-    const tabs = (await tabIds(chrome)).length
-    await chrome.click('#new-tab')
-    expect(await waitFor(async () => (await tabIds(chrome)).length === tabs + 1)).toBe(true)
-    await giveTunnel(app, await activeId(chrome), 't-0123456789abcdef')
+    await newTab(chrome)
+    await giveProxy(app, chrome, 't-0123456789abcdef')
+    const [asked, direct] = [siteAsked, tcp.connections()]
     await clickAddressBarRetrying(chrome, url())
-
-    expect(await waitFor(() => held.closed() === before + 1), 'the direct socket is closed').toBe(true)
-    const direct = tcp.connections()
-    const asked = connected(here, tcp.port)
-    const refused = [await probe(plain, 'tcp', here, tcp.port), await probe(plain, 'secure', here, tls.port), await probe(plain, 'listen')]
-    await delay(500)
-    expect({ refused, direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked }).toEqual({ refused: ['unreachable', 'unreachable', 'denied'], direct: 0, proxy: 0 })
+    await delay(3000)
+    expect(siteAsked - asked, 'the website was not asked for its page').toBe(0)
+    expect(await probe(plain, 'tcp', here, tcp.port)).toBe('open')
+    expect({ direct: tcp.connections() - direct, closed: held.closed() - before }).toEqual({ direct: 1, closed: 0 })
   } finally {
     await closeElectron(app)
   }
@@ -293,27 +295,15 @@ async function openThroughTunnel (app: ElectronApplication, chrome: Page): Promi
   await (opener as Page).evaluate((address) => { (window as unknown as { go: (to: string) => void }).go(address) }, url())
   await waitQuestion(app)
   await answerQuestion(app, 'Through my tunnel')
-  let found: Page | undefined
-  expect(await waitFor(async () => {
-    for (const view of tabViews(app, chrome) as Page[]) {
-      try {
-        if ((await readTabDocument(view) as { href?: string } | undefined)?.href === url()) { found = view; return true }
-      } catch {
-        // a view that closed under the read is not the one
-      }
-    }
-    return false
-  }), 'a view shows the website').toBe(true)
-  await waitForPageGlobal(found as Page, 'probe')
-  return found as Page
+  return await viewShowing(app, chrome, url(), 'probe')
 }
 
 it('[app:tab-tunnel-carries-the-page-sockets] a website a routed app opened through the tunnel, in a temporary session, is answered no call, so none of its sockets goes direct', async () => {
   const here = String(HERE)
   const { app, chrome } = await start()
   try {
-    const before = { direct: tcp.connections(), datagrams: udp.hits(), proxy: connected(here, tcp.port) }
     const view = await openThroughTunnel(app, chrome)
+    const before = { direct: tcp.connections(), datagrams: udp.hits(), proxy: connected(here, tcp.port) }
     const refused = [await probe(view, 'tcp', here, tcp.port), await probe(view, 'datagram', here, udp.port), await probe(view, 'listen'), await probe(view, 'lookup', NAMED)]
     await delay(1000)
     expect({ refused, direct: tcp.connections() - before.direct, datagrams: udp.hits() - before.datagrams, proxy: connected(here, tcp.port) - before.proxy })

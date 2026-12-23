@@ -44,7 +44,7 @@ The consent prompt carries a warning and says what the grant gives: *"Show any w
 itself, and read and change what those pages show"*, or the origins named. It is one grant,
 separately revocable, and an app declaring `per-capability` consent keeps working without it.
 
-**The shown page takes the embedder's way out.** An installed app's embed session is pointed with its other sessions. A website's is pointed at whatever the website's traffic takes at that moment, its own tunnel entry or a tab's choice (ADR-0101), and moved when that changes: a page shown inside a tunnelled website never leaves directly.
+**The shown page takes the embedder's way out.** An installed app's embed session is pointed with its other sessions. A website has one embed session for each way its pages leave: a page in a tunnel's profile, by the website's own entry or by a tab's choice (ADR-0101), shows its pages in a session of that tunnel, which is pointed at it before the first of them exists. A page shown inside a tunnelled page never leaves directly, and what it stores is not shared with a page shown inside a direct one.
 
 ## Context
 

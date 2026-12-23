@@ -80,7 +80,7 @@ tab set to the proxy offers no private window, which cannot be held to it
 | `src/main/bare/loopback-fetch.ts` | A loopback address: the files of the worker pack a page there lists, from its own dev server, over `http` or `https` | Reading the pack a developer's page asks the Bare runtime to start, once the person has said yes to it | Loopback. Never leaves this computer, so a route has nothing to carry |
 | `src/main/browsing/favicon-fetch.ts` | The site a tab shows, and the host that holds its icon | A tab's icon, fetched by main | Routed for a routed app, a website with its tunnel on (its profile's or the default session's), a temporary routed tab (the lookup session), or a page a tab with a tunnel choice shows or is loading (that tunnel's profile session, ahead of the website's own entry). A website set to off while the whole browser is on the tunnel is looked up about on the system's proxy; not routed otherwise. An icon at a name under a domain found for a proxy is fetched only for a routed page, whose route sends the name on unresolved or refuses it; for any other page it is not fetched and its name is not looked up. While the name relay runs, a page with no route and no tunnel has its icon read through a pinned endpoint (`name-relay/pinned-endpoint.ts`): the relay looks the host up, the address is checked, and the read goes to that address only, again for each redirect's host; with the switch off no icon takes this path. A page whose host the verifier serves is not fetched when the session would send that host to a proxy ([below](#names-the-verifier-serves-behind-a-proxy-the-system-sets)). |
 | `src/main/browsing/score-provider-client.ts` | The Web3 Score providers the person has on; and the Orivon name the revocation list is published at, which `src/main/integrations/revocation-subsystem.ts` reads through this file; and the IPNS name the allow-list of Pear desktop apps is published at, which `src/main/bare/allow-list-runner.ts` reads through it | The page's judged level, by hash bucket; each provider's block list, whole (`filters.json`, asked once a day by `score-filter-lists.ts` through this file's `netFetchJson`), and its marks, whole (`marks.json`, asked the same way by `provider-marks-lists.ts`), neither of which names a page; and the list of integrations Orivon has turned off, and the list of publisher keys, read at most hourly, two files that name nothing of the person | Routed for a routed app's, a tunnelled website's or a tunnel-choice tab's page (`fetchThroughRoute`; with the whole browser on the tunnel the Web3 reads that cannot go through a session ride the verifier host's tunnelled fetch). A website set to off while the whole browser is on the tunnel is asked about on the system's proxy; a lookup about no origin (an install, an update check, the revocation list, the allow-list) follows the default, through the tunnel while the whole browser is on it (`ownFetch`). Not routed otherwise. A provider at a host the verifier serves is refused when the session would send it to a proxy ([below](#names-the-verifier-serves-behind-a-proxy-the-system-sets)) |
-| `src/main/children/child-host.ts` | The app's own session: the pin, and `reach` for a third-party `https` | Serving an app's child host document and files | Takes the app's route, since its session is pointed at the app's front |
+| `src/main/children/child-requests.ts` | What the page that started the child reaches: an app's own session (the pin, and `reach` for a third-party `https`), a website's | The requests of an app's or a website's child processes | Takes the route of the page: the app's, since its session is pointed at the app's front; the tunnel of the profile a website's page runs in, in that profile's session (`net.request`, signing in to its front); the browser's. Not routed otherwise |
 | `src/main/consent/grant-prompt-origin.ts` | Nothing: uses only `isIP` | Writing an origin for the permission dialog | Loopback |
 | `src/main/dev/local-ddoc.ts` | A loopback address or a developer `.eth` name, in developer mode only | Reading the DDOC file a local origin serves | Loopback |
 | `src/main/diagnostics/report-runner.ts` | The usage-statistics server, when the person sends a bug report | Sending the report the person wrote | Tunnelled while the whole browser is on it (`ownFetch`): the report is sent through the tunnel or not at all. Not routed otherwise |
@@ -476,6 +476,89 @@ not see it, and nothing Orivon sets for a tab, a session or the whole browser re
 network that Orivon starts and does not own, and the only thing standing between it and a tunnel is that Orivon refuses
 to start it while a tunnel or proxy route applies to its app, for a listed publisher's app too, and stops it when one is
 switched on (T84, T-TBD). `ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process` holds the decision.
+
+## What a page can make this computer send, from a tab in a tunnel
+
+A website's page is in a tunnel when its tab has a tunnel choice or the website has a tunnel of its own: it then runs in that
+tunnel's profile ([`ADR-0101`](../decisions/ADR-0101-a-tab-can-carry-a-tunnel-choice-that-holds-for-every-website-it-opens.md)).
+How everything below leaves is decided by that session, never by what the tab shows. *Refused* also means: when the tunnel is
+down, off, removed or has no address, nothing goes another way.
+
+**What the engine gives a page.** `e2e-tab-tunnel-engine-ways` drives each of these but the last seven.
+
+| Way | Leaves | Because |
+|---|---|---|
+| The page, its frames, images, fonts, media, forms, `fetch` (also `keepalive`), `EventSource`, `sendBeacon`, `<a ping>`, `preconnect`, `prefetch`, content-policy and other reports | Tunnel | The session is pointed at the tunnel's front, with no direct fallback; the front decides each host on its tunnel's road and sends a name the engine takes on unresolved |
+| `WebSocket` | Tunnel; one to a name Orivon serves (`.eth`, `*.ipfs.orivon`) ends on this computer | The same: the front opens it as a stream. No site Orivon serves has a WebSocket, and its server refuses one before the name is read |
+| Speculation rules: a `prefetch` from the page's own site, a `prerender` | Tunnel | They are made in the page's session |
+| A `prefetch` from another site by those rules | Not made | The engine makes it apart from the page's session, and makes none while that session has a proxy |
+| Dedicated, shared and service workers, one that runs on after its tab included | Tunnel | They run in the profile's session, and no other session's worker serves the page |
+| `<link rel="dns-prefetch">` | Refused | Off for the whole browser |
+| WebTransport | Refused | The engine opens none in a session with a proxy |
+| WebRTC | No datagram; a TURN server over TCP by the tunnel, its name unresolved here | `disable_non_proxied_udp` on every web contents of the session, from its creation |
+| A download | Tunnel | It stays in the session it began in |
+| Its Retry | Tunnel | The same; once that session is gone, Retry is refused |
+| A page on this computer (`localhost`, `127.0.0.1`), as the page itself | **Direct** | It is no website to tunnel and runs in the default session, so whatever it asks of the internet leaves as in any tab |
+| A file of this computer typed in the tab | **Direct** | It opens in a tab of its own, in a session of its own, and asks as that does |
+| A certificate a server left out of its chain | Not shown | The engine fetches it with a session's proxy by its own design; no test here sees one |
+| Location, push messages | Refused | Orivon has no location service and no push service |
+| A link that opens a program (`mailto:`) | **The program's own way** | The person is asked each time; the address is handed over |
+| A link that opens in an installed app | **The app's own way** | An installed app keeps its own route in any tab |
+
+**What `orivon` gives a website's page**, under the grants it holds.
+
+| Way | Leaves | Because |
+|---|---|---|
+| `net.connect`, `net.connectSecure` | Tunnel, with the name unresolved here | The broker asks for the route of the page's way (`capabilities/net.ts`, `sessions/page-way.ts`) |
+| A datagram | Tunnel | Each one asks again, with the way its socket was bound with, one of a batch and one to a peer sent to a moment ago included |
+| `net.lookup`, `net.localAddresses` | Refused | No tunnel resolves names for a page, and this computer's own addresses are what the tunnel hides |
+| `net.listen`, `net.listenSecure`, `net.udpBind` for the network | Refused | A tunnel gives no address others can reach |
+| The same for this computer, and a socket to it | Never leaves this computer | No tunnel carries it |
+| `fetch(url)` | Tunnel | It is made in the session a tab of the page's tunnel would open the address in; an address of an app that has a route of its own is refused |
+| `web.openContext` | Tunnel | Its requests take the way of the page that opened it, its sockets are cancelled, a page of another way runs no script in it, and it ends with that page and with any change of its route |
+| A shown page (`<webview>`, `web.embed`), and all the engine gives it | Tunnel | It runs in a session of that tunnel's; its names are not looked up here |
+| A child process: its script, `fetch`, `WebSocket`, every `orivon.*` call | Tunnel | Its requests are made in the profile's session, its host runs in a session of that tunnel's, and its calls carry its page's way |
+| A native worker (`bare.run`) | Refused | It is a process that dials by itself ([above](#the-bare-worker)); one that runs is stopped when a tab shows its website in a tunnel |
+| A Standard code (`use`, and a page's door such as `window.ethereum`) | Tunnel, or refused | An integration that opens connections answers from an instance of its page on that tunnel. One that listens on a port or runs a program has no such instance and is not asked, and neither is one a site runs for itself. What the integration asks while it answers follows the same page (`standards/hosted-providers.ts`) |
+| `trust.websiteScore`, `trust.mark`, `<orivon-mark>` | Tunnel, and nothing for a `.eth` name | The providers are asked through the page's tunnel; no name of the website asked about is proved and no manifest read. A provider at a name Orivon serves, as the default one is, is read as the next table says |
+| `integrations.install` | Tunnel for the files; **direct** for the score of what they hold | The files at the address the page names are read as the page leaves. The sheet's score is asked as for every integration of the browser: a bucket of the hash, to the providers the person has on, naming neither the page nor the address |
+| `pay.request` | **The wallet's own way** | What the sheet reads and the payment it sends go through the person's own network nodes, which follow *Use tunnel to run network nodes*. The page names a payee and an amount, never a server. A payment link's row reads the link through the page's tunnel |
+| `fs`, `id`, `secrets`, `app`, `integrations.installed` | Nothing is sent | They work on this computer |
+
+**A name Orivon serves, and the files behind it**, as a page, a file of one, or anything Orivon itself reads of it. The server
+that proves names keeps a set of readers for each tunnel, and an integration they read through answers from its instance on that
+tunnel. No row of this table has a direct way.
+
+| What | Leaves |
+|---|---|
+| The proof of a `.eth` name, and an answer the name keeps off the chain (CCIP-Read) | Tunnel, by an instance of the name's resolver and a light client of that tunnel's own, whatever *Use tunnel to run network nodes* says |
+| A DNSLink name (`ipns://` and a domain) | Tunnel |
+| Files on IPFS through public gateways, while the person has them on or accepts them on the error page for one load | Tunnel |
+| Files on IPFS or Swarm from a node on this computer, and an IPNS record a node looks for | Refused, unless that setting is on and the nodes run through this very tunnel |
+
+**What Orivon asks because of the page**: its icon, Web3 Score (that of an app's update too) and app manifest leave by the tunnel
+the website was last opened through, also after the tab has gone elsewhere, or are not asked; once no tunnel's tab shows it and a
+direct one does, they go as that one does. The proof of its name and the files of an app it keeps follow the table above.
+
+**An `https` website the person lets in as an app** is an installed app from the yes on, and no longer a website of the tab: its
+pages, the files it keeps and its update checks take the app's own route, which is **none** until the person gives it one. What
+Orivon read of it before the question went by the tab's tunnel. An app at a name Orivon serves stays a website of the tab.
+
+**What is no website of the tab**, so its tunnel says nothing of it:
+
+- **An integration.** The hidden page it runs in, and its page in a tab (`orivon://integrations/GUI/<package>`), are in a sealed
+  session that carries no traffic; what it opens itself leaves by the route of the integration, which the person sets for the site
+  that offers it, or for all network nodes. Installed from a tab in a tunnel, it is **direct** until it is given one.
+- **An integration a site runs for itself** (one it declares and the person let run) has no socket of its own. It answers no call
+  of a page in a tunnel, and what it asks of other integrations by itself goes by the tunnel its site is shown in, or was last
+  opened through, or is refused.
+- **An installed app that has a session of its own** keeps its own route in any tab, as above.
+
+**What is told on this computer.** An extension that may read history hears of every address a tab opens (`chrome.history.onVisited`),
+in each of its copies: the copy of the default session hears of a tunnel tab's too, and its own requests are **direct**.
+
+A website with a page in a tunnel and another in a direct tab has both: the direct page sends directly, and the two can share
+what they know, since files, keys and grants belong to the website.
 
 ## What the scan cannot see
 

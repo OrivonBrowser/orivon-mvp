@@ -26,6 +26,9 @@ cross-origin isolation, and it is never shown. The children are Web Workers it s
 `orivon.*` calls and open handles belong to it, so a socket a child opened survives the page that
 started it. A page reaches its children through ports the main process connects to the host.
 
+A website whose pages leave by two ways (a tab in a tunnel beside a direct one, ADR-0101) has a host for each way: a session leaves by one
+way only. Each host closes with the last page of its way.
+
 The host is an offscreen, never-attached `WebContentsView`, not a hidden window of its own: it
 does not count toward Electron's window total, so it never keeps the process alive. Closing the
 last visible window ends the process as it always has (`src/main/index.ts`'s `window-all-closed`
