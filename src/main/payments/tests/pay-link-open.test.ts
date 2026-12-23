@@ -6,7 +6,7 @@ import { installed, seeded } from '../../integrations/tests/support.js'
 import type { LinkNotice } from '../../wallet/shell-places.js'
 import type { BuiltInLinkSource } from '../../sessions/external-links.js'
 import { FRAMED_WORDS, LINK_NOTICE_TITLE, NOT_STARTED_WORDS, UNREADABLE_WORDS, createPaymentLinks } from '../pay-link.js'
-import { PRIVATE_WORDS } from '../pay-request.js'
+import { PRIVATE_WORDS, UNJUDGED_PAYEE_WORDS } from '../pay-request.js'
 import type { LinkPaid, LinkPayer } from '../pay-link.js'
 
 const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -33,6 +33,7 @@ function ready (options: Setup = {}) {
   }
   const links = createPaymentLinks({
     pay: payer,
+    takeInput: () => ({ fresh: true, giveBack: () => {} }),
     tell: async (target, origin, notice) => { told.push({ tab: target, origin, notice }) },
     read: async (row, link) => { read.push({ row, link }); return options.reads === undefined ? options.answer ?? { request: REQUEST, says: null } : await options.reads() },
     current: () => 'current' in options ? options.current : ROW,
@@ -111,7 +112,7 @@ describe('a payment link read by the row of its scheme', () => {
   })
 
   it('tells the person of a request the sheet could not read and of a payment it could not start, and nothing of a sheet already up or a no', async () => {
-    for (const [why, words] of [['unreadable', UNREADABLE_WORDS], ['failed', NOT_STARTED_WORDS], ['busy', undefined], ['declined', undefined]] as const) {
+    for (const [why, words] of [['unreadable', UNREADABLE_WORDS], ['unjudged', UNJUDGED_PAYEE_WORDS], ['failed', NOT_STARTED_WORDS], ['busy', undefined], ['declined', undefined]] as const) {
       const { click, told } = ready({ paid: { kind: 'refused', why } })
       await click(LINK)
       expect(told.map((entry) => entry.notice.message)).toEqual(words === undefined ? [] : [words])

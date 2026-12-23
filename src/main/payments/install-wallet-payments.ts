@@ -48,6 +48,7 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   // A link the person follows, of a scheme whose active row opens payments, is read by that row and paid through the same gate and sheet.
   return createPaymentLinks({
     pay: createLinkPayer({ requests: payRequests, payee: payeeOf, now: Date.now, stillOn: places.places.stillOnContents }),
+    takeInput: (tab) => payRequests.takeInput(tab),
     tell: places.tell,
     read: async (entry, link) => {
       const router = ctx.standards?.router

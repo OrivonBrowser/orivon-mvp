@@ -3,8 +3,8 @@
 //
 // The gate every payment passes, from a page or from main (`beginInternal`), in this order. The one thing read before it is the person's input,
 // which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the person is asked or
-// the trust is read. A call that ends with no sheet shown, unless the person turned it down, gives the click back, so a page that falls back to
-// opening a window on it may:
+// the trust is read; main takes it itself (`takeInput`) for a payment it needs a while to make. A call that ends with no sheet shown, unless the person turned it down, gives the
+// click back, so a page that falls back to opening a window on it may:
 //   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine; for an own send, the wallet page), else `unavailable` (an app's hidden
 //      child host runs in the app's own session and origin, belongs to no tab, and is never shown a sheet nor lent a tab's click; a plain-http
 //      page's script can be written by anyone on the network, and so can its address's);
@@ -97,6 +97,8 @@ export interface InternalBegin {
   readonly abandoned: AbortSignal
   /** Set by main alone, for the wallet page's own send: the gate lets it in only from a tab that shows the wallet page, under that page's origin. */
   readonly own?: OwnSendFacts
+  /** The press this payment answers, taken when it was made (`takeInput`), for a payment that takes a while to make. Absent, the press is read now. */
+  readonly input?: TakenInput
   /** With `own`: told when the person confirmed a route in the sheet, which leaves the gate's record asking until the sheet has returned. */
   readonly onConfirm?: () => void
   /** With `own`: told when the tab commits another document while the call is watched, a reload of the wallet page included, which closes the sheet the person was asked on. */
@@ -106,7 +108,12 @@ export interface InternalBegin {
 /** What main gave a send of the wallet page besides its rows: the sheet is handed the rows, and tells `onConfirm` of the person's Confirm. */
 interface OwnSend { readonly facts: OwnSendFacts, readonly onConfirm: (() => void) | undefined }
 
+/** The person's press in a tab as it stood when it was taken: whether there was one, which is then spent, and what gives it back when it led to nothing. */
+export interface TakenInput { readonly fresh: boolean, readonly giveBack: () => void }
+
 export interface PayRequests extends PayHost {
+  /** Reads and spends the person's press in `tab` now, for a payment whose request is still to be read or judged: handed to `beginInternal` as `input`, or given back. */
+  takeInput (tab: unknown): TakenInput
   /** The gate of `begin` for an offer main built; every check but the reading of a page's request. */
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
   /** Where payment `id` of `origin` is now, read directly for main's own readers; an id that is unknown, another origin's or forgotten reads `denied`, as it does to a page. */
@@ -122,7 +129,7 @@ export interface PayRequests extends PayHost {
 interface DocumentWatch { readonly left: AbortSignal, readonly stop: () => void }
 
 /** The tab a call came from, whether the person's input was there, and is now spent, when the call arrived, and what gives that input back. */
-interface Arrived { readonly tab: object, readonly fresh: boolean, readonly giveBack: () => void }
+interface Arrived extends TakenInput { readonly tab: object }
 
 /** What the sheet, or a notice in its place, came to. */
 interface Shown {
@@ -277,17 +284,22 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     }
   }
 
-  function tabOf (sender: unknown, origin: string, own?: OwnSendFacts): Arrived {
-    if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) throw fail('unavailable', 'payments are asked for from a page in a tab')
+  /** Read and spent in one step, before the first wait: a pop-up's own read of the input during the question or the trust read finds it spent. */
+  function takeInput (tab: unknown): TakenInput {
+    const fresh = typeof tab === 'object' && tab !== null && deps.isTab(tab) && deps.personInput(tab)
+    return { fresh, giveBack: fresh ? deps.spendInput(tab) : NOTHING }
+  }
+
+  function tabOf (sender: unknown, origin: string, own?: OwnSendFacts, taken?: TakenInput): Arrived {
+    const refused = (words: string): never => { taken?.giveBack(); throw fail('unavailable', words) }
+    if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) return refused('payments are asked for from a page in a tab')
     // An own send is the wallet page's alone, from a tab that shows it; a payment of any other origin takes the secure-page test whatever main says of it.
-    if (own === undefined ? !isSecurePageOrigin(origin) : origin !== OWN_SEND_ORIGIN || deps.showsWallet?.(sender) !== true) throw fail('unavailable', 'payments are asked for from a secure page')
-    // Read and spent in one step, before the first wait: a pop-up's own read of the input during the question or the trust read finds it spent.
-    const fresh = deps.personInput(sender)
-    const giveBack = fresh ? deps.spendInput(sender) : NOTHING
-    return { tab: sender, fresh, giveBack }
+    if (own === undefined ? !isSecurePageOrigin(origin) : origin !== OWN_SEND_ORIGIN || deps.showsWallet?.(sender) !== true) return refused('payments are asked for from a secure page')
+    return { tab: sender, ...taken ?? takeInput(sender) }
   }
 
   return {
+    takeInput,
     async begin (call: PayBegin) {
       const arrived = tabOf(call.sender, call.origin)
       const read = readRequest(call.request, deps.now())
@@ -299,7 +311,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       return await start({ origin: call.origin, sender: call.sender, ...arrived, offered: async () => await judgeOffer(read, deps.payee(call.origin)), stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })
     },
     async beginInternal (call) {
-      return await start({ ...call, ...tabOf(call.sender, call.origin, call.own), offered: async () => await Promise.resolve({ ok: true, offer: call.offer, ask: call.ask }) })
+      return await start({ ...call, ...tabOf(call.sender, call.origin, call.own, call.input), offered: async () => await Promise.resolve({ ok: true, offer: call.offer, ask: call.ask }) })
     },
     async status (call: PayStatusCall) {
       const record = records.read(call.origin, call.id)
