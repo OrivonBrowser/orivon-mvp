@@ -429,7 +429,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
       if (state.move !== undefined) return await stepTransfer(state, signal)
       if (state.phase === 'refund-pending') {
         const found = settled(state, await payout(deps, claims, facilitator, state, state.depositMined?.block ?? 0, signal))
-        return found.phase === 'done' || found.phase === 'refunded' ? found : state
+        return found.phase === 'done' || found.phase === 'refunded' || found.phase === 'failed' ? found : state
       }
       return await stepping(state, signal, async () => await stepPaid(state, signal))
     },

@@ -47,7 +47,7 @@ describe('a direct transfer whose send timed out, carried by the runner past the
     const sends: number[] = []
     const send = r.eth.port.send
     r.eth.port.send = async (raw, signal) => { sends.push(r.clock.now); return await send(raw, signal) }
-    // The send is tried near the end of the first grace, after the deadline the site set; the node takes it and the answer is lost.
+    // The send is tried near the end of the first grace, just before the deadline the site set; the node takes it and the answer is lost.
     const executor: LegExecutor = {
       ...real,
       advance: async (state, signal) => {
@@ -62,7 +62,7 @@ describe('a direct transfer whose send timed out, carried by the runner past the
       r.eth.world.sendError = new PortError('rejected')
       r.clock.now = n === 1 ? NOW + 10 * MINUTE + 5_000 : NOW + 9 * MINUTE + 50_000 + REFUSAL_GRACE_MS + 1
     })
-    runner.begin(confirmedPayment({ payer: PAYER, legs: [confirmed.leg], details: [{ destination: PAYEE }], first: confirmed.prepared, unit: { symbol: 'ETH', decimals: 18 }, amount: '0.1', waived: [], deadlineAt: NOW + 5 * MINUTE }))
+    runner.begin(confirmedPayment({ payer: PAYER, legs: [confirmed.leg], details: [{ destination: PAYEE }], first: confirmed.prepared, unit: { symbol: 'ETH', decimals: 18 }, amount: '0.1', waived: [], deadlineAt: NOW + 10 * MINUTE }))
     await runner.settled()
     // The first poll after the send finds the leg signed with the send's time kept; the next, inside the grace of it, still does.
     expect(seen.slice(0, 2)).toEqual([`signed@${String(9 * MINUTE + 50_000)}`, `signed@${String(10 * MINUTE + 5_000)}`])

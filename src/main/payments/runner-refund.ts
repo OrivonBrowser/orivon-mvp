@@ -66,7 +66,8 @@ export function createRefunds (context: RefundContext): (payment: StoredPayment,
     }
     const event = eventForPhase(stored.state, next.phase)
     if (event !== undefined) {
-      commit(context.move(payment, at, event, { held: next }))
+      if (event === 'broke') log(`[payments] payment ${payment.id}: a step failed: ${next.failure ?? 'no reason was given'}`)
+      commit(context.move(payment, at, event, { held: next, ...(event === 'broke' ? { stop: 'network-failed' as const } : {}) }))
       return 'next'
     }
     if (next.phase !== 'refund-pending' || (next.step === undefined && next.payTo === undefined)) return park(payment.id, 'waiting-refund')
