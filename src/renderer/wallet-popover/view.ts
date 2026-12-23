@@ -131,10 +131,10 @@ function networkNode (view: Ready, handlers: PopoverHandlers): HTMLElement | und
   group.setAttribute('aria-label', 'Network')
   group.append(element('span', 'networks-label', 'Network:'))
   for (const option of view.networks) {
-    const choice = button('network', option.label.replace(/^Ethereum /, ''), `network-${option.id}`, () => { handlers.setNetwork(option.id) })
+    const choice = button('network', option.label, `network-${option.id}`, () => { handlers.setNetwork(option.id) })
     choice.setAttribute('role', 'radio')
     choice.setAttribute('aria-checked', String(option.id === view.network))
-    choice.title = option.label
+    choice.title = option.title
     group.append(choice)
   }
   return group

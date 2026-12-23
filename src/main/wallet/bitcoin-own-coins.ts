@@ -10,7 +10,7 @@ import { BTC_CODE } from '../../wallet/btc/btc-format.js'
 import { btcPath, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
-import { inPool } from './balances.js'
+import { inPool } from './holdings.js'
 import type { Session } from './wallet-session.js'
 import type { FreshAddressRefusal, WalletService } from './wallet-service.js'
 

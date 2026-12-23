@@ -4,9 +4,11 @@ import type { AccountProvider } from '../../../wallet/account.js'
 import { compatibleAccounts } from '../../../wallet/triage.js'
 import type { AccountOffer, TriageSources } from '../../../wallet/triage.js'
 import type { AccountDescriptor } from '../../../contracts/index.js'
-import type { BalanceQuery, BalanceSnapshot } from '../balances.js'
+import type { ChainBalance, HoldingsQuery } from '../holdings.js'
+import type { CoinAsset } from '../../../contracts/index.js'
 
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../wallet-popover-view.js'
+import { mainIndexes } from '../holdings.js'
 import type { PopoverView } from '../wallet-popover-view.js'
 import { createWalletSummary, refOf } from '../wallet-summary.js'
 import { createWalletEvents } from '../wallet-events.js'
@@ -16,7 +18,19 @@ import type { WalletFixture } from './wallet-fixture.js'
 import { withTestLists } from './wallet-lists.js'
 
 const NOW = 1_700_000_000_000
+/** What is known of each coin's row, and the dollars for one of each, as a test says it. */
+interface BalanceSnapshot {
+  readonly ethereum: ChainBalance
+  readonly bitcoin: ChainBalance
+  readonly prices: { readonly ethereum?: string, readonly bitcoin?: string }
+}
 const PENDING: BalanceSnapshot = { ethereum: { state: 'pending' }, bitcoin: { state: 'pending' }, prices: {} }
+const declared = (code: 'ETH_0_1' | 'BTC_0_1', asset: string, title: string, decimals: number, test?: true): CoinAsset => ({ code, asset, title, decimals, ...(test === undefined ? {} : { test }) })
+const ASSETS = [
+  declared('ETH_0_1', 'ETH', 'Ethereum', 18), declared('ETH_0_1', 'USDC', 'Ethereum', 6), declared('ETH_0_1', 'ETH@sepolia', 'Sepolia', 18, true),
+  declared('ETH_0_1', 'USDC@sepolia', 'Sepolia', 6, true), declared('ETH_0_1', 'ETH@hoodi', 'Hoodi', 18, true), declared('BTC_0_1', 'BTC', 'Bitcoin', 8)
+]
+const TITLES: Readonly<Record<string, string>> = { ETH_0_1: 'Ethereum', BTC_0_1: 'Bitcoin', NOSTR_0_1: 'Nostr' }
 
 interface Options {
   readonly isPrivate?: boolean
@@ -24,6 +38,7 @@ interface Options {
   readonly testnets?: boolean
   readonly ethNode?: 'on' | 'starting' | 'off'
   readonly snapshot?: BalanceSnapshot
+  readonly assets?: readonly CoinAsset[]
   readonly accounts?: readonly { readonly entryId: string, readonly provider: AccountProvider }[]
   readonly sources?: (real: TriageSources) => TriageSources
 }
@@ -33,15 +48,24 @@ async function summaryOf (fixture: WalletFixture, options: Options = {}) {
     ? fixture.service
     : createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, installed: fixture.installed, events: createWalletEvents() })
   const sources = vi.fn(async () => options.sources === undefined ? await service.sources() : options.sources(await service.sources()))
-  const peeked: Array<Pick<BalanceQuery, 'accountKey' | 'network'>> = []
-  const read = vi.fn(async (query: BalanceQuery) => { void query; return options.snapshot ?? PENDING })
+  const peeked: Array<Pick<HoldingsQuery, 'accountKey' | 'code' | 'asset'>> = []
+  const read = vi.fn(async (query: HoldingsQuery) => { void query })
+  const snapshot = options.snapshot ?? PENDING
+  const peek = (query: Pick<HoldingsQuery, 'accountKey' | 'code' | 'asset'>) => {
+    peeked.push(query)
+    const chain = query.code === 'ETH_0_1' ? 'ethereum' : 'bitcoin'
+    const usd = snapshot.prices[chain]
+    return { balance: snapshot[chain], ...(usd === undefined ? {} : { usd }) }
+  }
   const summary = createWalletSummary({
     isPrivate: options.isPrivate ?? false,
     allowedInPrivate: () => options.allowedInPrivate ?? false,
     sources,
     accountOf: (entryId) => entryId === FIXTURE_ACCOUNT_ID ? fixture.account : service.accountOf(entryId),
     triage: () => fixture.triage.state(),
-    balances: { peek: (query) => { peeked.push(query); return options.snapshot ?? PENDING }, read },
+    holdings: { peek, read },
+    assets: () => options.assets ?? ASSETS,
+    title: (code) => TITLES[code] ?? code,
     recent: (limit) => fixture.log.recent(limit),
     testnets: () => options.testnets ?? false,
     ethNode: () => options.ethNode ?? 'on',
@@ -100,13 +124,15 @@ describe('the account and its rows', () => {
     expect(built.shown?.addresses).toEqual({ ethereum: ETH_ADDRESS_0, bitcoin: BTC_ADDRESS_0, nostr: view.rows[2]?.address })
   })
 
-  it('keeps showing the main address after a site was given its address, and reads the balances as the wallet', async () => {
+  it('keeps showing the main address after a site was given its address, and reads the balances of the main addresses', async () => {
     const fixture = await walletFixture()
     await fixture.service.siteAddress(SITE, 'ETH_0_1')
     const { summary, read } = await summaryOf(fixture)
     const view = ready((await summary.build({})).view)
     expect(view.rows[0]?.address).toBe(ETH_ADDRESS_0)
-    expect(read.mock.calls[0]?.[0]).toMatchObject({ principal: 'internal:wallet', triage: fixture.triage.state() })
+    expect(read.mock.calls[0]?.[0]).toMatchObject({ code: 'ETH_0_1', asset: 'ETH' })
+    expect(read.mock.calls[0]?.[0].indexes).toEqual(mainIndexes(fixture.triage.state(), 'ETH_0_1'))
+    expect(await read.mock.calls[0]?.[0].derive(0)).toMatchObject({ address: ETH_ADDRESS_0, path: "m/44'/60'/0'/0/0" })
   })
 
   it('lists every account that serves a wallet code, starts on the first and falls back to it for a name main does not list', async () => {
@@ -188,8 +214,7 @@ describe('the balances in the rows', () => {
     await summary.build({}, false)
     expect(read).not.toHaveBeenCalled()
     await summary.build({})
-    expect(read).toHaveBeenCalledTimes(1)
-    expect(read.mock.calls[0]?.[0]).toMatchObject({ principal: 'internal:wallet', network: 'mainnet' })
+    expect(read.mock.calls.map(([query]) => [query.code, query.asset])).toEqual([['ETH_0_1', 'ETH'], ['BTC_0_1', 'BTC']])
   })
 
   it('starts no read when every balance is already known', async () => {
@@ -269,7 +294,7 @@ describe('the balances in the rows', () => {
     expect(test.network).toBe('sepolia')
     expect(test.rows[0]?.balance).toMatchObject({ state: 'ready', amount: '2', unit: 'ETH' })
     expect(test.rows[0]?.balance).not.toHaveProperty('fiat')
-    expect(peeked.at(-1)?.network).toBe('sepolia')
+    expect(peeked.slice(-2).map((query) => query.asset)).toEqual(['ETH@sepolia', 'BTC'])
     const main = ready((await summary.build({ network: 'mainnet' })).view)
     expect(main.rows[0]?.balance).toMatchObject({ fiat: 'about 6,000.00 USD' })
   })
@@ -282,9 +307,22 @@ describe('the balances in the rows', () => {
     expect(off.shown?.networks).toEqual(['mainnet'])
     const on = await (await summaryOf(fixture, { testnets: true })).summary.build({ network: 'hoodi' })
     expect(ready(on.view).network).toBe('hoodi')
-    expect(ready(on.view).networks?.map((option) => option.id)).toEqual(['mainnet', 'sepolia', 'hoodi'])
+    expect(ready(on.view).networks).toEqual([
+      { id: 'mainnet', label: 'Mainnet', title: 'Ethereum Mainnet' }, { id: 'sepolia', label: 'Sepolia', title: 'Ethereum Sepolia' }, { id: 'hoodi', label: 'Hoodi', title: 'Ethereum Hoodi' }
+    ])
     expect(on.shown?.networks).toEqual(['mainnet', 'sepolia', 'hoodi'])
     expect(ready((await (await summaryOf(fixture, { testnets: true })).summary.build({ network: 'goerli' })).view).network).toBe('mainnet')
+  })
+})
+
+describe('a coin that is not there', () => {
+  it('draws no amount and reads nothing for a code no Crypto declares a coin of', async () => {
+    const fixture = await walletFixture()
+    const { summary, read, peeked } = await summaryOf(fixture, { assets: [] })
+    const view = ready((await summary.build({})).view)
+    expect(view.rows.map((row) => row.balance)).toEqual([undefined, undefined, undefined])
+    expect(read).not.toHaveBeenCalled()
+    expect(peeked).toEqual([])
   })
 })
 

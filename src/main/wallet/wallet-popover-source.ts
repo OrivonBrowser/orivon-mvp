@@ -29,10 +29,12 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     sources: async () => await (walletReaders()?.service.sources() ?? Promise.reject(new Error('the wallet has not started'))),
     accountOf: (entryId) => walletReaders()?.service.accountOf(entryId),
     triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
-    balances: {
-      peek: (query) => walletReaders()?.balances.peek(query) ?? { ethereum: { state: 'none' }, bitcoin: { state: 'none' }, prices: {} },
-      read: async (query) => await (walletReaders()?.balances.read(query) ?? Promise.reject(new Error('the wallet has not started')))
+    holdings: {
+      peek: (query) => walletReaders()?.holdings.peek(query) ?? { balance: { state: 'none' } },
+      read: async (query) => await (walletReaders()?.holdings.read(query) ?? Promise.reject(new Error('the wallet has not started')))
     },
+    assets: () => walletReaders()?.assets() ?? [],
+    title: (code) => walletReaders()?.title(code) ?? code,
     recent: (limit) => walletServices()?.signingLog.recent(limit) ?? [],
     testnets: facts.testnets,
     ethNode: facts.ethNode,
@@ -45,10 +47,10 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
       build: async (selection, reads) => walletReaders() === undefined && !facts.isPrivate ? { view: { state: 'setting-up' } } : await summary.build(selection, reads)
     },
     onBalances: (listener) => {
-      // A popover opened before the wallet started has no balance reader yet: it takes it, and redraws, when the wallet's state changes.
-      let stopBalances = walletReaders()?.balances.onChange(listener)
+      // A popover opened before the wallet started has no holdings reader yet: it takes it, and redraws, when the wallet's state changes.
+      let stopBalances = walletReaders()?.holdings.onChange(listener)
       const stopReaders = onWalletReaders(() => {
-        stopBalances ??= walletReaders()?.balances.onChange(listener)
+        stopBalances ??= walletReaders()?.holdings.onChange(listener)
         listener()
       })
       return () => { stopBalances?.(); stopReaders() }

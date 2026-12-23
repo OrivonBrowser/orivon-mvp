@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FAILED_MS } from '../balances.js'
+import { FAILED_MS } from '../holdings.js'
 import { DISMISS_ARM_MS, DISMISS_GAP_MS } from '../dismiss-arm.js'
 import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../../channels.js'
 import { registerWalletPopoverIpc } from '../wallet-popover-ipc.js'

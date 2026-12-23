@@ -7,11 +7,13 @@ import { composeRoutes } from '../../../payments/compose.js'
 import { ASK, BTC as BTC_ASSET, ETH as ETH_ASSET, hold, NOW as PLAN_NOW, pair, quoted, quoter, SUPPORTED, USDC } from '../../../payments/tests/fixtures.js'
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { MAX_OWN_INDEXES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
-import { createWalletBalances } from '../../wallet/balances.js'
+import type { WalletReaders } from '../../wallet/wallet-readers.js'
+import { mainIndexes } from '../../wallet/holdings.js'
+import { createDeriver } from '../../wallet/wallet-addresses.js'
+import { compatibleAccounts } from '../../../wallet/triage.js'
 import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import { paymentsFreshBitcoin, paymentsSpendableAddresses } from '../../wallet/bitcoin-own-coins.js'
 import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
-import { firstHoldingsAccount } from '../holdings.js'
 import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { PINNED_TOKENS } from '../../../wallet/eth/tokens.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
@@ -48,6 +50,9 @@ function services (over: Partial<PaymentsOptions> = {}) {
   }
   return { services: createPaymentsServices(options), asked }
 }
+
+/** The wallet's readers as the codes install publishes them; a payment's holdings ask the service alone. */
+const readersOf = (service: WalletReaders['service']) => ({ service, holdings: {} as never, assets: () => [], title: (code: string) => code })
 
 describe('the payments services', () => {
   it('ships the direct transfer as the one built-in row of the payment type, on from the first start', () => {
@@ -151,7 +156,7 @@ describe('the address a refund asks the wallet for', () => {
   it('is a fresh address of the person\'s own with its path, and the words of why when the wallet is not started or gave none', async () => {
     expect(await refundAddressOf(() => undefined)(NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
     const wallet = await walletFixture()
-    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    const readers = readersOf(wallet.service)
     const first = await refundAddressOf(() => readers)(NEVER_STOPPED)
     expect(first).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
     for (let taken = 1; taken < MAX_OWN_INDEXES; taken++) expect(await refundAddressOf(() => readers)(NEVER_STOPPED)).toMatchObject({ ok: true })
@@ -178,25 +183,22 @@ describe('what the person holds for a payment, after a refund went to an address
       if (fn === 'getBalance') return '0x0'
       throw fail('unavailable', 'no')
     }) as never
-    const balances = createWalletBalances({
-      nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
-      callInternal,
-      provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
-      levelOf: () => null,
-      now: () => 1_800_000_000_000
-    })
-    const readers = { service: wallet.service, balances }
+    const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
       expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n, coins: { kind: 'p2wpkh', sats: [900_000, 40_000, 7_000] } }])
 
-      const account = await firstHoldingsAccount(wallet.service)
-      if (account === undefined) throw new Error('no account')
-      const popover = await balances.read({ principal: 'internal:wallet', accountKey: account.accountKey, network: 'mainnet', triage: wallet.triage.state(), derive: account.derive })
-      // The wallet's total reads the receive addresses, the refund's among them; the change address is spendable and is not one of them.
-      expect(popover.bitcoin).toMatchObject({ state: 'ready', units: 940_000n })
+      // The popover's total reads the receive addresses, the refund's among them; the change address is spendable and is not one of them.
+      const sources = await wallet.service.sources()
+      const offer = compatibleAccounts(sources, 'BTC_0_1')[0]?.offer
+      const account = offer === undefined ? undefined : wallet.service.accountOf(offer.entryId)
+      if (offer === undefined || account === undefined) throw new Error('no account')
+      const derive = createDeriver(sources, { entryId: offer.entryId, accountId: offer.summary.id }, account)
+      const read = await Promise.all(mainIndexes(wallet.triage.state(), 'BTC_0_1').map(async (index) => (await derive('BTC_0_1', index))?.address))
+      expect(read).toContain(refund.address)
+      expect(read).not.toContain(own[1])
 
       const route = (): ReturnType<typeof quoter> => quoter('thorchain', [pair(BTC_ASSET, USDC)], (request) => [quoted(request, { input: 100_000n })])
       const planned = async (holdings: typeof held) => (await composeRoutes({ ask: ASK, supported: SUPPORTED, now: PLAN_NOW, quoters: [route()], holdings })).routes
@@ -227,14 +229,7 @@ describe('what the person holds for a payment, after a refund went to an address
       if (fn === 'getBalance') return '0x0'
       throw fail('unavailable', 'no')
     }) as never
-    const balances = createWalletBalances({
-      nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
-      callInternal,
-      provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
-      levelOf: () => null,
-      now: () => 1_800_000_000_000
-    })
-    const readers = { service: wallet.service, balances }
+    const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
@@ -285,14 +280,7 @@ describe('what the person holds for a payment, after a refund went to an address
       if (fn === 'getBalance') return '0x0'
       throw fail('unavailable', 'no')
     }) as never
-    const balances = createWalletBalances({
-      nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
-      callInternal,
-      provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
-      levelOf: () => null,
-      now: () => 1_800_000_000_000
-    })
-    const readers = { service: wallet.service, balances }
+    const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
       // 80 refund addresses at 100 ms, four at a time, would take two seconds: the budget of the whole read is a quarter of that.
@@ -411,7 +399,7 @@ describe('what the person holds in Ether for a payment', () => {
 
   async function held (answer: ReturnType<typeof node>, over: Partial<PaymentsOptions> = {}) {
     const wallet = await walletFixture()
-    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
       return await services({ readers: () => readers, callInternal: () => answer, triage: wallet.triage.state, ...over }).services.holdings(SITE)
@@ -458,7 +446,7 @@ describe('what the person holds in Ether for a payment', () => {
     const nodeAnswer = node({ ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n } })
     const both = (async (principal: string, code: string, fn: string, args: readonly unknown[], options: unknown) =>
       code === 'ETH_0_1' ? await wallet.router.callInternal(principal, code, fn, args, options as never) : await (nodeAnswer as unknown as (...call: unknown[]) => Promise<unknown>)(principal, code, fn, args)) as never
-    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
       const holdings = await services({ readers: () => readers, callInternal: () => both, triage: wallet.triage.state }).services.holdings(SITE)

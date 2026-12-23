@@ -2,6 +2,7 @@
 // the balance reads need the person's own addresses, and only the Account knows a public key: this asks it for the key at
 // the path of the first usable list and hands the key to the Crypto.
 import type { AccountProvider } from '../../wallet/account.js'
+import type { HoldingSource } from './holdings.js'
 import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
 import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
@@ -32,7 +33,7 @@ export function codesServedBy (sources: TriageSources, ref: AccountRef): WalletC
 }
 
 /** `null` for a code the account does not serve, a path the list cannot fill, a key the Account will not give and a key the code cannot spell. */
-export function createDeriver (sources: TriageSources, ref: AccountRef, provider: AccountProvider): (code: WalletCode, index: number) => Promise<string | null> {
+export function createDeriver (sources: TriageSources, ref: AccountRef, provider: AccountProvider): (code: WalletCode, index: number) => Promise<HoldingSource | null> {
   return async (code, index) => {
     const account = compatibleAccounts(sources, code).find((found) => found.offer.entryId === ref.entryId && found.offer.summary.id === ref.accountId)
     if (account === undefined) return null
@@ -44,7 +45,9 @@ export function createDeriver (sources: TriageSources, ref: AccountRef, provider
     try {
       const key = await provider.accountGetKey(ref.accountId, { scheme, path })
       if (!key.ok) return null
-      return await SPELLERS[code].addressFromKey(key.publicKey, { path, ...(list.list.format === undefined ? {} : { format: list.list.format }) })
+      const format = list.list.format === undefined ? {} : { format: list.list.format }
+      const address = await SPELLERS[code].addressFromKey(key.publicKey, { path, ...format })
+      return address === null ? null : { path, address, ...format }
     } catch {
       return null
     }
