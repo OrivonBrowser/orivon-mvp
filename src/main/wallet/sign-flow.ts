@@ -16,7 +16,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { ScoreSubject } from '../browsing/operation-score.js'
-import { tellSaid } from './answer-finish.js'
+import { notTakenWords, tellSaid } from './answer-finish.js'
 import type { Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
@@ -159,8 +159,9 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: P
   }
   if (judged.fault === 'crypto') {
     saying(deps)(REFUSED_ANSWER_LINE)
-    noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'crypto-refused-answer', detail: 'a Crypto refused an Account\'s answer' })
-    return { ok: false, reason: 'failed' }
+    const words = notTakenWords(judged.by)
+    noteProblem({ area: 'wallet', summary: words, code: 'crypto-refused-answer', detail: 'a Crypto refused an Account\'s answer' })
+    return { ok: false, reason: 'failed', words }
   }
   deps.strike(session.address.accountEntryId, BAD_ANSWER_STRIKE)
   return { ok: false, reason: 'bad-signature', why: judged.reason }

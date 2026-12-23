@@ -26,6 +26,7 @@ const SAID = `${FIXTURE_CRYPTO_NAME} says the signature does not match the key o
 /** What the person reads when the Account's own proxy refused the answer. */
 const WORDS = 'Your account returned a signature that does not match its key.'
 const GENERIC = 'The account could not complete this request (failed).'
+const NOT_TAKEN = `${FIXTURE_CRYPTO_NAME} did not take the answer of your account, so nothing was signed.`
 const OTHER_KEY = hexToBytes('11'.repeat(32))
 const PRINCIPAL = 'integration:https://acct.example#keys'
 const message = new TextEncoder().encode('hello from the shop')
@@ -126,13 +127,14 @@ describe('an installed Ethereum Crypto', () => {
     expect(fixture.struck).toEqual([])
   })
 
-  it('may refuse an answer: the sheet shows the generic words and nothing is struck', async () => {
+  it('may refuse an answer: the sheet says which Crypto did not take it and nothing is struck', async () => {
     const finish = vi.fn<Replaced>(async () => ({ ok: false, reason: 'failed' }))
     const { fixture, tab } = await ready({ replace: { finish } })
     installed(fixture)
     expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
     expect(finish).toHaveBeenCalledTimes(1)
-    expect(fixture.sheets[0]?.failures).toEqual([GENERIC])
+    expect(fixture.sheets[0]?.failures).toEqual([NOT_TAKEN])
+    expect(notes.map((note) => note.summary)).toEqual([NOT_TAKEN])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
     expect(fixture.struck).toEqual([])
     expect(notes.map((note) => note.code)).toEqual(['crypto-refused-answer'])

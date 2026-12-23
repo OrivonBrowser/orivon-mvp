@@ -18,7 +18,7 @@ import type { Session } from './wallet-session.js'
 export type Judged =
   | { readonly ok: true, readonly value: PlainValue }
   | { readonly ok: false, readonly fault: 'account', readonly reason: string }
-  | { readonly ok: false, readonly fault: 'crypto' }
+  | { readonly ok: false, readonly fault: 'crypto', readonly by: CryptoClient['by'] }
   | { readonly ok: false, readonly fault: 'unchecked' }
   | { readonly ok: false, readonly fault: 'said', readonly by: CryptoClient['by'], readonly of: AnswerOf }
 
@@ -31,7 +31,7 @@ export type Finish = (signature: Uint8Array) => Promise<Judged>
 /** What a Crypto's `finish` makes of an answer: its `bad-signature` is that Crypto's word about the Account; any other refusal, and silence, are nobody's. */
 export function judgedBy (crypto: Pick<CryptoClient, 'by'>, done: Finished, of: AnswerOf): Judged {
   if (done.ok) return { ok: true, value: done.result }
-  return done.reason === 'bad-signature' ? { ok: false, fault: 'said', by: crypto.by, of } : { ok: false, fault: 'crypto' }
+  return done.reason === 'bad-signature' ? { ok: false, fault: 'said', by: crypto.by, of } : { ok: false, fault: 'crypto', by: crypto.by }
 }
 
 /**
@@ -53,6 +53,9 @@ export function finishingAsGiven (request: Pick<SignRequest, 'scheme' | 'payload
     return await digestSignatureHolds(request, key.publicKey, signature) ? { ok: true, value: signature } : { ok: false, fault: 'account', reason: 'signature' }
   }
 }
+
+/** The sentence for an answer a Crypto did not take, or did not answer about: the Account is not said to have failed. */
+export const notTakenWords = (by: CryptoClient['by']): string => `${providerNameShown(by.name, [])} did not take the answer of your account, so nothing was signed.`
 
 const SAID_LINE = 'wallet: a Crypto says an Account\'s answer is not of its key, so nothing was signed; which of the two is wrong is not known and neither was counted against'
 
