@@ -159,6 +159,12 @@ const operationOf = (text) => {
   return isRecord(call) && typeof call.name === 'string' && Array.isArray(call.args) ? call : undefined
 }
 
+/** A transaction the caller gave no nonce, at the place in line the browser took for it. */
+function atPlace (call, place) {
+  if (call === undefined || call.name !== 'signTransaction' || typeof place !== 'number' || !isRecord(call.args[0]) || call.args[0].nonce !== undefined) return call
+  return { name: call.name, args: [{ ...call.args[0], nonce: place }] }
+}
+
 async function prepareOperation (context, call, from) {
   const type = Object.hasOwn(OPERATIONS, call.name) ? OPERATIONS[call.name] : undefined
   if (type === undefined) return refuse('unsupported-operation')
@@ -282,9 +288,26 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     return checksum(address)
   },
 
+  // The group `money` is provided whole or not at all. This fixture pays nothing of its own: it names the place of a transaction and answers the rest as a coin with nothing to pay.
+  recipient: () => ({ ok: false }),
+  holdings: () => [],
+  cost: () => ({ ok: false }),
+  build: () => ({ ok: false }),
+  look: () => ({ state: 'none', proven: false }),
+
+  // A transaction's place in line is its nonce; any other call has none.
+  place: async (context, coin, text, from) => {
+    const call = operationOf(text)
+    if (coin !== COIN || call === undefined || call.name !== 'signTransaction') return null
+    const chain = await chainOf(context)
+    const count = await readChain(context, 'getTransactionCount', [from.address, 'latest'])
+    const given = whole(call.args[0]?.nonce, Number.MAX_SAFE_INTEGER)
+    return { key: `eip155:${chain}`, next: Number.isSafeInteger(count) && count >= 0 ? count : refuse('unavailable'), ...(given === undefined ? {} : { given }) }
+  },
+
   prepare: async (context, coin, text, from, _keys = null, about = null) => {
     state.calls.prepare += 1
-    const call = operationOf(text)
+    const call = atPlace(operationOf(text), about?.place)
     if (coin !== COIN || call === undefined || !isRecord(from) || typeof from.path !== 'string' || typeof from.scheme !== 'string' || typeof from.address !== 'string') return refused('bad-arguments')
     state.prepared.push(call.name)
     try {
