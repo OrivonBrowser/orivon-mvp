@@ -193,7 +193,7 @@ for (const scheme of SCHEMES) {
         await visit(app, chrome, `${underName(served).origin}/`)
         const popup = await openTunnelPopup(app, chrome)
         const rowsOf = async (): Promise<string> => (await popup.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['tunnel'] ?? ''}`))).join('|')
-        check('three tunnels in the person\'s order, the installed ones newest first above the proxy, each named with the site it came from', await rowsOf() === 'integration|nym|socks5' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`, await rowsOf())
+        check('three tunnels in the person\'s order, the tunnel added to the profile after the other on top and the proxy last, each named with the site it came from', await rowsOf() === 'nym|integration|socks5' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`, await rowsOf())
         check('the popup does not scroll sideways', await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-tunnels-integration-${scheme}`, {
@@ -204,7 +204,7 @@ for (const scheme of SCHEMES) {
 
         await popup.click('#tunnel-tab-browser')
         await popup.waitForSelector('.tunnel-row[data-tunnel="integration"]')
-        check('the Browser-wide panel lists the same three tunnels in the same order', await rowsOf() === 'integration|nym|socks5', await rowsOf())
+        check('the Browser-wide panel lists the same three tunnels in the same order', await rowsOf() === 'nym|integration|socks5', await rowsOf())
         await popup.click('#tunnel-switch-integration')
         await popup.waitForSelector('#tunnel-prompt-installed')
         check('turning the installed tunnel on browser-wide asks first, naming it', (await popup.locator('#tunnel-prompt-installed').textContent())?.includes(LONG_TUNNEL_NAME) === true)
