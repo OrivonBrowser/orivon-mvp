@@ -1,11 +1,12 @@
-// The system's own queue in front of a UDP socket, asked for by every socket that carries an app's datagrams.
+// The system's own queue in front of a UDP socket, asked for by the broker's sockets that carry an app's datagrams.
 
 import type { Socket } from 'node:dgram'
 
 /**
  * What a system gives a socket that asks for nothing (64 KiB on Windows, about 200 KiB on Linux) holds some tens of
- * datagrams, so one TCP window of a tunnel, or one stall of this process, overflows it and the rest are lost. This holds a
- * few such windows. It is a ceiling, not memory taken: a system uses it only for datagrams that wait.
+ * datagrams, so one TCP window of a tunnel, or one stall of this process, overflows it and the rest are lost. This would hold
+ * a few such windows; many Linux systems allow about a tenth of it (`net.core.rmem_max`). It is a ceiling, not memory taken: a
+ * system uses it only for datagrams that wait.
  */
 export const UDP_RECEIVE_BUFFER_BYTES = 4 * 1024 * 1024
 

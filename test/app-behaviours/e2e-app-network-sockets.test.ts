@@ -174,8 +174,7 @@ async function whileMainIsBusy (run: () => Promise<void>): Promise<void> {
       for (const end = Date.now() + 20_000; !fs.existsSync(releaseFile) && Date.now() < end;) Atomics.wait(cell, 0, 0, 5)
     }, [held, release] as const)
     expect(await waitFor(() => existsSync(held)), 'the main process is held').toBe(true)
-    try { await run() } finally { writeFileSync(release, '') }
-    await busy
+    try { await run() } finally { writeFileSync(release, ''); await busy }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

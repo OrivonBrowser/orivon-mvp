@@ -36,9 +36,11 @@ async function socketsAsked (run: () => Promise<unknown>): Promise<readonly Sock
 }
 
 describe('askReceiveBuffer', () => {
-  it('gives a bound socket the buffer the system grants', async () => {
+  it('gives a bound socket the buffer the system grants, more than it had', async () => {
     const socket = await bound()
+    const before = socket.getRecvBufferSize()
     askReceiveBuffer(socket)
+    expect(socket.getRecvBufferSize()).toBeGreaterThan(before)
     expect(socket.getRecvBufferSize()).toBe(await granted())
   })
 
