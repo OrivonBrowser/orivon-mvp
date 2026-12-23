@@ -97,7 +97,7 @@ describe('Cancel while the Account signs', () => {
 
   it('drops a private message\'s answer that comes after it: never judged and never logged as made', async () => {
     const crypto = fixtureCrypto()
-    const fixture = await walletFixture({ onePath: { clientFor: crypto.clientFor } })
+    const fixture = await walletFixture({ over: { clientFor: crypto.clientFor } })
     let answer: (result: CipherResult) => void = () => {}
     fixture.cipher.mockImplementationOnce(async () => await new Promise<CipherResult>((resolve) => { answer = resolve }))
     const asked = fixture.call('NOSTR_0_1', 'nip44Encrypt', ['ab'.repeat(32), 'a note'], { tab: fixture.newTab(1) })
