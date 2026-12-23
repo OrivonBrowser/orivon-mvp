@@ -38,7 +38,7 @@ Why raw blocks and not CARs, and the limits' real-site figures:
 **A path the site does not have follows `_redirects`.** [`redirects.ts`](redirects.ts) reads the file at the site's root as
 the IPFS Web Redirects File specification and its reference parser do: at most 64 KiB, the first matching rule wins, and a
 file that does not read is a 500 naming the line. Only a missing path is looked up in it, so a file the site has is never
-intercepted. A 200, 404, 410 or 451 rule names a path of the same site, read and verified like any file; only a redirect may
+intercepted, and Orivon's own `/.well-known/orivon*` files are never looked up in it. A 200, 404, 410 or 451 rule names a path of the same site, read and verified like any file; only a redirect may
 leave it, and a redirect whose `to` is a path never leads elsewhere, whatever the asked path put into it.
 
 **A folder without an `index.html` is listed, as a public gateway lists it.** [`unixfs.ts`](unixfs.ts) answers a

@@ -184,3 +184,18 @@ describe('openPath with _redirects', () => {
     await expect(open(dag, '/missing')).rejects.toThrow('it is not a file')
   })
 })
+
+describe('what a catch-all never answers', () => {
+  it('leaves a missing manifest or declared tree of Orivon\u2019s not found', async () => {
+    const dag = await buildDag(RULES_SITE)
+    for (const path of ['/.well-known/orivon.json', '/.well-known/orivon-ddoc.json']) {
+      await expect(open(dag, path), path).rejects.toMatchObject({ failure: 'not-found' })
+    }
+    expect((await open(dag, '/.well-known/other')).text).toBe('index')
+  })
+
+  it('refuses a destination a rule grows past its bound', async () => {
+    const dag = await buildDag({ _redirects: `/* /${':splat'.repeat(5000)} 301\n`, 'index.html': 'x' })
+    await expect(open(dag, `/${'a'.repeat(2000)}`)).rejects.toThrow('too long')
+  })
+})

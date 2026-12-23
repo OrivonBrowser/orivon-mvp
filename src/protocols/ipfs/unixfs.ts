@@ -94,6 +94,9 @@ export async function openPath (source: BlockSource, root: CID, pathname: string
 
 /** What the site's `_redirects` says of a path it does not have, or undefined when it says nothing. Throws a ResolutionError. */
 async function openByRule (opening: Opening, segments: readonly string[], range: GatherRange | undefined, pathname: string): Promise<GatheredFile | undefined> {
+  // Orivon asks for its own files to learn what a site is (its manifest, its declared tree): a catch-all's page in
+  // their place would say the site has them.
+  if (segments[0] === '.well-known' && segments[1]?.startsWith('orivon') === true) return undefined
   try {
     // Not `??=`: a site with no file is remembered as `null`.
     if (opening.memory.rules === undefined) opening.memory.rules = await readRedirects(opening)

@@ -5,6 +5,9 @@
 /** The most bytes the file may hold; a larger one is an error, never a truncated read. */
 export const MAX_REDIRECTS_BYTES = 64 * 1024
 
+/** The longest destination a rule may build: a file of `:splat`s must not grow a long path into hundreds of megabytes. */
+const MAX_TARGET = 16 * 1024
+
 export const REDIRECTS_FILE = '_redirects'
 
 const STATUSES = new Set([200, 301, 302, 303, 307, 308, 404, 410, 451])
@@ -84,7 +87,9 @@ export function matchRedirect (rules: readonly RedirectRule[], path: string): Re
     })
     if (!matches) continue
     if (splat && !values.has('splat')) values.set('splat', asked.slice(segments.length).map(encodeURIComponent).join('/'))
-    return { to: fill(rule.to, values), status: rule.status }
+    const to = fill(rule.to, values)
+    if (to.length > MAX_TARGET) throw new RedirectsError("a rule's 'to' is too long")
+    return { to, status: rule.status }
   }
   return undefined
 }
@@ -94,7 +99,13 @@ function fill (to: string, values: ReadonlyMap<string, string>): string {
   const names = [...values.keys()].filter((name) => name !== '').sort((a, b) => b.length - a.length)
   if (names.length === 0) return to
   const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return to.replace(new RegExp(`:(${escaped.join('|')})`, 'g'), (_whole, name: string) => values.get(name) ?? '')
+  let length = to.length
+  return to.replace(new RegExp(`:(${escaped.join('|')})`, 'g'), (_whole, name: string) => {
+    const value = values.get(name) ?? ''
+    // Stops growing here; the caller refuses what is over.
+    length += value.length
+    return length > MAX_TARGET * 2 ? '' : value
+  })
 }
 
 /**
