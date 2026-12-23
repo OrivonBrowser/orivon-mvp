@@ -1,8 +1,8 @@
-// What an Account's row for USB devices or for the camera says, and what the row for running a program says, in the install question and on an integration's page. The kind, its risk and the
+// What an Account's row for USB devices or for the camera says, in the install question and on an integration's page (`program-words.ts` words the row for running a program). The kind, its risk and the
 // patterns come from the grant ledger's one table and the declaration's `capabilities`; this file only words them for an Account, whose devices
 // are its own to ask for and whose camera only its panel may use. Pure.
 import { parseHidPattern } from '../../broker/policy/hid-pattern.js'
-import type { CapabilityKind, NativeProgram, Pattern } from '../../contracts/index.js'
+import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 
 /** The line under the USB row: what asking for a device is like. */
 export const HID_DETAIL = 'You pick the device when the Account asks. Devices of one model that report the same serial number count as one.'
@@ -34,13 +34,4 @@ export function accountKindWords (kind: CapabilityKind, patterns: readonly Patte
   if (kind === 'devices.hid') return { words: hidWords(patterns), detail: HID_DETAIL }
   if (kind === 'media.camera') return { words: CAMERA_WORDS, detail: CAMERA_DETAIL }
   return undefined
-}
-
-const listed = (items: readonly string[]): string => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`
-
-/** The words and the line under them for the row that runs a declaration's programs, by the title and the file name each states. */
-export function nativeWords (programs: readonly NativeProgram[]): { readonly words: string, readonly detail: string } {
-  const what = programs.length === 1 ? 'a program' : 'programs'
-  const only = programs.length === 1 ? `a file named ${programs[0]?.file ?? ''} that is yours` : `files named ${listed(programs.map((program) => program.file))} that are yours`
-  return { words: `Run ${listed(programs.map((program) => program.title))}, ${what} on this computer`, detail: `It runs as you, with everything you can open. Orivon starts only ${only}.` }
 }

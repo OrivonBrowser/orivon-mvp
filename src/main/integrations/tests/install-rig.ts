@@ -109,6 +109,15 @@ export const refusingNodes: NodeHosting = {
   start: async () => ({ ok: true, invokeFor: () => async () => { throw Object.assign(new Error('invalid'), { code: 'invalid' }) }, end: async () => undefined })
 }
 
+/** A host whose page answers for an AI model and offers none: it refuses each request of `LLM_0_1`'s tests as the standard says to, a model it does not serve among them. */
+export const modelNodes: NodeHosting = {
+  start: async () => ({
+    ok: true,
+    invokeFor: () => async (_fn, args) => { throw Object.assign(new Error('refused'), { code: (args[0] as { model?: string } | undefined)?.model === undefined ? 'invalid' : 'unavailable' }) },
+    end: async () => undefined
+  })
+}
+
 export const pressed = (response: number, chosen?: readonly string[]): QuestionResult =>
   ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
 

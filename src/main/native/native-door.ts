@@ -2,8 +2,7 @@
 // here, in the browser's process: that the integration runs, that the declaration (read at each call) names the program and command, that the
 // person granted `native.run` for it, that nothing the declaration says refuses it stands, and that the file passes the checks of `find-program.ts`.
 // Every program started here ends with the door, and with a grant or a declaration that no longer covers it (`recheck`).
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { fail } from '../../broker/errors.js'
 import type { NativeProgram, OrivonErrorCode } from '../../contracts/index.js'
 import { childEnvironment } from './child-env.js'
@@ -11,11 +10,13 @@ import { readCommandLine } from './command-line.js'
 import type { CommandLine } from './command-line.js'
 import { findProgram } from './find-program.js'
 import type { FinderDeps, ProgramRefusalCode } from './find-program.js'
+import { MAX_RUNNING } from './limits.js'
 import { connectionOf } from './native-connection.js'
 import type { NativeConnectionHandle, NativeEnd, NativeRead } from './native-connection.js'
 import { refusedHere } from './refuse-while.js'
 import { noteRefused, noteStarted } from './report.js'
 import { startProgram } from './start-program.js'
+import { workFolderIn } from './work-folders.js'
 
 export interface NativeDoorDeps {
   /** The integration this door is for, for the log only. */
@@ -55,18 +56,25 @@ export interface NativeDoor {
   wait: (id: unknown) => Promise<NativeEnd>
   /** Ends each program the grant, the declaration or the integration's state no longer allows. */
   recheck: () => Promise<void>
-  /** Ends every program and takes no other. */
-  closeAll: () => Promise<void>
+  /** Ends every program, each within `graceMs` of the polite signal (`KILL_GRACE_MS` when not given), and takes no other. */
+  closeAll: (graceMs?: number) => Promise<void>
 }
 
 export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
   const open = new Map<string, Open>()
   let next = 0
+  /** Starts that were let through and are not in `open` yet, so that several asked for at once are held to the bound together. */
+  let starting = 0
   let shut = false
+  /** The wait `closeAll` was given, for a program whose start it came in the middle of. */
+  let shutGraceMs: number | undefined
   const same = (a: NativeProgram, b: NativeProgram): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-  const allowed = async (program: NativeProgram): Promise<boolean> =>
-    !shut && deps.runs() && deps.programs().some((each) => same(each, program)) && (await deps.granted()).includes(program.name)
+  /** The grant is waited for first, so what is asked beside it is as it stands when the answer is used: a door shut meanwhile allows nothing. */
+  const allowed = async (program: NativeProgram): Promise<boolean> => {
+    const granted = await deps.granted()
+    return !shut && deps.runs() && deps.programs().some((each) => same(each, program)) && granted.includes(program.name)
+  }
 
   const denied = (name: string): never => {
     noteRefused(name, 'denied')
@@ -79,33 +87,51 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
     throw fail(kind, REFUSAL_WORDS[code], undefined, code)
   }
 
-  const start = async (line: CommandLine): Promise<{ readonly id: string }> => {
+  const running = (): number => [...open.values()].filter(({ connection }) => connection.running()).length
+
+  /** The program of `line`, started, in a folder of its own that is removed once it is gone. */
+  const launch = async (line: CommandLine): Promise<{ readonly connection: NativeConnectionHandle, readonly clean: () => void }> => {
     const { program } = line
-    if (!await allowed(program)) denied(program.name)
     if (await refusedHere(program.refuseWhile ?? [], deps.finder)) refuse(program, 'refused-here')
     const found = findProgram(program.file, program.places ?? [], deps.finder)
     if (!found.ok) return refuse(program, found.code)
     // Asked again after the waits: a grant taken back meanwhile starts nothing.
     if (!await allowed(program)) denied(program.name)
-    mkdirSync(deps.workRoot, { recursive: true, mode: 0o700 })
-    const dir = mkdtempSync(join(deps.workRoot, 'run-'))
+    const dir = workFolderIn(deps.workRoot)
     const clean = (): void => { rmSync(dir, { recursive: true, force: true }) }
-    let connection: NativeConnectionHandle
     try {
       const env = childEnvironment(deps.finder.env, deps.finder.platform, program.env)
       const child = startProgram(found.program.real, line.args, { env, cwd: dir })
-      connection = connectionOf(child)
+      const connection = connectionOf(child)
       await new Promise<void>((resolve, reject) => {
         child.once('spawn', () => { resolve() })
         child.once('error', reject)
       })
+      return { connection, clean }
     } catch (error) {
       clean()
       deps.log(`[native] ${deps.label}: ${program.name} could not be started: ${String((error as NodeJS.ErrnoException).code ?? 'unknown')}`)
       return refuse(program, 'not-runnable')
     }
+  }
+
+  const start = async (line: CommandLine): Promise<{ readonly id: string }> => {
+    const { program } = line
+    if (!await allowed(program)) denied(program.name)
+    if (running() + starting >= MAX_RUNNING) {
+      noteRefused(program.name, 'limit')
+      throw fail('limit', `this integration already runs ${String(MAX_RUNNING)} programs at once; end one first`)
+    }
     const id = `native-${String(next += 1)}`
-    open.set(id, { program, connection })
+    starting += 1
+    let launched: Awaited<ReturnType<typeof launch>>
+    try {
+      launched = await launch(line)
+      open.set(id, { program, connection: launched.connection })
+    } finally {
+      starting -= 1
+    }
+    const { connection, clean } = launched
     const stopped = noteStarted(program.name)
     deps.log(`[native] ${deps.label}: ${program.name} started`)
     void connection.ended.then((end) => { // orivon:floating-ok -- ended never rejects
@@ -115,7 +141,7 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
     })
     // A door shut, or a grant taken back, while the program started ends it here.
     if (!await allowed(program)) {
-      await connection.close()
+      await connection.close(shutGraceMs)
       open.delete(id)
       denied(program.name)
     }
@@ -156,9 +182,10 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
         }
       }
     },
-    closeAll: async () => {
+    closeAll: async (graceMs) => {
       shut = true
-      await Promise.all([...open.values()].map(async ({ connection }) => { await connection.close() }))
+      shutGraceMs = graceMs ?? shutGraceMs
+      await Promise.all([...open.values()].map(async ({ connection }) => { await connection.close(graceMs) }))
       open.clear()
     }
   }

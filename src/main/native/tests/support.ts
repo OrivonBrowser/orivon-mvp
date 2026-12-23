@@ -44,6 +44,8 @@ export const programIn = (dir: string, more: Partial<NativeProgram> = {}): Nativ
     where: ['-c', 'pwd; ls -A | wc -l'],
     tree: ['-c', 'sleep 300 & echo $!; wait'],
     leave: ['-c', 'sleep 300 >/dev/null 2>&1 & echo $!'],
+    // It and its child ignore the polite signal, and neither minds that its input closes.
+    deaf: ['-c', 'trap "" TERM; sleep 300 & echo $!; wait; sleep 300'],
     fail: ['-c', 'echo bad 1>&2; exit 3']
   },
   env: ['ORIVON_KEPT'],
@@ -53,16 +55,20 @@ export const programIn = (dir: string, more: Partial<NativeProgram> = {}): Nativ
 export interface Held {
   readonly door: NativeDoor
   readonly logs: string[]
-  state: { programs: NativeProgram[], granted: string[], runs: boolean }
+  state: { programs: NativeProgram[], granted: string[], runs: boolean, /** Waited for before the grant is answered. */ grantWait?: Promise<void> }
 }
 
 export function doorOf (fx: Fixture, more: Partial<NativeProgram> = {}): Held {
-  const state = { programs: [programIn(fx.dir, more)], granted: ['fixture'], runs: true }
+  const state: Held['state'] = { programs: [programIn(fx.dir, more)], granted: ['fixture'], runs: true }
   const logs: string[] = []
   const door = createNativeDoor({
     label: 'test',
     programs: () => state.programs,
-    granted: async () => state.granted,
+    granted: async () => {
+      const { granted, grantWait } = state
+      await grantWait
+      return granted
+    },
     runs: () => state.runs,
     finder: fx.finder,
     workRoot: fx.workRoot,

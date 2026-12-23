@@ -1,12 +1,14 @@
 // What the page of one integration may ask: its detail, the row that answers a code for this integration alone, one of its
-// optional grants switched, one group of a code it uses switched, and a restart of a built-in node. The record of what the person accepted is the shell's own, so
+// optional grants switched, the program it may no longer run allowed again, one group of a code it uses switched, and a restart of a built-in node. The record of what the person accepted is the shell's own, so
 // a change here is the person's, made on a page main served; nothing the integration or a site says reaches it.
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { budgetChangeOf } from '../standards/budget-rows.js'
 import type { BudgetChange } from '../standards/budget-rows.js'
+import { PROGRAM_GRANT_ID, allowProgramQuestion, allowedProgram } from './allow-program.js'
 import { entryDetail } from './entry-detail.js'
 import type { DetailFacts, EntryDetail, LevelFact } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
@@ -16,6 +18,10 @@ import { groupRowsOf, withUseGroups } from './use-groups.js'
 export type EntryReply =
   | { readonly ok: true }
   | { readonly ok: false, readonly reason: ChangeRefusal | 'invalid-request' | 'unavailable' | 'failed' | 'standard-off' }
+  | { readonly ok: false, readonly reason: 'declined', readonly detail: string }
+
+/** Asks the person `spec` on the tab the page is in. */
+export type AskPerson = (spec: QuestionSpec) => Promise<QuestionResult>
 
 export type DetailReply = EntryReply | { readonly ok: true, readonly entry: EntryDetail }
 
@@ -34,7 +40,8 @@ export interface EntryCommands {
   entry: (id: string) => Promise<DetailReply>
   /** `chosen` is the id of the row to answer `code` for the integration `id` alone; null puts the browser's choice back. */
   override: (id: string, code: string, chosen: string | null) => EntryReply
-  setGrant: (id: string, grant: string, on: boolean) => EntryReply
+  /** Switches an optional grant of the record. The one grant of the ledger it takes is the permission to run a program, which it only gives back, and only on the person's answer to a question. */
+  setGrant: (id: string, grant: string, on: boolean, ask?: AskPerson) => EntryReply | Promise<EntryReply>
   /** Turns one group of a code the installed integration `id` uses on or off, in the record of what the person accepted and in what the broker holds, as one change; on is refused while the standard of the code is off. */
   setUseGroup: (id: string, code: string, group: string, on: boolean) => EntryReply
   /** Changes the daily budget of a metered group the installed integration `id` holds; `request` is checked here, and the integration is the page's, never named by the request. */
@@ -77,6 +84,26 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     }
   }
 
+  /** Gives back the permission to run the programs of `row`, once the person allowed what the question listed. An update that moved the declaration while the question was open gets nothing: it was not what was read. */
+  const allowProgram = async (row: IntegrationEntry, ask: AskPerson | undefined): Promise<EntryReply> => {
+    if (service.privateSession) return refused('private-session')
+    const { principal } = row
+    const question = allowProgramQuestion(row)
+    if (principal === undefined || question === undefined || facts?.revocationOf?.(row) !== undefined) return INVALID
+    if (ask === undefined || facts?.allowPrograms === undefined) return { ok: false, reason: 'unavailable' }
+    if (facts.heldKind?.(principal, 'native.run') === true) return OK
+    if (!allowedProgram(await ask(question))) return { ok: false, reason: 'declined', detail: `${row.name} still may not run its program: you did not allow it.` }
+    const now = service.entries().find((each) => each.id === row.id)
+    if (now === undefined || now.declarationHash !== row.declarationHash || facts.revocationOf?.(now) !== undefined) return refused('wrong-state')
+    try {
+      await facts.allowPrograms(principal, (row.declaration?.capabilities?.native?.programs ?? []).map((program) => program.name))
+      return OK
+    } catch (error) {
+      log(`[integrations] ${principal} was not allowed to run its program: ${String(error)}`)
+      return { ok: false, reason: 'failed' }
+    }
+  }
+
   return {
     async entry (id) {
       if (facts === undefined) return { ok: false, reason: 'unavailable' }
@@ -105,11 +132,12 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       return keep({ ...held.grant, providerOverrides })
     },
 
-    setGrant (id, grant, on) {
+    setGrant (id, grant, on, ask) {
       // The record of what was accepted is the file that cannot be used: a row with no record in memory is not an integration that is gone.
       if (service.grants.blocked) return listUnreadable()
       const held = recordOf(id)
       if (held === undefined) return refused('unknown-entry')
+      if (grant === PROGRAM_GRANT_ID) return on ? allowProgram(held.row, ask) : INVALID
       const item = held.grant.grants.find((each) => each.id === grant)
       // A grant the person cannot do without is a label, not a switch.
       if (item === undefined || !item.optional) return INVALID

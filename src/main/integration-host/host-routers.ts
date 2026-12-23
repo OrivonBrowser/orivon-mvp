@@ -24,3 +24,11 @@ export function createHostRouters (): HostRouters {
     }
   }
 }
+
+/**
+ * What a quit waits for before the hosts themselves are stopped: the ports let go of and the programs ended, side by side. A router may take longer to answer than the
+ * quit waits in all, and a program that is not ended by then outlives the browser.
+ */
+export async function releaseAtQuit (routers: Pick<HostRouters, 'closeAll'>, programs: { readonly endAtQuit: () => Promise<void> } | undefined): Promise<void> {
+  await Promise.all([routers.closeAll(), programs?.endAtQuit()])
+}

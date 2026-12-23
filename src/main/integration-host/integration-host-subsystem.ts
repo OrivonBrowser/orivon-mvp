@@ -56,7 +56,7 @@ import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import { netForHost, routerForHost } from './install-check-net.js'
 import { createRouterOfHost } from './host-router.js'
-import { createHostRouters } from './host-routers.js'
+import { createHostRouters, releaseAtQuit } from './host-routers.js'
 import { createNativeHosts } from './native-bridge.js'
 import { createConnectAsker } from '../consent/ask-connect.js'
 import { createConnectPrompt } from '../consent/ask-connect-prompt.js'
@@ -487,8 +487,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
     },
     beforeQuit: async () => {
       ledgerWatch?.()
-      await routers.closeAll()
-      await natives?.closeAll()
+      await releaseAtQuit(routers, natives)
       await servers?.stopAll()
       lifetime?.shutdown()
       instances?.shutdown()

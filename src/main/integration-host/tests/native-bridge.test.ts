@@ -1,12 +1,15 @@
 // Who a door answers: only the main frame of its host, only an installed integration that runs, and in a private window only where its row says so.
-import { describe, expect, it } from 'vitest'
+import { readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { NO_BUDGET } from '../../channels.js'
 import { builtIn, installed, nodeDeclaration, profile, ORIGIN } from '../../integrations/tests/support.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
-import { answerNative, nativeDoorOf } from '../native-bridge.js'
+import { answerNative, createNativeHosts, nativeDoorOf } from '../native-bridge.js'
 import type { NativeHostsDeps } from '../native-bridge.js'
+import { workFolderIn } from '../../native/work-folders.js'
 
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'mine')!
 const declaration: Integration = { ...nodeDeclaration('mine', ['ETH_NET_0_1_READONLY']), capabilities: { native: { programs: [{ name: 'fixture', title: 'Fixture', file: 'orivon-absent', commands: { run: [] } }] } } }
@@ -28,6 +31,16 @@ function deps (over: Partial<NativeHostsDeps> = {}): NativeHostsDeps {
 }
 
 const connect = { program: 'fixture', command: 'run' }
+
+describe('the hosts\' programs, when the browser starts', () => {
+  it('are given a place to work in that holds nothing of a run that crashed', async () => {
+    const workRoot = join(profile(), 'native-work')
+    const left = workFolderIn(workRoot)
+    writeFileSync(join(left, 'file'), 'left')
+    createNativeHosts(deps({ workRoot }))
+    await vi.waitFor(() => { expect(readdirSync(workRoot)).toEqual([]) })
+  })
+})
 
 describe('the door a host is given', () => {
   it('reaches the program search for an installed integration that runs', async () => {
