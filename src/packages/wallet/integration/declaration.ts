@@ -53,6 +53,10 @@ export const ETH_HOST_SCRIPT_PATH = '/eth-host.js'
 export const ETH_HOST_ENTRY = 'eth-host.js'
 /** The code the Ethereum Crypto reads the chain through: the read functions alone, so it can move no coin. */
 export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
+/** The code a transaction the person signed is sent through: the one function the read code lacks. */
+export const ETH_SEND_CODE = 'ETH_NET_0_1'
+/** The code a payment of the Sepolia test network is read and sent through. */
+export const SEPOLIA_CODE = 'SEPOLIA_NET_0_1'
 
 /** The Ethereum Crypto: a Worker that builds the requests an Account signs for ETH_0_1, reads them for the person, and reads, sends and follows payments of its assets. It declares no network of its own. */
 export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
@@ -67,8 +71,8 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   assets: ETH_ASSETS,
   uses: [
     { code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' },
-    { code: 'ETH_NET_0_1', optional: true, why: 'Sends a payment you confirmed, through your Ethereum nodes.' },
-    { code: 'SEPOLIA_NET_0_1', optional: true, why: 'Reads and sends payments of the Sepolia test network, through your Sepolia nodes.' },
+    { code: ETH_SEND_CODE, optional: true, why: 'Sends a payment you confirmed, through your Ethereum nodes.' },
+    { code: SEPOLIA_CODE, optional: true, why: 'Reads and sends payments of the Sepolia test network, through your Sepolia nodes.' },
     { code: 'ETH_PRICE_0_1', optional: true, why: 'Shows what your ether is worth in dollars.' }
   ]
 }

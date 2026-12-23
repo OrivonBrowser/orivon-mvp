@@ -1,13 +1,12 @@
-// What the addresses given hold of the assets asked, on the chain the person's Ethereum reads answer on: Ether summed address by address, each pinned token in one
+// What the addresses given hold of the assets asked, each on its own chain (`../chains.ts`): Ether summed address by address, each pinned token in one
 // batched call. An asset of another chain, or one whose read failed, is left out, never answered as zero. `proven` says the node that answered checked every answer
 // of the sum; a dollar price of one ether is asked only on mainnet, once the Ether is read.
 import type { OrivonUse } from '../../../../contracts/index.js'
 import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../../../wallet/eth/eth-token-calls.js'
-import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
 import { MAINNET_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../../wallet/sign-payloads/eth-address.js'
+import type { ChainNodes, ChainPicker } from '../chains.js'
 import { chainOf } from '../crypto.js'
-import { ETH_READ_CODE } from '../../integration/declaration.js'
 import { ethAsset } from './assets.js'
 import type { EthAsset } from './assets.js'
 import { callOf, ETH_PRICE_CODE, handleOf, inPool, quantity, READ_WIDTH, record } from './reads.js'
@@ -42,15 +41,12 @@ async function usdOfEther (use: OrivonUse): Promise<string | undefined> {
   }
 }
 
-export async function holdingsOf (use: OrivonUse, net: EthNetCall, sources: unknown, assets: unknown): Promise<readonly Holding[]> {
-  const addresses = addressesOf(sources)
-  const asked = [...new Set((Array.isArray(assets) ? assets as unknown[] : []).flatMap((id) => ethAsset(id) ?? []))]
-  if (addresses.length === 0 || asked.length === 0) return []
+async function heldOn (use: OrivonUse, { net, read }: ChainNodes, addresses: readonly string[], asked: readonly EthAsset[]): Promise<readonly Holding[]> {
   try {
     const chainId = Number(await chainOf(net))
     const wanted = asked.filter((asset) => asset.chainId === chainId)
     if (wanted.length === 0) return []
-    const reads = await handleOf(use, ETH_READ_CODE, { proof: 'with' })
+    const reads = await handleOf(use, read, { proof: 'with' })
 
     const ether = async (): Promise<{ units: bigint, proven: boolean }> => {
       const parts = await inPool(addresses, READ_WIDTH, async (address) => {
@@ -87,4 +83,13 @@ export async function holdingsOf (use: OrivonUse, net: EthNetCall, sources: unkn
   } catch {
     return []
   }
+}
+
+export async function holdingsOf (nodes: ChainPicker, use: OrivonUse, sources: unknown, assets: unknown): Promise<readonly Holding[]> {
+  const addresses = addressesOf(sources)
+  const asked = [...new Set((Array.isArray(assets) ? assets as unknown[] : []).flatMap((id) => ethAsset(id) ?? []))]
+  if (addresses.length === 0) return []
+  const found: Holding[] = []
+  for (const chainId of new Set(asked.map((asset) => asset.chainId))) found.push(...await heldOn(use, await nodes(use, chainId), addresses, asked.filter((asset) => asset.chainId === chainId)))
+  return found
 }
