@@ -54,7 +54,7 @@ beforePack: ./scripts/build/shipped-code.mjs
 
 artifactBuildCompleted: ./scripts/build/appimage-program.mjs
 # Leaves an AppImage's program file uncompressed inside it, so a start does not unpack it again: about half a second less
-# at every start, for a file of about 305 MB in place of 165 MB (docs/development/packaging.md section Caveats).
+# at every start, for a file about 140 MB larger (docs/development/packaging.md section Caveats).
 
 asar: true
 # On by default in electron-builder; stated explicitly because it is a deliberate
