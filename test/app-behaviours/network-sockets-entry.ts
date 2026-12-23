@@ -175,6 +175,26 @@ async function listenAnywhere (): Promise<TcpListen> {
   }
 }
 
+/** Past the 15 s of silence after which the page's side of a datagram port gives up. */
+const STEADY_MS = 19_000
+
+/** Writes as fast as the socket takes it, so that something is always on its way, then says how the socket stands. */
+async function steadySends (port: number): Promise<{ sent?: boolean, error?: string }> {
+  try {
+    const socket = await rawNet().udpBind({ port: 0, scope: 'local' })
+    const writer = socket.writable.getWriter()
+    void socket.readable.pipeTo(new WritableStream()).catch(() => {})
+    const datagram = { data: new Uint8Array(16), address: '127.0.0.1', port, family: 'IPv4' }
+    const until = performance.now() + STEADY_MS
+    while (performance.now() < until) await writer.write(datagram)
+    await writer.write(datagram)
+    await socket.close()
+    return { sent: true }
+  } catch (error) {
+    return { error: String((error as Error)?.message ?? error) }
+  }
+}
+
 ;(globalThis as unknown as { networkSocketsE2e: unknown }).networkSocketsE2e = {
   roundTrip,
   refusal,
@@ -182,6 +202,7 @@ async function listenAnywhere (): Promise<TcpListen> {
   burstReceived,
   ttlSends,
   localAddresses,
+  steadySends,
   listenAnywhere,
   close: async () => { const current = server; if (current !== undefined) await new Promise<void>((resolve) => { current.close(() => { resolve() }) }) }
 }

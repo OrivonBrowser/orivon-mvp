@@ -213,6 +213,16 @@ it('[app:udp-datagram-takes-a-ttl] a datagram that names a ttl is delivered, one
   expect(echo.received(), 'the refused datagram never left').toBe(2)
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:udp-steady-send-stays-open] a socket that sends without pause for longer than the silence limit, and keeps being answered, stays open', async () => {
+  const echo = await startEcho()
+  echoes.push(echo)
+  const peer = `127.0.0.1:${String(echo.port)}`
+  const view = await openApp('udp-steady',
+    { net: { udp: { bind: { local: [BIND_RANGE] }, send: [peer] } } },
+    [{ capability: 'udp.bind.local', patterns: [BIND_RANGE] }, { capability: 'udp.send', patterns: [peer] }])
+  expect(await call(view, 'steadySends', echo.port)).toEqual({ sent: true })
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:local-addresses-need-a-network-bind] under a udp.bind.network grant a page reads the IPv4 addresses of this computer, loopback left out, and nothing else about its network cards; with only a local bind grant it is denied', async () => {
   const expected = [...new Set(Object.values(networkInterfaces()).flatMap((list) => list ?? [])
     .filter((entry) => !entry.internal && entry.family === 'IPv4').map((entry) => entry.address))].sort()
