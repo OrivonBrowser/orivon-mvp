@@ -227,3 +227,77 @@ describe('utimes', () => {
     expect(await readFile(target, 'utf8')).toBe('x')
   })
 })
+
+describe('chmod', () => {
+  const diskMode = async (path: string): Promise<number> => (await (await import('node:fs/promises')).stat(path)).mode & 0o7777
+
+  posixOnly('sets the permission bits on the disk, and stat answers them on the asynchronous and blocking calls', async () => {
+    const { broker, root } = await realBroker()
+    await broker.fs.writeFile(APP, 'f', new Uint8Array(1))
+    await broker.fs.mkdir(APP, 'd')
+    await broker.fs.chmod(APP, 'f', 0o755)
+    broker.fs.sync.chmod(APP, 'd', 0o750)
+    expect([await diskMode(join(root, 'f')), await diskMode(join(root, 'd'))]).toEqual([0o755, 0o750])
+    expect((await broker.fs.stat(APP, 'f')).mode).toBe(0o755)
+    expect(broker.fs.sync.stat(APP, 'd').mode).toBe(0o750)
+    const open = await broker.fs.open(APP, 'f', 'r')
+    expect((await open.stat()).mode).toBe(0o755)
+    await open.close()
+  })
+
+  posixOnly('keeps the mode through a write over the file and a rename', async () => {
+    const { broker } = await realBroker()
+    await broker.fs.writeFile(APP, 'f', new Uint8Array(1))
+    await broker.fs.chmod(APP, 'f', 0o700)
+    await broker.fs.writeFile(APP, 'f', new Uint8Array(2))
+    await broker.fs.rename(APP, 'f', 'g')
+    expect((await broker.fs.stat(APP, 'g')).mode).toBe(0o700)
+  })
+
+  posixOnly("refuses a mode that would take the owner's access away, a special bit and a number that is no mode", async () => {
+    const { broker, root } = await realBroker()
+    await broker.fs.writeFile(APP, 'f', new Uint8Array(1))
+    await broker.fs.mkdir(APP, 'd')
+    await broker.fs.chmod(APP, 'f', 0o600)
+    await broker.fs.chmod(APP, 'd', 0o700)
+    const bad: Array<[string, number]> = [
+      ['f', 0o444], ['f', 0o200], ['f', 0o000], ['f', 0o4755], ['f', 0o2755], ['f', 0o1755], ['f', -1], ['f', 1.5], ['f', Number.NaN],
+      ['d', 0o600], ['d', 0o500], ['d', 0o1777]
+    ]
+    for (const [path, mode] of bad) {
+      expect(codes(await rejection(broker.fs.chmod(APP, path, mode)))).toEqual({ code: 'invalid' })
+      expect(codes(thrown(() => { broker.fs.sync.chmod(APP, path, mode) }))).toEqual({ code: 'invalid' })
+    }
+    expect([await diskMode(join(root, 'f')), await diskMode(join(root, 'd'))]).toEqual([0o600, 0o700])
+    expect(codes(await rejection(broker.fs.chmod(APP, 'none', 0o600)))).toEqual({ code: 'notFound', platformCode: 'ENOENT' })
+    expect(codes(await rejection(broker.fs.chmod(APP, '.', 0o700)))).toEqual({ code: 'denied' })
+  })
+
+  posixOnly('never follows a link outside the folder', async () => {
+    const { broker, root, outside } = await realBroker()
+    const target = join(outside, 'secret')
+    const before = await diskMode(target)
+    await symlink(target, join(root, 'out'))
+    await symlink(outside, join(root, 'dir'))
+    for (const path of ['out', 'dir/secret', '../x']) {
+      expect(codes(await rejection(broker.fs.chmod(APP, path, 0o700)))).toEqual({ code: 'denied' })
+    }
+    expect(await diskMode(target)).toBe(before)
+  })
+
+  it('says no mode for what the person picked, a folder or a file', async () => {
+    const picked = await mkdtemp(join(process.cwd(), '.tmp-picked-'))
+    onTestFinished(async () => { await rm(picked, { recursive: true, force: true }) })
+    await writeFile(join(picked, 'f'), 'x')
+    const folder = await realBroker(picked)
+    const dir = await folder.broker.fs.userSelected(APP, { directory: true })
+    expect(await dir!.stat('f')).not.toHaveProperty('mode')
+    const inside = await dir!.open('f', 'r')
+    expect(await inside.stat()).not.toHaveProperty('mode')
+    await inside.close()
+    expect(dir).not.toHaveProperty('chmod')
+    const single = await realBroker(join(picked, 'f'))
+    const [file] = await single.broker.fs.userSelected(APP)
+    expect(await file!.stat()).not.toHaveProperty('mode')
+  })
+})

@@ -187,6 +187,7 @@ export function fakeBridge (
   fsReaddir: (path: string) => Promise<readonly string[]>
   fsRmdir: (path: string) => Promise<void>
   fsUtimes: (path: string, atimeMs?: number, mtimeMs?: number) => Promise<void>
+  fsChmod: (path: string, mode: number) => Promise<void>
   fsStat: (path: string) => Promise<FileStat>
   fsRm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsRename: (from: string, to: string) => Promise<void>
@@ -221,6 +222,7 @@ export function fakeBridge (
     fsReaddir: async () => [],
     fsRmdir: async () => {},
     fsUtimes: async () => {},
+    fsChmod: async () => {},
     fsStat: async () => ({ size: 0, isFile: true, isDirectory: false, mtimeMs: 0 }),
     fsRm: async () => {},
     fsRename: async () => {},

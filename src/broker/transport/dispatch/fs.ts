@@ -14,7 +14,7 @@ import type { PortRegistry } from '../relay/port-registry.js'
 import {
   isFsHandleIdParams, isFsHandleReadParams, isFsHandleTruncateParams, isFsHandleWriteParams,
   isFsOpenParams, isFsPathWithRecursiveParams, isFsReaddirParams, isFsReadFileParams,
-  isFsRenameParams, isFsStatParams, isFsUserSelectedParams, isFsUtimesParams, isFsWriteFileParams
+  isFsRenameParams, isFsStatParams, isFsUserSelectedParams, isFsChmodParams, isFsUtimesParams, isFsWriteFileParams
 } from '../ipc-validation.js'
 import {
   isFsDirOpenParams, isFsDirPathOptionalParams, isFsDirPathRequiredParams, isFsDirPathWithRecursiveParams,
@@ -154,6 +154,11 @@ export async function dispatchFs (
       if (!isFsUtimesParams(payload)) throw fail('invalid', 'fs.utimes requires { path: string, atimeMs?: number, mtimeMs?: number }')
       const { path, ...times } = payload
       await broker.fs.utimes(origin, path, times)
+      return undefined
+    }
+    case 'fs.chmod': {
+      if (!isFsChmodParams(payload)) throw fail('invalid', 'fs.chmod requires { path: string, mode: number }')
+      await broker.fs.chmod(origin, payload.path, payload.mode)
       return undefined
     }
     case 'fs.stat': {

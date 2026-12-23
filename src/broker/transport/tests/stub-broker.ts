@@ -55,6 +55,7 @@ export function stubBroker (
     readdirKinds: Broker['fs']['readdirKinds']
     rmdir: Broker['fs']['rmdir']
     utimes: Broker['fs']['utimes']
+    chmod: Broker['fs']['chmod']
     /** A plain `FailableTcpSocket` is given a verified handshake's facts, so a test about the byte relay need not spell them out. */
     connectSecure: (origin: string, opts: SecureConnectOptions) => Promise<FailableTcpSocket | FailableSecureTcpSocket>
     udpBind: (origin: string, opts: { port: number }) => Promise<FailableUdpSocket>
@@ -203,6 +204,7 @@ export function stubBroker (
         readdirKinds: () => { throw new Error('this stub method was not configured for this test') },
         rmdir: () => { throw new Error('this stub method was not configured for this test') },
         utimes: () => { throw new Error('this stub method was not configured for this test') },
+        chmod: () => { throw new Error('this stub method was not configured for this test') },
         rm: () => { throw new Error('this stub method was not configured for this test') },
         rename: () => { throw new Error('this stub method was not configured for this test') }
       },
@@ -221,6 +223,10 @@ export function stubBroker (
       rmdir: async (origin, path) => {
         calls.push({ method: 'fs.rmdir', origin, args: path })
         await (overrides.rmdir?.(origin, path) ?? notStubbed())
+      },
+      chmod: async (origin, path, mode) => {
+        calls.push({ method: 'fs.chmod', origin, args: { path, mode } })
+        await (overrides.chmod?.(origin, path, mode) ?? notStubbed())
       },
       utimes: async (origin, path, times) => {
         calls.push({ method: 'fs.utimes', origin, args: { path, times } })

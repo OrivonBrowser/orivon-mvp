@@ -217,7 +217,7 @@ describe('installOrivon', () => {
     it('has the path-based members and no open, so a handle-based call is refused by the shim', () => {
       const target: Record<string, unknown> = {}
       installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
-      expect(Object.keys(twinOf(target)).sort()).toEqual(['mkdir', 'readFile', 'readdir', 'rename', 'rm', 'rmdir', 'stat', 'utimes', 'writeFile'])
+      expect(Object.keys(twinOf(target)).sort()).toEqual(['chmod', 'mkdir', 'readFile', 'readdir', 'rename', 'rm', 'rmdir', 'stat', 'utimes', 'writeFile'])
       // The real target.orivon, not asPage's copy (test-helpers.ts's own asPage doc).
       expect(Object.isFrozen((target.orivon as Record<symbol, { fs: unknown }>)[SYNC]?.fs)).toBe(true)
     })

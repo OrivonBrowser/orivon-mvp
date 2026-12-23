@@ -1,4 +1,4 @@
-// A listing with kinds, `rmdir` and `utimes`: `orivon.fs`'s calls for them, and the one rule for each that a picked
+// A listing with kinds, `rmdir`, `utimes` and `chmod`: `orivon.fs`'s calls for them, and the one rule for each that a picked
 // folder's handle applies too, whichever root the path is under.
 //
 // A LINK SAYS WHAT `stat` WOULD. The system's listing gives each entry's kind with no further call, except for a symbolic
@@ -10,7 +10,7 @@ import { errnoOf, fail } from '../errors.js'
 import { confinePath } from '../policy/paths.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { DirectoryEntry, Grant } from '../../contracts/index.js'
-import type { BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, FileTimes, RawDirEntry, RawFileStat } from '../fs-contracts.js'
+import type { BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, FileTimes, OpenedFile, RawDirEntry, RawFileStat } from '../fs-contracts.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
 
 /** The folder listed: the root it is confined to, the path the app gave for it, and `confinePath`'s own `realpath`. */
@@ -90,6 +90,26 @@ export function assertFileTimes ({ atimeMs, mtimeMs }: FileTimes): void {
   }
 }
 
+/**
+ * A mode `orivon.fs.chmod` takes: permission bits only, the owner's read and write left, and search on a folder, or
+ * the browser could no longer read, list, count or remove what the app keeps. Refused rather than adjusted, so that
+ * `stat` never answers a mode other than the one set.
+ */
+export function assertFileMode (mode: number, directory: boolean): void {
+  const owner = directory ? 0o700 : 0o600
+  if (!Number.isInteger(mode) || mode < 0 || mode > 0o777 || (mode & owner) !== owner) {
+    throw fail('invalid', 'chmod takes permission bits (0o777 at most) that leave the owner able to read and write, and to search a folder')
+  }
+}
+
+/** A stat of what the user picked: the mode of their own file is not the app's to learn. */
+export function withoutMode ({ mode, ...stat }: RawFileStat): RawFileStat { return stat }
+
+/** An open file of what the user picked, whose `stat` says no mode either. */
+export function pickedFile (opened: OpenedFile): OpenedFile {
+  return { ...opened, stat: async () => withoutMode(await opened.stat()) }
+}
+
 /** `readdir` and `stat` alone may name the app's files folder itself. */
 export const READS_ROOT = { allowRoot: true }
 
@@ -105,8 +125,10 @@ export interface FsEntriesOptions {
   readonly syncIo: () => BrokerFsSync
 }
 
+type EntryCall = 'readdirKinds' | 'rmdir' | 'utimes' | 'chmod'
+
 export function createFsEntries ({ deps, canonical, confineForOrigin, runFsIo, syncIo }: FsEntriesOptions):
-Pick<BrokerFsMethods, 'readdirKinds' | 'rmdir' | 'utimes'> & { sync: Pick<BrokerFsSyncMethods, 'readdirKinds' | 'rmdir' | 'utimes'> } {
+Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> } {
   async function readdirKinds (origin: string, path: string): Promise<readonly DirectoryEntry[]> {
     const key = canonical(origin)
     const { root, resolved, grant } = confineForOrigin(key, path, READS_ROOT)
@@ -134,7 +156,25 @@ Pick<BrokerFsMethods, 'readdirKinds' | 'rmdir' | 'utimes'> & { sync: Pick<Broker
     await runFsIo(key, grant, async () => { await deps.fs.utimes(resolved, times) })
   }
 
-  const sync: Pick<BrokerFsSyncMethods, 'readdirKinds' | 'rmdir' | 'utimes'> = {
+  /** The mode is checked before anything is read, and again against what the path turns out to be. */
+  async function chmod (origin: string, path: string, mode: number): Promise<void> {
+    const key = canonical(origin)
+    const { resolved, grant } = confineForOrigin(key, path)
+    assertFileMode(mode, false)
+    await runFsIo(key, grant, async () => {
+      assertFileMode(mode, (await deps.fs.stat(resolved)).isDirectory)
+      await deps.fs.chmod(resolved, mode)
+    })
+  }
+
+  const sync: Pick<BrokerFsSyncMethods, EntryCall> = {
+    chmod: (origin, path, mode) => {
+      const { resolved } = confineForOrigin(canonical(origin), path)
+      assertFileMode(mode, false)
+      const io = syncIo()
+      assertFileMode(mode, io.stat(resolved).isDirectory)
+      io.chmod(resolved, mode)
+    },
     readdirKinds: (origin, path) => {
       const { root, resolved } = confineForOrigin(canonical(origin), path, READS_ROOT)
       const io = syncIo()
@@ -155,5 +195,5 @@ Pick<BrokerFsMethods, 'readdirKinds' | 'rmdir' | 'utimes'> & { sync: Pick<Broker
     }
   }
 
-  return { readdirKinds, rmdir, utimes, sync }
+  return { readdirKinds, rmdir, utimes, chmod, sync }
 }

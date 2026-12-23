@@ -125,6 +125,7 @@ async function dispatch (
     case 'fs.rename':
     case 'fs.rmdir':
     case 'fs.utimes':
+    case 'fs.chmod':
     case 'fs.open':
     case 'fs.read':
     case 'fs.write':

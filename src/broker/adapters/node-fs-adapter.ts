@@ -9,7 +9,7 @@
 // here instead.
 
 import {
-  createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
+  chmodSync, createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
 import type { Dirent, WriteStream } from 'node:fs'
 import {
@@ -23,6 +23,7 @@ import {
   rmdir as fsRmdir,
   stat as fsStat,
   utimes as fsUtimes,
+  chmod as fsChmod,
   writeFile as fsWriteFile
 } from 'node:fs/promises'
 import { Readable, Writable } from 'node:stream'
@@ -154,7 +155,7 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
       },
       stat: async () => {
         const s = await handle.stat()
-        return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs }
+        return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
       },
       truncate: async (length) => { await handle.truncate(length) },
       sync: async () => { await handle.sync() },
@@ -317,9 +318,10 @@ export function nodeFs (userDataPath: string): BrokerFs {
       await fsRmdir(path)
     },
     utimes: async (path, times) => { await fsUtimes(path, ...bothTimes(times, await fsStat(path))) },
+    chmod: async (path, mode) => { await fsChmod(path, mode) },
     stat: async (path) => {
       const s = await fsStat(path)
-      return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs }
+      return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
     },
     // NO `force`: ../broker-contracts.js's `BrokerFs` doc records that a
     // missing path surfaces ENOENT like every other fs call, rather than
@@ -375,9 +377,10 @@ const nodeFsSync: BrokerFsSync = {
     rmdirSync(path)
   },
   utimes: (path, times) => { utimesSync(path, ...bothTimes(times, statSync(path))) },
+  chmod: (path, mode) => { chmodSync(path, mode) },
   stat: (path) => {
     const s = statSync(path)
-    return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs }
+    return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
   },
   rm: (path, opts) => { rmSync(path, { recursive: opts?.recursive ?? false }) },
   rename: (from, to) => { renameSync(from, to) },

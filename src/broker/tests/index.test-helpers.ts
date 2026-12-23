@@ -17,7 +17,7 @@ export const APP = 'https://app.example'
  * readFile/writeFile alone never calls them, so each one
  * fails loudly rather than silently succeeding if that ever stops being true.
  */
-export function unusedFsExtras (): Pick<CreateBrokerOptions['fs'], 'mkdir' | 'readdir' | 'readdirKinds' | 'rmdir' | 'utimes' | 'stat' | 'rm' | 'rename' | 'open'> {
+export function unusedFsExtras (): Pick<CreateBrokerOptions['fs'], 'mkdir' | 'readdir' | 'readdirKinds' | 'rmdir' | 'utimes' | 'chmod' | 'stat' | 'rm' | 'rename' | 'open'> {
   const notStubbed = (): never => { throw new Error('this stub method was not configured for this test') }
   return {
     mkdir: notStubbed,
@@ -25,6 +25,7 @@ export function unusedFsExtras (): Pick<CreateBrokerOptions['fs'], 'mkdir' | 're
     readdirKinds: notStubbed,
     rmdir: notStubbed,
     utimes: notStubbed,
+    chmod: notStubbed,
     stat: notStubbed,
     rm: notStubbed,
     rename: notStubbed,
@@ -189,6 +190,7 @@ export function stubFs (options: { root?: string, files?: Map<string, Uint8Array
       dirs.delete(path)
     },
     utimes: async (path) => { if (!isFile(path) && !isDir(path)) enoent() },
+    chmod: async (path) => { if (!isFile(path) && !isDir(path)) enoent() },
     rm: async (path, opts) => {
       if (isFile(path)) { files.delete(path); return }
       if (!isDir(path)) enoent()

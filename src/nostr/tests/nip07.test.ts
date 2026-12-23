@@ -46,6 +46,7 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
       rename: notImplemented('fs.rename'),
       rmdir: notImplemented('fs.rmdir'),
       utimes: notImplemented('fs.utimes'),
+      chmod: notImplemented('fs.chmod'),
       userSelected: notImplemented('fs.userSelected')
     },
     id: {

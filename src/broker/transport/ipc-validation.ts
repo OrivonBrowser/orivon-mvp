@@ -30,7 +30,7 @@ import { MAX_PATTERNS } from '../policy/connect.js'
  */
 export type ControlMethod =
   | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
-  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes'
+  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
   | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
@@ -47,7 +47,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
-    method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' ||
+    method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
     method === 'fs.open' || method === 'fs.read' || method === 'fs.write' ||
     method === 'fs.fstat' || method === 'fs.truncate' || method === 'fs.sync' || method === 'fs.close' ||
     method === 'fs.userSelected' ||
@@ -72,6 +72,7 @@ export interface FsPathWithRecursiveParams { readonly path: string, readonly rec
 export interface FsReaddirParams { readonly path: string, readonly kinds?: boolean }
 /** The dates are shape-checked here; their range is the broker's (`capabilities/fs-entries.ts`). */
 export interface FsUtimesParams { readonly path: string, readonly atimeMs?: number, readonly mtimeMs?: number }
+export interface FsChmodParams { readonly path: string, readonly mode: number }
 export interface FsStatParams { readonly path: string }
 export interface FsRenameParams { readonly from: string, readonly to: string }
 export interface FsOpenParams { readonly path: string, readonly flags: string }
@@ -243,6 +244,12 @@ export function isFsPathWithRecursiveParams (payload: unknown): payload is FsPat
 export function isFsReaddirParams (payload: unknown): payload is FsReaddirParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { path?: unknown }).path === 'string'
+}
+
+export function isFsChmodParams (payload: unknown): payload is FsChmodParams {
+  if (typeof payload !== 'object' || payload === null) return false
+  const { path, mode } = payload as { path?: unknown, mode?: unknown }
+  return typeof path === 'string' && typeof mode === 'number'
 }
 
 export function isFsUtimesParams (payload: unknown): payload is FsUtimesParams {

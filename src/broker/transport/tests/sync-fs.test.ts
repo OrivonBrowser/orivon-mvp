@@ -24,7 +24,7 @@ function fakeSync (calls: PolicyCall[], overrides: Partial<BrokerFsSyncMethods> 
     }) as BrokerFsSyncMethods[K]
   return {
     writeFile: record('writeFile', undefined), mkdir: record('mkdir', undefined), readdir: record('readdir', ['x', 'y']),
-    readdirKinds: record('readdirKinds', []), rmdir: record('rmdir', undefined), utimes: record('utimes', undefined),
+    readdirKinds: record('readdirKinds', []), rmdir: record('rmdir', undefined), utimes: record('utimes', undefined), chmod: record('chmod', undefined),
     stat: record('stat', { size: 3, isFile: true, isDirectory: false, mtimeMs: 1 }), rm: record('rm', undefined), rename: record('rename', undefined)
   }
 }
@@ -57,7 +57,7 @@ describe('isSyncFsRequest', () => {
       { op: 'writeFile', args: ['/a', bytes] }, { op: 'mkdir', args: ['/a'] }, { op: 'mkdir', args: ['/a', { recursive: true }] },
       { op: 'mkdir', args: ['/a', undefined] }, { op: 'rm', args: ['/a', { recursive: false }] }, { op: 'rename', args: ['/a', '/b'] },
       { op: 'readdir', args: ['/a', { kinds: true }] }, { op: 'readdir', args: ['/a', undefined] }, { op: 'rmdir', args: ['/a'] },
-      { op: 'utimes', args: ['/a', { mtimeMs: 1 }] }, { op: 'utimes', args: ['/a', {}] }
+      { op: 'utimes', args: ['/a', { mtimeMs: 1 }] }, { op: 'utimes', args: ['/a', {}] }, { op: 'chmod', args: ['/a', 0o755] }
     ]) expect(isSyncFsRequest(request), JSON.stringify(request)).toBe(true)
   })
 
@@ -67,6 +67,7 @@ describe('isSyncFsRequest', () => {
       { op: 'writeFile', args: ['/a', 'text'] }, { op: 'writeFile', args: ['/a'] }, { op: 'mkdir', args: ['/a', { recursive: 'yes' }] },
       { op: 'mkdir', args: ['/a', true] }, { op: 'rename', args: ['/a'] }, { op: 'stat', args: '/a' }, { op: 'stat' },
       { op: 'readdir', args: ['/a', { kinds: 'yes' }] }, { op: 'rmdir', args: ['/a', { recursive: true }] },
+      { op: 'chmod', args: ['/a'] }, { op: 'chmod', args: ['/a', '755'] },
       { op: 'utimes', args: ['/a'] }, { op: 'utimes', args: ['/a', 1] }, { op: 'utimes', args: ['/a', { mtimeMs: '1' }] },
       { path: '/a.txt' }, {}, null, '/a.txt', undefined
     ]) expect(isSyncFsRequest(request), JSON.stringify(request)).toBe(false)
@@ -313,12 +314,12 @@ describe('handleSyncFsRequest -- the listing with kinds, rmdir and utimes', () =
     const { policy, calls } = fakePolicy()
     for (const request of [
       { op: 'readdir', args: ['d', { kinds: true }] }, { op: 'readdir', args: ['d', { kinds: false }] },
-      { op: 'rmdir', args: ['d'] }, { op: 'utimes', args: ['f', { mtimeMs: 2 }] }
+      { op: 'rmdir', args: ['d'] }, { op: 'utimes', args: ['f', { mtimeMs: 2 }] }, { op: 'chmod', args: ['f', 0o700] }
     ]) expect(handleSyncFsRequest(policy, frameFor(APP), request).ok).toBe(true)
 
     expect(calls).toEqual([
       { kind: 'sync.readdirKinds', arg: [APP, 'd'] }, { kind: 'sync.readdir', arg: [APP, 'd'] },
-      { kind: 'sync.rmdir', arg: [APP, 'd'] }, { kind: 'sync.utimes', arg: [APP, 'f', { mtimeMs: 2 }] }
+      { kind: 'sync.rmdir', arg: [APP, 'd'] }, { kind: 'sync.utimes', arg: [APP, 'f', { mtimeMs: 2 }] }, { kind: 'sync.chmod', arg: [APP, 'f', 0o700] }
     ])
   })
 })

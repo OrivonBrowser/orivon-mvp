@@ -456,7 +456,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
   }
 
   const entries = createFsEntries({ deps, canonical, confineForOrigin, runFsIo, syncIo })
-  const { readdirKinds, rmdir, utimes } = entries
+  const { readdirKinds, rmdir, utimes, chmod } = entries
   const sync = { writeFile: writeFileSync, mkdir: mkdirSync, readdir: readdirSync, stat: statSync, rm: rmSync, rename: renameSync, ...entries.sync }
-  return { readFile, writeFile, confineSync, sync, mkdir, readdir, readdirKinds, stat, rmdir, utimes, rm, rename, open, handleGone }
+  return { readFile, writeFile, confineSync, sync, mkdir, readdir, readdirKinds, stat, rmdir, utimes, chmod, rm, rename, open, handleGone }
 }

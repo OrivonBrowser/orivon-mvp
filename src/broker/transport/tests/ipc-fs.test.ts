@@ -164,3 +164,16 @@ describe('the listing with kinds, rmdir and utimes', () => {
     expect(calls).toEqual([])
   })
 })
+
+describe('chmod on the control channel', () => {
+  it('passes the path and the mode, and rejects a mode that is not a number', async () => {
+    const calls: BrokerCall[] = []
+    const broker = stubBroker(calls, { chmod: async () => {} })
+
+    await handleControlRequest(broker, frameFor(APP), envelope('fs.chmod', { path: 'f', mode: 0o755 }))
+    const response = await handleControlRequest(broker, frameFor(APP), envelope('fs.chmod', { path: 'f', mode: '755' }))
+
+    expect(calls).toEqual([{ method: 'fs.chmod', origin: APP, args: { path: 'f', mode: 0o755 } }])
+    expect(response).toMatchObject({ ok: false, code: 'invalid' })
+  })
+})

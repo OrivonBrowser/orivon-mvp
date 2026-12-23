@@ -76,6 +76,7 @@ async function fsRmdir (path: string): Promise<void> { await call('fs.rmdir', { 
 async function fsUtimes (path: string, atimeMs?: number, mtimeMs?: number): Promise<void> {
   await call('fs.utimes', { path, ...(atimeMs === undefined ? {} : { atimeMs }), ...(mtimeMs === undefined ? {} : { mtimeMs }) }, TIMEOUT_MS.fs)
 }
+async function fsChmod (path: string, mode: number): Promise<void> { await call('fs.chmod', { path, mode }, TIMEOUT_MS.fs) }
 async function fsStat (path: string): Promise<FileStat> { return await call('fs.stat', { path }, TIMEOUT_MS.fs) }
 async function fsRm (path: string, opts?: { recursive?: boolean }): Promise<void> {
   const payload = opts?.recursive === undefined ? { path } : { path, recursive: opts.recursive }
@@ -301,6 +302,7 @@ function exposeFallback (): void {
       rm: deniedRejection,
       rmdir: deniedRejection,
       utimes: deniedRejection,
+      chmod: deniedRejection,
       rename: deniedRejection,
       open: deniedRejection,
       userSelected: deniedRejection
@@ -356,6 +358,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     fsReaddir,
     fsRmdir,
     fsUtimes,
+    fsChmod,
     fsStat,
     fsRm,
     fsRename,

@@ -243,6 +243,7 @@ it('Phase 2: the real broker signs under a real id grant, and denies an ungrante
         readdirKinds: async () => { throw new Error('fs is not exercised by this test') },
         rmdir: async () => { throw new Error('fs is not exercised by this test') },
         utimes: async () => { throw new Error('fs is not exercised by this test') },
+        chmod: async () => { throw new Error('fs is not exercised by this test') },
         stat: async () => { throw new Error('fs is not exercised by this test') },
         rm: async () => { throw new Error('fs is not exercised by this test') },
         rename: async () => { throw new Error('fs is not exercised by this test') },

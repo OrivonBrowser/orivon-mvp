@@ -24,7 +24,7 @@ import { CONFINEMENT_ERROR_CODE, confinePath, fileNameOf } from '../policy/paths
 import { pickerBlockReason } from '../policy/picker-blocklist.js'
 import type { PickerGuardRoots } from '../policy/picker-blocklist.js'
 import { createFileHandleWrapper, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
-import { describeEntries, rmdirFailure } from './fs-entries.js'
+import { describeEntries, pickedFile, rmdirFailure, withoutMode } from './fs-entries.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { Authorisation, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
@@ -167,7 +167,7 @@ export function createUserSelectedCapability (
           throw rmdirFailure(error)
         }
       }),
-      stat: async (path) => await runDirIo(key, entry.id, async () => await deps.fs.stat(resolveOptional(path))),
+      stat: async (path) => await runDirIo(key, entry.id, async () => withoutMode(await deps.fs.stat(resolveOptional(path)))),
       mkdir: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.mkdir(confineToRoot(root, path), opts) }),
       rm: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.rm(confineToRoot(root, path), opts) }),
       // BOTH sides confined independently -- capabilities/fs.ts's own `rename`
@@ -209,7 +209,7 @@ export function createUserSelectedCapability (
           if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
           let opened: OpenedFile
           try {
-            opened = await deps.fs.open(resolved, flags)
+            opened = pickedFile(await deps.fs.open(resolved, flags))
           } catch (error) {
             throw mapIoError(error, 'fs')
           }
@@ -309,7 +309,7 @@ export function createUserSelectedCapability (
           // `showOpenDialog` only ever names an EXISTING file (a save
           // dialog is a different, unbuilt method -- see this lane's log),
           // so the file is always there to open read-write.
-          opened = await deps.fs.open(realPath, 'r+')
+          opened = pickedFile(await deps.fs.open(realPath, 'r+'))
         } catch (error) {
           throw mapIoError(error, 'fs')
         }

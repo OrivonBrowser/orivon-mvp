@@ -15,6 +15,8 @@ export interface RawFileStat {
   isFile: boolean
   isDirectory: boolean
   mtimeMs: number
+  /** Permission bits, 0o777 at most; absent on what the user picked. */
+  mode?: number
 }
 
 /** One entry as the system's own listing names it. `isLink` is a symbolic link (a junction on Windows), whose kind the listing does not say. */
@@ -88,6 +90,7 @@ export interface BrokerFs {
   /** An empty directory only. Anything else there, a link among them, fails ENOTDIR on every system; one with entries fails ENOTEMPTY. */
   rmdir(path: string): Promise<void>
   utimes(path: string, times: FileTimes): Promise<void>
+  chmod(path: string, mode: number): Promise<void>
   /** `force` is never exposed above this layer -- a missing path surfaces ENOENT, mapped to `notFound`, the same as every other fs call. */
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
   rename(from: string, to: string): Promise<void>
@@ -139,6 +142,7 @@ export interface BrokerFsSync {
   readdirKinds(path: string): readonly RawDirEntry[]
   rmdir(path: string): void
   utimes(path: string, times: FileTimes): void
+  chmod(path: string, mode: number): void
   rm(path: string, opts?: { recursive?: boolean }): void
   rename(from: string, to: string): void
   /**
@@ -197,6 +201,7 @@ export interface BrokerFsMethods {
   rmdir(origin: string, path: string): Promise<void>
   /** The app's own files only; refuses a date outside `LIMITS.maxFileTimeMs` as 'invalid'. */
   utimes(origin: string, path: string, times: FileTimes): Promise<void>
+  chmod(origin: string, path: string, mode: number): Promise<void>
   /** Confined and budgeted like `readFile`. Mirrors `contracts/handles.ts`'s `FileStat` shape exactly. */
   stat(origin: string, path: string): Promise<RawFileStat>
   /**
@@ -260,6 +265,7 @@ export interface BrokerFsSyncMethods {
   readdirKinds(origin: string, path: string): readonly DirectoryEntry[]
   rmdir(origin: string, path: string): void
   utimes(origin: string, path: string, times: FileTimes): void
+  chmod(origin: string, path: string, mode: number): void
   rm(origin: string, path: string, opts?: { recursive?: boolean }): void
   rename(origin: string, from: string, to: string): void
 }

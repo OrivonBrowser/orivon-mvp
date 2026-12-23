@@ -429,7 +429,7 @@ export function installOrivon (
     throw toOrivonError(r.code, r.platformCode === undefined ? { message: r.message } : { message: r.message, platformCode: r.platformCode })
   }
   // The page's synchronous twin of `fs` (`Symbol.for('orivon.synchronous')`, like a Worker's): the path-based members only, no `open`, attributed like readFileSync.
-  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
+  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'chmod', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
 
   const api = {
     version: 0,
@@ -447,7 +447,7 @@ export function installOrivon (
       mkdir: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsMkdir(path, opts)) }),
       readdir: guarded(async (path: string, opts?: { kinds?: boolean }) => await callRevived(bridge.fsReaddir(path, opts?.kinds === true))),
       rmdir: guarded(async (path: string) => { await callRevived(bridge.fsRmdir(path)) }),
-      utimes: guarded(async (path: string, times: { atimeMs?: number, mtimeMs?: number }) => { await callRevived(bridge.fsUtimes(path, times?.atimeMs, times?.mtimeMs)) }),
+      utimes: guarded(async (path: string, times: { atimeMs?: number, mtimeMs?: number }) => { await callRevived(bridge.fsUtimes(path, times?.atimeMs, times?.mtimeMs)) }), chmod: guarded(async (path: string, mode: number) => { await callRevived(bridge.fsChmod(path, mode)) }),
       stat: guarded(async (path: string) => await callRevived(bridge.fsStat(path))),
       rm: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsRm(path, opts)) }),
       rename: guarded(async (from: string, to: string) => { await callRevived(bridge.fsRename(from, to)) }),

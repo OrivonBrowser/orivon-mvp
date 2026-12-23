@@ -40,14 +40,14 @@ export interface SyncControlEvent {
 }
 
 /** The names the page's synchronous twin has (`handle`-based calls are not among them). */
-export type SyncFsOp = 'stat' | 'readFile' | 'writeFile' | 'mkdir' | 'readdir' | 'rmdir' | 'utimes' | 'rm' | 'rename'
+export type SyncFsOp = 'stat' | 'readFile' | 'writeFile' | 'mkdir' | 'readdir' | 'rmdir' | 'utimes' | 'chmod' | 'rm' | 'rename'
 
 export interface SyncFsRequest {
   readonly op: SyncFsOp
   readonly args: readonly unknown[]
 }
 
-const SYNC_FS_OPS: ReadonlySet<string> = new Set<SyncFsOp>(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'rm', 'rename'])
+const SYNC_FS_OPS: ReadonlySet<string> = new Set<SyncFsOp>(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'chmod', 'rm', 'rename'])
 
 function isRecursiveOptions (value: unknown): boolean {
   if (value === undefined) return true
@@ -76,6 +76,8 @@ function argsMatch (op: SyncFsOp, args: readonly unknown[]): boolean {
       return args.length === 1 && isString(args[0])
     case 'readdir':
       return args.length >= 1 && args.length <= 2 && isString(args[0]) && isKindsOptions(args[1])
+    case 'chmod':
+      return args.length === 2 && isString(args[0]) && typeof args[1] === 'number'
     case 'utimes':
       return args.length === 2 && isString(args[0]) && isTimes(args[1])
     case 'writeFile':
@@ -189,6 +191,7 @@ function runOp (policy: SyncFsPolicy, origin: string, { op, args }: SyncFsReques
         : policy.sync.readdir(origin, args[0] as string)
       case 'rmdir': policy.sync.rmdir(origin, args[0] as string); return undefined
       case 'utimes': policy.sync.utimes(origin, args[0] as string, args[1] as { atimeMs?: number, mtimeMs?: number }); return undefined
+      case 'chmod': policy.sync.chmod(origin, args[0] as string, args[1] as number); return undefined
       case 'writeFile': policy.sync.writeFile(origin, args[0] as string, args[1] as Uint8Array); return undefined
       case 'mkdir': policy.sync.mkdir(origin, args[0] as string, args[1] as { recursive?: boolean } | undefined); return undefined
       case 'rm': policy.sync.rm(origin, args[0] as string, args[1] as { recursive?: boolean } | undefined); return undefined

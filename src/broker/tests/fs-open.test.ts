@@ -421,6 +421,7 @@ describe('fs.open -- the per-origin in-flight budget and revocation mid-operatio
       readdirKinds: async () => [],
       rmdir: async () => {},
       utimes: async () => {},
+      chmod: async () => {},
       stat: async () => ({ size: 0, isFile: true, isDirectory: false, mtimeMs: 0 }),
       rm: async () => {},
       rename: async () => {},
