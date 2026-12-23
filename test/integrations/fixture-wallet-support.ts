@@ -24,13 +24,14 @@ export const FIXTURE_ACCOUNT_PRINCIPAL = WAIT_PRINCIPAL
 
 /**
  * Installs the fixture Account from `WAIT_ORIGIN` and the fixture Ethereum Crypto from its site into a shell that runs, the Crypto made the one that answers Ethereum; with `bitcoin` the fixture
- * Bitcoin Crypto too, made the one that answers Bitcoin. The device's keys are given before anything reads them, since the wallet holds an Account to the key it answered first for a path.
+ * Bitcoin Crypto too, made the one that answers Bitcoin; with `walletCryptos` the Account alone, and the wallet package's Cryptos stay the ones that answer. The device's keys are given before anything reads them, since the wallet holds an Account to the key it answered first for a path.
  */
-export async function installFixtureWallet (app: ElectronApplication, chrome: Page, options: { readonly bitcoin?: boolean } = {}): Promise<void> {
+export async function installFixtureWallet (app: ElectronApplication, chrome: Page, options: { readonly bitcoin?: boolean, readonly walletCryptos?: boolean } = {}): Promise<void> {
   const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   await giveDeviceKey(app, WAIT_PRINCIPAL)
   if (options.bitcoin === true) await giveBitcoinKeys(app, WAIT_PRINCIPAL)
+  if (options.walletCryptos === true) return
   await installEthCrypto(app, chrome)
   expect((await ethCryptoState(app)).behaviour, 'the installed Crypto answers, honestly').toMatchObject({ wrongAddress: false })
   if (options.bitcoin === true) {
