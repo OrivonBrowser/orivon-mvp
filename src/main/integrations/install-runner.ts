@@ -413,7 +413,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     // A page's sheet lists every integration of the package, whether or not it asks anything.
     const asked = request.page === undefined ? beside.items.filter((item) => !item.asksNothing) : beside.items
     // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.
-    const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries(), plan.package === undefined ? undefined : { origin: plan.origin, name: plan.package.name }) : undefined
+    const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries()) : undefined
     const shown: PromptItem[] = asked.map((item) => ({
       id: item.id,
       name: item.declaration.name,

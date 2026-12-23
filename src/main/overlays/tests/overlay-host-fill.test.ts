@@ -1,6 +1,7 @@
 // A page that fills its view (`height.fillView`) takes the room again when the window grows after it was squeezed.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import type { OverlayDef } from '../overlay-types.js'
 
 interface FakeView { spec: OverlayViewSpec, bounds: { height: number } | null }
@@ -18,7 +19,7 @@ vi.mock('../overlay-view.js', () => ({
       detach: () => {},
       hide: () => {},
       reshow: () => {},
-      setBounds: (bounds: { height: number }) => { view.bounds = bounds },
+      setBounds: drawsAtOnce(spec, (bounds: { height: number }) => { view.bounds = bounds }),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},

@@ -1,7 +1,7 @@
 // How the connections that a tunnel integration is asked to open are going, kept as the strikes of its other calls are
 // (../../integrations/strikes.ts): three connections its code would not open, with none carried between them, inside ten minutes make
 // the tunnel failing (a refusal that says `notFound` or `reset` is the far end's, and counts nothing), and one connection carried clears them. A tunnel that fails says why on the pages that list it, and the log
-// holds one line for each connection refused: the words a code refused with are on the pages, and in the log only for a folder loaded for testing, which also has the
+// says each reason once a minute, and when the minute ends how many more failed for it: the words a code refused with are on the pages, and in the log only for a folder loaded for testing, which also has the
 // words of an error its code threw on the pages, as the log has them.
 // Nothing here changes how the tunnel's host lives or is skipped: a failing tunnel is still
 // tried at every connection, so one that recovered carries again without the person doing anything.
@@ -14,7 +14,6 @@ import type { HostedCondition } from '../../integrations/lifetime.js'
 import { createStrikes, failingWords } from '../../integrations/strikes.js'
 import { lineOf } from '../../protocols/resolution/progress.js'
 import { isLoadedForTesting } from './channel-failure-log.js'
-import { createHostConsoleLimit } from './host-console.js'
 import { documentRefusalOf } from './tunnel-bridge.js'
 import type { DocumentRefusal } from './tunnel-bridge.js'
 
@@ -45,6 +44,10 @@ export function destinationKindOf (host: string): DestinationKind {
 
 /** The kinds a connection of a tunnel's code is refused for, whatever the tunnel says: it reaches public addresses only. */
 const REFUSED_KINDS: ReadonlySet<DestinationKind> = new Set<DestinationKind>(['this computer', 'a local network', 'a reserved address'])
+
+const MINUTE_MS = 60_000
+/** The most refused connections of one tunnel the log says on their own in a minute, each for a reason that minute has not said; a node that dials dead peers through a tunnel would fill the log otherwise. */
+const SAID_A_MINUTE = 5
 
 /** The longest the tunnel's own words are shown to the person, in a line of a page. */
 const SHOWN_WORDS = 120
@@ -116,17 +119,29 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
   const causes = new Map<Principal, string>()
   /** The last connection each host's `net` refused as one no integration may make, and when. A note older than the open that failed is not its reason. */
   const notes = new Map<Principal, { readonly kind: DestinationKind, readonly at: number }>()
-  const lines = new Map<Principal, (line: string) => void>()
+  /** Each tunnel's running minute: the lines it wrote, and how many connections it did not write, by the browser's own words for them, which are few whatever the code says. */
+  const minutes = new Map<Principal, { readonly said: Set<string>, readonly rest: Map<string, number>, readonly ends: ReturnType<typeof setTimeout> }>()
   const listeners = new Set<() => void>()
   const announce = (): void => { for (const listener of [...listeners]) listener() }
 
-  const say = (principal: Principal, line: string): void => {
-    let write = lines.get(principal)
-    if (write === undefined) {
-      write = createHostConsoleLimit((text) => { deps.log?.(text) }, now, { messageLimit: MAX_FAILURE_DETAIL + 512, leftOut: `more lines about the connections of ${principal} are left out until the minute ends` })
-      lines.set(principal, write)
+  const say = (principal: Principal, line: string, reason: string): void => {
+    let minute = minutes.get(principal)
+    if (minute === undefined) {
+      const rest = new Map<string, number>()
+      const ends = setTimeout(() => {
+        minutes.delete(principal)
+        if (rest.size > 0) deps.log?.(`[integration-host] ${principal} tunnel connections that failed as well in that minute: ${[...rest].map(([words, count]) => `${String(count)} ${words}`).join('; ')}`)
+      }, MINUTE_MS)
+      ends.unref()
+      minute = { said: new Set(), rest, ends }
+      minutes.set(principal, minute)
     }
-    write(line)
+    if (minute.said.size < SAID_A_MINUTE && !minute.said.has(line)) {
+      minute.said.add(line)
+      deps.log?.(line)
+    } else {
+      minute.rest.set(reason, (minute.rest.get(reason) ?? 0) + 1)
+    }
   }
 
   /** The far end said no (the name does not exist, the destination refused or never answered): the tunnel carried the question, so it is neither a strike nor the reason the pages show. */
@@ -148,7 +163,9 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
       if (wasFailing && before !== cause.page) announce()
     }
     const detail = ownText && cause.said !== undefined ? `; the code said: "${cause.said}"` : ''
-    say(principal, `[integration-host] ${principal} tunnel connection to ${destinationKindOf(requested)} failed (${typeof code === 'string' ? code : 'unreachable'}): ${ownText ? cause.page : cause.hostWords}${detail}`)
+    const kind = destinationKindOf(requested)
+    const ended = typeof code === 'string' ? code : 'unreachable'
+    say(principal, `[integration-host] ${principal} tunnel connection to ${kind} failed (${ended}): ${ownText ? cause.page : cause.hostWords}${detail}`, `to ${kind} (${ended}): ${cause.hostWords}`)
   }
 
   return {
@@ -179,7 +196,8 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
     forget: (principal) => {
       causes.delete(principal)
       notes.delete(principal)
-      lines.delete(principal)
+      clearTimeout(minutes.get(principal)?.ends)
+      minutes.delete(principal)
       strikes.forget(principal)
     },
     onChange: (listener) => {

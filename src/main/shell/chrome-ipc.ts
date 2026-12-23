@@ -82,11 +82,9 @@ export type ShellCommand =
   /** A pointer went down on a toolbar button that opens a popup. Main stamps the moment with its own clock, so the click
    * that follows is judged against the press however long the button was held (./press-stamps.ts). */
   | { type: 'press'; button: PressButton }
-  /** The toolbar's menu button was hovered or focused: builds its (kept-warm)
-   * view ahead of the click that usually follows, so opening it costs no
-   * more than attaching an already-live view. Never fired at window
-   * construction -- see popover-view.ts's own doc on why. */
-  | { type: 'prewarmMenu' }
+  /** The pointer rests on that toolbar button, or the keyboard reached it: its popup is built ahead of the click that
+   * usually follows, off the screen. Never sent at window construction: a window carries no popup's renderer until then. */
+  | { type: 'prewarm'; button: PressButton }
   /** A call from the chrome that carries arguments, by name (./chrome-actions.ts): the payload is
    * the action's own to validate. */
   | { type: 'act'; name: string; payload?: unknown }
@@ -152,7 +150,7 @@ export interface ShellActions {
   runCommand: (id: CommandId) => void
   openMenu: (anchor: PanelAnchor) => void
   press: (button: PressButton) => void
-  prewarmMenu: () => void
+  prewarm: (button: PressButton) => void
   act: (name: string, payload: unknown) => unknown
   beginTabDrag: (id: string) => void
   dragTab: (id: string, at: { x: number, y: number } | null) => void
@@ -255,8 +253,8 @@ export function registerShellIpc (
       case 'press':
         if (isPressButton(command.button)) actions.press(command.button)
         return
-      case 'prewarmMenu':
-        actions.prewarmMenu()
+      case 'prewarm':
+        if (isPressButton(command.button)) actions.prewarm(command.button)
         return
       case 'act':
         return actions.act(command.name, command.payload)

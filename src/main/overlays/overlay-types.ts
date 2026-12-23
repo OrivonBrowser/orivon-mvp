@@ -40,7 +40,7 @@ export interface OverlayDef {
   /** A cover that dims the page and holds the person's input away from it: the host stacks it above every other cover, so a cover of another tab lying beside it never draws over it. */
   readonly blocksInput?: true
   readonly closeOn: OverlayCloseOn
-  /** What happens to the view when the overlay closes. `fresh` destroys it at once. `warm` keeps it for the next show and
+  /** What happens to the view when the overlay closes. `fresh` destroys it at once (one built ahead of a click that never comes, after ten seconds). `warm` keeps it for the next show and
    * destroys it once it has stayed closed for a minute (a view prewarmed and never shown goes the same way); a show or a
    * prewarm before then keeps it. `resident` keeps it for the life of the window: for an overlay the person types into
    * the moment it opens, which must never wait for a renderer to start. */
@@ -109,6 +109,7 @@ export interface OverlayHost {
   popupOpen: () => boolean
   /** The control an open overlay hangs from has moved (the address pill, after a resize): it is placed under it again. */
   reanchor: (name: string, anchor: OverlayAnchor) => void
+  /** Builds the overlay's view ahead of a show that usually follows (the pointer rests on its button), whatever its `keep`. */
   prewarm: (name: string) => void
   send: (name: string, event: unknown) => void
   /** Hides and shows each overlay on screen in one turn, covers last, and returns their names in that order. The chrome is shown again by it when a full-width overlay left the chrome reading hidden (README.md's Design notes). */

@@ -12,6 +12,8 @@ import type { WalletPopoverActions } from './wallet-popover-ipc.js'
 export interface WalletPopover {
   /** Pressing the button again while the popover is open closes it. */
   toggle: (anchor: PopoverAnchor, pressedAt?: number) => void
+  /** Builds the popup ahead of the click that usually follows a hover of its button (`PopoverView.prewarm`). */
+  prewarm: () => void
   close: () => void
   isOpen: () => boolean
   restack: () => void
@@ -51,7 +53,8 @@ export function createWalletPopover (
     }, onContentHeight)
   })
   return {
-    toggle: (anchor, pressedAt) => { popover.toggle(anchor, [], undefined, pressedAt) },
+    toggle: (anchor, pressedAt) => { popover.toggle(anchor, {}, pressedAt) },
+    prewarm: () => { popover.prewarm() },
     close: popover.close,
     isOpen: popover.isOpen,
     restack: popover.restack
