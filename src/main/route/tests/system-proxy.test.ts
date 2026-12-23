@@ -362,27 +362,93 @@ describe('a question about the system\'s proxy that never settles', () => {
     }
   })
 
-  it('closes an answer that was open, and tells the listeners so, as a proxy that appeared', async () => {
-    vi.useFakeTimers()
+  /** The last real answer is `DIRECT`, `heard` listens, and the next question hangs until `mode` says otherwise. */
+  async function openThenHanging () {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let mode: 'hang' | 'none' | 'proxy' = 'none'
+    const asked = vi.fn(async () => mode === 'hang' ? await never() : mode === 'none' ? 'DIRECT' : 'PROXY corp.example:3128')
+    setSystemProxyProbe(asked)
+    let clock = 0
+    const read = (): boolean => systemProxyAppliesNow(() => clock)
+    read()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read()).toBe(false)
+    const heard = vi.fn()
+    const stop = onSystemProxyAppliesChanged(heard)
+    mode = 'hang'
+    clock += 6_000
+    asked.mockClear()
+    return { said, asked, heard, read, now: () => clock, answer: (next: 'none' | 'proxy') => { mode = next }, done: () => { stop(); said.mockRestore() } }
+  }
+  const limit = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS) }
+
+  it('leaves what is open alone when one question runs into its limit after a real answer, asks again at once, and moves nothing when that one answers as before', async () => {
+    vi.useFakeTimers()
+    const { said, asked, heard, read, answer, done } = await openThenHanging()
     try {
-      let hang = false
-      setSystemProxyProbe(async () => hang ? await never() : 'DIRECT')
-      let clock = 0
-      systemProxyAppliesNow(() => clock)
-      await vi.advanceTimersByTimeAsync(0)
-      expect(systemProxyAppliesNow(() => clock)).toBe(false)
-      const heard = vi.fn()
-      const stop = onSystemProxyAppliesChanged(heard)
-      hang = true
-      clock += 6_000
-      systemProxyAppliesNow(() => clock)
-      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
-      expect(systemProxyAppliesNow(() => clock)).toBe(true)
-      expect(heard).toHaveBeenCalledTimes(1)
-      stop()
+      read()
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS - 1)
+      expect(asked).toHaveBeenCalledTimes(1)
+      answer('none')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(asked, 'the second question goes out right away, with no reader asking for it').toHaveBeenCalledTimes(2)
+      expect(heard, 'a limit is no answer: nothing that is open is ended').not.toHaveBeenCalled()
+      expect(read()).toBe(false)
+      expect(said.mock.calls.map(([line]) => String(line))).toEqual([expect.stringMatching(/did not answer within 10 s: what is open stays/)])
     } finally {
-      said.mockRestore()
+      done()
+      vi.useRealTimers()
+    }
+  })
+
+  it('tells the listeners of a proxy that came while the question hung as soon as the second question says so', async () => {
+    vi.useFakeTimers()
+    const { heard, read, answer, done } = await openThenHanging()
+    try {
+      read()
+      answer('proxy')
+      await limit()
+      expect(heard).toHaveBeenCalledTimes(1)
+      expect(read()).toBe(true)
+    } finally {
+      done()
+      vi.useRealTimers()
+    }
+  })
+
+  it('closes an answer that was open when a second question in a row runs into its limit, and tells the listeners so once, as a proxy that appeared', async () => {
+    vi.useFakeTimers()
+    const { said, heard, read, done } = await openThenHanging()
+    try {
+      read()
+      await limit()
+      expect(heard).not.toHaveBeenCalled()
+      await limit()
+      expect(read()).toBe(true)
+      expect(heard).toHaveBeenCalledTimes(1)
+      await limit()
+      expect(heard, 'closed already').toHaveBeenCalledTimes(1)
+      expect(said.mock.calls.map(([line]) => String(line)), 'each step is said once').toEqual([expect.stringMatching(/what is open stays/), expect.stringMatching(/a proxy is taken to apply/)])
+    } finally {
+      done()
+      vi.useRealTimers()
+    }
+  })
+
+  it('still owes the one more question of a change the mirror saw when the question for it runs into its limit', async () => {
+    vi.useFakeTimers()
+    const { asked, heard, now, answer, done } = await openThenHanging()
+    try {
+      systemProxyChanged(now)
+      answer('none')
+      await limit()
+      expect(asked).toHaveBeenCalledTimes(2)
+      answer('proxy')
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS)
+      expect(asked).toHaveBeenCalledTimes(3)
+      expect(heard).toHaveBeenCalledTimes(1)
+    } finally {
+      done()
       vi.useRealTimers()
     }
   })
@@ -411,6 +477,9 @@ describe('a question about the system\'s proxy that never settles', () => {
       systemProxyAppliesNow(() => clock)
       await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
       expect(said).toHaveBeenCalledTimes(2)
+      // The question that follows at once ends too: none is left on its way for the next test.
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
+      expect(said).toHaveBeenCalledTimes(3)
     } finally {
       said.mockRestore()
       vi.useRealTimers()

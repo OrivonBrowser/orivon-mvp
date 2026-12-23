@@ -225,16 +225,30 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   const isNodeHost = (principal: string): boolean => options.nodeHost?.(principal) === true
   /** Whether the nodes' hosts leave by the shared identity's route now: the nodes were asked to follow it, or a proxy of the system applies (`RouteHub.hostKindOf`). */
   const nodesLeaveBySharedRoute = (): boolean => nodesFollow() || options.systemProxyApplies?.() === true
+  /** The tunnels whose own connections leave directly now (`RouteHub.hostKindOf`): on no tunnel, or on a chain of them that comes back to the tunnel itself. */
+  const directTunnels = (): Set<string> => new Set(up.map((tunnel) => tunnel.principal).filter((principal) => hub.hostKindOf(principal) === undefined))
+  /** The tunnels of `directTunnels` that hold no socket opened by another route: they came on so, or were ended by the move that made them so. */
+  let direct: ReadonlySet<string> = new Set()
+  /** Reads `direct` anew after a move that ended the sockets of what `ended` names, and says which tunnels it left where they were. */
+  const settleDirect = (ended: (principal: string) => boolean): ((principal: string) => boolean) => {
+    const before = direct
+    const now = new Set([...directTunnels()].filter((principal) => before.has(principal) || ended(principal)))
+    direct = now
+    return (principal) => before.has(principal) && now.has(principal)
+  }
   /** Set while the hub is told that the tunnel the whole browser is on went to another one and the nodes follow it (`tellTunnelSwitch`), so its listener ends the node hosts that run, not only those that hold a call. */
   let tunnelSwitching = false
   hub.onChange((origin, routed, cause) => {
     const follows = (offering: string): boolean => options.store.unreadable() || options.store.stateOf(offering) === undefined
-    const affected = (principal: string): boolean => {
+    const reached = (principal: string): boolean => {
       const integration = integrationOf(principal)
       // A network node's route is the person's setting for nodes, which the shared identity's move carries with it, never its offering site's own entry.
       if (integration !== undefined && isNodeHost(principal)) return origin === SHARED_ORIGIN
       return integration !== undefined && (origin === SHARED_ORIGIN ? follows(integration.origin) : integration.origin === origin)
     }
+    // A tunnel is not carried by the route it carries: ending its sockets when that route moves would take down the tunnel the person has just chosen.
+    const stayed = settleDirect(reached)
+    const affected = (principal: string): boolean => reached(principal) && !stayed(principal)
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
     // The whole browser going onto a tunnel puts the nodes' hosts on it too, when they follow the shared identity: a call one began while it left directly carries no tunnel (`nodesSettingMoved`), so it ends with every
     // other running node host, not only if it holds a call handed for a tunnel. The same when the tunnel the nodes follow goes to another one: a call a node's host began keeps the tunnel it was handed, which the person
@@ -289,7 +303,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
    */
   const stopTunnelsAroundProxy = (): void => {
     if (options.systemProxyApplies?.() !== true) return
-    const around = new Set(up.map((tunnel) => tunnel.principal).filter((principal) => hub.hostKindOf(principal) === undefined))
+    const around = directTunnels()
     if (around.size === 0) return
     endHosts((principal) => around.has(principal), 'running')
     options.integrationBroker?.()?.revokeIntegrations((principal) => around.has(principal)).catch((error: unknown) => { console.error('[route] could not end the sockets of a tunnel around a proxy of the system:', error) })
@@ -308,6 +322,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     const before = up
     up = next
     for (const tunnel of next) { names.set(tunnel.principal, tunnel.name); names.set(tunnel.key, tunnel.name) }
+    settleDirect((principal) => !before.some((one) => one.principal === principal))
     const changed = [...before.filter((one) => !next.some((other) => other.principal === one.principal)), ...next.filter((one) => !before.some((other) => other.principal === one.principal))]
     return [...new Set(changed.map((tunnel) => tunnel.key))]
   }

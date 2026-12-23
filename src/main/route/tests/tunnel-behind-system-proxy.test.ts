@@ -1,9 +1,11 @@
 // A proxy of the system that comes while a tunnel runs: the tunnel's own connections were allowed when none applied, and would go on around it. Its sockets and its host end, so what it carried
 // stops, and its next connection is the broker's to refuse (T20).
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { createRouteService } from '../route-service.js'
-import type { HostsEnded } from '../route-service.js'
+import type { HostsEnded, RouteServiceOptions } from '../route-service.js'
 import { RouteStore } from '../route-store.js'
+import { SNAPSHOT_ASK_TIMEOUT_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyForApp } from '../system-proxy.js'
 import { tunnelKeyOf } from '../tunnel-keys.js'
 
 const X = 'integration:https://x.example#tunnel'
@@ -13,7 +15,7 @@ const OTHER = 'integration:https://x.example#other'
 const closers: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of closers.splice(0)) await close() })
 
-function world () {
+function world (real?: Pick<RouteServiceOptions, 'systemProxyApplies' | 'onSystemProxyChange'>) {
   let proxied = false
   const changed: Array<() => void> = []
   const ended: Array<{ readonly match: (principal: string) => boolean, readonly ends: HostsEnded }> = []
@@ -23,6 +25,7 @@ function world () {
     store, savedProxy: '', savedKind: 'nym', isolationSecret: new Uint8Array(32).fill(7),
     systemProxyApplies: () => proxied,
     onSystemProxyChange: (listener) => { changed.push(listener); return () => {} },
+    ...real,
     integrationBroker: () => ({ revokeIntegrations: async (match) => { if (match !== undefined) revoked.push(match) } }),
     electron: { isApp: () => false, broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
@@ -64,5 +67,33 @@ describe('a tunnel whose own connections leave directly', () => {
     clear()
     setProxied(true)
     expect(stopped(X, Y)).toEqual({ hosts: [Y], sockets: [Y] })
+  })
+
+  it('keeps running when one question about the proxy only runs into its limit, while a connection opened then is refused, and stops when the next one does too', async () => {
+    vi.useFakeTimers()
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let hang = false
+      setSystemProxyProbe(async () => hang ? await new Promise<string>(() => {}) : 'DIRECT')
+      systemProxyAppliesNow()
+      await vi.advanceTimersByTimeAsync(0)
+      const { stopped } = world({ systemProxyApplies: () => systemProxyAppliesNow(), onSystemProxyChange: onSystemProxyAppliesChanged })
+      hang = true
+      systemProxyChanged()
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
+      expect(stopped(X, Y), 'no answer is no proxy that came').toEqual({ hosts: [], sockets: [] })
+
+      const opened = cachingProxyProbe(async (url) => await systemProxyForApp(url))('https://gateway.example:443/')
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS / 2)
+      await expect(opened, 'what the broker asks before it opens anything new').resolves.toBe(true)
+      expect(stopped(X, Y)).toEqual({ hosts: [], sockets: [] })
+
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS / 2)
+      expect(stopped(X, Y)).toEqual({ hosts: [X, Y], sockets: [X, Y] })
+    } finally {
+      quiet.mockRestore()
+      vi.useRealTimers()
+      setSystemProxyProbe(undefined)
+    }
   })
 })
