@@ -41,7 +41,7 @@ describe('the apps domain', () => {
     await writeFile(join(root, 'files', 'a.txt'), 'x'.repeat(100))
     await writeFile(join(root, 'code', 'index.js'), 'y'.repeat(30))
     const { call } = setup()
-    expect(await call({ type: 'list' })).toEqual({ apps: [{ origin: APP.origin, appName: APP.appName, pickedPathRows: [], capabilityRows: [FS_ROW], deviceRows: [], linkSchemes: [], route: { state: 'off', via: null, blocked: {}, unreadable: false }, storage: { filesBytes: 100, filesQuotaBytes: undefined, codeBytes: 30, codeVersion: undefined } }], identity: 'session-only' })
+    expect(await call({ type: 'list' })).toEqual({ apps: [{ origin: APP.origin, appName: APP.appName, pickedPathRows: [], capabilityRows: [FS_ROW], deviceRows: [], linkSchemes: [], siteRows: [], route: { state: 'off', via: null, blocked: {}, unreadable: false }, storage: { filesBytes: 100, filesQuotaBytes: undefined, codeBytes: 30, codeVersion: undefined } }], identity: 'session-only' })
   })
 
   it('takes back a picked path for an origin and a name that are what they should be', async () => {
@@ -83,6 +83,16 @@ describe('the apps domain', () => {
       expect(await call({ type: 'forgetDevice', ...request })).toEqual({ ok: false })
     }
     expect(forget).not.toHaveBeenCalled()
+  })
+
+  it('lists what the person told an app about a website\'s permissions, and takes one back', async () => {
+    const set = vi.fn(() => true)
+    const rows = [{ kind: 'notifications', label: 'Notifications', value: 'allow' }, { kind: 'camera', label: 'Camera', value: 'default' }]
+    const domain = appsDomain({ permissions: { list: async () => [APP], revokePickedPath: async () => {} }, switches: { rowsFor: async () => [], idleApps: async () => [], set: async () => 'ok' }, devices: NO_DEVICES, links: new SchemeChoices(null), userDataPath: dir, identity: async () => 'session-only', routes: NO_ROUTES, answers: { rowsFor: () => rows as never, set } })
+    expect(await domain.handle({ type: 'list' }, CALLER)).toMatchObject({ apps: [{ siteRows: [{ kind: 'notifications', label: 'Notifications', value: 'allow' }] }] })
+    expect(await domain.handle({ type: 'forgetAnswer', origin: APP.origin, kind: 'notifications' }, CALLER)).toEqual({ ok: true })
+    expect(set).toHaveBeenCalledWith(APP.origin, 'notifications', 'default')
+    expect(await domain.handle({ type: 'forgetAnswer', origin: `${APP.origin}/path`, kind: 'notifications' }, CALLER)).toEqual({ ok: false })
   })
 
   it('lists the kinds of link each app was chosen to open, and lets the person take one back', async () => {

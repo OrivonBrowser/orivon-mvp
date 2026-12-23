@@ -1,5 +1,5 @@
-// An installed app that holds no grant is asked for a site permission as a website is, and the person's answer is kept;
-// an installed app that holds grants has the permissions of its manifest and is never asked by a prompt. Both are served
+// An installed app is asked for a site permission as a website is, and the person's answer is kept, whether it holds a grant or not.
+// and so is one that holds grants: its manifest decides only the kinds it declares. Both are served
 // from the loader's cache, and the page asks for the same thing: the person's location. What the app's own
 // `permissions.query` reads for those permissions is checked with it.
 //
@@ -7,20 +7,21 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Manifest } from '../../src/contracts/index.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, seedSiteAnswers, visit } from '../support/qa-helpers.js'
 import { delay, findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { serveApp } from '../node-runtime/pinned-app.js'
 
 const BARE = 'https://app-site-permissions-bare-e2e.orivon.test'
 const GRANTED = 'https://app-site-permissions-granted-e2e.orivon.test'
 
-const PAGE = '<!doctype html><title>site permissions</title><body><button id="geo">geo</button><script src="/app.js"></script></body>'
+const PAGE = '<!doctype html><title>site permissions</title><body><button id="geo">geo</button><button id="notify">notify</button><script src="/app.js"></script></body>'
 const SCRIPT = `window.__r = {}
 document.getElementById('geo').addEventListener('click', () => {
   navigator.geolocation.getCurrentPosition(() => { window.__r.geo = 'position' }, (e) => { window.__r.geo = 'code' + e.code })
-})`
+})
+document.getElementById('notify').addEventListener('click', () => { Notification.requestPermission().then((result) => { window.__r.notify = result }) })`
 
 let app: ElectronApplication
 let chrome: Page
@@ -89,9 +90,64 @@ it('[app:permission-query-reads-prompt-when-a-request-would-ask] an installed ap
   expect(await promptShown()).toBe(false)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:installed-app-without-grants-is-asked-as-a-website] an installed app that holds grants has its manifest\'s permissions and is never asked by a prompt', async () => {
+/** Presses `selector` in the page, reads the question's line, and answers it. */
+async function answer (view: Page, selector: string, label: 'Allow' | 'Block'): Promise<string[]> {
+  await view.click(selector)
+  expect(await waitFor(async () => await promptShown())).toBe(true)
+  const prompt = promptPage() as Page
+  await prompt.waitForSelector('.site-prompt:not(.arming)')
+  const lines = [...await prompt.locator('.origin').allTextContents(), ...await prompt.locator('.sp-text').allTextContents()]
+  await prompt.click(`.btn-row .btn:text-is("${label}")`)
+  expect(await waitFor(async () => !await promptShown())).toBe(true)
+  return lines
+}
+
+it('[app:app-with-grants-is-asked-as-a-website] an app that holds grants is asked for a location and for notifications as a website is, and its answers are kept', async () => {
   const view = await open(GRANTED)
+  expect(await answer(view, '#geo', 'Block')).toEqual([GRANTED, 'wants to know your location'])
+  expect(await result(view)).toBe('code1')
+  expect(await view.evaluate(() => Notification.permission)).toBe('denied')
+  expect(await answer(view, '#notify', 'Allow')).toEqual([GRANTED, 'wants to show notifications'])
+  expect(await waitFor(async () => await view.evaluate(() => (window as unknown as { __r: { notify?: string } }).__r.notify) === 'granted')).toBe(true)
+
+  await view.reload()
+  await view.waitForLoadState('load')
+  expect(await view.evaluate(() => Notification.permission)).toBe('granted')
   await view.click('#geo')
   expect(await result(view)).toBe('code1')
+  await delay(300)
   expect(await promptShown()).toBe(false)
 }, QA_TEST_TIMEOUT_MS)
+
+it('[app:app-answers-are-listed-beside-its-permissions] the site popup lists an app\'s answers after its own permissions, and taking one back asks again', async () => {
+  const view = await open(GRANTED)
+  await chrome.click('#site-permissions-btn')
+  const found = (): Page | undefined => app.windows().filter((w) => w.url().includes('/site-info/') && !w.isClosed()).at(-1)
+  expect(await waitFor(() => found() !== undefined)).toBe(true)
+  const popover = found() as Page
+  await popover.waitForSelector('.perm-select[data-kind="notifications"]')
+  expect(await popover.locator('.permissions .section-heading').count()).toBe(0)
+  expect(await popover.locator('.perm-select[data-kind="notifications"]').inputValue()).toBe('allow')
+  await popover.locator('.perm-select[data-kind="notifications"]').selectOption('default')
+  expect(await waitFor(async () => await view.evaluate(() => Notification.permission) === 'denied')).toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:app-content-rules-apply] a person\'s block of images for a site stops an installed app\'s images too', async () => {
+  const blocked = 'https://site-permissions-noimages-e2e.orivon.test'
+  const open = 'https://site-permissions-images-e2e.orivon.test'
+  const launched = await launchShell({ seedProfile: async (dir: string) => { await seedSiteAnswers(dir, { [blocked]: { images: 'block' } }) } })
+  try {
+    const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWmjpQAAAABJRU5ErkJggg==', 'base64'))
+    const files = { '/index.html': new TextEncoder().encode('<!doctype html><title>images</title><body><img id="i" src="/i.png">'), '/i.png': png }
+    const widthAt = async (origin: string, name: string): Promise<number> => {
+      expect(await serveApp(launched.app, origin, manifestOf(name, {}), null, files)).toEqual({ granted: true, registered: true })
+      const view = await visit(launched.app, launched.chrome, `${origin}/`)
+      expect(await waitFor(async () => await view.evaluate(() => (document.getElementById('i') as HTMLImageElement).complete))).toBe(true)
+      return await view.evaluate(() => (document.getElementById('i') as HTMLImageElement).naturalWidth)
+    }
+    expect(await widthAt(open, 'site-permissions-images')).toBe(1)
+    expect(await widthAt(blocked, 'site-permissions-noimages')).toBe(0)
+  } finally {
+    await closeElectron(launched.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

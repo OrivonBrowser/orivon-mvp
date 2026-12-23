@@ -35,6 +35,7 @@ function setup (overrides: Partial<SiteSettingsControllerDeps> & { defaults?: Pa
     notifications,
     defaultFor: (kind: SiteKindDef) => defaults[kind.id] ?? kind.values[0] ?? 'ask',
     isApp: (origin) => origin === APP,
+    declared: (origin, kind) => origin === APP && kind === 'camera',
     ...rest
   })
   return { controller, store, notifications }
@@ -99,8 +100,24 @@ describe('rows for one site', () => {
     expect(rowOf(controller.rowsFor(SHOP), 'notifications').value).toBe('block')
   })
 
-  it.each([['an app', APP], ['a page that is not a website', 'ipfs://bafy'], ['an extension', 'chrome-extension://abc'], ['text', 'not an origin'], ['a path, not an origin', 'https://shop.example/page']])('has no rows for %s', (_name, origin) => {
+  it.each([['a page that is not a website', 'ipfs://bafy'], ['an extension', 'chrome-extension://abc'], ['text', 'not an origin'], ['a path, not an origin', 'https://shop.example/page']])('has no rows for %s', (_name, origin) => {
     expect(setup().controller.rowsFor(origin)).toEqual([])
+  })
+
+  it('has a website\'s rows for an app, without a kind its manifest declares', () => {
+    const { controller, notifications } = setup()
+    expect(controller.rowsFor(APP).map((row) => row.kind)).toEqual(controller.rowsFor(SHOP).map((row) => row.kind).filter((kind) => kind !== 'camera'))
+    expect(controller.set(APP, 'notifications', 'block')).toBe(true)
+    expect(notifications.map.get(APP)).toBe('block')
+    expect(controller.set(APP, 'microphone', 'allow')).toBe(true)
+  })
+
+  it('lists a declared kind only while it is blocked, and never offers to allow it', () => {
+    const { controller, store } = setup()
+    store.set(APP, 'camera', 'allow')
+    expect(controller.rowsFor(APP).map((row) => row.kind)).not.toContain('camera')
+    store.set(APP, 'camera', 'block')
+    expect(rowOf(controller.rowsFor(APP), 'camera').options.map((option) => option.value)).toEqual(['default', 'block'])
   })
 })
 
@@ -138,7 +155,7 @@ describe('changing an answer', () => {
     ['a prototype key', SHOP, 'toString', 'allow'],
     ['a value that is not a choice', SHOP, 'camera', 'ask'],
     ['a value that is not text', SHOP, 'camera', { toString: 1 }],
-    ['an app', APP, 'camera', 'allow'],
+    ['an allow for a kind an app declares', APP, 'camera', 'allow'],
     ['an origin that is not a website', 'ipfs://bafy', 'camera', 'allow'],
     ['a url that is not an origin', 'https://shop.example/page', 'camera', 'allow']
   ])('refuses %s and writes nothing', (_name, origin, kind, value) => {
@@ -202,15 +219,15 @@ describe('the sites with answers of their own', () => {
     expect(controller.sites().map((site) => site.origin)).toEqual(['http://127.0.0.1:8080', 'http://beta.example', 'https://zeta.example'])
   })
 
-  it('hides a kind that is not available, an app, and anything stored that is not a website', () => {
+  it('hides a kind that is not available, an allow for a kind an app declares, and anything stored that is not a website', () => {
     const { controller, store, notifications } = setup({ kinds: DEVICES_NOT_BUILT })
     store.set(SHOP, 'devices', 'block')
     store.set(APP, 'camera', 'allow')
-    notifications.map.set(APP, 'allow')
     notifications.map.set('ipfs://bafy', 'allow')
     expect(controller.sites()).toEqual([])
+    notifications.map.set(APP, 'allow')
     store.set(SHOP, 'camera', 'block')
-    expect(controller.sites().map((site) => site.kinds.map((answer) => answer.kind))).toEqual([['camera']])
+    expect(controller.sites().map((site) => [site.origin, site.kinds.map((answer) => answer.kind)])).toEqual([[APP, ['notifications']], [SHOP, ['camera']]])
   })
 
   it('shows a kind once it becomes available', () => {
@@ -269,5 +286,24 @@ describe('a kind that remembers only a block', () => {
   it('lists its default as Ask or Block only', () => {
     const { controller } = setup()
     expect(controller.defaults().find((row) => row.kind === 'screenShare')?.options.map((option) => option.value)).toEqual(['ask', 'block'])
+  })
+})
+
+describe('a kind whose setting does not reach a site\'s pages', () => {
+  it('has no row, cannot be set and is not listed, while other sites keep it', () => {
+    const store = new SiteSettingsStore(null)
+    store.set('https://pinned.example', 'javascript', 'block')
+    const controller = createSiteSettingsController({
+      store,
+      notifications: { get: () => undefined, set: () => {}, forget: () => {}, clear: () => {}, entries: () => [], onChange: () => () => {} },
+      defaultFor: (kind) => kind.values[0] ?? 'ask',
+      isApp: () => true,
+      declared: () => false,
+      unreachable: (origin, kind) => kind === 'javascript' && origin === 'https://pinned.example'
+    })
+    expect(controller.rowsFor('https://pinned.example').map((row) => row.kind)).not.toContain('javascript')
+    expect(controller.rowsFor('https://other.example').map((row) => row.kind)).toContain('javascript')
+    expect(controller.set('https://pinned.example', 'javascript', 'allow')).toBe(false)
+    expect(controller.sites().map((site) => site.origin)).not.toContain('https://pinned.example')
   })
 })

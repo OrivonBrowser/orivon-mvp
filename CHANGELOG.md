@@ -20,12 +20,20 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - On Windows computers whose policy blocks the registry editing tools, `.eth` names never opened: the proxy settings are now read through PowerShell there.
 - A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
 
+### Added
+
+- An app can ask for notifications, location, the clipboard and every other permission a website can, with the same question and the same switches. A click on a notification brings its tab forward.
+
 ### Changed for apps
 
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from
 [`test/app-behaviours/catalogue.md`](test/app-behaviours/catalogue.md), what changed, what apps must
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
+
+- **`app-with-grants-is-asked-as-a-website`**, **`installed-app-without-grants-is-asked-as-a-website`**, **`permission-query-reads-prompt-when-a-request-would-ask`**, **`app-media-undeclared-is-asked-as-a-website`**, **`app-screen-undeclared-shows-the-picker`**, **`app-hid-undeclared-is-a-websites`**: an app is no longer refused a web permission the browser gives websites. An app that shows its own explanation because the browser refused may now simply ask. Recheck ports that use notifications, location, clipboard or camera.
+- **`page-cannot-take-the-focus`**: reworded. `window.focus()` right after a click on one of the page's notifications brings its tab forward; at any other time it does nothing, as before. Apps change nothing. Recheck: ports that open their window from a notification.
+- **`app-content-rules-apply`**: an image, sound, pop-up, automatic-download or WebGPU block the person set now applies to apps (a JavaScript block only to an app loaded from the network). An app loses nothing else it had.
 
 - **`contracts/dns.ts`**, **`contracts/fs-watch.ts`** (new), **`contracts/capability-api.ts`**, **`contracts/handles.ts`**, **`contracts/app.ts`**, **`contracts/limits.ts`** and **`contracts/index.ts`**: types only, ahead of the code. `orivon.net.resolve` for DNS records of any kind, `watch` on a picked folder, `orivon.app.setProgress` and `orivon.app.openDevTools`; a browser without one answers `undefined` for it. Apps change nothing. Recheck: none.
 - **`contracts/net-options.ts`**, **`contracts/capability-api.ts`**: `listen`, `listenSecure` and `udpBind` take `family: 'ipv4' | 'ipv6' | 'both'`, and `net.localAddresses()` answers this computer's network addresses to a site that may be reached from the network. A browser without them opens IPv4 and has no `localAddresses`. Apps change nothing. Recheck: none.

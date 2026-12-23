@@ -1,8 +1,9 @@
 // What the person has told each site, as the site-info popover and the Settings page read and change it: one door
 // over the per-site store and the notifications store (a separate file with its own consumers), so a kind lives in
 // whichever it lives in and neither surface needs to know. Only kinds that are `available` are ever shown or
-// written, and a registered app's origin is never listed or changed here: an app is bounded by its grants, and a
-// row that said "Camera allowed" for one would say something the gate does not do. No `electron` import.
+// written. An app has the rows of a website (ADR-0133), except for a kind its manifest declares: the grant decides
+// that one, so it is listed only while a block is stored, and can only be blocked or left to the default. A row that
+// said "Camera allowed" there would say something the gate does not do. No `electron` import.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { SettingKey } from '../settings/schema.js'
 import { kindRemembers, SITE_KINDS, type SiteKind, type SiteKindDef, type SiteValue } from './kinds.js'
@@ -65,15 +66,21 @@ export interface SiteSettingsControllerDeps {
   readonly notifications: NotificationAnswers
   /** The setting's current value for a kind: where a site with no answer of its own lands. */
   readonly defaultFor: (kind: SiteKindDef) => SiteValue
-  /** A registered app, or one served from the cache: bounded by its own grants. */
+  /** An app holding grants. */
   readonly isApp: (origin: string) => boolean
+  /** The kind is one the origin's manifest declares, so its grant decides it. */
+  readonly declared: (origin: string, kind: SiteKind) => boolean
+  /** The kind's setting does not reach this origin's pages, so no row is offered for it. */
+  readonly unreachable?: (origin: string, kind: SiteKind) => boolean
   /** The kinds to offer; the table of every kind unless a test says otherwise. */
   readonly kinds?: readonly SiteKindDef[]
 }
 
 export interface SiteSettingsController {
-  /** One row per available kind for a site; none for an origin that is not an ordinary website. */
+  /** One row per available kind for a site, none for any other address. */
   rowsFor: (origin: string) => SiteKindRow[]
+  /** Whether `origin` is an app, whose answers go with its data. */
+  isApp: (origin: string) => boolean
   /** Sets a site's answer for a kind; `default` forgets it. False when the request was refused. */
   set: (origin: string, kind: unknown, value: unknown) => boolean
   resetSite: (origin: string) => boolean
@@ -111,10 +118,10 @@ export function createSiteSettingsController (deps: SiteSettingsControllerDeps):
   const stored = (origin: string, kind: SiteKind): SiteDecision | undefined =>
     kind === 'notifications' ? notifications.get(origin) : store.get(origin, kind)
 
-  function optionsFor (kind: SiteKindDef, current: SiteChoice, defaultValue: SiteValue): ChoiceOption[] {
+  function optionsFor (kind: SiteKindDef, current: SiteChoice, defaultValue: SiteValue, declared: boolean): ChoiceOption[] {
     const options: ChoiceOption[] = [{ value: 'default', label: `Use default (${VALUE_WORD[defaultValue]})` }]
     for (const decision of ['allow', 'block'] as const) {
-      if (!kindRemembers(kind, decision)) continue
+      if (!kindRemembers(kind, decision) || (declared && decision === 'allow')) continue
       // A choice that says what "default" already says is offered only while it is what is stored.
       if (decision !== defaultValue || current === decision) options.push({ value: decision, label: VALUE_WORD[decision] })
     }
@@ -124,17 +131,22 @@ export function createSiteSettingsController (deps: SiteSettingsControllerDeps):
   function rowFor (origin: string, kind: SiteKindDef): SiteKindRow {
     const value = stored(origin, kind.id) ?? 'default'
     const defaultValue = defaultOf(kind)
-    return { kind: kind.id, label: kind.label, group: kind.group, value, defaultValue, options: optionsFor(kind, value, defaultValue) }
+    return { kind: kind.id, label: kind.label, group: kind.group, value, defaultValue, options: optionsFor(kind, value, defaultValue, deps.declared(origin, kind.id)) }
   }
 
+  /** Whether the site's answer for `kind` is the person's to see and change here. */
+  const offered = (origin: string, kind: SiteKind): boolean => deps.unreachable?.(origin, kind) !== true && (!deps.declared(origin, kind) || stored(origin, kind) === 'block')
+
   return {
-    rowsFor: (origin) => !isWebOrigin(origin) || deps.isApp(origin) ? [] : kinds.map((kind) => rowFor(origin, kind)),
+    rowsFor: (origin) => !isWebOrigin(origin) ? [] : kinds.filter((kind) => offered(origin, kind.id)).map((kind) => rowFor(origin, kind)),
+
+    isApp: (origin) => deps.isApp(origin),
 
     set (origin, kind, value) {
       const def = typeof kind === 'string' ? byId.get(kind) : undefined
-      if (def === undefined || !isWebOrigin(origin) || deps.isApp(origin) || !CHOICES.includes(value as SiteChoice)) return false
+      if (def === undefined || !isWebOrigin(origin) || !CHOICES.includes(value as SiteChoice) || deps.unreachable?.(origin, def.id) === true) return false
       const choice = value as SiteChoice
-      if (choice !== 'default' && !kindRemembers(def, choice)) return false
+      if (choice !== 'default' && (!kindRemembers(def, choice) || (choice === 'allow' && deps.declared(origin, def.id)))) return false
       if (def.id === 'notifications') {
         if (choice === 'default') notifications.forget(origin)
         else notifications.set(origin, choice)
@@ -161,7 +173,7 @@ export function createSiteSettingsController (deps: SiteSettingsControllerDeps):
     sites () {
       const found = new Map<string, Map<SiteKind, SiteDecision>>()
       const add = (origin: string, kind: SiteKind, value: SiteDecision): void => {
-        if (!byId.has(kind) || !isWebOrigin(origin) || deps.isApp(origin)) return
+        if (!byId.has(kind) || !isWebOrigin(origin) || !offered(origin, kind)) return
         const answers = found.get(origin) ?? new Map<SiteKind, SiteDecision>()
         answers.set(kind, value)
         found.set(origin, answers)

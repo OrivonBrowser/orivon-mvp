@@ -36,8 +36,6 @@ export interface SiteAsksDeps<T extends NavigatingTab & object> {
   /** An ordinary tab, as opposed to an embed, an extension's page or a shell view. */
   isTab: (contents: T) => boolean
   urlOf: (tab: T) => string
-  /** A registered app's origin: its permissions are the manifest's, never a prompt's. */
-  isApp: (origin: string) => boolean
   /** The tab is on screen in a window; a background tab's question would land over another page. */
   showing: (tab: T) => boolean
   ask: (kinds: readonly SiteKind[], tab: T, request: { sysex: boolean, restart: boolean }) => Promise<SiteAnswer>
@@ -87,7 +85,7 @@ export function createSiteAsksEngine<T extends NavigatingTab & object> (deps: Si
     const asked = details.securityOrigin ?? details.requestingUrl ?? ''
     const origin = originFromUrl(asked)
     // Only a website has an origin to remember an answer against; a shell page or an extension's page has none.
-    if (origin === null || deps.isApp(origin)) return false
+    if (origin === null) return false
     if (tabOrigin(tab) !== origin) return false
 
     const stored = request.kinds.map((kind) => deps.store.get(origin, kind))
@@ -137,7 +135,7 @@ export function createSiteAsksEngine<T extends NavigatingTab & object> (deps: Si
       if (contents === null || !deps.isTab(contents)) return undefined
       if (kind === 'unknown') return false
       const origin = originFromUrl(requestingOrigin)
-      if (origin === null || deps.isApp(origin)) return false
+      if (origin === null) return false
       // A cross-origin frame names the page that embeds it: it never borrows that page's answer.
       if (details.embeddingOrigin !== undefined && originFromUrl(details.embeddingOrigin) !== origin) return false
       if (details.isMainFrame !== true && tabOrigin(contents) !== origin) return false
@@ -153,7 +151,7 @@ export function createSiteAsksEngine<T extends NavigatingTab & object> (deps: Si
     query (kind, contents, frameOrigin) {
       if (contents === null || !deps.isTab(contents)) return undefined
       const origin = originFromUrl(frameOrigin)
-      if (origin === null || deps.isApp(origin) || tabOrigin(contents) !== origin) return 'denied'
+      if (origin === null || tabOrigin(contents) !== origin) return 'denied'
       const stored = deps.store.get(origin, kind)
       if (stored === 'block') return 'denied'
       if (stored === 'allow') return reachable([kind]) ? 'granted' : 'denied'

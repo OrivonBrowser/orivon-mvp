@@ -1,6 +1,6 @@
 # ADR-0049: A website is asked once per site for each powerful permission, in a prompt Orivon draws
 
-- **Status:** accepted
+- **Status:** accepted; amended by [`ADR-0133`](ADR-0133-an-orivon-permission-takes-no-ordinary-web-function-away.md): an app is asked for an ordinary web function as a website is
 - **Date:** 2026-10-01
 - **Type:** security
 - **Decided by:** owner for the website door (ADR-0032); AI recommendation accepted by default for the kinds, the store, the prompt and the defaults below

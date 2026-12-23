@@ -1,23 +1,21 @@
-// The tests for "this origin belongs to an app". `isAppOrigin` is the one the per-site content surfaces share (the
-// permission asker, the content rules and the Settings and popover controller): an origin that holds grants has the
-// manifest's permissions, never a prompt's, so they all have to agree on what holds them. An installed app that holds
-// none is a website to these surfaces: it is asked, and the person's site rules apply to it. The media surfaces also
-// count an origin the broker registered or the cache serves, and the person's own block still wins for it.
+// What the per-site surfaces ask about an app (a site with a manifest). An app is a website to all of them
+// (ADR-0133): it is asked the same questions and follows the same stored answers and Settings defaults. Its
+// manifest changes one thing, the kinds it declares: those are decided by its grant, never by a per-site question.
+import type { CapabilityKind } from '../../contracts/index.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import type { SubsystemContext } from '../registry.js'
 
-/** An origin holding grants. */
+/** The manifest declares `capability`, or the origin holds it. */
+export function declaresCapability (ctx: Pick<SubsystemContext, 'broker'>, origin: string, capability: CapabilityKind): boolean {
+  return ctx.broker?.app.declaresSync(origin, capability) === true
+}
+
+/** An origin holding grants: its stored answers go when the person removes its data. */
 export function isAppOrigin (ctx: Pick<SubsystemContext, 'broker'>, origin: string): boolean {
   return ctx.broker?.app.hasGrantsSync(origin) === true
 }
 
-/**
- * `isAppOrigin`, or an origin the broker registered or the cache serves. Registration happens before consent and a
- * declined origin stays registered, so this is for the screen and the media grants (an app is shown no picker and no
- * prompt of its own accord). It is not the question for the person's own site rules: site settings show a registered or
- * installed origin that holds no grant as a website, so the media surfaces check `isAppOrigin` too and let the
- * person's block win for it.
- */
+/** `isAppOrigin`, or an origin the broker registered or the cache serves: the screen-share picker names such a page as an app. */
 export function isRegisteredAppOrigin (ctx: Pick<SubsystemContext, 'broker'>, origin: string): boolean {
   return ctx.broker?.app.isRegisteredSync(origin) === true || isOriginServedFromCacheSync(origin) || isAppOrigin(ctx, origin)
 }

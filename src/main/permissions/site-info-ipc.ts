@@ -163,7 +163,7 @@ export function registerSiteInfoIpc (
   openExtensions: () => void,
   onContentHeight: (height: number) => void = () => {},
   openCertificate: () => void = () => {},
-  sitePermissions: SitePermissionsAccess = { view: () => null, set: () => null },
+  sitePermissions: SitePermissionsAccess = { view: () => null, set: () => null, forgetAppAnswers: () => {} },
   closePopup: () => void = () => {},
   openHome: (domain: string) => void = () => {},
   openScoreHelp: () => void = () => {},
@@ -225,6 +225,7 @@ export function registerSiteInfoIpc (
       case 'clearBrowserData': {
         const tab = activeWebContents()
         if (tab === undefined) return
+        sitePermissions.forgetAppAnswers(origin)
         try {
           await tab.session.clearData({ origins: [origin] })
         } catch (error) {
