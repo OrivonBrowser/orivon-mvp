@@ -39,11 +39,11 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
-import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
 
-export type { ConnectOptions, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions }
 
 /** The root object injected into an app's page as `orivon`. */
 export interface Orivon {
@@ -132,9 +132,12 @@ export interface OrivonNet {
    * returned `TcpServer.localPort` before this promise resolves (Handle
    * rule 3, ./handles.js). `TcpServer.localAddress` reports which
    * interface was actually bound (`127.0.0.1` for `'local'`, `0.0.0.0` for
-   * `'network'`).
+   * `'network'`; the IPv6 forms under `family`, ./net-options.js).
+   *
+   * An IPv6 listener, `family: 'ipv6'`, is not one a page's own media or a
+   * `web.embed` local pattern may load from: those reach IPv4 loopback only.
    */
-  listen(opts: { port: number, scope?: BindScope }): Promise<TcpServer>
+  listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
   /**
    * Opens a listener exactly as `listen` does and serves TLS on it: the
    * handshake runs IN THE BROKER with the encryption stack already in the
@@ -159,9 +162,9 @@ export interface OrivonNet {
   /**
    * Binds a UDP socket on `port`, checked against `udp.bind.local` or
    * `udp.bind.network` depending on `scope` (ADR-0034). Same `scope`
-   * default, grant relationship and `port: 0` behaviour as `listen`.
+   * default, grant relationship, `family` and `port: 0` behaviour as `listen`.
    */
-  udpBind(opts: { port: number, scope?: BindScope }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
   /**
    * Resolves `hostname` on the app's behalf -- DNS resolution happens IN
    * THE BROKER (D-0006), because a sandboxed renderer has no resolver of
@@ -202,6 +205,25 @@ export interface OrivonNet {
    * no second round trip either way.
    */
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
+  /**
+   * This computer's own addresses on the networks it is on, for a site that
+   * tells a peer where to reach it. Requires a `tcp.listen.network` or
+   * `udp.bind.network` grant; rejects with `'denied'` otherwise.
+   *
+   * Answers addresses only: no interface names and no hardware addresses.
+   * Left out: loopback, link-local, an IPv6 address built from the card's
+   * hardware address, and the addresses of tunnels, VPNs and virtual cards,
+   * as far as the system lets them be told apart. Temporary IPv6 addresses
+   * cannot be told from stable ones, so both are listed. An address listed is
+   * not a promise that a peer reaches it: a firewall may refuse.
+   *
+   * Empty when a listener reachable from the network would be refused: the
+   * app's traffic goes through the person's proxy or tunnel, or the system
+   * has a proxy configured.
+   *
+   * `undefined` in a browser that does not offer it.
+   */
+  localAddresses(): Promise<readonly LookupAddress[]>
 }
 
 /**

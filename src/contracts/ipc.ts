@@ -291,6 +291,8 @@ export interface SendMessage {
   readonly data: Uint8Array
   readonly address: string
   readonly port: number
+  /** `Datagram.ttl`, when the app gave one. */
+  readonly ttl?: number
 }
 
 /**

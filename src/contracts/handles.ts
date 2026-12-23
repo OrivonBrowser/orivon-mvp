@@ -185,7 +185,8 @@ export interface TcpServer extends Handle {
    * Resolved before the acquisition promise settles, so requesting `port: 0`
    * (ask the OS to pick) still yields a real, populated value. Rule 3 above.
    * Reports which interface `listen`'s `scope` actually bound (ADR-0034):
-   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`.
+   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`; `::1` and `::`
+   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js).
    */
   readonly localAddress: string
   readonly localPort: number
@@ -197,6 +198,15 @@ export interface Datagram {
   address: string
   port: number
   family: 'IPv4' | 'IPv6'
+  /**
+   * How far a datagram the app SENDS may travel: the IPv4 time to live or
+   * IPv6 hop limit of this one packet, an integer from 1 to 255. Omitted, the
+   * system's usual one. Never set on a received datagram. A value outside the
+   * range, and any value for a destination reached through the person's
+   * proxy or tunnel, is a refusal, not a send. A socket without
+   * `UdpSocket.datagramTtl` ignores it.
+   */
+  ttl?: number
 }
 
 /**
@@ -242,9 +252,12 @@ export interface UdpSocket extends Handle {
   readonly writable: WritableStream<Datagram>
   /**
    * Reports which interface `udpBind`'s `scope` actually bound (ADR-0034):
-   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`.
+   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`; `::1` and `::`
+   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js).
    */
   readonly localAddress: string
+  /** `true` where `Datagram.ttl` is applied; absent in a browser that ignores it. */
+  readonly datagramTtl?: true
   /**
    * Resolved and populated at acquisition. THIS IS WHAT REMOVES THE
    * SYNCHRONOUS address() PROBLEM that the week-0 spike's dgram shim worked
