@@ -16,7 +16,7 @@ import type { PortLike } from '../ports/socket.js'
 import { createServerPort } from '../ports/server.js'
 import type { AcceptedConnection } from '../ports/server.js'
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
-import type { AcceptedHandshake, BindScope, IpFamily, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, GroupOptions, IpFamily, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
 
 /**
  * What `net.connect`'s CONTROL_CHANNEL reply actually carries -- deliberately
@@ -149,7 +149,7 @@ function bindPayload (opts: unknown): unknown {
  * two channels the same way -- ../ports/socket-bridge.ts is kind-agnostic, so the
  * caller is what knows which kind of port it asked for.
  */
-export async function netUdpBindBridge (opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<MainWorldUdpBridge> {
+export async function netUdpBindBridge (opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: true }): Promise<MainWorldUdpBridge> {
   const descriptor = await call<UdpSocketDescriptor>('net.udpBind', bindPayload(opts), TIMEOUT_MS.net)
   try {
     return buildUdpBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
@@ -165,10 +165,18 @@ export async function netUdpBindBridge (opts: { port: number, scope?: BindScope,
 function buildUdpBridgeResult (descriptor: UdpSocketDescriptor, port: PortLike): MainWorldUdpBridge {
   const datagramPort = createDatagramPort({ handleId: descriptor.id, port })
 
+  const group = async (method: 'net.udpJoinGroup' | 'net.udpLeaveGroup', address: string, options: GroupOptions | undefined): Promise<void> => {
+    await call(method, { id: descriptor.id, group: address, address: options?.address, source: options?.source }, TIMEOUT_MS.net)
+  }
+
   return {
     id: descriptor.id,
     localAddress: descriptor.localAddress,
     localPort: descriptor.localPort,
+    joinGroup: async (address, options) => { await group('net.udpJoinGroup', address, options) },
+    leaveGroup: async (address, options) => { await group('net.udpLeaveGroup', address, options) },
+    setMulticastInterface: async (address) => { await call('net.udpMulticastInterface', { id: descriptor.id, address }, TIMEOUT_MS.net) },
+    setMulticastLoopback: async (on) => { await call('net.udpMulticastLoopback', { id: descriptor.id, on }, TIMEOUT_MS.net) },
     onDatagram: datagramPort.onDatagram,
     onReadEnd: datagramPort.onReadEnd,
     onDropped: datagramPort.onDropped,

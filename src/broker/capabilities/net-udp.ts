@@ -17,6 +17,9 @@ import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/con
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
 import { bindGrantFor, familyArgument, requestedFamily, requestedScope } from './net-bind-grant.js'
 import { routeBoundUdp } from './net-udp-route.js'
+import { createUdpDiscovery } from './net-udp-discovery.js'
+import type { SocketDiscovery } from './net-udp-discovery.js'
+import type { GrantsChangeListener } from '../grants/grant-events.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
@@ -26,9 +29,12 @@ export interface UdpBindOptions {
   readonly ledger: GrantLedger
   readonly canonical: (origin: string) => string
   readonly socketAllowance: (origin: string) => number
+  /** The broker's grants-changed signal: a withdrawn `udp.discovery` closes the sockets that use it. */
+  readonly onGrantsChanged: (listener: GrantsChangeListener) => () => void
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: boolean }) => Promise<FailableUdpSocket> {
+  const discovery = createUdpDiscovery({ deps, handleTable, ledger, onGrantsChanged })
   // Which IPv4 ports each origin's sockets hold, so its IPv6-only bind may take the same one.
   const ipv4Ports = createListenerRegistry()
 
@@ -61,14 +67,23 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    * also read live, and when it has appeared or gone since the bind, only
    * this machine can be reached, so a socket never sends where its app's
    * route does not say.
+   *
+   * A MULTICAST GROUP OR A BROADCAST ADDRESS, from an app holding
+   * `udp.discovery`, is decided by ./net-udp-discovery.ts and needs no
+   * `udp.send` pattern. Without that grant it is a destination like any other,
+   * which the patterns refuse.
    */
   async function authorisedSend (
     key: string,
     rawSend: BoundUdpSocket['send'],
     datagram: Datagram,
     family: IpFamily,
-    routing: RoutedUdpBinding | undefined
+    routing: RoutedUdpBinding | undefined,
+    discovering: SocketDiscovery
   ): Promise<SendOutcome> {
+    const discovered = await discovering.send(datagram)
+    if (discovered !== undefined) return discovered
+
     const grant = ledger.currentGrant(key, 'udp.send')
     if (grant === undefined) return { sent: false, code: 'denied' }
 
@@ -131,10 +146,20 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
+    const reuse = opts.reuseAddress === true
+    if (reuse) discovery.checkReuse(key, scope, opts.port)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
+      // A shared port is named outright, so it is claimed before the bind, and two apps cannot take it at once.
+      let release: (() => void) | undefined
       try {
+        // Another app's port answers as a taken one does.
+        const taken = (): Error => fail('limit', 'no free port in the granted range')
+        if (reuse) {
+          if (discovery.heldByAnother(key, opts.port)) throw taken()
+          release = discovery.hold(key, opts.port)
+        }
         // A bind names no destination to probe (../policy/proxy-guard.ts's
         // own doc on GENERIC_PROXY_PROBE_URL) -- T20 still applies: a raw
         // listening socket is reachable however the person's traffic is
@@ -143,8 +168,12 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
-        bound = await deps.bind(ranges, signal, scope, ...familyArgument(family, (port) => ipv4Ports.holds(key, port)))
+        const owns = (port: number): boolean => ipv4Ports.holds(key, port)
+        bound = reuse
+          ? await deps.bind(ranges, signal, scope, family, owns, true)
+          : await deps.bind(ranges, signal, scope, ...familyArgument(family, owns))
       } catch (error) {
+        release?.()
         throw mapIoError(error, 'net')
       }
 
@@ -152,12 +181,15 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         // Same reasoning as `connect`'s: `acquire` would refuse this, but its
         // cleanup releases with 'failed' -- silent, and wrong for a socket
         // that is actually bound and holding a port.
+        release?.()
         await bound.destroy('revoked')
         throw fail('revoked', 'the grant authorising this bind was withdrawn')
       }
+      release ??= discovery.hold(key, bound.localPort)
 
       const routing = route === undefined ? undefined : routeBoundUdp(bound)
       const socket = routing?.socket ?? bound
+      const discovering = discovery.forSocket({ origin: key, scope, reuse, bound })
       let forget: (() => void) | undefined
       const entry = handleTable.acquire({
         origin: key,
@@ -165,6 +197,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         authorisedBy: { by: 'grant', grantId: current.id },
         destroy: async (reason) => {
           forget?.()
+          discovering.dispose()
+          release?.()
           await socket.destroy(reason)
         },
         socketLimit: socketAllowance(key),
@@ -172,6 +206,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       })
 
       if (family !== 'ipv6') forget = ipv4Ports.add(key, bound.localPort)
+      discovering.attach(entry.id)
 
       // BUILT FIELD BY FIELD, NOT SPREAD, unlike `connect`'s socketFields.
       // `droppedInbound` is a GETTER on the adapter's object, and spreading
@@ -183,7 +218,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         localAddress: socket.localAddress,
         localPort: socket.localPort,
         get droppedInbound () { return socket.droppedInbound },
-        send: async (datagram: Datagram) => await authorisedSend(key, socket.send, datagram, family, routing),
+        send: async (datagram: Datagram) => await authorisedSend(key, socket.send, datagram, family, routing, discovering),
+        ...discovering.multicast,
         id: entry.id,
         closed: entry.closed,
         close: async (): Promise<void> => { await handleTable.release(key, entry.id) },

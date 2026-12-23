@@ -102,7 +102,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, onGrantsChanged: grantsChanged.onChange, socketAllowance: socketAllowanceSync })
 
   // orivon.id's two entry points (publicKey, sign) -- built alongside
   // capabilities/net.ts from the start rather than inlined here first, for
@@ -246,6 +246,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       persistError = error
     }
     for (const { grantId } of superseded) await handleTable.revoke(key, grantId)
+    if (superseded.length > 0) grantsChanged.emit(key)
     if (persistError !== undefined) {
       throw fail('internal', 'the version floor could not be persisted', undefined, errnoOf(persistError))
     }
@@ -273,6 +274,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     const superseded = ledger.hydrateFromPinnedManifest(key, manifest)
     pinnedManifests.set(key, manifest)
     for (const { grantId } of superseded) await handleTable.revoke(key, grantId)
+    if (superseded.length > 0) grantsChanged.emit(key)
   }
 
   async function versionFloorFor (origin: string): Promise<string> {

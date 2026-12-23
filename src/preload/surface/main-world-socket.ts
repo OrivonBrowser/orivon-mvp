@@ -6,7 +6,7 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { BindScope, IpFamily, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BindScope, GroupOptions, IpFamily, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type {
   CallSiteMethods, MainWorldBridge, MainWorldDatagram, MainWorldDirectory, MainWorldDirectoryBridge, MainWorldFile, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, OrivonLimits
@@ -244,6 +244,10 @@ export function installOrivon (
 
     return Object.freeze({
       id: u.id, localAddress: u.localAddress, localPort: u.localPort, datagramTtl: true as const, readable, writable, refusals,
+      joinGroup: async (group: string, options?: GroupOptions) => { await callRevived(u.joinGroup(group, options)) },
+      leaveGroup: async (group: string, options?: GroupOptions) => { await callRevived(u.leaveGroup(group, options)) },
+      setMulticastInterface: async (address: string) => { await callRevived(u.setMulticastInterface(address)) },
+      setMulticastLoopback: async (on: boolean) => { await callRevived(u.setMulticastLoopback(on)) },
       // GETTERS, not values copied once -- README.md's Design notes.
       get droppedInbound () { return droppedInbound },
       get droppedOutbound () { return droppedOutbound },
@@ -475,7 +479,7 @@ export function installOrivon (
     }),
     net: Object.freeze({
       connect: guarded(netConnectImpl), connectSecure: guarded(netConnectSecureImpl),
-      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
+      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: true }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
       listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),

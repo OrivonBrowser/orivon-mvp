@@ -159,6 +159,10 @@ async function dispatch (
     case 'net.lookup':
     case 'net.cancel':
     case 'net.localAddresses':
+    case 'net.udpJoinGroup':
+    case 'net.udpLeaveGroup':
+    case 'net.udpMulticastInterface':
+    case 'net.udpMulticastLoopback':
       return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
     case 'web.openContext':
     case 'web.evaluate':
