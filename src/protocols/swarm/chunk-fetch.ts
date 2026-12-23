@@ -9,6 +9,7 @@ import type { SlotClaim } from '../resolution/slots.js'
 import { BlockCache } from '../gateways/cache.js'
 import type { BlockMemory } from '../gateways/cache.js'
 import { failedAttempt, fetchAcrossGateways } from '../gateways/fetch-passes.js'
+import { plainFailure } from '../gateways/plain-failure.js'
 import { GatewayFailure, askGateway, readCapped } from '../gateways/gateways.js'
 import type { Fetch, GatewayPool } from '../gateways/gateways.js'
 import type { AttemptOutcome } from '../gateways/race.js'
@@ -44,6 +45,21 @@ export const QUARANTINE_MS = 30_000
 /** What each endpoint's latest answer to a lookup was: `absent` for a 404, `other` for anything that says nothing about whether the chunk exists. */
 type Answers = Map<string, 'absent' | 'other'>
 
+/** The endpoint that last forged each address, for as long as it sits out: a read that cannot ask it must not forget what it sent. */
+const forgeries = new WeakMap<GatewayPool, Map<string, { readonly endpoint: string, readonly until: number }>>()
+
+function noteForgery (pool: GatewayPool, address: string, endpoint: string): void {
+  const kept = forgeries.get(pool) ?? new Map<string, { readonly endpoint: string, readonly until: number }>()
+  for (const [old, { until }] of kept) if (until <= pool.now()) kept.delete(old)
+  kept.set(address, { endpoint, until: pool.now() + QUARANTINE_MS })
+  forgeries.set(pool, kept)
+}
+
+function forgerSittingOut (pool: GatewayPool, address: string): string | undefined {
+  const forgery = forgeries.get(pool)?.get(address)
+  return forgery !== undefined && forgery.until > pool.now() ? forgery.endpoint : undefined
+}
+
 async function attemptEndpoint<T> (endpoint: string, address: string, accept: Acceptance<T>, deps: ChunkDeps, signal: AbortSignal, onRefusal: (refusal: Refusal) => void, unwell: Set<string>, answers: Answers): Promise<AttemptOutcome<T>> {
   let bytes: Uint8Array
   try {
@@ -63,13 +79,25 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
   if (verified === undefined) {
     onRefusal({ source: endpoint, resource: address })
     deps.pool.quarantine(endpoint, QUARANTINE_MS)
+    noteForgery(deps.pool, address, endpoint)
     return { kind: 'lied', reason: `${endpoint} sent bytes that failed their address` }
   }
   return { kind: 'verified', value: verified }
 }
 
 async function fetchChunk<T> (address: string, accept: Acceptance<T>, deps: ChunkDeps, signal: AbortSignal, onRefusal: (refusal: Refusal) => void, answers: Answers = new Map()): Promise<T> {
-  return await fetchAcrossGateways(`chunk ${address}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, claim: deps.claim }, (endpoint, attemptSignal, unwell) => attemptEndpoint(endpoint, address, accept, deps, attemptSignal, onRefusal, unwell, answers), signal)
+  try {
+    return await fetchAcrossGateways(`chunk ${address}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, claim: deps.claim }, (endpoint, attemptSignal, unwell) => attemptEndpoint(endpoint, address, accept, deps, attemptSignal, onRefusal, unwell, answers), signal)
+  } catch (error) {
+    if (signal.aborted || !(error instanceof ResolutionError) || error.failure !== 'unavailable') throw error
+    const forger = forgerSittingOut(deps.pool, address)
+    if (forger === undefined) throw error
+    onRefusal({ source: forger, resource: address })
+    const kept = new ResolutionError('unverifiable', `${error.message}; ${forger} sent bytes that failed their address a moment ago`, true)
+    const plain = plainFailure('Swarm', deps.pool.sources(), [], `chunk ${address}`)
+    kept.plain = { page: plain.page, log: `${error.plain?.log ?? error.message}; ${forger} sent bytes that failed their address a moment ago` }
+    throw kept
+  }
 }
 
 function cacOf (deps: ChunkDeps): Acceptance<Uint8Array> {

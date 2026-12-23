@@ -191,7 +191,14 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       const refused = await waitForTab(chrome, { title: 'Cannot verify this site' })
       check(`a node that serves only tampered chunks gives the cannot-verify page (${JSON.stringify(refused.info)})`, refused.ok)
 
-      expect(typed.ok && followed.ok && fed.ok && onIpfs.ok && again.ok && refused.ok).toBe(true)
+      // A second load at once, while that node sits out and the others do not have the chunk.
+      await clickAddressBarRetrying(chrome, 'bzz://feed.eth/')
+      const between = await waitForTab(chrome, { address: 'bzz://feed.eth/', title: 'swarm update two' })
+      await clickAddressBarRetrying(chrome, 'broken.eth')
+      const refusedAgain = await waitForTab(chrome, { address: 'bzz://broken.eth/', title: 'Cannot verify this site' })
+      check(`and the same page when the name is loaded again (${JSON.stringify(refusedAgain.info)})`, between.ok && refusedAgain.ok)
+
+      expect(typed.ok && followed.ok && fed.ok && onIpfs.ok && again.ok && refused.ok && refusedAgain.ok).toBe(true)
       expect(slowSwarm.loaded && swarmNeverIpfs && answeredWhenNamed === 0, JSON.stringify({ answeredWhenNamed, ...slowSwarm })).toBe(true)
       expect(slowIpfs.loaded && ipfsNeverSwarm && slowIpfs.screens.includes('ipfs://slowipfs.eth/'), JSON.stringify(slowIpfs)).toBe(true)
       expect(loaded).toEqual({ origin: `https://${cid}.bzz.orivon`, secure: true, ran: 'ran' })
