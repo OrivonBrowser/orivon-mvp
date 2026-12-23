@@ -6,6 +6,7 @@ import type { SettingValue } from '../settings/schema.js'
 import type { SetResult } from '../settings/settings-store.js'
 import type { NymState } from '../route/nym-status.js'
 import type { TunnelKind } from '../route/route-state.js'
+import type { WayWord } from '../../broker/system-proxy/way.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
@@ -40,6 +41,8 @@ export interface NodeRow {
   readonly read: boolean
   /** Its host process, while one runs. */
   readonly processInfo?: ProcessInfo
+  /** How its connections fare at the proxy the system sets (`NodeFacts.atProxy`). */
+  readonly atProxy?: WayWord
   readonly shipped?: true
 }
 
@@ -175,6 +178,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
           read: row.read,
           started: row.processInfo !== undefined,
           ...(through === undefined ? {} : { through }),
+          ...(through !== undefined || row.atProxy === undefined ? {} : { atProxy: row.atProxy }),
           ...(process === undefined ? {} : { process }),
           ...(unusable ? { unusable: true as const } : {}),
           ...(row.shipped === true ? { shipped: true as const } : {})

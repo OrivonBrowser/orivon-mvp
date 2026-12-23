@@ -2,6 +2,7 @@
 // in words, and under them a card for each installed integration (and the built-in Account) that is failing or waits for the person. Pure: the facts come in (networks-source.ts
 // gathers them), nothing here reads a process, a setting or a clock.
 
+import type { WayWord } from '../../broker/system-proxy/way.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { rowOf } from '../integrations/builtins/marks.js'
 import { tunnelsSource } from '../integrations/builtins/tunnels.js'
@@ -104,6 +105,8 @@ export interface NodeFacts {
   readonly started: boolean
   /** Set while the whole browser is on a tunnel, which then carries the node: the tunnel as the person knows it, and what the node's peers see of it. Absent: the node connects directly. */
   readonly through?: { readonly name: string, readonly seen: string }
+  /** How its connections fare at the proxy the system sets, once one went that way: carried by it, or stopped by a sign-in it asks for. Absent for a node that met none, and beside `through`. */
+  readonly atProxy?: WayWord
   readonly process?: ProcessFacts
   /** A file of the registry cannot be used, so the switch would be refused. */
   readonly unusable?: true
@@ -186,6 +189,13 @@ const offNote = (read: boolean): string =>
 /** What a switch that cannot move says while a file of the registry cannot be used: the switch changes a row, which that file would have to record. */
 const FILE_UNUSABLE = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
 
+/** What the card of a running node says of the system's proxy. */
+const PROXY_NOTES: Readonly<Record<WayWord, string>> = {
+  through: 'Connected through your system\'s proxy, as your pages are.',
+  'sign-in': 'Your system\'s proxy asks for a sign-in, and it has not been given one. Open a page that needs this node to be asked for it.',
+  'sign-in-kind': 'Your system\'s proxy asks for a sign-in of a kind this node cannot give it, such as a Windows account\'s.'
+}
+
 const sentence = (reason: string): string => reason.endsWith('.') ? reason : `${reason}.`
 
 /** The card of a node that runs on this computer, drawn from its row: its words, its health and its host; the switch held while a file of the registry cannot be used. */
@@ -214,6 +224,8 @@ function nodeCardOf (node: NodeFacts, now: number): NetworkCard {
         : { ...base, status: 'Needs setup', tone: 'busy', note: sentence(health.reason), metrics: [] }
     case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(through === undefined ? {} : { note: `Starting through ${through.name}: the first connection takes a little while.` }), metrics: metrics() }
     case 'working':
+      // A proxy that asks for a sign-in lets nothing of the node through until it has one, and the node goes on trying.
+      if (node.started && node.atProxy !== undefined) return { ...base, ...(node.atProxy === 'through' ? { status: 'Running', tone: 'ok' } as const : { status: 'Starting', tone: 'busy' } as const), note: PROXY_NOTES[node.atProxy], metrics: metrics() }
       return node.started
         ? { ...base, status: 'Running', tone: 'ok', ...(slower === undefined ? {} : { note: slower }), metrics: metrics() }
         : { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through.name}.`, metrics: [] }

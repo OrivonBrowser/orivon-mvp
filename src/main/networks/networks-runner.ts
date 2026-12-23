@@ -6,6 +6,7 @@ import { setNetworkReader } from '../diagnostics/network-hook.js'
 import { memoryInputOf, memoryOf } from '../diagnostics/process-memory.js'
 import { withBuiltInRows } from '../integrations/installed-icons.js'
 import { isLocalNode, localNodes, useNode } from '../integrations/node-readers.js'
+import { onSystemProxyWord, systemProxyWordOf } from '../route/integration-system-proxy.js'
 import { nodesRunThroughTunnel } from '../verifier/node-route.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
@@ -67,13 +68,14 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
         summaryOf: (origin) => origin === undefined ? undefined : ctx.integrationInstall?.packageNames.of(origin)?.info?.summary,
         iconOf: icons.of,
         processOf: (principal) => ctx.integrationHost?.processInfoOf(principal),
+        atProxyOf: systemProxyWordOf,
         carried
       }),
       use: (id, on) => ctx.integrations?.change(useNode(id, on, ctx.integrations.revocationOf)).ok ?? false,
       // The switch moves rows of the installed list; the record of what was allowed is not written by it.
       unusable: () => (ctx.integrations?.blockedFiles() ?? []).some((file) => file !== GRANTS_FILE),
       onChange: (listener) => {
-        const stops = [ctx.integrations?.onChange(listener), ctx.integrationHealth?.onChange(listener), icons.onChange(listener)]
+        const stops = [ctx.integrations?.onChange(listener), ctx.integrationHealth?.onChange(listener), icons.onChange(listener), onSystemProxyWord(listener)]
         return () => { for (const stop of stops) stop?.() }
       }
     },
