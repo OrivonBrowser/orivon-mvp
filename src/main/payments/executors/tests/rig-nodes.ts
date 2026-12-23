@@ -13,6 +13,8 @@ export interface Coin {
 export type Outspend = { readonly spent: false } | { readonly spent: true, readonly txid: string, readonly confirmations: number }
 
 export interface EthNode extends EthPort {
+  balance: (address: string, signal: AbortSignal) => Promise<bigint>
+  tokenBalance: (token: string, address: string, signal: AbortSignal) => Promise<bigint>
   /** Takes signed bytes once and returns the transaction id. */
   send: (raw: Uint8Array, signal: AbortSignal) => Promise<string>
   transactionCount: (address: string, signal: AbortSignal) => Promise<number>

@@ -238,7 +238,11 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const holdings = createHoldings({
     testNetworks: options.testNetworks,
     ...(options.log === undefined ? {} : { log: options.log }),
-    ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
+    ethereumPaying: async (origin, network) => await payingBalancesOf({
+      chainId: portsFor(origin).eth.chainId,
+      money: (code, signal) => options.money(code, origin, signal),
+      source: async (code, signal) => await source(code, { origin, background: true }, signal)
+    }, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
     // The sheet waits for the holdings, the Ethereum routes with them: one budget for the whole read.
     bitcoinSpendable: async (origin) => await readSpendable({
       money: (code, signal) => options.money(code, origin, signal),

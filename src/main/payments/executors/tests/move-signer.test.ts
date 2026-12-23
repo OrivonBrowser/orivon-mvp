@@ -365,6 +365,32 @@ describe('a payment of coins beside a send that may still be mined', () => {
     expect(heldIds(w)).toEqual([A.txid, B.txid])
   })
 
+  it('is not built beside a send whose coins nobody named, unless that send is proved dead: it is let go, or it has arrived, or the person is told to Dismiss it', async () => {
+    const { spends: _spends, ...unnamed } = A
+    const beside = (fate: Seen | undefined): World => {
+      const w = world()
+      w.says.fate = (txid) => txid === A.txid ? fate : undefined
+      w.deps.unresolved.track(unnamed, true)
+      return w
+    }
+    for (const fate of [undefined, seen('none')]) {
+      const w = beside(fate)
+      expect(await caught(overCoins(w))).toMatchObject({ arrived: false, reason: UNRESOLVED_REFUSAL })
+      expect([w.builds, w.signs, heldIds(w)]).toEqual([[], [], [A.txid]])
+    }
+    const arrived = beside(seen('mined'))
+    expect(await caught(overCoins(arrived))).toMatchObject({ arrived: true, reason: ARRIVED_REFUSAL })
+    expect(arrived.signs).toEqual([])
+    const dead = beside(seen('replaced'))
+    expect(await overCoins(dead)).toMatchObject({ txid: 'signed' })
+    expect(heldIds(dead)).toEqual([])
+    // One proved dead leaves the other unnamed one in the way.
+    const two = beside(seen('replaced'))
+    two.deps.unresolved.track({ ...unnamed, txid: B.txid }, true)
+    expect(await caught(overCoins(two))).toMatchObject({ arrived: false, reason: UNRESOLVED_REFUSAL })
+    expect(heldIds(two)).toEqual([B.txid])
+  })
+
   it('is not handed on when its signature came too late', async () => {
     const late = new LegError('refused', 'too late')
     expect(await caught(overCoins(world(), { inTime: () => { throw late } }))).toBe(late)

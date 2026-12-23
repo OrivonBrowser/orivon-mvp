@@ -137,6 +137,8 @@ export interface LegState {
   readonly signedHex: string
   /** The transaction id, from the signed bytes; `0x` and 64 digits for Ethereum, 64 digits for Bitcoin. */
   readonly txid: string
+  /** The coins the transaction spends, by the names the coin's Crypto gave them when it was signed: a later payment is built over them while this one may still be mined. Absent for a leg with a place in line, and on a record of a version that did not keep them. */
+  readonly spends?: readonly string[]
   readonly expected: Expected
   /** The coin of the transaction, as its standard code. A leg that has one is written with its `code`, its `place` in line and its `move` (`../leg-names.ts`). */
   readonly code?: string

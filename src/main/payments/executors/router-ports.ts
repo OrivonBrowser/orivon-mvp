@@ -3,9 +3,7 @@
 // person's nodes; a receipt is read with proof: only a node that says it checked the answer is asked.
 
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
-import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
-import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
+import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../trust/payment-pins.js'
 import type { SignedAs } from '../../../standards/call-context.js'
 import { bytesOfHex } from '../../wallet/signed-bytes.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
@@ -144,13 +142,6 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
           return null
         }
       },
-      balance: async (address, signal) => quantity(await read(ETH_READ, 'getBalance', [address, 'latest'], signal)),
-      async tokenBalance (token, address, signal) {
-        const answer = await read(ETH_READ, 'call', [{ to: token, data: encodeBalanceOf(address) }, 'latest'], signal) as { data?: unknown } | null
-        const data = answer?.data
-        if (!(data instanceof Uint8Array) || data.length !== 32) throw unavailable()
-        return data.reduce((sum, byte) => sum * 256n + BigInt(byte), 0n)
-      },
       async receipt (txid, chainId, signal) {
         const network = networkOf(chainId)
         if (network === null) throw unavailable()
@@ -209,12 +200,8 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         return signed
       },
       async leafSpend (psbt, index, payer, signal, payeePath) {
-        const signed = await ask(BTC_WALLET, 'signLeafSpend', payeePath === undefined ? [psbt, index] : [psbt, index, payeePath], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { txHex?: unknown } | null
-        const hex = signed?.txHex
-        const raw = typeof hex === 'string' && /^(?:[0-9a-f]{2})+$/.test(hex) ? Uint8Array.from(Buffer.from(hex, 'hex')) : undefined
-        const read = raw === undefined ? null : readSignedBitcoinTransaction(raw)
-        if (raw === undefined || read === null) throw new LegError('refused', 'the wallet could not finish the transaction')
-        return { raw, txid: read.txid }
+        const { raw, txid } = await signOver(deps.callInternal)(BTC_WALLET, { name: 'signLeafSpend', args: payeePath === undefined ? [psbt, index] : [psbt, index, payeePath] }, { ...payer, origin }, signal)
+        return { raw, txid }
       }
     }
 

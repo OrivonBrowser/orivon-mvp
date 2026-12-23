@@ -2,8 +2,6 @@
 // other coins could be mined beside it and the person would pay twice. A new payment is therefore built against the coins such a send spends (`move-signer.ts`), so that at most one of the two can be
 // mined, and is refused when that cannot be done. The ledger also knows which of its own transactions a node showed, which is what may be believed as the spender of a coin.
 
-import { hexToBytes } from '@noble/hashes/utils.js'
-import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import { createLabels } from './log-labels.js'
 import { currentPayment, paymentLine } from './payment-scope.js'
 import { isLateArrival, isUnresolvedSend } from './executor.js'
@@ -18,7 +16,7 @@ export const NOT_REPLACING_REFUSAL = 'this payment was not sent: it would have b
 /** Why a payment is refused when a node shows an earlier send whose coins are no longer listed: that payment is going on, and these coins are not free to pay again. */
 export const ARRIVED_REFUSAL = 'an earlier payment from this address has now been shown by the network, so this payment was not made: the earlier one is going on, and its coins are not free to pay again'
 
-/** A send the ledger holds: the coins it spends, as `<txid>:<index>`, the address it was paid from, and its leg as it was when it was first held, which what became of it is read by. */
+/** A send the ledger holds: the coins it spends, by the names the coin's Crypto gave them (none for a send nobody named them of), the address it was paid from, and its leg as it was when it was first held, which what became of it is read by. */
 export interface HeldSend {
   readonly txid: string
   readonly from: string
@@ -46,7 +44,7 @@ export interface UnresolvedSends {
   /** The sends held, with the coins each spends. */
   sends: () => readonly HeldSend[]
   /** What this launch's own record says of `txid` as the spender of `coin`. */
-  spenderOf: (txid: string, coin: { readonly txid: string, readonly index: number }) => SpenderStanding
+  spenderOf: (txid: string, coin: string) => SpenderStanding
   /** A short name for a send that a log line may carry: `send #n`, an index local to this launch, never its transaction id. */
   label: (txid: string) => string
 }
@@ -63,13 +61,6 @@ interface Signed {
  */
 const shownBy = (state: LegState): boolean => state.phase === 'confirming' || state.phase === 'done' || state.phase === 'refund-pending' || state.phase === 'refunded' || (state.phase === 'failed' && state.ending === 'lockup-refunded')
 
-const outpointOf = (input: { readonly txid: string, readonly index: number }): string => `${input.txid}:${String(input.index)}`
-
-/** The coins a signed transaction spends, as `<txid>:<index>`, or undefined for bytes that are not one. */
-export function signedInputs (raw: Uint8Array): readonly string[] | undefined {
-  return readSpendingTransaction(raw)?.inputs.map(outpointOf)
-}
-
 /** Why a send that was held stops holding back the coins of a new payment, for the log: its leg reached one of these, and no id or coin is named. */
 const letGoWords = (state: LegState): string => state.phase === 'done' ? 'it is done' : state.phase === 'failed' ? `it ended${state.ending === undefined ? '' : ` as ${state.ending}`}` : 'a node shows it'
 
@@ -85,14 +76,14 @@ export function createUnresolvedSends (log: (message: string) => void = (message
       if (state.network !== 'bitcoin' || signal?.aborted === true) return
       const payment = currentPayment()
       if (payment !== undefined && !owners.has(state.txid)) owners.set(state.txid, payment)
-      const outpoints = own.get(state.txid)?.outpoints ?? signedInputs(hexToBytes(state.signedHex)) ?? []
+      const outpoints = state.spends ?? []
       own.set(state.txid, { outpoints, shown: shownBy(state) })
       const open = ((state.phase === 'signed' || state.phase === 'broadcast') && tried) || isUnresolvedSend(state) || isLateArrival(state)
       if (!open) {
         if (held.delete(state.txid)) letGo(state.txid, letGoWords(state))
         return
       }
-      if (!held.has(state.txid) && outpoints.length > 0) held.set(state.txid, { txid: state.txid, from: state.from, outpoints, leg: state })
+      if (!held.has(state.txid)) held.set(state.txid, { txid: state.txid, from: state.from, outpoints, leg: state })
     },
     forget (txid, why) {
       const signed = own.get(txid)
@@ -103,7 +94,7 @@ export function createUnresolvedSends (log: (message: string) => void = (message
     spenderOf (txid, coin) {
       const signed = own.get(txid)
       if (signed === undefined) return 'unknown'
-      return signed.shown && signed.outpoints.includes(outpointOf(coin)) ? 'proved' : 'refused'
+      return signed.shown && signed.outpoints.includes(coin) ? 'proved' : 'refused'
     },
     label
   }

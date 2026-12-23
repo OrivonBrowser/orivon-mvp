@@ -36,10 +36,8 @@ describe('the ports over the standards', () => {
     const r = rig(({ fn }) => {
       switch (fn) {
         case 'chainId': return 1
-        case 'getBalance': return '0xde0b6b3a7640000'
         case 'gasPrice': return '0x77359400'
         case 'maxPriorityFeePerGas': return '0x3b9aca00'
-        case 'call': return { data: new Uint8Array(32).fill(0, 0, 31).fill(9, 31), revert: null, offchainLookup: null }
         case 'getAddresses': return [ADDRESS]
         default: return null
       }
@@ -47,8 +45,7 @@ describe('the ports over the standards', () => {
     const { eth } = r.ports
     expect(await eth.chainId(signal)).toBe(1)
     expect(await eth.address(PAYER, signal)).toBe(ADDRESS)
-    expect(await eth.balance(ADDRESS, signal)).toBe(10n ** 18n)
-    expect(await eth.tokenBalance('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', ADDRESS, signal)).toBe(9n)
+    expect(await eth.fees(signal)).not.toBeNull()
     expect(r.seen.length).toBeGreaterThan(3)
     for (const call of r.seen) {
       expect(call.principal).toBe(PAYMENTS_PRINCIPAL)
@@ -97,9 +94,7 @@ describe('the ports over the standards', () => {
   it('reads a failed read as a service that did not answer, whatever it said', async () => {
     const r = rig(() => failing('denied'))
     await expect(r.ports.eth.chainId(signal)).rejects.toMatchObject({ kind: 'unavailable' })
-    await expect(r.ports.eth.balance(ADDRESS, signal)).rejects.toBeInstanceOf(PortError)
     await expect(r.ports.btc.confirmations('aa', signal)).rejects.toBeInstanceOf(PortError)
-    await expect(rig(() => ({ data: null, revert: null, offchainLookup: null })).ports.eth.tokenBalance(ADDRESS, ADDRESS, signal)).rejects.toBeInstanceOf(PortError)
     await expect(rig(() => []).ports.eth.address(PAYER, signal)).rejects.toBeInstanceOf(PortError)
   })
 
@@ -154,5 +149,25 @@ describe('the ports over the standards', () => {
     expect(made.seen).toEqual([{ code: 'BTC_0_1', fn: 'signTransaction', sender: 7, onBehalfOf: SITE }])
     expect((await over({ psbt: Uint8Array.of(1), txHex: null }, { id: 'ab' })).result).toBe('refused')
     expect((await over({ psbt: Uint8Array.of(1), txHex: '0a0b' }, undefined)).result).toBe('refused')
+  })
+
+  it('has the Account sign a later step, which goes by the name its Crypto gave it, and takes none with no name', async () => {
+    const step = async (answer: unknown, name?: string): Promise<{ made: unknown, seen: unknown[] }> => {
+      const seen: unknown[] = []
+      const callInternal = (async (principal: string, code: string, fn: string, args: unknown, options: Seen['options'] & { signed?: (as: unknown) => void }) => {
+        seen.push({ principal, code, fn, args, sender: options.sender, onBehalfOf: options.onBehalfOf })
+        if (answer instanceof Error) throw answer
+        if (name !== undefined) options.signed?.({ id: name })
+        return answer
+      }) as unknown as RouterPortsDeps['callInternal']
+      const { sign } = createRouterPorts({ callInternal, provenRead: async () => ({ value: null, proven: false }) })(SITE)
+      return { made: await sign.leafSpend(Uint8Array.of(7), 3, { origin: 'https://other.eth', sender: 7 }, signal, 'm/1').catch((error: LegError) => error.kind), seen }
+    }
+    const { made, seen } = await step({ txHex: '0a0b' }, 'ab')
+    expect(made).toEqual({ raw: Uint8Array.of(10, 11), txid: 'ab' })
+    expect(seen).toEqual([{ principal: PAYMENTS_PRINCIPAL, code: 'BTC_0_1', fn: 'signLeafSpend', args: [Uint8Array.of(7), 3, 'm/1'], sender: 7, onBehalfOf: SITE }])
+    expect((await step({ txHex: '0a0b' })).made).toBe('refused')
+    expect((await step({ txHex: 'no' }, 'ab')).made).toBe('refused')
+    expect((await step(failing('denied'))).made).toBe('declined')
   })
 })
