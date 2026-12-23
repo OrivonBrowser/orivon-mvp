@@ -10,11 +10,10 @@ import { NO_RULES } from '../../../payments/rules.js'
 import { directExecutor, TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import { createBroadcastSigned } from '../../wallet/broadcast-signed.js'
 import { createSignedBytes } from '../../wallet/signed-bytes.js'
-import type { ChainPort } from '../executors/chain-port.js'
+import type { SendSigned } from '../executors/chain-port.js'
 import { ask, PAYEE, PAYER, rig } from '../executors/tests/rig.js'
 import type { StoredPayment } from '../in-progress-model.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
-import { codeOfLeg } from '../leg-names.js'
 import { tellExecutors } from '../runner-adopt.js'
 import type { ReadBack } from '../runner-adopt.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
@@ -23,7 +22,7 @@ import type { PaymentRunner } from '../runner.js'
 const ETH = ethereumAsset('mainnet', 'ETH')
 const SEND = { code: 'ETH_0_1', node: 'ETH_NET_0_1', fn: 'sendRawTransaction', takes: 'bytes' } as const
 
-function launch (r: ReturnType<typeof rig>, dir: string, send: NonNullable<ChainPort['send']>, readBack: ReadBack | undefined): PaymentRunner {
+function launch (r: ReturnType<typeof rig>, dir: string, send: SendSigned, readBack: ReadBack | undefined): PaymentRunner {
   const executor = directExecutor({ now: () => r.clock.now, monotonic: () => r.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: r.eth.port, btc: r.btc.port, sign: { ...r.eth.sign, ...r.btc.sign } }), send })
   let ticks = 0
   const runner: PaymentRunner = createPaymentRunner({
@@ -51,7 +50,7 @@ async function sentAfterRestart (told: boolean): Promise<{ readonly sent: string
     signed, sends: () => [SEND],
     callInternal: (async (_who: unknown, _code: unknown, _fn: unknown, args: readonly unknown[], options: { readonly onWork?: (work: Promise<unknown>) => void }) => { options.onWork?.(Promise.resolve()); sent.push(bytesToHex(args[0] as Uint8Array)); return 'id' }) as never
   })
-  const second = launch(r, dir, async (state, signal) => await broadcast({ code: codeOfLeg(state), raw: state.signedHex, origin: state.payer, signal }), told ? signed.readBack : undefined)
+  const second = launch(r, dir, async ({ payer, ...transaction }, signal) => await broadcast({ ...transaction, origin: payer, signal }), told ? signed.readBack : undefined)
   second.resume()
   await second.settled()
   return { sent, held: held?.signedHex ?? '', signs: r.eth.world.signs }
@@ -69,13 +68,14 @@ describe('a payment signed at the launch before and not sent', () => {
     expect((await sentAfterRestart(false)).sent).toEqual([])
   })
 
-  it('is told of first, for a service nobody knows and in either spelling, with the later step a leg holds', () => {
+  it('is told of first, for a service nobody knows and in either spelling, with the later step a leg holds and a transaction one sent ahead of its own', () => {
     const order: unknown[] = []
     const leg = (held: object): object => ({ leg: { facilitator: 'https://gone.example#pay' }, held })
     const payments = [{ id: 'a', payer: PAYER.origin, legs: [
-      leg({ network: 'bitcoin', signedHex: 'aa', payout: 'x:0', step: { hex: 'bb', txid: 'b', ends: 'sent' } }), leg({ network: 'ethereum', chainId: 1, nonce: 3, signedHex: 'cc' }), leg({ network: 'ethereum', code: 'ETH_0_1', signedHex: 'dd' }), { leg: { facilitator: 'x' } }
+      leg({ network: 'bitcoin', signedHex: 'aa', payout: 'x:0', step: { hex: 'bb', txid: 'b', ends: 'sent' } }), leg({ network: 'ethereum', chainId: 1, nonce: 3, signedHex: 'cc' }), leg({ network: 'ethereum', code: 'ETH_0_1', signedHex: 'dd' }), { leg: { facilitator: 'x' } },
+      { leg: { facilitator: 'x', from: { code: 'ETH_0_1', asset: 'DAI' } }, sent: 'step', pending: { chainId: 1, from: '0x1', nonce: 3, txid: '0x2', sentAt: 1, signedHex: 'ee' } }
     ] }] as unknown as StoredPayment[]
     tellExecutors(payments, () => { order.push('executor'); return undefined }, () => {}, undefined, (code, raw) => { order.push([code, raw]) })
-    expect(order).toEqual([['BTC_0_1', 'aa'], ['BTC_0_1', 'bb'], ['ETH_0_1', 'cc'], ['ETH_0_1', 'dd'], 'executor'])
+    expect(order).toEqual([['BTC_0_1', 'aa'], ['BTC_0_1', 'bb'], ['ETH_0_1', 'cc'], ['ETH_0_1', 'dd'], ['ETH_0_1', 'ee'], 'executor', 'executor'])
   })
 })

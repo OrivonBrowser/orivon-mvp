@@ -266,7 +266,7 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     const executor = r.executor()
     const signed = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     r.clock.now = NOW + 9 * MINUTE + 50_000
-    r.btc.world.sendError = new PortError('unavailable')
+    r.btc.world.sendError = new PortError('unknown')
     expect(await executor.advance(signed, r.signal)).toMatchObject({ phase: 'signed', broadcastAt: NOW + 9 * MINUTE + 50_000 })
     r.clock.now = NOW + 10 * MINUTE + 5_000
     r.btc.world.sendError = new PortError('rejected')

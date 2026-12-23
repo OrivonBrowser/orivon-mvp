@@ -1,5 +1,6 @@
 // What the one sender asks of the coin of a leg: to send bytes that are signed and held, and what became of them. The sender (`chain-transfer.ts`) names no coin: what differs between two coins is
 // here, in what a port answers and in whether a leg took a numbered place in the line of its address.
+import { codeOfLeg } from '../leg-names.js'
 import type { LegState } from './executor.js'
 import { PortError } from './ports.js'
 
@@ -8,6 +9,24 @@ import { PortError } from './ports.js'
  * may be in a pool, so it is never read as not sent. `unsent`: the browser itself knows the bytes were handed to nobody; it is never what a node or a Crypto says of them.
  */
 export type SendAnswer = 'sent' | 'refused' | 'unknown' | 'unsent'
+
+/** A transaction the person signed for a payment, as the browser is to send it. */
+export interface SignedOut {
+  /** The standard code of its coin. */
+  readonly code: string
+  /** Its bytes, in lower-case hex. */
+  readonly raw: string
+  /** The asset a plain transfer moves, which may say the network it goes to; left out for any other transaction. */
+  readonly asset?: string
+  /** The origin of the site the payment is for. */
+  readonly payer: string
+}
+
+/** The browser's own sending: hands the bytes to one node, once, whatever they are for. It never signs, never changes them and never throws. */
+export type SendSigned = (transaction: SignedOut, signal: AbortSignal) => Promise<SendAnswer>
+
+/** The transaction a leg holds, as the browser is to send it. */
+export const signedOut = (state: LegState): SignedOut => ({ code: codeOfLeg(state), raw: state.signedHex, payer: state.payer, ...(state.move === undefined ? {} : { asset: state.move.asset }) })
 
 /** What became of a transaction. A read that failed is no answer at all (`ChainPort.look`). */
 export interface Seen {

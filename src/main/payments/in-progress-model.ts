@@ -194,9 +194,11 @@ const EVM_TXID = /^0x[0-9a-f]{64}$/
 /** A sent earlier transaction as this version writes it, or undefined. */
 function readPending (value: unknown): PendingStep | undefined {
   if (!isObject(value)) return undefined
-  const { chainId, from, nonce, txid, sentAt } = value
+  const { chainId, from, nonce, txid, sentAt, signedHex } = value
   if (!natural(chainId) || typeof from !== 'string' || !EVM_ADDRESS.test(from) || !natural(nonce) || typeof txid !== 'string' || !EVM_TXID.test(txid) || !natural(sentAt)) return undefined
-  return { chainId, from, nonce, txid, sentAt }
+  // An earlier version wrote no bytes: such a record still holds its address.
+  if (signedHex === undefined) return { chainId, from, nonce, txid, sentAt }
+  return typeof signedHex === 'string' && signedHex.length <= MAX_SIGNED_HEX && HEX.test(signedHex) ? { chainId, from, nonce, txid, sentAt, signedHex } : undefined
 }
 
 /** A payer is a site, or the wallet page when the person's own send is the payment. */

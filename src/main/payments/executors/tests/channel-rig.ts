@@ -17,6 +17,8 @@ import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import { confirmedLeg } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
 import { btcWorld, ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
+import { rigMoney } from './rig-money.js'
+import { sendOver } from './send-over.js'
 import type { PaymentPorts } from '../ports.js'
 
 export const CONTRACT = '0x5555555555555555555555555555555555555555'
@@ -161,6 +163,8 @@ export function channelRig (settings = { receiptsProvable: true }) {
     monotonic: () => world.now,
     receiptsProvable: () => settings.receiptsProvable,
     portsFor: (origin) => { origins.push(origin); return ports },
+    send: sendOver(() => ports),
+    money: rigMoney(() => ports, (_code, _fn, payer) => { origins.push(payer) }),
     sleep: async (ms) => { world.now += ms },
     stepsOf: (id, leg, destination) => memory.steps(stepsKey(legKey(id, leg), destination)),
     statusOf: async (_id, _origin, transaction) => await call('status', [transaction], undefined),

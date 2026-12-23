@@ -6,6 +6,8 @@ import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
 import { createChannelFacilitators } from '../../src/main/payments/channel-facilitators.js'
 import { createChannelExecutor } from '../../src/main/payments/executors/facilitator-channel.js'
 import { createLaterStep } from '../../src/main/payments/executors/facilitator-step.js'
+import { rigMoney } from '../../src/main/payments/executors/tests/rig-money.js'
+import { sendOver } from '../../src/main/payments/executors/tests/send-over.js'
 import type { LegExecutor, LegState } from '../../src/main/payments/executors/executor.js'
 import type { PlaceLedger } from '../../src/main/payments/executors/place-ledger.js'
 import type { PaymentPorts } from '../../src/main/payments/executors/ports.js'
@@ -67,11 +69,12 @@ export function hostSwap (swap: PackageSwap): HostedSwap {
   })
   const facilitator = channel.create(entry, 'https://shop.eth')
   if (facilitator === undefined) throw new Error('the declaration offers no route')
-  const made = createChannelExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => swap.ports, nonces: swap.nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, id)
+  const made = createChannelExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => swap.ports, send: sendOver(() => swap.ports), money: rigMoney(() => swap.ports), nonces: swap.nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, id)
   const executor: LegExecutor = {
     ...made,
     refund: createLaterStep({
       portsFor: () => swap.ports,
+      send: sendOver(() => swap.ports),
       next: async (origin, transaction, keep, details, signal) => ({ kind: 'spend', standard: 'BTC_0_1', ...await channel.nextOf(id, origin, transaction, keep, details, signal) }),
       recheck: async (state, _payer, signal) => {
         const { step: _step, ...unsigned }: LegState = state

@@ -16,7 +16,9 @@ export type ReadBack = (code: string, raw: string) => void
  * `readBack` comes first, for every leg whatever service it is of: the browser sends only bytes it knows were signed here, so a payment signed before a restart would never be sent again.
  */
 export function tellExecutors (payments: readonly StoredPayment[], executorFor: (facilitator: string, paymentId: string) => LegExecutor | undefined, log: (message: string) => void, takeUp?: LegExecutor['adoptStep'], readBack?: ReadBack): void {
-  for (const { held } of payments.flatMap((payment) => payment.legs)) {
+  for (const { leg, held, pending } of payments.flatMap((payment) => payment.legs)) {
+    // A transaction a leg sent ahead of its own is of the coin the leg pays with.
+    if (pending?.signedHex !== undefined) readBack?.(leg.from.code, pending.signedHex)
     if (held === undefined) continue
     readBack?.(codeOfLeg(held), held.signedHex)
     if (held.step !== undefined) readBack?.(codeOfLeg(held), held.step.hex)

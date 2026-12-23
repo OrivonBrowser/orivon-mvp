@@ -10,6 +10,7 @@ import { directExecutor, transferFacilitator, TRANSFER_ID } from '../../../../pa
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
 import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
+import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
@@ -172,6 +173,9 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     rate: 12, coins: [fundedCoin(1)], pick: (coins, needed) => firstCovering(coins, needed, world.rate ?? 1), raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
     confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs, signInputs: (outpoints) => outpoints
   }
+  /** The bytes a node has with no test saying so: of a transaction it shows, and of those that pay the coins the rig begins with. */
+  const taken = (txid: string): Uint8Array | undefined => (world.confirmations.has(txid) ? world.sent.find((raw) => readSignedBitcoinTransaction(raw)?.txid === txid) : undefined) ??
+    [...world.salts.values()].map((salt) => funding([{ script: own.script, amount: BTC_FUNDS }], salt)).find((made) => made.txid === txid)?.raw
   const port: BtcPort = {
     address: async () => BTC_ADDRESS,
     coins: async () => world.coins,
@@ -210,7 +214,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     },
     raw: async (txid) => {
       if (world.readDown) throw new PortError('unavailable')
-      return world.raws.get(txid) ?? null
+      return world.raws.get(txid) ?? taken(txid) ?? null
     },
     outspend: async (txid, index) => {
       world.outspendReads += 1

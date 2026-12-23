@@ -38,8 +38,14 @@ export const DESCRIBE_RETRY_MS = 3_000
 export const DESCRIBE_WAIT_MS = 1_500
 const MAX_CHECKED = 1_024
 
-/** One call of `code` to the host of `principal`; `serving` is the site call it is made inside, absent for one the wallet makes on its own. */
-export type RulesCall = (principal: string, code: string) => (fn: string, args: readonly unknown[], serving: ProviderContext | undefined, answered?: (read: AnsweredRead) => void) => Promise<unknown>
+/** Whom the browser makes a call for with no call of a site behind it, as a payment that runs on its own does: every read made to answer it is this site's, on its route and in its budget. `signal` ends it early. */
+export interface OnBehalf {
+  readonly onBehalfOf: string
+  readonly signal: AbortSignal
+}
+
+/** One call of `code` to the host of `principal`; `serving` is the site call it is made inside or the site it is made for, absent for one the wallet makes on its own. */
+export type RulesCall = (principal: string, code: string) => (fn: string, args: readonly unknown[], serving: ProviderContext | OnBehalf | undefined, answered?: (read: AnsweredRead) => void) => Promise<unknown>
 
 export interface InstalledCryptosDeps {
   readonly entries: () => readonly IntegrationEntry[]
@@ -79,8 +85,8 @@ export interface InstalledCryptos {
   readonly candidate: (row: IntegrationEntry, builtin: Pick<CoreCrypto, 'addressFromKey'>) => CryptoProvider | undefined
   /** The installed Crypto that answers `code` for the call `serving`, as the one provider of the crypto codes asks it (`crypto-client.ts`), or undefined when none is active. */
   readonly clientFor: (code: StandardCode, serving: ProviderContext) => CryptoClient | undefined
-  /** The money of the active installed Crypto of the code, asked inside the call `serving` serves, or on the wallet's own behalf without one; undefined with none. */
-  readonly moneyFor: (code: StandardCode, serving?: ProviderContext) => CryptoMoney | undefined
+  /** The money of the active installed Crypto of the code, asked inside the call `serving` serves or for the site it names, or on the wallet's own behalf without one; undefined with none. */
+  readonly moneyFor: (code: StandardCode, serving?: ProviderContext | OnBehalf) => CryptoMoney | undefined
   /** What can be held and paid with the coins of the active installed Cryptos, as their declarations list it, in the order of the codes. */
   readonly assets: () => readonly CoinAsset[]
   /** Where the active installed Crypto of the code says its signed transactions go; empty with none. */
@@ -221,7 +227,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     return accepted
   }
 
-  const moneyFor = (code: StandardCode, serving?: ProviderContext): CryptoMoney | undefined => {
+  const moneyFor = (code: StandardCode, serving?: ProviderContext | OnBehalf): CryptoMoney | undefined => {
     const row = activeFor(effective(deps.entries()), 'crypto', code)
     if (row === undefined || row.builtIn || row.principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return undefined
     const { principal } = row
@@ -329,11 +335,13 @@ export function walletCallInside (parties: ServedParties, serving: { readonly de
  * The function's own deadline is counted from the host being ready: a host that is not running is started first, and that start has its own bound (the document's preload reporting ready,
  * then the window the channel gives the document to provide), so a cold start never takes the time the function was given. A call made inside a site's call still ends with it.
  */
-export async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined, answered?: (read: AnsweredRead) => void): Promise<unknown> {
+export async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], asked: ProviderContext | OnBehalf | undefined, answered?: (read: AnsweredRead) => void): Promise<unknown> {
   const { standards } = ctx
   const channels = standards === undefined ? undefined : hostedChannelsOf(standards)
   const spec = standards?.view.lookup(code)?.functions[fn]
   if (standards === undefined || channels === undefined || spec === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  const behalf = asked !== undefined && 'onBehalfOf' in asked ? asked : undefined
+  const serving = behalf === undefined ? asked as ProviderContext | undefined : undefined
   const parties = serving === undefined ? undefined : standards.router.partiesOf(serving)
   if (serving !== undefined && parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
   const channel = await channels.channelFor(principal)
@@ -341,8 +349,8 @@ export async function callHost (ctx: SubsystemContext, principal: string, code: 
   let serves: CallContext
   let signal: AbortSignal
   if (serving === undefined || parties === undefined) {
-    serves = topLevel(WALLET_PRINCIPAL, started, spec.deadlineMs)
-    signal = new AbortController().signal
+    serves = topLevel(WALLET_PRINCIPAL, started, spec.deadlineMs, behalf?.onBehalfOf)
+    signal = behalf?.signal ?? new AbortController().signal
   } else {
     serves = walletCallInside(parties, serving, started, spec.deadlineMs)
     signal = serving.signal
