@@ -14,9 +14,10 @@
 import { checkServerIdentity, connect as tlsConnect, createSecureContext } from 'node:tls'
 import type { ConnectionOptions, PeerCertificate as NodePeerCertificate, SecureContext, SecureContextOptions, TLSSocket } from 'node:tls'
 import { isIP } from 'node:net'
+import type { Socket } from 'node:net'
 import type { SecureHandshake } from '../../contracts/index.js'
 import type { DialedSecureSocket, DialSecure, SecureDialOptions, SecureDialTarget } from '../broker-contracts.js'
-import { DIAL_STAGGER_MS, DIAL_TIMEOUT_MS, destroySocket } from './node-adapters.js'
+import { DIAL_STAGGER_MS, DIAL_TIMEOUT_MS, destroySecureSocket, isPortRefusal, openTcp, portInUse } from './node-adapters.js'
 import { raceAddresses } from './staggered-dial.js'
 import { needsKeyDerivation, probeCredentials } from './credential-probe.js'
 import { errnoOf, fail } from '../errors.js'
@@ -137,12 +138,16 @@ function handshakeOf (socket: TLSSocket): SecureHandshake {
  * wiring, the same race above it -- because this is that function's sibling
  * for a secured connection, not a new pattern.
  */
-export function dialOneSecure (connectOptions: ConnectionOptions, signal: AbortSignal): Promise<DialedSecureSocket> {
+export function dialOneSecure (connectOptions: ConnectionOptions, signal: AbortSignal, localPort?: number): Promise<DialedSecureSocket> {
   return new Promise((resolve, reject) => {
+    // The TCP socket is kept beside the TLS one, which cannot send an RST of its own. A route brings its own.
+    const raw = connectOptions.socket as Socket | undefined ?? openTcp(String(connectOptions.host), Number(connectOptions.port), localPort)
     let socket: TLSSocket
     try {
-      socket = tlsConnect(connectOptions)
+      socket = tlsConnect({ ...connectOptions, socket: raw })
     } catch (error) {
+      raw.on('error', () => {})
+      raw.destroy()
       // Thrown synchronously while building the secure context: a key,
       // certificate, pfx or passphrase the runtime cannot load. The app's
       // own input, so 'invalid'; the fixed message never echoes it.
@@ -151,6 +156,7 @@ export function dialOneSecure (connectOptions: ConnectionOptions, signal: AbortS
     }
     const onAbort = (): void => {
       socket.destroy()
+      raw.destroy()
       reject(fail('revoked', 'the dial was abandoned'))
     }
     signal.addEventListener('abort', onAbort, { once: true })
@@ -159,10 +165,15 @@ export function dialOneSecure (connectOptions: ConnectionOptions, signal: AbortS
     // Raw, not wrapped in an OrivonError -- matching dialOne's own division
     // of labour: ../io-errors.ts's mapTlsError is the caller's job, the one
     // place this failure becomes 'unreachable' plus a platformCode.
-    socket.once('error', (error: NodeJS.ErrnoException) => {
+    // A failure of the connect is the raw socket's to report, and one of the handshake the TLS socket's.
+    const failed = (error: NodeJS.ErrnoException): void => {
       settle()
-      reject(error)
-    })
+      socket.destroy()
+      raw.destroy()
+      reject(portInUse(error, localPort) ?? error)
+    }
+    raw.on('error', failed)
+    socket.once('error', failed)
     socket.once('secureConnect', () => {
       settle()
       // A `TLSSocket` IS a `net.Socket` (this file's own header), so the same
@@ -181,7 +192,7 @@ export function dialOneSecure (connectOptions: ConnectionOptions, signal: AbortS
         ...handshakeOf(socket),
         setNoDelay: async (on) => { socket.setNoDelay(on) },
         setKeepAlive: async (on, initialDelayMs) => { socket.setKeepAlive(on, initialDelayMs) },
-        destroy: async (reason) => { await destroySocket(socket, reason) }
+        destroy: async (reason) => { await destroySecureSocket(raw, socket, reason) }
       })
     })
   })
@@ -216,13 +227,14 @@ export function createDialTls (base: DialTlsOptions = {}): DialSecure {
     const context = contextFor(options, base)
     return await raceAddresses(
       target.addresses ?? [target.host],
-      (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base, context), attemptSignal),
+      (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base, context), attemptSignal, target.localPort),
       {
         signal,
         deadlineMs: DIAL_TIMEOUT_MS,
         staggerMs: DIAL_STAGGER_MS,
         timeoutError: () => fail('timeout', `connecting to ${target.host}:${String(target.port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
-        isFatal: (error) => !isConnectFailure(error),
+        isFatal: (error) => !isConnectFailure(error) && !isPortRefusal(error),
+        preferred: isPortRefusal,
         discard: async (dialed) => { await dialed.destroy('aborted') }
       }
     )

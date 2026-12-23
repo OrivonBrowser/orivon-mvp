@@ -38,11 +38,11 @@ import type {
 import type { OrivonApp } from './app.js'
 import type { DnsRecord, DnsRecordType, ResolveOptions } from './dns.js'
 import type { OrivonFs } from './fs.js'
-import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
 
-export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ResolveOptions, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ListenAddress, OutgoingPort, ResolveOptions, SecureConnectOptions, SecureListenOptions }
 
 /** The root object injected into an app's page as `orivon`. */
 export interface Orivon {
@@ -132,11 +132,12 @@ export interface OrivonNet {
    * rule 3, ./handles.js). `TcpServer.localAddress` reports which
    * interface was actually bound (`127.0.0.1` for `'local'`, `0.0.0.0` for
    * `'network'`; the IPv6 forms under `family`, ./net-options.js).
+   * `address` opens one chosen address instead (`ListenAddress`).
    *
    * An IPv6 listener, `family: 'ipv6'`, is not one a page's own media or a
    * `web.embed` local pattern may load from: those reach IPv4 loopback only.
    */
-  listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
+  listen(opts: { port: number, scope?: BindScope, family?: IpFamily, address?: ListenAddress }): Promise<TcpServer>
   /**
    * Opens a listener exactly as `listen` does and serves TLS on it: the
    * handshake runs IN THE BROKER with the encryption stack already in the
@@ -161,7 +162,8 @@ export interface OrivonNet {
   /**
    * Binds a UDP socket on `port`, checked against `udp.bind.local` or
    * `udp.bind.network` depending on `scope` (ADR-0034). Same `scope`
-   * default, grant relationship, `family` and `port: 0` behaviour as `listen`.
+   * default, grant relationship, `family`, `address` and `port: 0` behaviour
+   * as `listen`.
    *
    * `reuseAddress` shares the port with a program that already holds it, as
    * mDNS and SSDP libraries need (Node's `reuseAddr`). It needs the
@@ -173,7 +175,7 @@ export interface OrivonNet {
    * computer alone, not to a group, reaches one of the sockets sharing the
    * port, which the system picks. A browser without it ignores the option.
    */
-  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: true }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily, address?: ListenAddress, reuseAddress?: true }): Promise<UdpSocket>
   /**
    * Resolves `hostname` on the app's behalf -- DNS resolution happens IN
    * THE BROKER (D-0006), because a sandboxed renderer has no resolver of

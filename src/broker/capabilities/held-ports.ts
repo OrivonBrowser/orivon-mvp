@@ -6,12 +6,13 @@
 import type { BindScope, IpFamily } from '../../contracts/index.js'
 import { fail } from '../errors.js'
 import type { PortRange } from '../policy/bind.js'
+import { holdsIpv4Loopback } from './chosen-endpoint.js'
 
 export interface HeldPorts {
   /** The ports of `ranges` no other origin holds. Throws the refusal a taken port gets when that leaves none. */
   readonly free: (origin: string, ranges: readonly PortRange[]) => readonly PortRange[]
-  /** Records `origin` as holding `port`; the returned function forgets it, and is safe to call twice. Throws as `free` when another origin took the port meanwhile, and then records nothing. */
-  readonly hold: (origin: string, port: number, family: IpFamily, scope: BindScope) => () => void
+  /** Records `origin` as holding `port`, on `address` when it chose one; the returned function forgets it, and is safe to call twice. Throws as `free` when another origin took the port meanwhile, and then records nothing. */
+  readonly hold: (origin: string, port: number, family: IpFamily, scope: BindScope, address?: string) => () => void
   /** The scope at which `origin` holds `port` on IPv4: `'local'` when it does at both. */
   readonly ownIpv4: (origin: string, port: number) => BindScope | undefined
 }
@@ -40,9 +41,9 @@ export function createHeldPorts (): HeldPorts {
       if (left.length === 0) throw taken()
       return left
     },
-    hold (origin, port, family, scope) {
+    hold (origin, port, family, scope, address) {
       if (byOther(origin, port)) throw taken()
-      const holding: Holding = { origin, ipv4: family !== 'ipv6', scope }
+      const holding: Holding = { origin, ipv4: holdsIpv4Loopback(family, address), scope }
       const held = byPort.get(port) ?? new Set<Holding>()
       byPort.set(port, held)
       held.add(holding)

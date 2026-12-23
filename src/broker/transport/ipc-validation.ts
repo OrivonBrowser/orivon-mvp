@@ -109,7 +109,7 @@ export interface WebCloseParams { readonly id: string }
 /** `web.setEmbedScript` (ADR-0039). The byte cap is the broker's check (capabilities/embed.ts); the length bound here is shape hygiene against a payload no honest caller sends. */
 export interface WebSetEmbedScriptParams { readonly source: string }
 /** net.connect's payload. net.connectSecure's adds TLS options and has its own validator, ./secure-connect-params.ts. */
-export interface NetConnectParams { readonly host: string, readonly port: number }
+export interface NetConnectParams { readonly host: string, readonly port: number, readonly localPort?: number }
 /**
  * Shared by net.udpBind and net.listen -- both take `{ port }` and an optional
  * `scope` (ADR-0034) and `family`, and
@@ -120,7 +120,7 @@ export interface NetConnectParams { readonly host: string, readonly port: number
  * file where zero is not a shape error. policy/bind.ts decides what it is
  * allowed to resolve to; this only checks it is an integer in range.
  */
-export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily, readonly reuseAddress?: boolean }
+export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily, readonly address?: string, readonly reuseAddress?: boolean }
 export interface NetCloseParams { readonly id: string }
 /** `net.cancel` (ADR-0071): the id of the page's own pending `net.connect` or `net.connectSecure` request, not a handle id. */
 export interface NetCancelParams { readonly requestId: string }
@@ -213,7 +213,9 @@ export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams
 
 export function isNetUdpBindParams (payload: unknown): payload is NetUdpBindParams {
   if (typeof payload !== 'object' || payload === null) return false
-  const { port, scope, family, reuseAddress } = payload as { port?: unknown, scope?: unknown, family?: unknown, reuseAddress?: unknown }
+  const { port, scope, family, address, reuseAddress } = payload as { port?: unknown, scope?: unknown, family?: unknown, address?: unknown, reuseAddress?: unknown }
+  // What an address may be is the broker's to say (../capabilities/chosen-endpoint.ts).
+  if (address !== undefined && typeof address !== 'string') return false
   if (reuseAddress !== undefined && typeof reuseAddress !== 'boolean') return false
   // `scope` is exactly 'local', 'network' or absent (an explicit `undefined`
   // is absent: it is what a caller that omitted it looks like after a
@@ -390,7 +392,8 @@ export function isWebSetEmbedScriptParams (payload: unknown): payload is WebSetE
 export function isNetConnectParams (payload: unknown): payload is NetConnectParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { host?: unknown }).host === 'string' &&
-    typeof (payload as { port?: unknown }).port === 'number'
+    typeof (payload as { port?: unknown }).port === 'number' &&
+    ['undefined', 'number'].includes(typeof (payload as { localPort?: unknown }).localPort)
 }
 
 export function isNetSetNoDelayParams (payload: unknown): payload is NetSetNoDelayParams {

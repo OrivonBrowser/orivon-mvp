@@ -15,7 +15,8 @@ import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, familyArgument, requestedFamily, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, requestedScope } from './net-bind-grant.js'
+import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import { createUdpDiscovery } from './net-udp-discovery.js'
 import type { SocketDiscovery } from './net-udp-discovery.js'
@@ -33,7 +34,7 @@ export interface UdpBindOptions {
   readonly onGrantsChanged: (listener: GrantsChangeListener) => () => void
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: boolean }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }) => Promise<FailableUdpSocket> {
   const discovery = createUdpDiscovery({ deps, handleTable, ledger, onGrantsChanged })
   const held = createHeldPorts()
 
@@ -139,12 +140,13 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // The scope picks which grants may authorise the call and which interface
     // `deps.bind` opens (./net-bind-grant.ts).
     const scope = requestedScope(opts.scope, 'net.udpBind')
-    const family = requestedFamily(opts.family, 'net.udpBind')
+    const { family, literal } = requestedBind(opts, 'net.udpBind')
     // Read once per bind. A route gives no address others can reach, so a
     // routed app binds loopback only.
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
+    const address = allowedAddress(scope, literal, deps)
     const reuse = opts.reuseAddress === true
     if (reuse) discovery.checkReuse(key, scope, opts.port)
 
@@ -162,7 +164,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         let before: BindScope | undefined
         if (reuse) {
           before = held.ownIpv4(key, opts.port)
-          forget = held.hold(key, opts.port, family, scope)
+          forget = held.hold(key, opts.port, family, scope, address)
         }
         // A bind names no destination to probe (../policy/proxy-guard.ts's
         // own doc on GENERIC_PROXY_PROBE_URL) -- T20 still applies: a raw
@@ -173,8 +175,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
         bound = reuse
-          ? await deps.bind(free, signal, scope, family, () => before, true)
-          : await deps.bind(free, signal, scope, ...familyArgument(family, (port) => held.ownIpv4(key, port)))
+          ? await deps.bind(free, signal, scope, family, () => before, address, true)
+          : await deps.bind(free, signal, scope, ...familyArgument(family, (port) => held.ownIpv4(key, port), address))
       } catch (error) {
         forget?.()
         throw mapIoError(error, 'net')
@@ -193,7 +195,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       const socket = routing?.socket ?? bound
       const discovering = discovery.forSocket({ origin: key, scope, reuse, bound })
       try {
-        forget ??= held.hold(key, bound.localPort, family, scope)
+        forget ??= held.hold(key, bound.localPort, family, scope, address)
       } catch (error) {
         await socket.destroy('failed')
         throw error

@@ -29,6 +29,7 @@ function optionProblem (key: string, value: unknown): Problem {
     case 'port': return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 65535 ? undefined : 'port must be an integer from 0 to 65535'
     case 'scope': return isBindScope(value) ? undefined : "scope must be 'local' or 'network'"
     case 'family': return isIpFamily(value) ? undefined : "family must be 'ipv4', 'ipv6' or 'both'"
+    case 'address': return typeof value === 'string' ? undefined : 'address must be a string'
     case 'requestCert': return typeof value === 'boolean' ? undefined : 'requestCert must be a boolean'
     default: return unknownOptionProblem(key)
   }
@@ -56,7 +57,7 @@ export function parseSecureListenParams (payload: unknown): SecureListenParse {
   const params: Partial<Mutable<SecureListenOptions>> = {}
   for (const key of Object.keys(source)) {
     const value = source[key]
-    if (value === undefined && (key === 'port' || key === 'scope' || key === 'family' || key === 'requestCert' || SHARED_TLS_OPTIONS.has(key))) continue
+    if (value === undefined && (key === 'port' || key === 'scope' || key === 'family' || key === 'address' || key === 'requestCert' || SHARED_TLS_OPTIONS.has(key))) continue
     const problem = optionProblem(key, value)
     if (problem !== undefined) return { ok: false, problem }
     ;(params as Record<string, unknown>)[key] = value

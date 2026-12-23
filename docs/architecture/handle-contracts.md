@@ -218,6 +218,7 @@ interface SecureTcpSocket extends TcpSocket, SecureHandshake {}
 | both of the above | n/a | closed | closed | resolves |
 | `socket.close()` | FIN sent, then handle released | closed | closed | resolves |
 | `writable.abort(e)` | RST sent | errored | errored | rejects `reset` |
+| `socket.reset()` | RST sent at once, what is queued dropped | errored | errored | rejects `reset` |
 | peer resets | RST received | errored | errored | rejects `reset` |
 | grant revoked | RST sent | errored | errored | rejects `revoked` |
 
@@ -225,6 +226,10 @@ Closing the writable side does **not** close the readable side; that pairing is 
 `socket.end()`, and half-close is load-bearing: a BitTorrent peer connection sends a
 choke/interested handshake and keeps reading long after it has stopped writing new requests.
 `closed` only settles once both directions have reached a terminal state.
+
+`writable.abort()` waits for the write under way, which never ends when the other side has stopped
+reading. `reset()` does not wait. It does nothing on a closed socket, so it cannot shorten the drain
+`close()` started. Through a route the reset ends at the proxy.
 
 ### Backpressure: a credit window
 

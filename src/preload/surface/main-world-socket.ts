@@ -90,8 +90,8 @@ export function installOrivon (
     }),
     net: Object.freeze({
       connect: guarded(netConnectImpl), connectSecure: guarded(netConnectSecureImpl),
-      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: true }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
-      listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildServer(await callRevived(bridge.netListen(opts)))),
+      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: true }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
+      listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
       localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))

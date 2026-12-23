@@ -25,7 +25,7 @@ function fakeDeps (fake: Fake, deps: Partial<CreateBrokerOptions> = {}): CreateB
   }
   return baseDeps({
     interfaces: () => TABLE,
-    bind: async (ranges, _signal, _scope, _family, _owns, reuse) => {
+    bind: async (ranges, _signal, _scope, _family, _owns, _address, reuse) => {
       fake.reused.push(reuse === true)
       return okUdpSocket({
         localPort: ranges[0]?.lo ?? 8100,

@@ -80,6 +80,8 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ListenAddress,
+  OutgoingPort,
   ResolveOptions,
   DnsRecord,
   DnsRecordType,
