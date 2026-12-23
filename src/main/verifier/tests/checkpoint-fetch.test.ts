@@ -3,6 +3,7 @@ import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } f
 import { BACKOFF_STEPS_MS, CheckpointFetcher, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
 import { GRACE_MS, readHeader } from '../checkpoint-answers.js'
 import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
+import { BEACON_HEDGE_MS } from '../../../protocols/verifier-host/pace.js'
 import { ENS } from '../../../protocols/ens/descriptor.js'
 import { offResolver } from '../../../protocols/verifier-host/protocols.js'
 import { reloadSeconds } from '../../../protocols/verifier-host/serve/error-pages.js'
@@ -345,6 +346,49 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
       await vi.advanceTimersByTimeAsync(60_000)
       expect(started).toHaveLength(askedAtDeadline)
       expect(started.filter((url) => /\/headers\/\d+$/.test(url))).toHaveLength(8)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('fetchAgreedCheckpoint with a consensus server that sends nothing', () => {
+  const C = 'https://c.example'
+  const never = async (): Promise<never> => await new Promise<never>(() => {})
+  const bootstrapsAsked = (seen: readonly string[]): string[] => seen.filter((url) => url.includes('/bootstrap/')).map((url) => new URL(url).origin)
+  const agreeing = (seen: string[]): BeaconGet => servers({ [A]: header(), [B]: header(), [C]: header() }, { ...SERVED, seen })
+
+  it('asks it last for a bootstrap when it gave no head', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen: string[] = []
+      const answers = agreeing(seen)
+      const outcome = fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B] })
+      await vi.advanceTimersByTimeAsync(GRACE_MS)
+      expect(await outcome).toMatchObject({ ok: true })
+      expect(bootstrapsAsked(seen)).toEqual([B])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits for none of a server it was told was unreachable, once the others have answered', async () => {
+    const seen: string[] = []
+    const answers = agreeing(seen)
+    const outcome = await fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B], laggards: new Set([A]) })
+    expect(outcome).toMatchObject({ ok: true })
+    expect(bootstrapsAsked(seen)).toEqual([B])
+  })
+
+  it('asks the next for the bootstrap beside one that has sent nothing for the hedge\'s time', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen: string[] = []
+      const answers = agreeing(seen)
+      const outcome = fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) && url.includes('/bootstrap/') ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B] })
+      await vi.advanceTimersByTimeAsync(BEACON_HEDGE_MS)
+      expect(await outcome).toMatchObject({ ok: true })
+      expect(bootstrapsAsked(seen)).toEqual([B])
     } finally {
       vi.useRealTimers()
     }
