@@ -1,4 +1,4 @@
-# ADR-0124: While a fallback beacon server is followed, a block up to 15 minutes old is accepted
+# ADR-0125: While a fallback beacon server is followed, a block up to 15 minutes old is accepted
 
 - **Status:** accepted. Amends [`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md) and [`ADR-0031`](ADR-0031-helios-is-the-light-client.md)
 - **Date:** 2026-12-22

@@ -4,8 +4,9 @@
 // choice runs in `secure` mode with Quad9 from the start, and falls back to `automatic` only when a lookup made through
 // that very stack, cache bypassed, does not answer. In the fallback, Quad9 is asked directly, outside the resolver, so
 // that trying it again costs no lookup anything; `secure` mode returns once it answers. A late answer on a slow line is
-// common, so the first such question is asked at once and waits longer. Tied to Electron only through the functions it
-// is given.
+// common, so the first such question is asked at once and waits longer. On a network with only IPv6, where the
+// computer's own DNS writes IPv4 servers inside a translator's addresses, Quad9's answers have no route, so that DNS
+// answers alone. Tied to Electron only through the functions it is given.
 import type { ConfigureHostResolverOptions } from 'electron'
 import { secureDnsOptions } from './secure-dns.js'
 
@@ -56,8 +57,11 @@ export interface Quad9FallbackDeps {
   /** Forgets every address looked up so far, in the sessions that matter. */
   readonly clearCaches: () => Promise<void>
   readonly online: () => boolean
+  /** Whether this computer reaches IPv4 servers only through a translator its own DNS names (broker/adapters/nat64.ts). */
+  readonly translated: () => Promise<boolean>
   /** The network was seen to come back. */
   readonly reconnected?: () => void
+  readonly now?: () => number
   readonly log: (line: string) => void
   /** Runs `task` every `ms` until the returned function is called. */
   readonly every: (task: () => void, ms: number) => () => void
@@ -68,17 +72,23 @@ export interface Quad9FallbackDeps {
 export interface Quad9Fallback {
   start: () => void
   stop: () => void
-  /** Who the lookups ask now: Quad9 (`secure`) or this computer's DNS (`fallback`). */
-  mode: () => 'secure' | 'fallback'
+  /** Who the lookups ask now: Quad9 (`secure`), or this computer's DNS because Quad9 is silent (`fallback`) or its answers have no route (`translated`). */
+  mode: () => 'secure' | 'fallback' | 'translated'
+  /** Since when `mode` has been what it is, and how many checks Quad9 failed in this fallback. */
+  history: () => { readonly since: number, readonly failedTries: number }
 }
 
 export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
   const secure = secureDnsOptions('quad9')
   const fallback = secureDnsOptions('quad9Fallback')
-  let mode: 'secure' | 'fallback' = 'secure'
+  const system = secureDnsOptions('off')
+  let mode: 'secure' | 'fallback' | 'translated' = 'secure'
   let checking = false
   let stopped = false
   let tries = 0
+  const now = deps.now ?? Date.now
+  let since = now()
+  let failedTries = 0
   let cancels: Array<() => void> = []
   let cancelRetry: () => void = () => {}
 
@@ -96,8 +106,10 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
     checking = true
     try {
       const answered = await deps.probe(QUAD9_PROBE_TIMEOUT_MS).catch(() => false)
-      if (stopped || answered) return
+      if (stopped || answered || mode !== 'secure') return
       mode = 'fallback'
+      since = now()
+      failedTries = 1
       deps.log('[privacy] Secure DNS: Quad9 does not answer, so this computer\'s DNS answers until it does')
       deps.configure(fallback)
       tries = 0
@@ -113,18 +125,21 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
     checking = true
     try {
       let answered = await deps.ask(QUAD9_PATIENT_TIMEOUT_MS).catch(() => false)
-      if (stopped) return
+      if (stopped || mode !== 'fallback') return
       if (answered) {
         deps.configure(secure)
         answered = await deps.probe(QUAD9_PATIENT_TIMEOUT_MS).catch(() => false)
-        if (stopped) return
+        if (stopped || mode !== 'fallback') return
         if (!answered) deps.configure(fallback)
       }
       if (!answered) {
+        failedTries += 1
         retryLater()
         return
       }
       mode = 'secure'
+      since = now()
+      failedTries = 0
       forget()
       deps.log('[privacy] Secure DNS: Quad9 answers again, so it is used first')
     } finally {
@@ -134,8 +149,32 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
 
   const runCheck = (): void => { check().catch(failed) }
 
+  /** Takes up or leaves the translated network's rule, by what the network is now. */
+  async function look (): Promise<void> {
+    const translated = await deps.translated().catch(() => false)
+    if (stopped) return
+    if (translated && mode !== 'translated') {
+      mode = 'translated'
+      since = now()
+      failedTries = 0
+      cancelRetry()
+      deps.log('[privacy] Secure DNS: this network has only IPv6 and translates IPv4, so this computer\'s DNS answers')
+      deps.configure(system)
+      forget()
+    } else if (!translated && mode === 'translated') {
+      mode = 'secure'
+      since = now()
+      tries = 0
+      deps.configure(secure)
+      forget()
+      runCheck()
+    }
+  }
+  const runLook = (): void => { look().catch(failed) }
+
   /** The network came back: whatever the wait had grown to, it starts over. */
   const networkReturned = (): void => {
+    if (mode === 'translated') return
     if (mode === 'secure') {
       runCheck()
       return
@@ -147,9 +186,12 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
 
   return {
     mode: () => mode,
+    history: () => ({ since, failedTries }),
     start: () => {
       stopped = false
       mode = 'secure'
+      since = now()
+      failedTries = 0
       tries = 0
       deps.configure(secure)
       forget()
@@ -158,6 +200,7 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
         deps.every(() => { runCheck() }, QUAD9_CHECK_MS),
         deps.every(() => {
           const now = deps.online()
+          runLook()
           if (now && !wasOnline) {
             networkReturned()
             deps.reconnected?.()
@@ -166,6 +209,7 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
         }, ONLINE_POLL_MS)
       ]
       runCheck()
+      runLook()
     },
     stop: () => {
       stopped = true

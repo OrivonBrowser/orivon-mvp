@@ -88,7 +88,7 @@ export function olderHeadReason (minutes: number): string {
 }
 
 /** Why the light client failed to start, as one of these words: what a bug report says in place of Helios's text. */
-export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'wrong-date', 'server-behind', 'no-block', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'sync-timeout', 'proof-failed', 'other'] as const
+export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'wrong-date', 'certificate-refused', 'server-behind', 'no-block', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'sync-timeout', 'proof-failed', 'other'] as const
 export type LightClientFailure = typeof LIGHT_CLIENT_FAILURES[number]
 
 /** `measuredLeadMs`: how far the servers said this computer's clock is behind theirs, when they were asked and could say. */

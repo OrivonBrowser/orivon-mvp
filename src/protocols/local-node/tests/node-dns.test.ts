@@ -396,3 +396,45 @@ describe('a system resolver that filters', () => {
     }
   })
 })
+
+describe('what the lookup reports', () => {
+  it('says who answered last, counts the changes, and says when DNS-over-HTTPS rests', async () => {
+    const seen: unknown[] = []
+    let down = false
+    let now = 1_000_000
+    const lookup = createNodeLookup({
+      endpoints: [CLOUDFLARE],
+      fetch: async (url) => {
+        if (down) throw new Error('timed out')
+        const parsed = new URL(url)
+        return dnsJson(parsed.searchParams.get('name') ?? '', parsed.searchParams.get('type') as 'A' | 'AAAA', { 'a.example': { A: [['104.18.1.1', 60]] }, 'c.example': { A: [['104.18.1.1', 60]] } })
+      },
+      system: async () => [{ address: '104.18.2.2', family: 'IPv4' }],
+      report: (reading) => { seen.push(reading) },
+      now: () => now
+    })
+    await lookup('a.example')
+    down = true
+    await lookup('b.example')
+    expect(seen.at(-1)).toEqual({ lastAnswer: 'system', changes: 1, notPublic: 0, wrongCertificate: 0, restingMs: DOH_PAUSE_STEPS_MS[0] })
+    down = false
+    now += DOH_PAUSE_MS
+    await lookup('c.example')
+    expect(seen.at(-1)).toEqual({ lastAnswer: 'secure', changes: 2, notPublic: 0, wrongCertificate: 0, restingMs: 0 })
+  })
+
+  it("counts this computer's dropped answers by why they were wrong", async () => {
+    for (const [address, expected] of [['10.0.0.1', { notPublic: 1, wrongCertificate: 0 }], ['104.18.9.9', { notPublic: 0, wrongCertificate: 1 }]] as const) {
+      const seen: unknown[] = []
+      const lookup = createNodeLookup({
+        endpoints: [CLOUDFLARE],
+        fetch: async () => { throw new Error('timed out') },
+        system: async () => [{ address, family: 'IPv4' }],
+        certifies: async () => false,
+        report: (reading) => { seen.push(reading) }
+      })
+      await expect(lookup('a.example')).rejects.toThrow()
+      expect(seen.at(-1)).toMatchObject({ lastAnswer: null, ...expected })
+    }
+  })
+})

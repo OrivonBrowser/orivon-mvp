@@ -16,8 +16,10 @@ import type { ClientRequestArgs, IncomingMessage } from 'node:http'
 import { isIP } from 'node:net'
 import { Readable } from 'node:stream'
 import { connect as tlsConnect } from 'node:tls'
+import type { ConnectionOptions } from 'node:tls'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import type { ReachDial } from '../serve/serve.js'
+import { systemRoots } from '../../protocols/system-roots.js'
 
 /**
  * Mirrors `../../broker/adapters/tls-adapter.ts`'s own `DialTlsOptions.ca`
@@ -141,13 +143,15 @@ async function readCappedBody (request: Request): Promise<Buffer | null> {
   return Buffer.concat(chunks)
 }
 
-function routedConnection (provider: RouteProvider, host: string, port: number, ca: ReachDialOptions['ca'], signal: AbortSignal): NonNullable<ClientRequestArgs['createConnection']> {
+type Trust = Pick<ConnectionOptions, 'ca' | 'secureContext'>
+
+function routedConnection (provider: RouteProvider, host: string, port: number, trust: Trust, signal: AbortSignal): NonNullable<ClientRequestArgs['createConnection']> {
   return (_options, callback) => {
     provider.connect(host, port, signal).then((carrier) => {
       // The request is gone already (aborted, timed out): nothing may keep the route's stream.
       if (signal.aborted) { carrier.destroy(); return }
       // The certificate is verified against the name the app was granted, as on a direct dial.
-      callback?.(null, tlsConnect({ socket: carrier, host, ...(isIP(host) === 0 ? { servername: host } : {}), ca }))
+      callback?.(null, tlsConnect({ socket: carrier, host, ...(isIP(host) === 0 ? { servername: host } : {}), ...trust }))
     }, (error: unknown) => { callback?.(error instanceof Error ? error : new Error('the route could not carry the request'), undefined as never) })
     return undefined
   }
@@ -180,17 +184,20 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
     const body = await readCappedBody(request)
     const bodyLength = body?.length ?? 0
 
+    // What a page's own fetch trusts: the browser's roots are the system's too, Node's are not.
+    const context = options.ca === undefined ? await systemRoots.context() : undefined
+    const trust: Trust = options.ca !== undefined ? { ca: options.ca } : context === undefined ? {} : { secureContext: context }
     const provider = options.routeProvider?.()
     const abandoned = new AbortController()
     const res = await new Promise<IncomingMessage>((resolve, reject) => {
       const req = httpsRequest({
         host,
         port,
-        ...(provider === undefined ? {} : { createConnection: routedConnection(provider, host, port, options.ca, abandoned.signal) }),
+        ...(provider === undefined ? {} : { createConnection: routedConnection(provider, host, port, trust, abandoned.signal) }),
         method: request.method,
         path: `${url.pathname}${url.search}`,
         headers: forwardedRequestHeaders(request, bodyLength),
-        ca: options.ca,
+        ...trust,
         // Node's socket timeout: it fires after this long with no socket
         // activity, before and after the response headers alike.
         timeout: idleTimeoutMs

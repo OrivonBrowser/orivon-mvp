@@ -582,6 +582,11 @@ describe('fetchAgreedCheckpoint with a clock days off', () => {
     await expect(fetchAgreedCheckpoint(get, [ONE, TWO], ONE, REAL_NOW)).resolves.toMatchObject({ ok: false, problem: 'wrong-date' })
   })
 
+  it('says a program answers in the servers\' place when both are refused as signed by nobody trusted', async () => {
+    const get: BeaconGet = async () => { throw new Error('net::ERR_CERT_AUTHORITY_INVALID') }
+    await expect(fetchAgreedCheckpoint(get, [ONE, TWO], ONE, REAL_NOW)).resolves.toMatchObject({ ok: false, problem: 'certificate-refused' })
+  })
+
   it('needs no other server when the checkpoint servers are three operators themselves', async () => {
     const local = REAL_NOW - 30 * DAY
     const third = 'https://root.three.example'

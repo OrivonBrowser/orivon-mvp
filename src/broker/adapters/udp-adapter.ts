@@ -17,6 +17,7 @@ import { bindAddressFor } from '../policy/bind-scope.js'
 import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
+import { askReceiveBuffer } from './udp-receive-buffer.js'
 
 /** How many ports to try inside the granted ranges before giving up. */
 const BIND_ATTEMPTS = 64
@@ -147,24 +148,27 @@ export function readableOf (socket: DgramSocket, dropped: { count: number }, win
  * `scope` picks the interface (`bindAddressFor`): `'local'` is `127.0.0.1`, only
  * `'network'` is `0.0.0.0`.
  *
- * IPv4 ONLY in v0 (`udp4`). Nothing in the corpus specifies
+ * IPv4 ONLY for an app (`udp4`, the default). Nothing specifies
  * the family, and a dual-stack `udp6` socket reports IPv4 peers as
  * IPv4-mapped addresses, which would have to be un-mapped before they could be
  * matched against a `udp.send` pattern -- a rebinding-shaped bug in the making
- * for no v0 benefit. Reversible: it is one option and a family field.
+ * for no benefit. `type: 'udp6'` is for a caller that judges IPv4 addresses
+ * itself and writes them inside a translator's prefix (a local node's socket
+ * on a network with only IPv6); no app's socket takes it.
  */
 export async function bindUdp (
   ranges: readonly PortRange[],
   signal: AbortSignal,
   scope: BindScope,
-  windowBytes: number = LIMITS.inboundDatagramWindowBytes
+  windowBytes: number = LIMITS.inboundDatagramWindowBytes,
+  type: 'udp4' | 'udp6' = 'udp4'
 ): Promise<BoundUdpSocket> {
   if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
   const total = countPorts(ranges)
   if (total === 0) throw fail('internal', 'no granted port ranges to bind within')
-  const bindAddress = bindAddressFor(scope)
+  const bindAddress = type === 'udp4' ? bindAddressFor(scope) : scope === 'local' ? '::1' : '::'
 
-  const socket = createSocket({ type: 'udp4' })
+  const socket = createSocket({ type })
   // Guarded via closeSocket, not a raw socket.close(): this callback runs
   // inside an AbortSignal listener, so a synchronous ERR_SOCKET_DGRAM_NOT_RUNNING
   // here (a redundant close racing the ones below) would be an uncaught
@@ -202,6 +206,7 @@ export async function bindUdp (
     throw fail('limit', 'no free port in the granted range', undefined, errnoCode(lastError))
   }
 
+  askReceiveBuffer(socket)
   const address = socket.address()
   const dropped = { count: 0 }
   const readable = readableOf(socket, dropped, windowBytes)

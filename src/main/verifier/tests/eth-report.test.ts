@@ -10,7 +10,8 @@ const NOW: EthNow = {
   checkpoint: { ok: true, checkpoint: { root: `0x${'1'.repeat(64)}`, timestamp: 0 }, source: 'fetched', ageSeconds: 7200 },
   fetchProblem: undefined,
   ownServers: { execution: false, consensus: false },
-  ipfsNode: { source: 'node', state: 'off' }
+  ipfsNode: { source: 'node', state: 'off' },
+  nodeDns: { ipfs: null, swarm: null }
 }
 const counts = (place: number, answered: number) => ({ role: 'execution' as const, place, answered, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 })
 

@@ -19,6 +19,7 @@ export interface EthNow {
   readonly checkpoint: CheckpointChoice
   readonly fetchProblem: FetchProblem | undefined
   readonly ownServers: { readonly execution: boolean, readonly consensus: boolean }
+  readonly nodeDns: EthNamesReading['nodeDns']
   /** The lead the checkpoint requests measured (`CheckpointRenewal.clockLeadMs`). */
   readonly checkpointLeadMs?: number | undefined
   readonly ipfsNode: EthNamesReading['ipfsNode']
@@ -99,6 +100,7 @@ export class EthReport {
       // With no synced or failed light client to say it, the checkpoint requests may have measured it.
       clockLeadMs: this.clockLeadMs ?? now.checkpointLeadMs,
       ownServers: now.ownServers,
+      nodeDns: now.nodeDns,
       servers: added(added(this.past, this.current), this.checkpoints.snapshot()),
       ipfsNode: now.ipfsNode,
       pageLoads: { opened: this.loads.opened, failedAtName: this.loads.name, failedAtContent: this.loads.content, last: this.lastFailedLoad }
