@@ -10,8 +10,7 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import type { Datagram } from '../../contracts/index.js'
 import type { SendOutcome } from '../broker-contracts.js'
 import { errnoOf } from '../errors.js'
-
-export const MAX_HOP_LIMIT = 255
+import { isDatagramTtl, MAX_HOP_LIMIT } from '../policy/datagram-ttl.js'
 
 /**
  * The limit the system gives a packet, which `setTTL` cannot ask to have back.
@@ -105,7 +104,7 @@ export function createHopLimitedSend (
 
   const limited = async (datagram: Datagram): Promise<SendOutcome> => {
     const { ttl } = datagram
-    if (ttl !== undefined && !(Number.isInteger(ttl) && ttl >= 1 && ttl <= MAX_HOP_LIMIT)) return { sent: false, code: 'invalid' }
+    if (ttl !== undefined && !isDatagramTtl(ttl)) return { sent: false, code: 'invalid' }
     if (ttl !== undefined && family === 'ipv6' && platform === 'win32') return { sent: false, code: 'invalid', platformCode: 'ENOTSUP' }
     if (closed) return CLOSED
     return await new Promise<SendOutcome>((settle) => {
