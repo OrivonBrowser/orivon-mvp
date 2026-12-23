@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import { TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { QuotedLeg } from '../../../payments/types.js'
+import { NOTHING_CARRIES_WORDS } from '../ask-payment.js'
 import { ownSendPayer } from '../../wallet/own-send-origin.js'
 import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import { NOW, ETH, USDC, asked, setup } from './ask-payment-rig.js'
@@ -41,6 +42,16 @@ describe('the payer of a send made in the wallet page', () => {
     made.opens[0]?.answer('confirm')
     await result
     expect(made.begun[0]?.payer.origin).not.toContain('#')
+  })
+})
+
+describe('a send made in the wallet page with nothing on that only transfers', () => {
+  it.each([['turned off or removed', []], ['only a swap is on', [{ ...direct, id: 'dex-a', mechanisms: ['swap' as const] }]]])('says that nothing can carry it, whatever the person holds (%s)', async (_case, facilitators) => {
+    const made = setup({ origin: OWN_SEND_ORIGIN, own: { rows: [], cautions: [], token: 'send-token' }, held, only: () => facilitators })
+    const { result } = await asked(made)
+    expect(made.bodyOf().notice).toBe(NOTHING_CARRIES_WORDS)
+    made.opens[0]?.answer('cancelled')
+    expect(await result).toEqual({ kind: 'closed' })
   })
 })
 
