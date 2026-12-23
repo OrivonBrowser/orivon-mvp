@@ -474,7 +474,7 @@ export const LIMITS = {
   concurrentFileHandles: 1024,
   sharedFileHandles: 4096,
   guaranteedFileHandles: 64,
-  maxFileTimeMs: 9_223_372_036_854,
+  maxFileTimeMs: 4_294_967_295_000,
   inFlightOperations: 256,
   readWindowBytes: 1024 * 1024,
   writeWindowBytes: 256 * 1024,
