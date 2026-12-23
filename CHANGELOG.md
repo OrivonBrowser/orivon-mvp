@@ -12,6 +12,8 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A checkpoint for `.eth` names is refused when a beacon server that was unreachable earlier answers again and contradicts the other two. On Windows, a profile file that stays unreadable no longer freezes the browser at every `.eth` page.
+- A Swarm website that has its own error page is recognised as a website again, and a `_redirects` rule that names a folder without an `index.html` shows the folder's list instead of a blank page.
 - A file of the profile left damaged by a power cut, or a full or read-only disk, no longer stops `.eth` pages from opening: the IPFS node's database is made again (or kept in memory), the Swarm node's keys are set aside, and the log says so. A profile nothing can be written in now says so instead of closing without a word.
 - A page that failed because the network changed or was not there (waking the computer, switching Wi-Fi, a VPN connecting) loads again by itself, as in Chrome, and its sheet says so. A sent form is never sent again.
 - Behind a proxy that asks for a username and password, `.eth`, IPFS and Swarm pages open: Orivon asks once, over the page that waits, and its light client, updates and nodes use the answer until it closes. A node cannot give a Windows sign-in (NTLM, Kerberos).
