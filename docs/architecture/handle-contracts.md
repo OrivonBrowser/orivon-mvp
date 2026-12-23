@@ -591,7 +591,7 @@ interface IdentityHandle extends Handle {
 ## BareWorker
 
 > **Provisional**, with the whole of `orivon.bare` (`capability-api.md` section `orivon.bare`): only the Node shim holds
-> one, and the handle goes away on the day the WebAssembly worker is the default. It is the one handle here that is an
+> one, and the handle goes away when no listed app needs a process. It is the one handle here that is an
 > operating-system process of the person's own computer, running outside every broker rule; the section Stopping below
 > is what keeps that process from outliving what authorised it.
 
