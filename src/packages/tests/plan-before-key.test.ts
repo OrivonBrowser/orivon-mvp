@@ -159,7 +159,13 @@ describe('a call the plan above was never able to say a word about, with paying 
 
   it('ends with `limit` when Claude Code never listed its models', async () => {
     await heldBack(await setup({ program: SIGNED_OUT }))
-    await heldBack(await setup({ program: { models: undefined } }))
+  })
+
+  it('ends with `limit` for an agent that names a model of a usable program that never listed its own, whose aliases are still offered', async () => {
+    const s = await setup({ program: { models: undefined } })
+    expect((await modelsOf(s.rigged, AGENT) as Array<{ id: string }>).map((each) => each.id)).toContain('sonnet')
+    expect((await respondOf(s.rigged, { model: OPUS }, AGENT)).error?.code).toBe('limit')
+    expect(s.billed()).toBe(0)
   })
 
   it('lets a connection that costs nothing answer, whatever was passed over', async () => {
