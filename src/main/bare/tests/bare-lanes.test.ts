@@ -66,7 +66,7 @@ afterEach(async () => {
 const context = (privateSession: boolean): SubsystemContext => ({
   app: { getPath: () => userData },
   privateSession,
-  routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false },
+  routes: { hub: { routeFor: () => undefined, onChange: () => () => undefined }, everywhere: () => false },
   integrations: { entries: () => READERS, revocationOf: () => undefined },
   integrationInstall: { packageNames: LISTED_NAMES },
   broker

@@ -53,6 +53,8 @@ page closing, the grant revoked, the key leaving the list, a route coming on, an
 event for an app whose route changes; a proxy the system turns on raises none, and the whole browser's tunnel raises none
 for a page on this computer. While any worker runs, the route is looked at again every `ROUTE_RECHECK_MS`; with none
 running there is no timer. A worker may therefore run for up to that long after a route came on.
+A tab that takes a website to a tunnel is an event too (`onTabRoutesMoved`), and the question asked is the origin's route
+(`routeFor`), which counts the tabs that show it.
 
 **The environment is `minimalEnvironment`.** Kept: `PATH`, the home folder and user name, `LANG`, `LANGUAGE`, every `LC_*`,
 `TZ` and the temporary folder; on Windows also `SystemRoot` and `windir` (the network libraries do not load without them),
