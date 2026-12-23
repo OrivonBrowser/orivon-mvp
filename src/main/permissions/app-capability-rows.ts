@@ -32,7 +32,8 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'clipboard.read': 'Read your clipboard',
   secrets: 'Encrypt its own data with a key your system keyring protects',
   'trust.score': 'See what your Web3 Score provider says about other sites',
-  'devices.hid': 'Use devices you approve'
+  'devices.hid': 'Use devices you approve',
+  resources: 'Use a lot of this computer'
 }
 
 function heldRow (grant: { readonly capability: CapabilityKind, readonly patterns: readonly string[] }, level: ScoreLevel | undefined): SiteCapabilityRow {

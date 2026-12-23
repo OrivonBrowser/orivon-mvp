@@ -24,6 +24,7 @@ import { patternSetFromCapabilities } from '../../broker/policy/manifest-pattern
 import { describeEmbedGrant } from './grant-prompt-embed.js'
 import { describeDevicesGrant } from './grant-prompt-devices.js'
 import { describeMediaGrant } from './grant-prompt-media.js'
+import { describeResourcesGrant } from './grant-prompt-resources.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import type { PatternSet } from '../../broker/policy/update.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
@@ -191,6 +192,8 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)
+    case 'resources':
+      return describeResourcesGrant(patterns)
     case 'media.camera':
     case 'media.microphone':
     case 'media.screen':

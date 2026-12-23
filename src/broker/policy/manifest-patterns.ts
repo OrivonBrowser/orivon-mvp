@@ -8,6 +8,7 @@
 import { LIMITS } from '../../contracts/index.js'
 import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapability, Pattern } from '../../contracts/index.js'
 import { hidFilterToPattern } from './hid-pattern.js'
+import { resourcesToPatterns } from './resource-pattern.js'
 import type { PatternSet } from './update.js'
 
 /**
@@ -71,6 +72,10 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   // ADR-0068: each hid filter is one canonical pattern string.
   const hid = capabilities.devices?.hid
   if (hid !== undefined) set['devices.hid'] = hid.map(hidFilterToPattern)
+
+  // Only the members above their safe value; a declaration at or below them asks for nothing.
+  const resources = resourcesToPatterns(capabilities.resources ?? {})
+  if (resources.length > 0) set.resources = resources
 
   // ADR-0019: web.contexts IS the pattern list for 'web.context' -- each
   // declared origin is compared exactly against a grant's own patterns

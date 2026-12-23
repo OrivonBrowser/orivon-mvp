@@ -42,6 +42,12 @@ export interface OrivonFs {
    * reason to widen this exception to any other `fs` method here.
    */
   readFileSync(path: string): Uint8Array
+  /**
+   * An app holds `LIMITS.undeclaredResources.openFiles` of these at once, or what its `resources` grant says
+   * (`manifest.js`'s `ResourcesCapability`). Past that it rejects 'limit'. Every open file is also one of the
+   * system's file descriptors in the browser, so all sites share what the system gives: once that is used up, a
+   * site already holding `LIMITS.guaranteedFileHandles` rejects 'limit' with `platformCode` 'EMFILE'.
+   */
   open(path: string, flags: string): Promise<FileHandle>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
   /**

@@ -191,7 +191,20 @@ export const LIMITS = {
    * finishes cannot hold a place (ADR-0120). PROVISIONAL: AI-chosen, awaiting
    * owner confirmation -- `docs/decisions/decision-log.md`.
    */
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+  /**
+   * What any site may use without declaring `capabilities.resources`
+   * (`manifest.js`'s `ResourcesCapability`): the files it holds open at once,
+   * and, for each WebAssembly program a page starts together with everything
+   * that program starts, the programs, threads and bytes of shared memory.
+   * PROVISIONAL values.
+   */
+  undeclaredResources: Object.freeze({
+    openFiles: 100_000,
+    programs: 64,
+    threads: 512,
+    sharedMemoryBytes: 256 * 1024 * 1024
+  } as const)
 } as const
 
 export type Limits = typeof LIMITS

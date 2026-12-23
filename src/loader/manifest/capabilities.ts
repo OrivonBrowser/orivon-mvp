@@ -21,6 +21,7 @@ import type {
   MediaCapability,
   NetCapability,
   Pattern,
+  ResourcesCapability,
   SecretsCapability,
   TrustCapability,
   TcpCapability,
@@ -34,6 +35,7 @@ import { webContextOriginRejection } from '../../broker/policy/web-context-origi
 import { readDevices } from './devices.js'
 import { readEmbed } from './embed.js'
 import { readMedia } from './media.js'
+import { readResources } from './resources.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isAny, isRecord, optionalStringArray, reject } from './manifest.js'
 
 // --- bounds ----------------------------------------------------------------
@@ -52,7 +54,7 @@ const MAX_CURVES = 8
 /** capability-api.md's open item A9, point 1: privileged ports denied outright, at every tier. */
 const MIN_UNPRIVILEGED_PORT = 1024
 
-const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'devices', 'protocols']
+const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'devices', 'resources', 'protocols']
 const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']
 const TCP_KEYS = ['connect', 'listen']
 const UDP_KEYS = ['bind', 'send']
@@ -478,11 +480,12 @@ export function readCapabilities (raw: unknown, path: string): Capabilities {
   const mediaRaw = ownProperty(raw, 'media', isAny)
   const trustRaw = ownProperty(raw, 'trust', isAny)
   const devicesRaw = ownProperty(raw, 'devices', isAny)
+  const resourcesRaw = ownProperty(raw, 'resources', isAny)
   const protocols = optionalStringArray(raw, path, 'protocols', MAX_PROTOCOLS, (scheme, i) => {
     validateSchemeName(scheme, `${path}.protocols[${i}]`)
   })
 
-  const result: { net?: NetCapability, fs?: FsCapability, id?: IdCapability, web?: WebCapability, secrets?: SecretsCapability, media?: MediaCapability, trust?: TrustCapability, devices?: DevicesCapability, protocols?: readonly string[] } = {}
+  const result: { net?: NetCapability, fs?: FsCapability, id?: IdCapability, web?: WebCapability, secrets?: SecretsCapability, media?: MediaCapability, trust?: TrustCapability, devices?: DevicesCapability, resources?: ResourcesCapability, protocols?: readonly string[] } = {}
   if (netRaw !== undefined) result.net = readNet(netRaw, `${path}.net`)
   if (fsRaw !== undefined) result.fs = readFs(fsRaw, `${path}.fs`)
   if (idRaw !== undefined) result.id = readIdCapability(idRaw, `${path}.id`)
@@ -491,6 +494,7 @@ export function readCapabilities (raw: unknown, path: string): Capabilities {
   if (mediaRaw !== undefined) result.media = readMedia(mediaRaw, `${path}.media`)
   if (trustRaw !== undefined) result.trust = readTrust(trustRaw, `${path}.trust`)
   if (devicesRaw !== undefined) result.devices = readDevices(devicesRaw, `${path}.devices`)
+  if (resourcesRaw !== undefined) result.resources = readResources(resourcesRaw, `${path}.resources`)
   if (protocols !== undefined) result.protocols = protocols
   return result
 }

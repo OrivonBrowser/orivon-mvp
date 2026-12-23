@@ -13,6 +13,7 @@ import type { ParsedPattern as ConnectPattern } from './connect-patterns.js'
 import { isLocalhostName } from './origin.js'
 import { isArray, ownProperty } from './own-property.js'
 import { isReservedPort, patternNamesPortExactly } from './reserved-ports.js'
+import { resourceCovers } from './resource-pattern.js'
 import { compareVersions } from './version-order.js'
 
 export { compareVersions } from './version-order.js'
@@ -258,8 +259,10 @@ export function widensAuthority (granted: PatternSet, requested: PatternSet): bo
     // correction recorded in capability-api.md A9 SS2.
     if (held === undefined) return true
 
+    // Chosen by kind, never by the string's shape: `threads:2000` is also a legal host and port.
+    const coversPattern = kind === 'resources' ? resourceCovers : covers
     for (const pattern of wanted) {
-      if (!held.some((grantedPattern) => covers(grantedPattern, pattern))) return true
+      if (!held.some((grantedPattern) => coversPattern(grantedPattern, pattern))) return true
     }
   }
 

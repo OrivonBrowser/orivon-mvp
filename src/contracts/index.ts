@@ -42,6 +42,7 @@ export type {
 export type {
   Manifest,
   Capabilities,
+  ResourcesCapability,
   NetCapability,
   TcpCapability,
   UdpCapability,

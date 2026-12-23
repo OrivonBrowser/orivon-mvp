@@ -1,6 +1,7 @@
 == app.ts
-import type { Grant, Manifest, Pattern } from './manifest.js'
+import type { Grant, Manifest, Pattern, ResourcesCapability } from './manifest.js'
 export interface OrivonApp {
+  readonly undeclaredResources?: Readonly<Required<ResourcesCapability>>
   manifest(): Promise<Manifest>
   grants(): Promise<readonly Grant[]>
   requestGrant(capability: CapabilityRequest): Promise<boolean>
@@ -271,6 +272,7 @@ export type {
 export type {
   Manifest,
   Capabilities,
+  ResourcesCapability,
   NetCapability,
   TcpCapability,
   UdpCapability,
@@ -492,7 +494,13 @@ export const LIMITS = {
   embedEventUrlBytes: 2 * 1024 * 1024,
   secretBytes: 64 * 1024,
   hidFilters: 16,
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+  undeclaredResources: Object.freeze({
+    openFiles: 100_000,
+    programs: 64,
+    threads: 512,
+    sharedMemoryBytes: 256 * 1024 * 1024
+  } as const)
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts
@@ -526,7 +534,14 @@ export interface Capabilities {
   readonly secrets?: SecretsCapability
   readonly trust?: TrustCapability
   readonly devices?: DevicesCapability
+  readonly resources?: ResourcesCapability
   readonly protocols?: readonly string[]
+}
+export interface ResourcesCapability {
+  readonly openFiles?: number
+  readonly programs?: number
+  readonly threads?: number
+  readonly sharedMemoryBytes?: number
 }
 export interface NetCapability {
   readonly tcp?: TcpCapability
@@ -598,6 +613,7 @@ export type CapabilityKind =
   | 'secrets'
   | 'trust.score'
   | 'devices.hid'
+  | 'resources'
 == net-options.ts
 import type { BindScope } from './capability-api.js'
 export type IpFamily = 'ipv4' | 'ipv6' | 'both'

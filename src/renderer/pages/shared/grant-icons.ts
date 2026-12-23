@@ -30,6 +30,12 @@ function monitorIcon (): SVGSVGElement {
   return el
 }
 
+function gaugeIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(path('m12 14 4-4', '2'), path('M3.34 19a10 10 0 1 1 17.32 0', '2'))
+  return el
+}
+
 function radioTowerIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.append(
@@ -159,6 +165,7 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   secrets: lockKeyholeIcon,
   'trust.score': globeIcon,
   'devices.hid': usbIcon,
+  resources: gaugeIcon,
   'media.camera': cameraIcon,
   'media.microphone': micIcon,
   'media.screen': screenShareIcon,
