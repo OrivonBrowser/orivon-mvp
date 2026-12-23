@@ -33,13 +33,22 @@ export type FromTunnel =
   /** `code` as a tunnel opener rejects (`notFound`, `reset`): the far end, not the tunnel. Left out, the tunnel carried nothing. */
   | { readonly type: 'refused', readonly id: number, readonly message: string, readonly code?: 'notFound' | 'reset' }
 
-const scope = self as unknown as { onmessage: ((event: MessageEvent) => void) | null, postMessage: (message: FromTunnel, transfer?: Transferable[]) => void }
+const scope = self as unknown as { onmessage: ((event: MessageEvent) => void) | null, postMessage: (message: FromTunnel, transfer?: Transferable[]) => void, addEventListener: (type: 'error' | 'unhandledrejection', listener: (event: Event) => void) => void }
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 let running: { readonly client: MixnetClient, readonly resolver: Resolver } | undefined
 
+/**
+ * Keeps what the client says of itself in this Worker, at every level: its warnings and errors name the gateways it tries, by address and by key, and a line of a Worker is a line of its page, which the browser's log
+ * and a report hold. An error nobody caught is written by the browser itself, so it is kept here too, and said as a start that failed, in words of this file's own.
+ */
+function keepQuiet (): void {
+  for (const method of ['log', 'info', 'debug', 'warn', 'error', 'trace', 'dir', 'table'] as const) console[method] = () => {}
+  scope.addEventListener('error', (event) => { event.preventDefault(); scope.postMessage({ type: 'failed', message: 'the mixnet client stopped on an error of its own' }) })
+  scope.addEventListener('unhandledrejection', (event) => { event.preventDefault() })
+}
+
 async function start (message: Extract<ToTunnel, { type: 'start' }>): Promise<void> {
-  // The client prints its progress, the gateway it registers with included.
-  if (!message.log) console.log = console.info = console.debug = () => {}
+  if (!message.log) keepQuiet()
   Object.assign(globalThis, relayedNetwork(message.relay as RelayPort))
   const client = await import(message.glue) as MixnetClient
   client.initSync({ module: message.module })
