@@ -8,6 +8,7 @@ import { isPinnedContract } from '../../../../wallet/eth/tokens.js'
 import type { PlainValue } from '../../../../wallet/crypto.js'
 import { encodePlain } from '../../../../wallet/plain-wire.js'
 import { parseAddress } from '../../../../wallet/sign-payloads/eth-address.js'
+import type { ChainNodes } from '../chains.js'
 import { chainOf, Refusal } from '../crypto.js'
 import { moveOf } from './moves.js'
 import type { EthMove } from './moves.js'
@@ -52,13 +53,14 @@ async function tokenBalance (net: EthNetCall, token: string, owner: string): Pro
   return data.reduce((sum, byte) => sum * 256n + BigInt(byte), 0n)
 }
 
-export async function buildMove (net: EthNetCall, moveValue: unknown, from: unknown, place: unknown): Promise<BuildAnswer> {
+export async function buildMove (nodes: (chainId?: number) => Promise<ChainNodes>, moveValue: unknown, from: unknown, place: unknown): Promise<BuildAnswer> {
   try {
     const move = moveOf(moveValue)
     const sender = record(from)?.['address']
     if (typeof sender !== 'string' || parseAddress(sender) === null) return { ok: false, words: 'the paying address cannot be read' }
     if (typeof place !== 'number' || !Number.isSafeInteger(place) || place < 0) return { ok: false, words: 'the payment has no place in line' }
     const made = transactionOf(move)
+    const { net } = await nodes(move.kind === 'transfer' ? move.asset.chainId : undefined)
     const chainId = Number(await chainOf(net))
     if (move.kind === 'transfer' && move.asset.chainId !== chainId) return { ok: false, words: WORDS.network }
     const fees = await paymentFees(net)

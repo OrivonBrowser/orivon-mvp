@@ -1,7 +1,7 @@
 // The numbered place of a transaction in the line of its address: the nonce. The key is the chain's, the next free place the node's count at the latest block, and
 // `given` the nonce the caller named. A call that signs no transaction has no place. A node that cannot be read is an error, never "no place".
-import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
 import { decodePlain } from '../../../../wallet/plain-wire.js'
+import type { ChainNodes } from '../chains.js'
 import { chainOf, Refusal } from '../crypto.js'
 import { count, record } from './reads.js'
 
@@ -17,13 +17,14 @@ export interface Place {
 const bad = (words?: string): never => { throw new Refusal('bad-arguments', words) }
 const placeOf = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= MAX_PLACE ? value : bad()
 
-export async function placeOfOperation (net: EthNetCall, operation: unknown, from: unknown): Promise<Place | null> {
+export async function placeOfOperation (nodes: (chainId?: number) => Promise<ChainNodes>, operation: unknown, from: unknown): Promise<Place | null> {
   const call = record(typeof operation === 'string' ? decodePlain(operation, MAX_TEXT) : undefined)
   if (call === undefined) return bad()
   if (call['name'] !== 'signTransaction') return null
   const transaction = record(Array.isArray(call['args']) ? call['args'][0] : undefined) ?? bad()
   const address = record(from)?.['address']
   if (typeof address !== 'string') return bad()
+  const { net } = await nodes(typeof transaction['chainId'] === 'number' ? transaction['chainId'] : undefined)
   const chainId = Number(await chainOf(net))
   if (transaction['chainId'] !== undefined && transaction['chainId'] !== chainId) return bad('the transaction is for another network than the browser uses')
   const given = transaction['nonce'] === undefined ? undefined : placeOf(transaction['nonce'])

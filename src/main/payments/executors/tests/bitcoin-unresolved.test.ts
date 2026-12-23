@@ -4,7 +4,9 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
-import { advanceBitcoin, MEMPOOL_GIVE_UP_MS, startBitcoin } from '../coins-transfer.js'
+import { advanceTransfer, MEMPOOL_GIVE_UP_MS } from '../chain-transfer.js'
+import { createCoinsPort, startBitcoin } from '../coins-transfer.js'
+import { createPlaceLedger } from '../place-ledger.js'
 import { createGraces, isUnresolvedSend, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { PortError } from '../ports.js'
@@ -148,15 +150,16 @@ describe('a Bitcoin send that was tried, when a block holds another transaction 
     const r = rig()
     const graces = createGraces(() => r.clock.now, () => r.clock.now)
     const deps = { now: () => r.clock.now, graces, btc: r.btc.port, sign: { ...r.eth.sign, ...r.btc.sign } }
+    const sender = { now: deps.now, graces, places: createPlaceLedger(deps.now), port: createCoinsPort(deps) }
     const signed = await startBitcoin(deps, await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     r.btc.world.sendError = new PortError('unknown')
-    const tried = await advanceBitcoin(deps, signed, r.signal)
+    const tried = await advanceTransfer(sender, signed, r.signal)
     r.btc.world.sendError = new PortError('rejected')
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
-    expect((await advanceBitcoin(deps, tried, r.signal)).phase).toBe('signed')
+    expect((await advanceTransfer(sender, tried, r.signal)).phase).toBe('signed')
     expect(graces.spendReads.has(tried.txid)).toBe(true)
     r.btc.world.confirmations.set(tried.txid, 0)
-    expect((await advanceBitcoin(deps, tried, r.signal)).phase).toBe('confirming')
+    expect((await advanceTransfer(sender, tried, r.signal)).phase).toBe('confirming')
     expect(graces.spendReads.has(tried.txid)).toBe(false)
   })
 })

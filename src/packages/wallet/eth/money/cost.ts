@@ -3,6 +3,7 @@
 // a transfer, since a contract can need more gas than an account.
 import { ETHER_TRANSFER_GAS, gasLimitOf, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from '../../../../payments/fees.js'
 import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
+import type { ChainNodes } from '../chains.js'
 import { chainOf } from '../crypto.js'
 import { moveOf } from './moves.js'
 import { paymentFees, WORDS, wordsOf } from './reads.js'
@@ -18,10 +19,12 @@ async function etherReserve (net: EthNetCall, to: string | undefined): Promise<b
   return code instanceof Uint8Array && code.length === 0 ? plain : TOKEN_TRANSFER_GAS_LIMIT
 }
 
-export async function costOf (net: EthNetCall, moves: unknown): Promise<CostAnswer> {
+export async function costOf (nodes: (chainId?: number) => Promise<ChainNodes>, moves: unknown): Promise<CostAnswer> {
   try {
     const list = Array.isArray(moves) && moves.length > 0 && moves.length <= MAX_MOVES ? (moves as unknown[]).map(moveOf) : undefined
     if (list === undefined) return { ok: false, words: 'there is no payment to price' }
+    const paid = list.find((move) => move.kind === 'transfer')
+    const { net } = await nodes(paid?.kind === 'transfer' ? paid.asset.chainId : undefined)
     const chainId = Number(await chainOf(net))
     if (list.some((move) => move.kind === 'transfer' && move.asset.chainId !== chainId)) return { ok: false, words: WORDS.network }
     const { maxFeePerGas } = await paymentFees(net)

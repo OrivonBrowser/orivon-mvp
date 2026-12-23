@@ -146,6 +146,18 @@ describe('a copy an earlier build added', () => {
     expect(noted.map((problem) => problem.detail)).toEqual([])
     expect(made.integrations.entries().find((entry) => !entry.builtIn)?.declaration).toMatchObject({ url: 'https://other.example/?q=%s' })
   })
+
+  it('gives a Crypto that only read a chain the broadcast its newer version may do without, and nothing else', async () => {
+    const coin = (...more: string[]): Integration => ({ type: 'crypto', id: 'coin', name: 'Coin', hosting: 'worker', codes: ['BTC_0_1'], entry: 'coin.js', uses: [{ code: 'BTC_NET_0_1_READONLY', optional: true, why: 'Reads.' }, ...more.map((code) => ({ code, optional: true, why: 'Sends.' }))] }) as unknown as Integration
+    const files = { 'coin.js': 'export {}' }
+    const made = rig()
+    await firstStart(made, await build(['coin'], { integrations: [coin()], files }))
+    const usesOf = (): readonly unknown[] => made.integrations.grants.list().find((grant) => grant.principal === integrationPrincipal(ORIGIN, 'coin'))?.uses ?? []
+    expect(usesOf()).toEqual([{ code: 'BTC_NET_0_1_READONLY', groups: ['read'] }])
+    await laterStart(made, await build(['coin'], { integrations: [coin('BTC_NET_0_1')], files, version: '1.1.0' }))
+    expect(noted.map((problem) => problem.detail)).toEqual([])
+    expect(usesOf()).toEqual([{ code: 'BTC_NET_0_1_READONLY', groups: ['read'] }, { code: 'BTC_NET_0_1', groups: ['read', 'broadcast'] }])
+  })
 })
 
 describe('a copy whose newer version runs a program on this computer', () => {

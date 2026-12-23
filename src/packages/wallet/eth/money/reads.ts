@@ -6,8 +6,6 @@ import { ethFeesInBounds, MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.
 import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
 import { Refusal } from '../crypto.js'
 
-/** The code a transaction the person signed is sent through: the one function the read code lacks. */
-export const ETH_SEND_CODE = 'ETH_NET_0_1'
 export const ETH_PRICE_CODE = 'ETH_PRICE_0_1'
 
 /** Reads in flight at once: the browser lets 16 calls of a code run, and the rest would be refused. */

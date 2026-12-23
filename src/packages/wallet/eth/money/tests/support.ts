@@ -22,6 +22,8 @@ export interface Chain {
   proves: boolean
   /** Codes `use` answers null for. */
   readonly missing: Set<string>
+  /** What a code answers in place of `answers`: the nodes of another network. */
+  readonly of: Record<string, Record<string, Answer>>
   readonly calls: Array<{ readonly code: string, readonly fn: string, readonly args: readonly unknown[] }>
 }
 
@@ -30,6 +32,7 @@ export function chain (answers: Record<string, Answer> = {}): Chain {
   return {
     proves: true,
     missing: new Set(),
+    of: {},
     calls: [],
     answers: {
       chainId: () => 1,
@@ -47,13 +50,13 @@ export function chain (answers: Record<string, Answer> = {}): Chain {
 export const CAP = 58n * GWEI
 
 export function moneyOver (world: Chain): (fn: string, ...args: unknown[]) => Promise<unknown> {
-  const rules = createEthRules({ reader: createChainReader(() => 0) })
+  const rules = createEthRules({ reader: createChainReader(() => 0), sepolia: createChainReader(() => 0, 'SEPOLIA_NET_0_1') })
   const use = (async (code: string, options?: UseOptions) => {
     if (world.missing.has(code)) return null
     return new Proxy({}, {
       get: (_target, name) => name === 'then' ? undefined : async (...args: unknown[]) => {
         world.calls.push({ code, fn: String(name), args })
-        const answer = world.answers[String(name)]
+        const answer = (world.of[code] ?? world.answers)[String(name)]
         if (answer === undefined) throw new Error(`no answer for ${String(name)}`)
         const value = await answer(args)
         if (options?.proof === undefined) return value

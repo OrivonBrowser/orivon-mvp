@@ -14,6 +14,7 @@ import { chainOf, createEthCrypto, limited, Refusal } from './crypto.js'
 import type { EthFinished } from './crypto.js'
 import { ethFacts, withDangers } from './facts.js'
 import { preparePlan, prepareSeries } from './many.js'
+import { createChainPicker } from './chains.js'
 import { createChainReader } from './net.js'
 import { createEthMoney } from './money/index.js'
 import { createEthPage } from './page/ethereum.js'
@@ -87,13 +88,21 @@ export interface ToldJob {
 export interface EthRulesDeps {
   /** The reads of the chain, as `createChainReader` makes them; a test hands its own. */
   readonly reader?: ReturnType<typeof createChainReader>
+  readonly sepolia?: ReturnType<typeof createChainReader>
   /** Reads a request again with what score providers and name systems say of it; left out, the reading of the bytes stands. */
   readonly told?: (job: ToldJob) => Promise<Record<string, unknown>> | Record<string, unknown>
+}
+
+/** The chain a transaction of the browser's own names, which its nodes are picked by. */
+function chainNamedBy ({ name, args }: CryptoOperation): number | undefined {
+  const chainId = name === 'signTransaction' ? record(args[0])?.['chainId'] : undefined
+  return typeof chainId === 'number' ? chainId : undefined
 }
 
 /** The functions of `CRYPTO_RULES_0_2` for ETH_0_1, as `OrivonIntegrationHost.provide` takes them. */
 export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementation {
   const reader = deps.reader ?? createChainReader()
+  const nodes = createChainPicker(reader, deps.sepolia)
 
   /** The call as something other than a signature: an address, the chain, a batch or a record. Undefined for a call that signs, or one this code has not. */
   async function prepareOther (operation: CryptoOperation, source: SigningSource, internal: boolean, net: () => EthNetCall): Promise<Record<string, unknown> | undefined> {
@@ -116,7 +125,7 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
 
   return {
     page: createEthPage(),
-    ...createEthMoney(reader),
+    ...createEthMoney(nodes),
 
     addressFromKey: (_context: IntegrationCallContext, coin: unknown, publicKey: unknown) => coin === ETH_CODE && publicKey instanceof Uint8Array ? ethAddressFromKey(publicKey) : null,
 
@@ -131,7 +140,7 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
           const other = await prepareOther(operation, source, asking['internal'] === true, () => reader(context.use))
           if (other !== undefined) return other
         }
-        const prepared = await createEthCrypto({ net: reader(context.use) }).prepare(operation, source)
+        const prepared = await createEthCrypto({ net: asking?.['internal'] === true ? (await nodes(context.use, chainNamedBy(operation))).net : reader(context.use) }).prepare(operation, source)
         if (!prepared.ok) return refused(prepared.reason)
         const carry = prepared.carry === undefined ? undefined : encodePlain(prepared.carry, MAX_TEXT)
         if (carry === null) return refused('failed')
