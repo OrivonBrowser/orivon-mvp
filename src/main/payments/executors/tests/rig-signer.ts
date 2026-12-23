@@ -7,7 +7,8 @@ import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { LegError } from '../executor.js'
 import type { SignOperation, SourceFor } from '../move-signer.js'
-import type { EthTransaction, PaymentPorts, SignPort } from '../ports.js'
+import type { EthTransaction } from '../ports.js'
+import type { RigPorts as PaymentPorts, SignNode as SignPort } from './rig-nodes.js'
 import { signedInputs } from '../unresolved-sends.js'
 import { BTC_KEY } from './rig-keys.js'
 

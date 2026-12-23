@@ -11,7 +11,7 @@ import { rigSign, rigSource } from '../../src/main/payments/executors/tests/rig-
 import { sendOver } from '../../src/main/payments/executors/tests/send-over.js'
 import type { LegExecutor, LegState } from '../../src/main/payments/executors/executor.js'
 import type { PlaceLedger } from '../../src/main/payments/executors/place-ledger.js'
-import type { PaymentPorts } from '../../src/main/payments/executors/ports.js'
+import type { RigPorts as PaymentPorts } from '../../src/main/payments/executors/tests/rig-nodes.js'
 import { createTakeLegKey } from '../../src/main/payments/leg-key.js'
 import type { Facilitator } from '../../src/payments/facilitator.js'
 

@@ -7,6 +7,7 @@ import type { ChannelFacilitatorsDeps } from '../../../../main/payments/channel-
 import { createChannelExecutor } from '../../../../main/payments/executors/facilitator-channel.js'
 import type { ChannelExecutorDeps } from '../../../../main/payments/executors/facilitator-channel.js'
 import type { LegExecutor } from '../../../../main/payments/executors/executor.js'
+import type { RigPorts } from '../../../../main/payments/executors/tests/rig-nodes.js'
 import { rigMoney } from '../../../../main/payments/executors/tests/rig-money.js'
 import { rigSign, rigSource } from '../../../../main/payments/executors/tests/rig-signer.js'
 import { sendOver } from '../../../../main/payments/executors/tests/send-over.js'
@@ -49,6 +50,6 @@ export function transferFacilitator (reads: TransferReads, origin = 'https://sho
 }
 
 /** The executor that runs this integration's legs, the one a plain transfer goes through. A transfer is followed on the chain alone: the integration is asked nothing. */
-export function directExecutor (deps: Omit<ChannelExecutorDeps, 'stepsOf' | 'statusOf' | 'send' | 'money' | 'source' | 'sign'> & Partial<Pick<ChannelExecutorDeps, 'send' | 'money' | 'source' | 'sign'>>): LegExecutor {
+export function directExecutor (deps: Omit<ChannelExecutorDeps, 'portsFor' | 'stepsOf' | 'statusOf' | 'send' | 'money' | 'source' | 'sign'> & { readonly portsFor: (origin: string) => RigPorts } & Partial<Pick<ChannelExecutorDeps, 'send' | 'money' | 'source' | 'sign'>>): LegExecutor {
   return createChannelExecutor({ send: sendOver(deps.portsFor), money: rigMoney(deps.portsFor), source: rigSource(deps.portsFor), sign: rigSign((origin) => deps.portsFor(origin).sign), ...deps, stepsOf: () => undefined, statusOf: async () => { throw new Error('a transfer asks its integration nothing') } }, TRANSFER_ID)
 }

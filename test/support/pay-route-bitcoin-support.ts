@@ -7,7 +7,7 @@ import { p2wpkh, Transaction } from '@scure/btc-signer'
 import { createEsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import type { EsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import { PortError } from '../../src/main/payments/executors/ports.js'
-import type { BtcOutput, BtcPort, Coin, SignPort } from '../../src/main/payments/executors/ports.js'
+import type { BtcNode as BtcPort, Coin, SignNode as SignPort } from '../../src/main/payments/executors/tests/rig-nodes.js'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../src/wallet/btc/btc-build.js'
 
@@ -54,32 +54,10 @@ export function regtestWallet (api: string, first = 7): RegtestWallet {
     return status.confirmed && status.height !== null ? (await esplora.tip()) - status.height + 1 : 0
   }
 
-  /** A transaction spending every coin given into `outputs`, with the change back to the wallet. */
-  async function psbtFor (outputs: readonly BtcOutput[], coins: readonly Coin[]): Promise<{ psbt: Uint8Array, changeAddress: string }> {
-    const tx = new Transaction({ allowUnknownOutputs: true })
-    let held = 0n
-    for (const coin of coins) {
-      tx.addInput({ txid: coin.txid, index: coin.index, nonWitnessUtxo: (await esplora.txHex(coin.txid)) as Uint8Array, witnessUtxo: { script, amount: BigInt(coin.sats) } })
-      held += BigInt(coin.sats)
-    }
-    let paid = 0n
-    for (const output of outputs) {
-      if ('data' in output) {
-        tx.addOutput({ script: dataScriptOf(hexToBytes(output.data)), amount: 0n })
-      } else {
-        tx.addOutputAddress(output.address, BigInt(output.amountSats), REGTEST)
-        paid += BigInt(output.amountSats)
-      }
-    }
-    tx.addOutput({ script, amount: held - paid - FEE_SATS })
-    return { psbt: tx.toPSBT(0), changeAddress: address }
-  }
-
   const btc: BtcPort = {
     address: async () => address,
     coins: async (owner) => (await esplora.utxos(owner)).map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: owner })),
     feeRate: async () => 2,
-    build: async (outputs, _rate, coins) => await psbtFor(outputs, coins),
     send: async (raw) => await esplora.broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
     confirmations: async (txid) => await confirmations(txid),
     raw: async (txid) => await esplora.txHex(txid),
