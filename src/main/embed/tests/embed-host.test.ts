@@ -238,7 +238,7 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
   function attachAndGetSession (appOrigin: string, routed = false, patterns: readonly string[] = ['*'], foundNameFence?: FoundNameFence): FakeSession {
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
     const broker = fakeBroker(new Set([appOrigin]), attach, patterns)
-    installEmbedHost(broker, '/preload/embed.js', () => routed, foundNameFence)
+    installEmbedHost(broker, '/preload/embed.js', { isRouted: () => routed, follow: async () => {}, askRouteOf: () => routed ? undefined : { route: undefined } }, foundNameFence)
     const embedder = fakeEmbedder(`${appOrigin}/tab`)
     fakeApp.emit('web-contents-created', {}, embedder)
     embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})

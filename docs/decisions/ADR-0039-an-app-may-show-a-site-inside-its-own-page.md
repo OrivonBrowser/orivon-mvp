@@ -44,6 +44,8 @@ The consent prompt carries a warning and says what the grant gives: *"Show any w
 itself, and read and change what those pages show"*, or the origins named. It is one grant,
 separately revocable, and an app declaring `per-capability` consent keeps working without it.
 
+**The shown page takes the embedder's way out.** An installed app's embed session is pointed with its other sessions. A website's is pointed at whatever the website's traffic takes at that moment, its own tunnel entry or a tab's choice (ADR-0101), and moved when that changes: a page shown inside a tunnelled website never leaves directly.
+
 ## Context
 
 Electron desktop apps commonly show other sites inside their own window: a feed reader's

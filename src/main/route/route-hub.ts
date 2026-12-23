@@ -134,6 +134,8 @@ export interface RouteHub {
   kindOf: (origin: string) => TunnelKind | undefined
   /** The tunnel what the script of a page at `origin` opens (`orivon.net`) goes through now: the one the tabs that show it ask for (`tunnelAcrossTabs`), else `kindOf`. Undefined when it goes through none or is refused. */
   socketKindOf: (origin: string) => TunnelKind | undefined
+  /** The identity whose front carries a page the website at `origin` shows inside its own (`guest-routes.ts`): the profile of the tunnel its sockets take, its entry's profile, or the shared one; undefined where they are refused. */
+  guestIdentityOf: (origin: string) => string | undefined
   /**
    * The tunnel the requests of the host of the integration `principal` leave by now, or undefined when they leave directly. A network node's follow the person's
    * setting for nodes, or a proxy of the system's own that applies (the default tunnel while the whole browser is on it and the nodes follow it or a proxy applies, else
@@ -371,6 +373,11 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     socketKindOf: (origin) => {
       const asked = tabTunnelOf(origin)
       return asked === undefined ? kindOf(origin) : asked === 'refused' ? undefined : asked
+    },
+    guestIdentityOf: (origin) => {
+      const asked = tabTunnelOf(origin)
+      const profile = asked ?? profileFor(origin)
+      return asked === 'refused' ? undefined : profile === undefined ? SHARED_ORIGIN : profileOrigin(profile)
     },
     hostKindOf,
     hostKindBySetting,

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { RouteTarget } from '../../../broker/route/table.js'
-import { createRouteHub, PROXY_PROFILE_ORIGIN, profileOrigin, THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
+import { createRouteHub, DIRECT_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, profileOrigin, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
 import type { RouteHub, RouteHubOptions } from '../route-hub.js'
 import type { TunnelKind } from '../route-state.js'
 import { RouteStore } from '../route-store.js'
@@ -99,6 +99,21 @@ describe('what a website\'s script opens while a tab with a tunnel shows it', ()
     showing('direct')
     expect(hub.routeFor(APP)).toBe(hub.routeFor(profileOrigin(INSTALLED)))
     expect(hub.socketKindOf(APP)).toBe(INSTALLED)
+  })
+
+  it('is where a page the website shows inside its own leaves too: the profile of the tunnel, of the website\'s own entry, or the browser\'s own identity', () => {
+    const { hub, store } = website(all)
+    expect(hub.guestIdentityOf(APP)).toBe(SHARED_ORIGIN)
+    store.setEntry(APP, SECOND)
+    expect(hub.guestIdentityOf(APP)).toBe(profileOrigin(SECOND))
+    showing(INSTALLED)
+    expect(hub.guestIdentityOf(APP)).toBe(profileOrigin(INSTALLED))
+    showing(INSTALLED, undefined)
+    expect(hub.guestIdentityOf(APP)).toBeUndefined()
+    showing('direct')
+    expect(hub.guestIdentityOf(APP)).toBe(profileOrigin(SECOND))
+    store.setEntry(APP, 'off')
+    expect(hub.guestIdentityOf(APP)).toBe(DIRECT_PROFILE_ORIGIN)
   })
 
   it('says nothing of the host of an integration the website offers, which is no page', () => {
