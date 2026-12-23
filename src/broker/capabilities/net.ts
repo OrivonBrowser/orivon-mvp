@@ -19,6 +19,8 @@ import { checkLookup } from '../policy/lookup.js'
 import { createConnectSecure } from './net-connect-secure.js'
 import { createLocalAddresses } from './net-local-addresses.js'
 import { createListen } from './net-listen.js'
+import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
+import { createListenerRegistry } from './listener-registry.js'
 import { createUdpBind } from './net-udp.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import { assertSocketRoom } from './socket-room.js'
@@ -90,8 +92,12 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     }
   }
 
+  // Which TCP ports each origin holds, listeners and chosen outgoing ports alike (./chosen-endpoint.ts).
+  const tcpPorts = createListenerRegistry()
+
   async function connect (origin: string, opts: ConnectOptions): Promise<FailableTcpSocket> {
     const key = canonical(origin)
+    const localPort = requestedLocalPort(opts.localPort, 'net.connect')
 
     // THE NARROWING. `current.patterns` is what the user granted; nothing
     // below ever reads `manifest.capabilities.net.tcp.connect`, which is what
@@ -123,6 +129,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // name goes to the route unresolved (policy/connect-routed.ts).
           const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port)
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
+          if (localPort !== undefined) throw fail('denied', 'a connection through a proxy or tunnel has no port of the app\'s choosing')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialThroughRoute(route, decision.host, opts.port, signal)
@@ -148,7 +155,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await deps.dial(decision.addresses, opts.port, signal)
+          dialed = await dialFromPort(tcpPorts, key, localPort, deps, async () => await deps.dial(decision.addresses, opts.port, signal, ...(localPort === undefined ? [] as const : [localPort] as const)))
           stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, dialed.remoteAddress, opts.port)
         }
       } catch (error) {
@@ -184,13 +191,13 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.connectSecure` (ADR-0017) -- ./net-connect-secure.ts, sharing this file's state and `toFailableSocket`. */
-  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket })
+  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, tcpPorts })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
   const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance })
 
   /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
-  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket })
+  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, tcpPorts, toFailableSocket })
 
   /**
    * `orivon.net.lookup` (d-0030, narrowed by d-0031). Reads across

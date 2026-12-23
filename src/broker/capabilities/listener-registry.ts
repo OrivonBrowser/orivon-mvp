@@ -22,6 +22,8 @@ export interface ListenerRegistry {
   /** Records `origin` (already canonical) as holding `port`; the returned function forgets it, and is safe to call twice. */
   readonly add: (origin: string, port: number) => () => void
   readonly holds: (origin: string, port: number) => boolean
+  /** Whether an origin other than `origin` holds `port`. */
+  readonly heldByOther: (origin: string, port: number) => boolean
   /**
    * Calls `listener(origin, port)` each time the count for a port reaches
    * zero, so a page shown from a listener that is gone can be closed
@@ -91,6 +93,7 @@ export function createListenerRegistry (): ListenerRegistry {
     addSecure,
     secureOf,
     holds: (origin, port) => ports.get(origin)?.has(port) === true,
+    heldByOther: (origin, port) => [...ports].some(([holder, held]) => holder !== origin && held.has(port)),
     onLastForgotten: (listener) => {
       subscribers.add(listener)
       return () => { subscribers.delete(listener) }

@@ -122,8 +122,8 @@ async function refuseIfAbandoned (socket: FailableTcpSocket, dialAbandoned: Abor
 }
 
 /** A validated bind payload as the broker takes it: what the app omitted is left out, not set to undefined. */
-function bindOptions ({ port, scope, family }: NetUdpBindParams): { port: number, scope?: BindScope, family?: IpFamily } {
-  return { port, ...(scope === undefined ? {} : { scope }), ...(family === undefined ? {} : { family }) }
+function bindOptions ({ port, scope, family, address }: NetUdpBindParams): { port: number, scope?: BindScope, family?: IpFamily, address?: string } {
+  return { port, ...(scope === undefined ? {} : { scope }), ...(family === undefined ? {} : { family }), ...(address === undefined ? {} : { address }) }
 }
 
 /** `net.*`'s dispatch cases, unchanged from ../ipc.ts's own switch. */
@@ -141,7 +141,7 @@ export async function dispatchNet (
     case 'net.connect': {
       if (!isNetConnectParams(payload)) throw fail('invalid', 'net.connect requires { host: string, port: number }')
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const socket = await broker.net.connect(origin, withSignal({ host: payload.host, port: payload.port }, dialAbandoned))
+      const socket = await broker.net.connect(origin, withSignal({ host: payload.host, port: payload.port, ...(payload.localPort === undefined ? {} : { localPort: payload.localPort }) }, dialAbandoned))
       await refuseIfAbandoned(socket, dialAbandoned)
       return await deliverTcpSocket(origin, socket, event, transport)
     }

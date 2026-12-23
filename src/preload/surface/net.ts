@@ -134,14 +134,14 @@ function buildBridgeResult (descriptor: SocketDescriptor, port: PortLike): MainW
 
 /**
  * What `net.udpBind` and `net.listen` send: the app's argument, without a
- * `scope` or `family` key it left undefined, so the broker's own default applies to an
+ * `scope`, `family` or `address` key it left undefined, so the broker's own default applies to an
  * omitted one. Whatever else the app passed, including something that is not
  * an object at all, is forwarded as it is: the broker refuses a bad argument
  * or a scope that is neither 'local' nor 'network' as 'invalid'.
  */
 function bindPayload (opts: unknown): unknown {
   if (typeof opts !== 'object' || opts === null) return opts
-  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family') || value !== undefined))
+  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family' && key !== 'address') || value !== undefined))
 }
 
 /**
@@ -149,7 +149,7 @@ function bindPayload (opts: unknown): unknown {
  * two channels the same way -- ../ports/socket-bridge.ts is kind-agnostic, so the
  * caller is what knows which kind of port it asked for.
  */
-export async function netUdpBindBridge (opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<MainWorldUdpBridge> {
+export async function netUdpBindBridge (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }): Promise<MainWorldUdpBridge> {
   const descriptor = await call<UdpSocketDescriptor>('net.udpBind', bindPayload(opts), TIMEOUT_MS.net)
   try {
     return buildUdpBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
@@ -190,7 +190,7 @@ function buildUdpBridgeResult (descriptor: UdpSocketDescriptor, port: PortLike):
  * that one, the "port" it correlates is not the socket's own bytes but the
  * SERVER's own accept-demand/AcceptedMessage channel (../ports/server.ts).
  */
-export async function netListenBridge (opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<MainWorldServerBridge> {
+export async function netListenBridge (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }): Promise<MainWorldServerBridge> {
   const descriptor = await call<TcpServerDescriptor>('net.listen', bindPayload(opts), TIMEOUT_MS.net)
   try {
     return buildServerBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))

@@ -15,7 +15,8 @@ import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, familyArgument, requestedFamily, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, requestedScope } from './net-bind-grant.js'
+import { allowedAddress, holdsIpv4Loopback, requestedBind } from './chosen-endpoint.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
@@ -28,7 +29,7 @@ export interface UdpBindOptions {
   readonly socketAllowance: (origin: string) => number
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }) => Promise<FailableUdpSocket> {
   // Which IPv4 ports each origin's sockets hold, so its IPv6-only bind may take the same one.
   const ipv4Ports = createListenerRegistry()
 
@@ -125,12 +126,13 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // The scope picks which grants may authorise the call and which interface
     // `deps.bind` opens (./net-bind-grant.ts).
     const scope = requestedScope(opts.scope, 'net.udpBind')
-    const family = requestedFamily(opts.family, 'net.udpBind')
+    const { family, literal } = requestedBind(opts, 'net.udpBind')
     // Read once per bind. A route gives no address others can reach, so a
     // routed app binds loopback only.
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
+    const address = allowedAddress(scope, literal, deps)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
@@ -143,7 +145,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
-        bound = await deps.bind(ranges, signal, scope, ...familyArgument(family, (port) => ipv4Ports.holds(key, port)))
+        bound = await deps.bind(ranges, signal, scope, ...familyArgument(family, (port) => ipv4Ports.holds(key, port), address))
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -171,7 +173,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed
       })
 
-      if (family !== 'ipv6') forget = ipv4Ports.add(key, bound.localPort)
+      if (holdsIpv4Loopback(family, address)) forget = ipv4Ports.add(key, bound.localPort)
 
       // BUILT FIELD BY FIELD, NOT SPREAD, unlike `connect`'s socketFields.
       // `droppedInbound` is a GETTER on the adapter's object, and spreading

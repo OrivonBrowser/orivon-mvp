@@ -5,7 +5,7 @@
 // mapped `::ffff:` form reaches a rule written for IPv4.
 
 import type { BindScope, IpFamily } from '../../contracts/index.js'
-import { bindAddressesFor, LOOPBACK_ADDRESS } from '../policy/bind-scope.js'
+import { ANY_ADDRESS, ANY_ADDRESS_6, bindAddressesFor, LOOPBACK_ADDRESS, LOOPBACK_ADDRESS_6 } from '../policy/bind-scope.js'
 import type { PortRange } from '../policy/bind.js'
 import { errnoOf, fail } from '../errors.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
@@ -26,6 +26,10 @@ export interface FamilyBind<S> {
   readonly close: (socket: S) => Promise<void>
   /** Whether the origin binding already holds `port` on IPv4 itself. Unset answers no. */
   readonly ownsIpv4?: ((port: number) => boolean) | undefined
+  /** The one address to open, already allowed for `scope` (../policy/bind-scope.ts), in place of the scope's own. */
+  readonly address?: string | undefined
+  /** The system this runs on; `process.platform` unless a test says otherwise. */
+  readonly platform?: NodeJS.Platform
 }
 
 export interface FamilyBound<S> {
@@ -40,24 +44,37 @@ export interface FamilyBound<S> {
 const NO_IPV4: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL'])
 
 /**
- * Before an IPv6-only bind: a port someone else holds on 127.0.0.1 is taken,
- * since a program reaching them by the name `localhost` tries `::1` first.
- * Throws the system's error for one. A probe for a moment, so it cannot see a
- * holder that arrives later; and on macOS and Windows, which let a bind of
- * 127.0.0.1 sit beside one of 0.0.0.0, it does not see a holder of every
- * interface.
+ * Before a bind that the system would let sit beside another holder of the same
+ * port: a port someone holds on `address` is taken. Throws the system's error
+ * for one. A probe for a moment, so it cannot see a holder that arrives later.
+ *
+ * Two binds ask. An IPv6-only one asks about `127.0.0.1`, since a program
+ * reaching them by the name `localhost` tries `::1` first; on macOS and
+ * Windows, which let a bind of 127.0.0.1 sit beside one of 0.0.0.0, that does
+ * not see a holder of every interface. A bind of one chosen network address
+ * asks about every interface there, outside Linux: on macOS and Windows it
+ * would otherwise take the connections meant for a server listening on all of
+ * them. Linux refuses that bind itself.
  */
-async function assertIpv4Unshared<S> (port: number, { open, close, ownsIpv4 }: FamilyBind<S>): Promise<void> {
+async function assertUnshared<S> (address: string, port: number, { open, close, ownsIpv4 }: FamilyBind<S>): Promise<void> {
   let probe: S
   try {
-    probe = await open(LOOPBACK_ADDRESS, port)
+    probe = await open(address, port)
   } catch (error) {
     const code = errnoOf(error)
-    if ((code === 'EADDRINUSE' && ownsIpv4?.(port) === true) || (code !== undefined && NO_IPV4.has(code))) return
+    if (address === LOOPBACK_ADDRESS && ((code === 'EADDRINUSE' && ownsIpv4?.(port) === true) || (code !== undefined && NO_IPV4.has(code)))) return
     throw error
   }
   // Not awaited: the port is given up at once, while a TCP server's close waits for whoever connected in that moment.
   void close(probe).catch((error: unknown) => { console.error('[broker] closing a port probe failed:', error) })
+}
+
+/** The address `assertUnshared` asks about before this bind, if any. */
+function probeFor<S> ({ family, scope, address, platform = process.platform }: FamilyBind<S>): string | undefined {
+  if (address !== undefined && scope === 'network') {
+    return platform === 'linux' ? undefined : address.includes(':') ? ANY_ADDRESS_6 : ANY_ADDRESS
+  }
+  return family === 'ipv6' && (address === undefined || address === LOOPBACK_ADDRESS_6) ? LOOPBACK_ADDRESS : undefined
 }
 
 function revoked (): Error {
@@ -77,7 +94,8 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
   if (signal.aborted) throw revoked()
   const total = countPorts(ranges)
   if (total === 0) throw fail('internal', 'no granted port ranges to bind within')
-  const addresses = bindAddressesFor(scope, family)
+  const addresses = bind.address === undefined ? bindAddressesFor(scope, family) : [bind.address]
+  const probed = probeFor(bind)
 
   let lastError: unknown
   const start = randomStart(total)
@@ -86,9 +104,9 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
     const sockets: S[] = []
     let bound = ''
     let failed = false
-    if (family === 'ipv6') {
+    if (probed !== undefined) {
       try {
-        await assertIpv4Unshared(port, bind)
+        await assertUnshared(probed, port, bind)
       } catch (error) {
         lastError = error
         continue
@@ -105,6 +123,7 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
         lastError = error
         failed = true
         // No port would do better: say why, rather than "no free port".
+        if (bind.address !== undefined && code === 'EADDRNOTAVAIL' && !signal.aborted) throw fail('unreachable', 'this computer does not have that address', undefined, code)
         if (noIpv6 && !signal.aborted) throw fail('unreachable', 'this computer has no IPv6 address to bind', undefined, code)
       }
       if (failed || signal.aborted) break

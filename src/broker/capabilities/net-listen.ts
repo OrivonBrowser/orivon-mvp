@@ -15,7 +15,8 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, familyArgument, requestedFamily, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, requestedScope } from './net-bind-grant.js'
+import { allowedAddress, assertPortFree, holdsIpv4Loopback, requestedBind } from './chosen-endpoint.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type {
@@ -30,6 +31,8 @@ export interface ListenOptions {
   readonly socketAllowance: (origin: string) => number
   /** Where each successful `listen` is recorded for `web.embed`'s local pattern (ADR-0047), at either scope. */
   readonly listeners: ListenerRegistry
+  /** Every TCP port an origin holds, so no other origin takes it (./chosen-endpoint.ts). */
+  readonly tcpPorts: ListenerRegistry
   /** ./net.ts's own wrapper, shared so an accepted connection gets the same handle-table escape hatches a dialled one does (Rule 3). */
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
 }
@@ -48,11 +51,11 @@ type OpenedServer<S extends DialedSocket> = Omit<FailableTcpServer, 'connections
 }
 
 export interface Listeners {
-  readonly listen: (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<FailableTcpServer>
+  readonly listen: (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }) => Promise<FailableTcpServer>
   readonly listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableSecureTcpServer>
 }
 
-export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket }: ListenOptions): Listeners {
+export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, tcpPorts, toFailableSocket }: ListenOptions): Listeners {
   /**
    * `checkBind` is shared with `udpBind` (./net-udp.ts) -- its own header has
    * always anticipated a second caller (policy/bind.ts). What differs from
@@ -65,9 +68,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
    */
   async function openListener<S extends DialedSocket> (
     origin: string,
-    opts: { port: number, scope?: BindScope, family?: IpFamily },
+    opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string },
     method: 'net.listen' | 'net.listenSecure',
-    start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope, family: IpFamily) => Promise<OpenedListener<S>>,
+    start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope, family: IpFamily, address: string | undefined) => Promise<OpenedListener<S>>,
     track?: (listened: OpenedListener<S>, scope: BindScope) => () => void
   ): Promise<OpenedServer<S>> {
     const key = canonical(origin)
@@ -76,12 +79,13 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     // and the interface `start` opens: `'local'` is loopback only, and
     // only `'network'` reaches other devices.
     const scope = requestedScope(opts.scope, method)
-    const family = requestedFamily(opts.family, method)
+    const { family, literal } = requestedBind(opts, method)
     // A route gives no address others can reach, so a routed app listens on
     // loopback only; its own pages and listeners need nothing more.
     const routed = deps.routeFor?.(key) !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
+    const address = allowedAddress(scope, literal, deps)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
@@ -94,7 +98,14 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
         // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
-        listened = await start(ranges, signal, scope, family)
+        listened = await start(ranges, signal, scope, family, address)
+        // Another site's connection may hold the port this one just listens on, where the system allows both.
+        try {
+          assertPortFree(tcpPorts, key, listened.localPort, deps)
+        } catch (error) {
+          await listened.destroy('aborted')
+          throw error
+        }
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -122,10 +133,11 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed
       })
-      // Only a listener that holds the IPv4 port: a page may load from
-      // `127.0.0.1` what its own listener serves (`web.embed`, its media), and
-      // an IPv6-only listener leaves that address to whoever else holds it.
-      if (family !== 'ipv6') forgets.push(listeners.add(key, listened.localPort))
+      // Only a listener that holds the port on `127.0.0.1`: a page may load from
+      // there what its own listener serves (`web.embed`, its media), and one on
+      // IPv6 or on another address leaves it to whoever else holds it.
+      if (holdsIpv4Loopback(family, address)) forgets.push(listeners.add(key, listened.localPort))
+      forgets.push(tcpPorts.add(key, listened.localPort))
       if (track !== undefined) forgets.push(track(listened, scope))
 
       // `highWaterMark: 0`: handle-contracts.md's "TcpServer" section --
@@ -200,18 +212,18 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
   const ownPort = (origin: string) => (port: number): boolean => listeners.holds(canonical(origin), port)
 
   return {
-    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, family) => await deps.listen(ranges, signal, scope, ...familyArgument(family, ownPort(origin)))),
+    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, family, address) => await deps.listen(ranges, signal, scope, ...familyArgument(family, ownPort(origin), address))),
     // The credentials ride only in `held`, which the one call to `start` empties: from then on the TLS context `deps.listenSecure` builds from them holds them, and nothing here.
-    listenSecure: async (origin, { port, scope, family, ...tls }) => {
+    listenSecure: async (origin, { port, scope, family, address, ...tls }) => {
       let held: typeof tls | undefined = tls
       return await openListener<AcceptedSecureDialed>(
         origin,
-        { port, ...(scope === undefined ? {} : { scope }), ...(family === undefined ? {} : { family }) },
+        { port, ...(scope === undefined ? {} : { scope }), ...(family === undefined ? {} : { family }), ...(address === undefined ? {} : { address }) },
         'net.listenSecure',
-        async (ranges, signal, bindScope, bindFamily) => {
+        async (ranges, signal, bindScope, bindFamily, bindAddress) => {
           const given = held as typeof tls
           held = undefined
-          return await deps.listenSecure(ranges, signal, bindScope, given, ...familyArgument(bindFamily, ownPort(origin)))
+          return await deps.listenSecure(ranges, signal, bindScope, given, ...familyArgument(bindFamily, ownPort(origin), bindAddress))
         },
         (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })
       ) as FailableSecureTcpServer
