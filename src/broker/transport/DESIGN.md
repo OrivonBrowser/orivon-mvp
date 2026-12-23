@@ -2,19 +2,18 @@
 
 This holds why the code here has the shape it has, and is read only when changing a decision made here. [`README.md`](README.md) is the map.
 
-**A call whose size is not in its name is priced after it** ([`weighed-calls.ts`](weighed-calls.ts)). A listing and a
-whole-file read or write cost more main-thread time the larger the thing is, and only the broker knows the size. Each
-runs two at a time per origin, and the next one waits until the last one's price has passed, so no page can start
-many large ones before the first is paid for. The wait is five seconds at most, whatever the size, so that one very large file
-does not fail every listing and read behind it. Removing a tree is not priced: an entry is removed once.
+**Nothing about a file call is paced.** What holds one back is how busy the browser is: at most as many of one
+origin's run at once as the in-flight cap allows, so a flood of them never makes the broker's own queue refuse one.
+A listing and a whole-file read or write can each cost the main thread a tenth of a second, so only two run at once
+for one origin and the others wait their turn, while small calls go past them.
 
 **A picked folder's calls have a line of their own.** A call keeps its turn until it settles, also after its caller
 stopped waiting, so reads on a network drive that no longer answers never give theirs back: such a drive stops its own
-line, the picked folders', and that stays. It never stops the app's own files.
+line, the picked folders', and that stays. A call on an open handle names no folder, so it is in the app's own line,
+also for a file opened in a picked folder.
 
-**What waits is bounded in number and in bytes**, because a waiting write keeps its bytes in the browser's process, and
-a call whose caller has stopped waiting leaves the line at once.
+**What waits is bounded in bytes, not in number**, because a waiting call keeps its payload in the browser's process.
+Each counts as a few kilobytes beside its data, and a call whose caller has stopped waiting leaves the line at once.
 
-**The synchronous channel draws on the path budget without waiting**, because the renderer is blocked until it is
-answered and waiting would block the main thread too. It may spend into debt past what the waiting calls owe, so a
-burst of asynchronous calls does not make every `readFileSync` fail; past that it is refused `limit`.
+**The synchronous channel has no line**, because the renderer is blocked until it is answered: a page has one such
+call at a time, and only its main frame has the channel.
