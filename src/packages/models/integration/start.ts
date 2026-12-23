@@ -8,6 +8,7 @@ import { PLAN_KIND } from './connection.js'
 import type { ModelConnection } from './connection.js'
 import { createKeyStore } from './key-store.js'
 import { createModelHealth } from './model-health.js'
+import { createMoveRecord } from './move-notes.js'
 import type { PlanPort } from './plan-port.js'
 import { createProvider } from './provider.js'
 import { factsOf } from './report.js'
@@ -42,7 +43,7 @@ export function startModels (deps: HostDeps): void {
   const record = createUsageRecord({ kept, now })
   // A call is counted after it ends, which no listener of the store or the health hears of when nothing else changed.
   const usage: typeof record = { ...record, record: (connection, outcome, tokens) => { record.record(connection, outcome, tokens); changed() } }
-  const shared = { engine, store, keys, health, usage, fetchFor: deps.fetchFor, ...(plan === undefined ? {} : { plan }) }
+  const shared = { engine, store, keys, health, usage, moved: createMoveRecord({ kept, store }), fetchFor: deps.fetchFor, ...(plan === undefined ? {} : { plan }) }
   const service = createModelService({ ...shared, now, changed: () => { changed() } })
   const state = async (): ReturnType<typeof modelsState> => await modelsState(shared, service, service.signInState())
   const push = serveChannel(service, state, deps.channel)

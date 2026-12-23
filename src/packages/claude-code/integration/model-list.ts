@@ -1,6 +1,7 @@
 // The models of the person's Claude Code as the browser keeps them: what the program said it offers (`detect-models.ts`), or the fixed fallback list
 // when it did not, the id a request that names no model runs with, the effort a model may be given, and the keeping of the answer per program
-// (its path and its version). Plain TypeScript: the question, the library's catalogue of limits and the clock are handed in.
+// (its path and its version). The list the program gave last is kept in the page's storage and stands whenever the program cannot be asked, so a plan that is signed out
+// still says which models are its own. Plain TypeScript: the question, the storage and the clock are handed in.
 import type { ModelEntry } from '../../../standards/llm/model-types.js'
 import type { Detection, DetectedModel, DetectionFailure } from './detect.js'
 import { CLAUDE_MODELS, DEFAULT_MODEL_ID, DETECT_RETRY_MS, DETECTED_CONTEXT_TOKENS, DETECTED_OUTPUT_TOKENS } from './limits.js'
@@ -24,9 +25,9 @@ export type FallbackReason = DetectionFailure | 'no-program'
 
 export interface ClaudeModelList {
   readonly models: readonly ClaudeModel[]
-  /** `detected`: the program listed them. `fallback`: it did not (`why` says why). `not-asked`: nothing has asked it yet, so the fallback list stands. */
+  /** `detected`: the program listed them, when last asked or earlier. `fallback`: it never did. `not-asked`: nothing has asked it yet, so the fallback list stands. */
   readonly source: 'detected' | 'fallback' | 'not-asked'
-  /** For `fallback`, why: a fixed word. Empty otherwise. */
+  /** Why the program gave no list when last asked: a fixed word. Empty when it gave one. */
   readonly why: FallbackReason | ''
   /** The id a request that names no model is run with. */
   readonly defaultId: string
@@ -77,44 +78,61 @@ export function effortFor (model: ClaudeModel, wanted: string | undefined): Effo
   return model.effortLevels.find((level) => level === wanted)
 }
 
+/** Where the list the program gave last is kept (`settings.ts`). */
+export interface KeptModels {
+  readonly models: () => readonly DetectedModel[]
+  readonly setModels: (models: readonly DetectedModel[]) => void
+}
+
 export interface ModelDetectorDeps {
   /** Asks the program which models it offers. */
   readonly ask: () => Promise<Detection>
+  readonly kept: KeptModels
   readonly now: () => number
 }
 
 export interface ModelDetector {
-  /** The list of the program: asked once and then held. A program that gave none is not asked again for `DETECT_RETRY_MS`. */
+  /** The list of the program: asked once and then held. A program that gave none is not asked again for `DETECT_RETRY_MS`; meanwhile the list it gave last stands, or the fallback when it never gave one. */
   list (): Promise<ClaudeModelList>
-  /** The list last made, without asking: the fallback, `not-asked`, before there is one. */
+  /** The list the program gave last, in this run or an earlier one, or undefined when it never gave one. */
+  known (): ClaudeModelList | undefined
+  /** The list last made, without asking: the one kept, or the fallback, `not-asked`, before there is one. */
   held (): ClaudeModelList
   /** Drops what is held, so the next `list` asks the program again; the list shown stays until the new answer replaces it. A list being made is left to finish and is not kept. */
   forget (): void
 }
 
 export function createModelDetector (deps: ModelDetectorDeps): ModelDetector {
-  let made: { readonly list: ClaudeModelList, readonly at: number } | undefined
+  let made: { readonly list: ClaudeModelList, readonly at: number, readonly asked: boolean } | undefined
   let asking: Promise<ClaudeModelList> | undefined
-  let latest: ClaudeModelList = fallbackList('not-asked')
+  const known = (): ClaudeModelList | undefined => {
+    const models = deps.kept.models()
+    return models.length === 0 ? undefined : listOf(models.map(modelOf), 'detected', '')
+  }
+  let latest: ClaudeModelList = known() ?? fallbackList('not-asked')
   // A generation moves on at each `forget`, so an answer that was being made when it was called is not kept as the answer after it.
   let generation = 0
 
   return {
     async list () {
-      if (made !== undefined && (made.list.source === 'detected' || deps.now() - made.at < DETECT_RETRY_MS)) return made.list
+      if (made !== undefined && (made.asked || deps.now() - made.at < DETECT_RETRY_MS)) return made.list
       if (asking !== undefined) return await asking
       const started = generation
       const run: Promise<ClaudeModelList> = (async (): Promise<ClaudeModelList> => {
-        const list = listFrom(await deps.ask())
+        const detection = await deps.ask()
+        const stands = detection.ok ? undefined : known()
+        const list = detection.ok || stands === undefined ? listFrom(detection) : { ...stands, why: detection.failure }
         if (started === generation) {
-          made = { list, at: deps.now() }
+          made = { list, at: deps.now(), asked: detection.ok }
           latest = list
+          if (detection.ok) deps.kept.setModels(detection.models)
         }
         return list
       })().finally(() => { if (asking === run) asking = undefined })
       asking = run
       return await run
     },
+    known,
     held: () => latest,
     forget: () => {
       generation += 1

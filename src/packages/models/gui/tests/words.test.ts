@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { BILLING_WORDS, CHOICE_WORDS, EFFORT_WORDS, FALLBACK_WORDS, KEY_SHEET, LOCAL_SHEET, PLAN_SHEET, choiceGroupWords, clockWords, countWords, defaultModelWords, healthWords, kindWords, modelsWords, movedWords, refusedWords, removeWords, usageWords } from '../words.js'
+import { BILLING_WORDS, CHOICE_WORDS, EFFORT_WORDS, FALLBACK_WORDS, KEY_SHEET, LOCAL_SHEET, PLAN_SHEET, choiceGroupWords, clockWords, countWords, defaultModelWords, healthWords, kindWords, modelsWords, movedLines, movedWords, refusedWords, removeWords, usageWords } from '../words.js'
 import { NOW, row } from './support.js'
 
 const at = (hour: number, minute: number, day = 6): number => new Date(2026, 10, day, hour, minute).getTime()
 const server = (over: Parameters<typeof row>[1] = {}): ReturnType<typeof row> => row('c1', { kind: 'openai-compatible', kindLabel: 'OpenAI-compatible server', billing: 'none', local: true, ...over })
+
+describe('what the move of an earlier version leaves to say', () => {
+  it('names the connections turned off, why, and how to use one now; nothing when there is nothing to say', () => {
+    expect(movedLines({ off: [], tied: [] })).toEqual([])
+    const [line, ...rest] = movedLines({ off: ['My key', 'OpenRouter'], tied: [] })
+    expect(rest).toEqual([])
+    expect(line).toBe('Orivon turned off My key, OpenRouter so that you are not billed: your Claude plan used to answer first, and it answers again only once you add the Claude Code package. To use one now, press “Turn on” on its row.')
+    expect(movedLines({ off: ['My key'], tied: [] })[0]).toContain('To use it now, press “Turn on”')
+  })
+
+  it('says once for each integration that asked one connection alone that it now asks them all, naming both', () => {
+    expect(movedLines({ off: [], tied: [{ asker: 'AI agent', connection: 'Home server' }] })).toEqual(['AI agent used to ask only Home server. Now it asks every connection here that is on, in this order, so what it sends can reach another service. Turn off the ones it must not use.'])
+  })
+})
 
 describe('how a connection is doing', () => {
   it('says a connected one is connected', () => {

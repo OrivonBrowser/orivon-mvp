@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { reportCondition } from '../condition.js'
 import { factsOf } from '../report.js'
+import { MOVED_NAME } from '../move-notes.js'
 import { answerAsk } from '../serve.js'
 import { modelsState } from '../view.js'
 import { fakePlan, rig } from './support.js'
@@ -15,6 +16,9 @@ describe('the page\'s asks', () => {
     const [row] = r.store.list()
     expect(await ask(r, { type: 'change', connection: row?.id, on: false })).toMatchObject({ ok: true })
     expect(await ask(r, { type: 'paid', on: true })).toMatchObject({ state: { paid: true } })
+    r.kept.set(MOVED_NAME, JSON.stringify({ off: [] }))
+    expect(await ask(r, { type: 'movedSeen' })).toMatchObject({ ok: true, state: { moved: { off: [], tied: [] } } })
+    expect(r.kept.get(MOVED_NAME)).toBeNull()
     expect(await ask(r, { type: 'remove', connection: 'model-ffffffffffff' })).toMatchObject({ ok: false, reason: 'unknown-connection' })
   })
 

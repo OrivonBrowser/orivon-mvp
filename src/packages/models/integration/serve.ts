@@ -37,6 +37,7 @@ function act (service: ModelService, ask: Record<string, unknown>): (() => Promi
       return async () => await service.add({ kind: ask.kind as Parameters<ModelService['add']>[0]['kind'], name, ...(baseUrl === undefined ? {} : { baseUrl }), ...(key === undefined ? {} : { key }), ...(modelIds === undefined ? {} : { modelIds: modelIds as string[] }) })
     case 'paid': return typeof on === 'boolean' ? () => service.setPaid(on) : undefined
     case 'cancelSignIn': return () => service.cancelSignIn()
+    case 'movedSeen': return () => service.movedSeen()
     case 'signIn': return optional(connection, 64) ? async () => await service.signIn(connection) : undefined
   }
   if (!text(connection, 64)) return undefined

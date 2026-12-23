@@ -19,7 +19,8 @@ export const CLAUDE_CODE_GUI_PAGE = `<!doctype html>
   .row { margin-top: 16px; }
 </style>
 <h1>${CLAUDE_CODE_APP_NAME}</h1>
-<p>AI calls are answered by the Claude Code on this computer and paid by your Claude plan.</p>
+<p>AI calls are answered by the Claude Code on this computer and paid by your Claude plan. What is asked, and what an AI agent has read for it, is sent to Anthropic.</p>
+<p>Claude Code connects by itself, never through your tunnel, so a site you tunnel gets no answer from it. Opening this page starts it to check your sign-in.</p>
 <p id="status" role="status">Checking</p>
 <button id="check" type="button">Check again</button>
 <div class="row"><label for="model">Model</label><select id="model"></select></div>

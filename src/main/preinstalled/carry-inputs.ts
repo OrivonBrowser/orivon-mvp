@@ -18,12 +18,21 @@ export function carryInputsOf (ctx: Pick<SubsystemContext, 'privateSession' | 'i
     registry: () => ctx.integrations,
     vault: () => vault,
     retireRows: (ids, replacement) => { retireRows(ctx.integrations, ids, replacement) },
+    chosen: (ids) => chosenIn(ctx.integrations, ids),
     say: (line) => { console.log(line) },
     refuse: (why) => { noteProblem({ area: 'settings-carry', code: why, summary: 'The earlier settings were not all carried into the package that now holds them' }) },
     note: noteSecret,
     rows: () => ctx.integrations?.entries() ?? [],
     switchOff: (row) => ctx.integrations?.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off')).ok === true
   }
+}
+
+/** The integrations that let one of the rows `ids` alone answer them, each by the name the person reads, with the row. */
+function chosenIn (integrations: SubsystemContext['integrations'], ids: readonly string[]): Array<{ readonly asker: string, readonly row: string }> {
+  if (integrations === undefined) return []
+  const entries = integrations.entries()
+  return integrations.grants.list().flatMap((grant) => [...new Set(Object.values(grant.providerOverrides))].filter((row) => ids.includes(row))
+    .map((row) => ({ asker: entries.find((entry) => entry.principal === grant.principal)?.name ?? 'An integration', row })))
 }
 
 /** Drops the rows of `ids`, after each grant that chose one of them to answer a code now chooses `replacement`. Throws while the registry cannot do it, so the caller tries again. */

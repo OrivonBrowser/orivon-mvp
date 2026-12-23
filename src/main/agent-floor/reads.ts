@@ -51,7 +51,7 @@ export interface AgentReadsDeps {
 export type ReadCounts = Readonly<Record<ReadOutcome, Readonly<Record<string, number>>>> & { readonly went?: Readonly<Record<string, number>> }
 
 export interface AgentReads {
-  /** A call the agent sent: the request to its model carries the person's words, which are kept for an agent the browser believes about them. */
+  /** A call the agent sent: the request to its model names the conversation, and a new one ends what the last one was shown. It carries the person's words too, kept for an agent the browser believes about them. */
   asked (agent: Principal, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }): void
   /** An answer the browser gave the agent: what it names is shown to it from now on. Returns `value` as it was. */
   heard<T> (agent: Principal, call: { readonly code: string, readonly fn: string }, value: T): T
@@ -177,10 +177,12 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
 
   return {
     asked (agent, call) {
-      if (call.code !== MODEL_CODE || call.fn !== 'respond' || !deps.believesWords(agent)) return
+      if (call.code !== MODEL_CODE || call.fn !== 'respond') return
       const words = personsWords(call.args[0])
       if (words === undefined) return
-      record.say(agent, words.conversation, words.texts.flatMap((text) => everyKey(keysIn(text, { bare: true }))))
+      if (deps.believesWords(agent)) record.say(agent, words.conversation, words.texts.flatMap((text) => everyKey(keysIn(text, { bare: true }))))
+      // Any agent is believed about its conversation: a new one only takes away what it may read unasked.
+      else if (words.conversation !== '') record.say(agent, words.conversation, [])
     },
     heard (agent, call, value) {
       if (call.code === MODEL_CODE) return value

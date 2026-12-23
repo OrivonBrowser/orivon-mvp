@@ -7,12 +7,18 @@ const LONG = `https://pages.example/log?d=${'x'.repeat(1900)}&more=a%20b#fragmen
 describe('the question about an address the agent composed', () => {
   it('names who asks and who receives the address, shows the address in full, and offers Allow once and Refuse', () => {
     const spec = composedReadQuestion({ name: 'Helper', site: 'https://agent.example' }, 'page', LONG, 'https://pages.example')
-    expect(spec.message).toContain('Helper from https://agent.example wrote this address itself')
+    expect(spec.message).toContain('Helper from https://agent.example wants to read this address')
     expect(spec.message).toContain('https://pages.example')
     expect(spec.detail).toBe(LONG)
     expect(spec.buttons).toEqual(['Allow once', 'Refuse'])
     expect(spec.cancelId).toBe(REFUSE)
     expect(spec.guarded).toEqual([ALLOW_ONCE])
+  })
+
+  it('claims nothing about who wrote the address, which the browser does not know, and says what it means when the person did not', () => {
+    const { message } = composedReadQuestion({ name: 'Helper' }, 'page', 'x', 'there')
+    expect(message).not.toMatch(/wrote|not in your words/)
+    expect(message).toContain('Orivon did not show it this address, and cannot tell whether you typed it. If you did not, it may carry what the agent has read.')
   })
 
   it('reaches the person with the address uncut after the panel cleans every string, and with Escape meaning Refuse', () => {
@@ -33,7 +39,8 @@ describe('the question about an address the agent composed', () => {
   })
 
   it('writes a name of its own when the agent gave none, and cuts a name that is too long', () => {
-    expect(composedReadQuestion({ name: '  ' }, 'page', 'x', 'there').message).toMatch(/^An AI agent wrote this address itself/)
-    expect(composedReadQuestion({ name: 'N'.repeat(500) }, 'page', 'x', 'there').message.indexOf('wrote')).toBeLessThan(120)
+    expect(composedReadQuestion({ name: '  ' }, 'page', 'x', 'there').message).toMatch(/^An AI agent wants to read this address/)
+    expect(composedReadQuestion({ name: 'N'.repeat(500) }, 'page', 'x', 'there').message.indexOf('wants to read')).toBeLessThan(120)
+    expect(composedReadQuestion({ name: 'N'.repeat(500) }, 'page', 'x', 'there').message).toContain('wants to read')
   })
 })
