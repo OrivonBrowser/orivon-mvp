@@ -67,6 +67,13 @@ export function packageFor (names, platform, arch) {
   return found[0]
 }
 
+/** The command that prints the version the installed program says it is, so a log shows that an update replaced it. */
+export function versionCommand (platform, exe) {
+  if (platform === 'win32') return { file: 'powershell', args: ['-NoProfile', '-Command', `(Get-Item -LiteralPath '${exe.replaceAll("'", "''")}').VersionInfo.ProductVersion`] }
+  if (platform === 'darwin') return { file: 'defaults', args: ['read', join(exe, '..', '..', 'Info'), 'CFBundleShortVersionString'] }
+  return { file: 'dpkg-query', args: ['-W', '-f=${Version}', 'orivon'] }
+}
+
 if (isInvokedDirectly(import.meta.url)) {
   const [given, folder] = process.argv.slice(2)
   if (given === undefined) {
@@ -77,5 +84,8 @@ if (isInvokedDirectly(import.meta.url)) {
   if (statSync(source).isDirectory()) source = join(source, packageFor(readdirSync(source), process.platform, process.arch))
   const install = { win32: installWindows, darwin: installMac, linux: installLinux }[process.platform]
   // The path alone on stdout: everything the installer prints goes to stderr.
-  console.log(install(source, folder))
+  const exe = install(source, folder)
+  const { file, args } = versionCommand(process.platform, exe)
+  console.error(`[install-package] ${exe} is version ${String(spawnSync(file, args, { encoding: 'utf8' }).stdout).trim()}`)
+  console.log(exe)
 }

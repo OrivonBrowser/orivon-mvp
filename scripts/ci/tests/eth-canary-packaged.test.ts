@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rowArgs } from '../eth-canary.mjs'
 import { openSites, profileEnv } from '../eth-canary-packaged.mjs'
-import { nsisArgs, packageFor } from '../install-package.mjs'
+import { nsisArgs, packageFor, versionCommand } from '../install-package.mjs'
 
 describe('a canary row on an installed package', () => {
   it('runs the package instead of the source spec', () => {
@@ -24,6 +24,11 @@ describe('a canary row on an installed package', () => {
 describe('installing a package', () => {
   it('keeps the folder switch last and unquoted', () => {
     expect(nsisArgs('setup.exe', 'C:\\a b\\Orivon')).toEqual({ file: 'setup.exe', args: ['/S', '/D=C:\\a b\\Orivon'], options: { windowsVerbatimArguments: true } })
+  })
+
+  it('asks each system for the version of the program it put in place', () => {
+    expect(versionCommand('darwin', '/Applications/Orivon.app/Contents/MacOS/Orivon').args).toContain('/Applications/Orivon.app/Contents/Info')
+    expect(versionCommand('win32', "C:\\a'b\\Orivon.exe").args.at(-1)).toContain("a''b")
   })
 
   it('picks the one package of this system and processor', () => {
