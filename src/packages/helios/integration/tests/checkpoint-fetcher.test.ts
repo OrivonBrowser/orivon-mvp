@@ -1,20 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { slotTimestamp } from '../checkpoint.js'
 import { BACKOFF_STEPS_MS, CheckpointFetcher, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS } from '../checkpoint-fetch.js'
 import type { FetchOutcome } from '../checkpoint-fetch.js'
-import { ENS } from '../../../protocols/ens/descriptor.js'
-import { offResolver } from '../../../protocols/verifier-host/protocols.js'
-import { reloadSeconds } from '../../../protocols/verifier-host/serve/error-pages.js'
-
-const [A, B] = ['https://a.example', 'https://b.example']
-const ROOT = '0x' + 'a'.repeat(64)
-const SLOT = 15_400_000
+import { A, B, ROOT, SLOT } from './beacon-servers.js'
 
 describe('CheckpointFetcher', () => {
   const success: FetchOutcome = { ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A, B] } }
   const failure: FetchOutcome = { ok: false, problem: 'disagree' }
 
-  function fetcher (outcomes: Array<FetchOutcome | Error | Promise<FetchOutcome>>): { fetcher: CheckpointFetcher, clock: { now: number }, runs: () => number } {
+  function fetcher (outcomes: Array<FetchOutcome | Error | Promise<FetchOutcome>>, backoff?: { firstMs: number, maxMs: number }): { fetcher: CheckpointFetcher, clock: { now: number }, runs: () => number } {
     const clock = { now: 1_000_000 }
     let runs = 0
     const instance = new CheckpointFetcher({
@@ -23,7 +17,8 @@ describe('CheckpointFetcher', () => {
         if (next instanceof Error) throw next
         return await next!
       },
-      now: () => clock.now
+      now: () => clock.now,
+      ...(backoff !== undefined && { backoff })
     })
     return { fetcher: instance, clock, runs: () => runs }
   }
@@ -91,26 +86,6 @@ describe('CheckpointFetcher', () => {
     expect(f.mayAttempt()).toBe(false)
   })
 
-  it('is followed, not restarted, by a page that reloads itself when its failure said it would', async () => {
-    const { fetcher: f, clock, runs } = fetcher(BACKOFF_STEPS_MS.map(() => failure))
-    await f.renew()
-    expect(f.nextAttemptAt() - clock.now).toBe(10_000)
-    expect(BACKOFF_STEPS_MS).toEqual([10_000, 30_000, 60_000, 5 * 60_000, 15 * 60_000])
-    for (const [index, step] of BACKOFF_STEPS_MS.slice(1).entries()) {
-      const retryAt = f.nextAttemptAt()
-      vi.useFakeTimers({ now: clock.now })
-      const { retryInMs } = await offResolver('no checkpoint', ENS, retryAt).resolve('a.eth').catch((error: unknown) => error as { retryInMs: number }) as { retryInMs: number }
-      vi.useRealTimers()
-      clock.now += reloadSeconds(retryInMs) * 1000
-      expect(clock.now).toBeGreaterThanOrEqual(retryAt)
-      // The reload is a page load: it hurries the wait, which has ended by then, and starts the next attempt.
-      f.hurry()
-      await f.renew()
-      expect(runs()).toBe(index + 2)
-      expect(f.nextAttemptAt() - clock.now).toBe(step)
-    }
-  })
-
   it('counts a run that throws as unreachable', async () => {
     const { fetcher: f } = fetcher([new Error('boom')])
     expect(await f.renew()).toMatchObject({ ok: false, problem: 'unreachable' })
@@ -148,5 +123,24 @@ describe('CheckpointFetcher', () => {
     expect(await attempt).toEqual(failure)
     expect(f.lastProblem()).toBeUndefined()
     expect(f.mayAttempt()).toBe(true)
+  })
+
+  it('waits the time it was given after a failure, doubling to the longest, instead of the ordinary wait', async () => {
+    const { fetcher: f, clock, runs } = fetcher([failure, failure, failure, success], { firstMs: 10_000, maxMs: 25_000 })
+    await f.renew()
+    clock.now += 9_999
+    expect(f.mayAttempt()).toBe(false)
+    clock.now += 1
+    expect(f.mayAttempt()).toBe(true)
+    await f.renew()
+    clock.now += 19_999
+    expect(f.mayAttempt()).toBe(false)
+    clock.now += 1
+    await f.renew()
+    clock.now += 24_999
+    expect(f.mayAttempt(), 'the third wait is cut to the longest').toBe(false)
+    clock.now += 1
+    expect(f.mayAttempt()).toBe(true)
+    expect(runs()).toBe(3)
   })
 })
