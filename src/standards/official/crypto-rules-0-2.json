@@ -2331,6 +2331,15 @@
               ]
             }
           }
+        },
+        {
+          "name": "shownOnly",
+          "type": {
+            "kind": "nullable",
+            "of": {
+              "kind": "boolean"
+            }
+          }
         }
       ],
       "result": {
@@ -2577,7 +2586,8 @@
           5,
           5,
           5,
-          5
+          5,
+          null
         ],
         "expect": {
           "kind": "error",

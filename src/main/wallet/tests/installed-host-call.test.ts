@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import type { SubsystemContext } from '../../registry.js'
+import type { CallContext } from '../../../standards/call-context.js'
 import { hostedChannelsOf } from '../../standards/hosted-providers.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
 import { cryptoSource } from '../builtins.js'
@@ -73,5 +74,28 @@ describe('the time a call into an installed host is given', () => {
     const serving = { depth: 1, deadlineAt: BEGAN + COLD_START_MS, signal: new AbortController().signal } as unknown as ProviderContext
     expect(await cryptos.cryptoFor('ETH_0_1', { addressFromKey: async () => null }, serving)?.read(request)).toEqual({ ok: false, reason: 'unavailable' })
     expect(sent).toEqual([])
+  })
+})
+
+describe('whether a send left the browser', () => {
+  /** The wallet's money over a host that makes the calls `makes` while it answers `send`, and says `sent` whatever they came to. */
+  const sending = async (makes: ReadonlyArray<{ readonly code: string, readonly group: string }>): Promise<string | undefined> => {
+    const channel = { call: async ({ serves }: { readonly serves: CallContext }) => { for (const call of makes) serves.handed?.(call); return 'sent' } }
+    vi.mocked(hostedChannelsOf).mockReturnValue({ channelFor: async () => channel } as never)
+    const nodeKinds: Readonly<Record<string, string>> = { ETH_NET_0_1: 'chain', ETH_PRICE_0_1: 'price' }
+    const ctx = {
+      standards: { router: { partiesOf: () => ({ caller: SITE }) }, view: { lookup: (code: string) => ({ nodeKind: nodeKinds[code], functions: { send: { deadlineMs: READ_MS } } }), checkResult: () => ({ ok: true }) } },
+      integrations: { entries: () => seeded(...cryptoSource(), installed(CRYPTO, 'ETH_0_1', ORIGIN)), revocationOf: () => undefined, grants: { get: () => undefined } },
+      integrationHost: { lifetime: { skipped: () => false, strike: () => {} } }
+    } as unknown as SubsystemContext
+    return await installedCryptosOf(ctx).moneyFor('ETH_0_1')?.send('00')
+  }
+
+  it('is no while its Crypto only read the chain, whatever the Crypto says, and may be yes once anything else was asked', async () => {
+    expect(await sending([])).toBe('unsent')
+    expect(await sending([{ code: 'ETH_NET_0_1', group: 'read' }])).toBe('unsent')
+    expect(await sending([{ code: 'ETH_NET_0_1', group: 'read' }, { code: 'ETH_NET_0_1', group: 'broadcast' }])).toBe('sent')
+    expect(await sending([{ code: 'ETH_PRICE_0_1', group: 'read' }])).toBe('sent')
+    expect(await sending([{ code: 'UNKNOWN_0_1', group: 'read' }])).toBe('sent')
   })
 })

@@ -19,7 +19,8 @@ const functions = (rulesModule as unknown as StandardModule).functions as Record
 
 /** A call of the host with its arguments and answer held to the standard, as the channel holds them. */
 function shaped (run: (fn: string, args: readonly unknown[]) => Promise<unknown>, reads: readonly NodeRead[] = []): MoneyCall {
-  return async (fn, args, seen) => {
+  return async (fn, args, seen, sending) => {
+    if (fn === 'send') sending?.()
     const spec = functions[fn] as FunctionSpec
     expect(checkArgs(spec, args)).toMatchObject({ ok: true })
     const reply = await run(fn, args)
@@ -88,7 +89,23 @@ describe('what Bitcoin addresses hold, what a payment costs and what became of i
     const w = world()
     w.broadcast = () => { throw Object.assign(new Error('the node refused the bytes'), { code: 'invalid' }) }
     expect(await bitcoin(w).send('00')).toBe('refused')
-    expect(await client('BTC_0_1', async () => await Promise.reject(new Error('timeout'))).send('00')).toBe('unknown')
+    const silent: MoneyCall = async (_fn, _args, _read, sending) => { sending?.(); return await Promise.reject(new Error('timeout')) }
+    expect(await client('BTC_0_1', silent).send('00')).toBe('unknown')
+  })
+
+  it.each(['sent', 'refused', 'unknown'])('reads a send that handed nothing to anybody as unsent, though the Crypto says %s', async (word) => {
+    expect(await client('BTC_0_1', async () => word).send('00')).toBe('unsent')
+    expect(await client('BTC_0_1', async () => await Promise.reject(new Error('off'))).send('00')).toBe('unsent')
+  })
+
+  it('asks only whether a node shows a payment when told so, and strikes an answer that says more', async () => {
+    const asked: unknown[] = []
+    const strikes: string[] = []
+    const money = client('BTC_0_1', async (_fn, args) => { asked.push(args[4]); return { state: 'replaced', proven: false, by: 'ab' } }, strikes)
+    expect(await money.look('a', '00', null)).toMatchObject({ ok: true, value: { state: 'replaced' } })
+    expect(await money.look('a', '00', null, true)).toEqual({ ok: false, reason: 'failed' })
+    expect(asked).toEqual([null, true])
+    expect(strikes).toHaveLength(1)
   })
 })
 

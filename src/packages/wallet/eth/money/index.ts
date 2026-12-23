@@ -40,9 +40,9 @@ export function createEthMoney (nodes: ChainPicker): IntegrationImplementation {
 
     send: async (context: IntegrationCallContext, coin: unknown, raw: unknown) => coin === ETH_CODE ? await sendRaw(context.use, nodes, raw) : 'refused',
 
-    look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown) => {
+    look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown, shownOnly: unknown = null) => {
       mustBeEther(coin)
-      return await lookUp(context.use, nodes, id, raw, move)
+      return await lookUp(context.use, nodes, id, raw, move, shownOnly === true)
     }
   }
 }

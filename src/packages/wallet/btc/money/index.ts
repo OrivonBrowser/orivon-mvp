@@ -66,9 +66,9 @@ export function createBtcMoney (): IntegrationImplementation {
 
     send: async (context: IntegrationCallContext, coin: unknown, raw: unknown) => coin !== BTC_CODE || typeof raw !== 'string' ? 'refused' : await btcSend(createBtcNode(context.use), raw),
 
-    look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown = null) => {
+    look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown = null, shownOnly: unknown = null) => {
       if (coin !== BTC_CODE || typeof id !== 'string' || typeof raw !== 'string') throw new Error('not a Bitcoin payment')
-      return await btcLook(createBtcNode(context.use), id, raw, move)
+      return await btcLook(createBtcNode(context.use), id, raw, move, shownOnly === true)
     }
   }
 }

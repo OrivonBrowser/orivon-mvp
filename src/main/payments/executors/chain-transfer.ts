@@ -105,12 +105,14 @@ export async function advanceTransfer (deps: TransferDeps, state: LegState, sign
   let current = state
   // Whether a send was made in this step, taken or of unknown outcome: the same bytes are not sent again in it, and the leg is not called dropped in it.
   let tried = false
+  let unsent = false
   let seen: Seen | undefined
   if (current.phase === 'signed' && options.send !== false) {
     const sent = await deps.port.send(current, signal)
-    // Bytes the browser handed to nobody leave the leg as it is, and the next step sends them. A leg that spends coins counts even that as tried: its coins are held against a new payment.
+    // Bytes the browser handed to nobody are no send: nothing is stamped, so the time an earlier send of them is waited on still runs out, and the next step sends them.
     if (sent === 'unsent' && hasPlace(current)) return current
-    if (sent !== 'refused') {
+    if (sent === 'unsent') unsent = true
+    else if (sent !== 'refused') {
       // A send that timed out, was cut off by the quit, or that nobody answered may have been taken: it counts as tried. The leg stays signed and stamped, and what became of it is read at once (a
       // first send that was mined is paid), so that neither a refusal of the next send nor a node that does not list the bytes yet ends it as never sent until a grace has passed.
       tried = true
@@ -133,7 +135,7 @@ export async function advanceTransfer (deps: TransferDeps, state: LegState, sign
   if (options.send === false && current.phase === 'signed' && !sendRecorded(current, deps.graces) && !sentLately(current, deps.graces)) {
     return hasPlace(current) ? dropped(deps.places, current, DEPOSIT_LATE_FAILURE) : failed(current, DEPOSIT_LATE_FAILURE)
   }
-  if (!tried && options.resend !== false && options.send !== false) {
+  if (!tried && !unsent && options.resend !== false && options.send !== false) {
     // The same bytes again, before any end and never a new signature: a node that forgot the transaction takes it back, and one that knows it says so. A resend that was taken, or that may have been,
     // is a send recorded: the three days and the grace count from it, and the leg is not called dropped in the step that made it.
     const again = await deps.port.send(current, signal)

@@ -88,6 +88,13 @@ describe('what became of a transaction', () => {
     expect(world.calls.find((each) => each.fn === 'getTransactionCount')?.args).toEqual([account.address, 'latest'])
   })
 
+  it('reads nothing of the count of its address when only whether a node shows it is asked', async () => {
+    const { raw, id } = await signed()
+    const world = unmined({ getTransactionCount: () => 6 })
+    expect(await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, true)).toEqual({ state: 'none', proven: true })
+    expect(world.calls.some((each) => each.fn === 'getTransactionCount')).toBe(false)
+  })
+
   it('reads the receipt again before it says replaced, since it may have been mined between the reads', async () => {
     const { raw, id } = await signed()
     let asked = 0

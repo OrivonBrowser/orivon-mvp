@@ -2,6 +2,8 @@
 // the Crypto's `finish` alone, and whatever breaks a rule reaches nobody.
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import type { SignedAs } from '../../../standards/call-context.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { ONE_CRYPTO_PATH } from '../one-path.js'
 import { createDeclarations } from '../crypto-told.js'
@@ -49,6 +51,17 @@ describe('the one path', () => {
     expect(read.path).toBe(signed?.path)
     expect(crypto.asked.map((each) => each.fn)).toEqual(['addressFromKey', 'prepare', 'read', 'finish'])
     expect(crypto.asked[1]?.args[4]).toMatchObject({ origin: 'https://shop.example' })
+  })
+
+  it('tells the browser\'s own payment how the Crypto named its signature, and tells nothing of one the Crypto refused', async () => {
+    const pay = async (finish: Replaced): Promise<SignedAs[]> => {
+      const { fixture, tab } = await ready({ finish })
+      const named: SignedAs[] = []
+      await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'signMessage', [message], { onBehalfOf: 'https://shop.example', sender: tab.id, signed: (as) => { named.push(as) } }).catch(() => undefined)
+      return named
+    }
+    expect(await pay(also({ sent: { id: '0xab', spends: ['ab:0'] } }))).toEqual([{ id: '0xab', spends: ['ab:0'] }])
+    expect(await pay(answers({ ok: false, reason: 'bad-signature' }))).toEqual([])
   })
 
   it('asks at the risk the Crypto says, and at High when it says none', async () => {

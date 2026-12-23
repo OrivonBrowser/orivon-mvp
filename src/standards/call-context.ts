@@ -77,6 +77,19 @@ export interface AnsweredRead {
   readonly proven: boolean
 }
 
+/** One call the router is about to hand to a provider, as the browser's own code may be told of it: whether anything was asked at all is known even when nothing answered. */
+export interface HandedCall {
+  readonly code: string
+  /** The group of the function in its code. */
+  readonly group: string
+}
+
+/** What a Crypto named the signature it finished: the id its transaction goes by on the chain, and what it spends, in the Crypto's own words for a coin whose transactions have no place in line. */
+export interface SignedAs {
+  readonly id: string
+  readonly spends?: readonly string[]
+}
+
 export interface CallContext {
   readonly caller: Principal
   /**
@@ -112,6 +125,10 @@ export interface CallContext {
   readonly readThrough?: ReadThrough
   /** Set by main on a call to a host whose own reads the browser judges, and carried by the calls made inside it: the router tells it each call it answered, never the provider or the caller. */
   readonly answered?: (read: AnsweredRead) => void
+  /** Set by main on a call to a host that may send for the browser, and carried by the calls made inside it: the router tells it each call before a provider has it, whatever comes of it. */
+  readonly handed?: (call: HandedCall) => void
+  /** Set by main on a call of its own that signs, and on no call made inside it: told how the Crypto named the signature, before the call is answered. */
+  readonly signed?: (as: SignedAs) => void
   /**
    * Set by main on the one call of a chain that asks an integration to `canonical` or `mount` an address for a "Load sites from" row, or to `read` a mount made for a row with a server, and on no call made inside it: the row the
    * call serves, as the integration is told it (`IntegrationCallContext.row`).
@@ -165,6 +182,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
       ...(parent.lines === undefined ? {} : { lines: parent.lines }),
       ...(parent.readThrough === undefined ? {} : { readThrough: parent.readThrough }),
       ...(parent.answered === undefined ? {} : { answered: parent.answered }),
+      ...(parent.handed === undefined ? {} : { handed: parent.handed }),
       ...(parent.names === undefined ? {} : { names: parent.names }),
       depth: parent.depth + 1,
       deadlineAt

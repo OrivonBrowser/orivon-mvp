@@ -50,6 +50,13 @@ describe('looking at a payment', () => {
     expect((await look(taken(rbf, 5))).state).toBe('none')
   })
 
+  it('reads nothing of its coins when only whether a node shows it is asked', async () => {
+    const w = taken(rbf, 6)
+    const rules = money(w)
+    expect(await rules['look']!('BTC_0_1', mine.txid, hex.encode(mine.raw), move, true)).toEqual({ state: 'none', proven: false })
+    expect(await rules['look']!('BTC_0_1', mine.txid, hex.encode(mine.raw), move, null)).toMatchObject({ state: 'replaced', by: rbf.txid })
+  })
+
   it('is not ended by a node\'s word alone: a spender of another key, bytes that are not it, or bytes not served', async () => {
     const forged = spendOf(funds, 30_000n, Uint8Array.from({ length: 32 }, (_, at) => at + 33))
     expect((await look(taken(forged, 100))).state).toBe('none')

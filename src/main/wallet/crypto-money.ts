@@ -28,8 +28,11 @@ export interface NodeRead {
   readonly proven: boolean
 }
 
-/** One call of the Crypto's host; `read` is told each read of a chain node the host made while answering it. */
-export type MoneyCall = (fn: string, args: readonly unknown[], read?: (seen: AnsweredRead) => void) => Promise<unknown>
+/**
+ * One call of the Crypto's host; `read` is told each read of a chain node the host made while answering it, and `sending` each call it made that is more than such a read, before a provider has
+ * it: with none, the browser knows that nothing was handed to anybody.
+ */
+export type MoneyCall = (fn: string, args: readonly unknown[], read?: (seen: AnsweredRead) => void, sending?: () => void) => Promise<unknown>
 
 /** `unavailable`: no answer. `failed`: an answer that is not one, or a request the browser cannot make. Neither says anything of the money. */
 export type Answer<T> = { readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: 'unavailable' | 'failed' }
@@ -91,9 +94,13 @@ export interface CryptoMoney {
   /** A `null` value is a coin with no numbered place. */
   readonly place: (operation: CryptoOperation, from: MoneySource) => Promise<Answer<Place | null>>
   readonly build: (move: Move, from: MoneySource, context: BuildContext) => Promise<Answer<Built>>
-  /** `unknown` also for a send that was not answered: the bytes may be in a pool. */
-  readonly send: (raw: string) => Promise<'sent' | 'refused' | 'unknown'>
-  readonly look: (id: string, raw: string, move: Move | null) => Promise<Answer<Looked>>
+  /**
+   * `unknown` also for a send that was not answered: the bytes may be in a pool. `unsent` is the browser's own word, whatever the Crypto said: no provider was handed anything but a read of the
+   * chain, so the bytes went nowhere.
+   */
+  readonly send: (raw: string) => Promise<'sent' | 'refused' | 'unknown' | 'unsent'>
+  /** `shownOnly`: only whether a node shows it is asked, and what else may have taken its place is not read; the answer is then never `replaced`. */
+  readonly look: (id: string, raw: string, move: Move | null, shownOnly?: boolean) => Promise<Answer<Looked>>
 }
 
 export interface CryptoMoneyDeps {
@@ -144,10 +151,10 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
   const malformed = (fn: string): typeof failed => struck(`answered ${fn} with a shape the standard does not allow`)
 
   /** The answer and the chain reads made for it, or undefined when the call was not answered. */
-  async function ask (fn: string, args: readonly unknown[]): Promise<{ readonly reply: unknown, readonly reads: readonly NodeRead[] } | undefined> {
+  async function ask (fn: string, args: readonly unknown[], sending?: () => void): Promise<{ readonly reply: unknown, readonly reads: readonly NodeRead[] } | undefined> {
     const reads: NodeRead[] = []
     try {
-      const reply = await deps.call(fn, args, ({ code: read, provider, proof, proven }) => { reads.push({ code: read, provider, proof, proven }) })
+      const reply = await deps.call(fn, args, ({ code: read, provider, proof, proven }) => { reads.push({ code: read, provider, proof, proven }) }, sending)
       return { reply, reads }
     } catch {
       return undefined
@@ -266,21 +273,23 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
     },
 
     async send (raw) {
-      if (raw.length > MAX_RULES_TEXT) return 'unknown'
-      const given = await ask('send', [code, raw])
+      if (raw.length > MAX_RULES_TEXT) return 'unsent'
+      let handed = false
+      const given = await ask('send', [code, raw], () => { handed = true })
+      if (!handed) return 'unsent'
       if (given === undefined) return 'unknown'
       if (given.reply === 'sent' || given.reply === 'refused' || given.reply === 'unknown') return given.reply
       malformed('send')
       return 'unknown'
     },
 
-    async look (id, raw, move) {
-      const got = await answer('look', [code, id, raw, move === null ? null : { ...move }], ['state', 'proven', 'have', 'need', 'block', 'delivered', 'by', 'words'])
+    async look (id, raw, move, shownOnly = false) {
+      const got = await answer('look', [code, id, raw, move === null ? null : { ...move }, shownOnly ? true : null], ['state', 'proven', 'have', 'need', 'block', 'delivered', 'by', 'words'])
       if (!got.ok) return got
       const { reply, reads } = got.value
       const { state, proven, have, need, block, by } = reply
       const delivered = reply['delivered'] === undefined ? undefined : units(reply['delivered'])
-      if (typeof state !== 'string' || !STATES.includes(state) || typeof proven !== 'boolean') return malformed('look')
+      if (typeof state !== 'string' || !STATES.includes(state) || typeof proven !== 'boolean' || (shownOnly && state === 'replaced')) return malformed('look')
       if ((have !== undefined && !place(have)) || (need !== undefined && !place(need)) || (block !== undefined && !(Number.isSafeInteger(block) && (block as number) >= 0))) return malformed('look')
       if ((reply['delivered'] !== undefined && delivered === undefined) || (by !== undefined && !(typeof by === 'string' && PRINTABLE.test(by)))) return malformed('look')
       return {

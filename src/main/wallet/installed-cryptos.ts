@@ -38,7 +38,7 @@ export const DESCRIBE_WAIT_MS = 1_500
 const MAX_CHECKED = 1_024
 
 /** One call of `code` to the host of `principal`; `serving` is the site call it is made inside, absent for one the wallet makes on its own. */
-export type RulesCall = (principal: string, code: string) => (fn: string, args: readonly unknown[], serving: ProviderContext | undefined, answered?: (read: AnsweredRead) => void) => Promise<unknown>
+export type RulesCall = (principal: string, code: string) => (fn: string, args: readonly unknown[], serving: ProviderContext | undefined, answered?: (read: AnsweredRead) => void, sending?: () => void) => Promise<unknown>
 
 export interface InstalledCryptosDeps {
   readonly entries: () => readonly IntegrationEntry[]
@@ -260,7 +260,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
         code,
         by: { id: row.id, name: row.name },
         requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
-        call: async (fn, args, read) => await call(fn, args, serving, read),
+        call: async (fn, args, read, sending) => await call(fn, args, serving, read, sending),
         strike: (reason) => { deps.strike(principal, reason) }
       })
     },
@@ -302,7 +302,7 @@ export function walletCallInside (parties: ServedParties, serving: { readonly de
  * The function's own deadline is counted from the host being ready: a host that is not running is started first, and that start has its own bound (the document's preload reporting ready,
  * then the window the channel gives the document to provide), so a cold start never takes the time the function was given. A call made inside a site's call still ends with it.
  */
-export async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined, answered?: (read: AnsweredRead) => void): Promise<unknown> {
+export async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined, answered?: (read: AnsweredRead) => void, sending?: () => void): Promise<unknown> {
   const { standards } = ctx
   const channels = standards === undefined ? undefined : hostedChannelsOf(standards)
   const spec = standards?.view.lookup(code)?.functions[fn]
@@ -325,6 +325,8 @@ export async function callHost (ctx: SubsystemContext, principal: string, code: 
     const own = serves.depth + 1
     serves = { ...serves, answered: (read) => { if (read.depth === own && standards.view.lookup(read.code)?.nodeKind === 'chain') answered(read) } }
   }
+  // Whatever is not the plain read of a chain node may have carried the bytes the host was given, however deep in the chain it was asked.
+  if (sending !== undefined) serves = { ...serves, handed: (call) => { if (call.group !== 'read' || standards.view.lookup(call.code)?.nodeKind !== 'chain') sending() } }
   const value = await channel.call({ code, fn, args, depth: serves.depth, deadlineAt: serves.deadlineAt, signal, serves })
   if (!standards.view.checkResult(code, fn, value).ok) {
     ctx.integrationHost?.lifetime.strike(principal, 'malformed', `${fn} answered something that is not the shape the standard defines`)
@@ -345,7 +347,7 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
     entries: () => integrations.entries(),
     revocationOf: (entry) => integrations.revocationOf(entry),
     skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
-    call: (principal, code) => async (fn, args, serving, answered) => await callHost(ctx, principal, code, fn, args, serving, answered),
+    call: (principal, code) => async (fn, args, serving, answered, sending) => await callHost(ctx, principal, code, fn, args, serving, answered, sending),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
     pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code]
   })
