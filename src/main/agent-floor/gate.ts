@@ -9,6 +9,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { Section } from '../../standards/floors.js'
 import { callViewOf, type CallView } from '../../standards/call-view.js'
 import type { ConfirmSpec } from '../shell/confirm-sheet/confirm-spec.js'
+import type { Asker } from './asker-words.js'
 import { agentConfirmSpec, type FactsDecoder } from './agent-confirm.js'
 import type { AgentCounts, AskOutcome } from './counts.js'
 import { callVerdict, DEFAULT_AGENT_MODE, planCardShown, type AgentMode, type CallVerdict, type PlanExit } from './modes.js'
@@ -46,8 +47,8 @@ export interface AgentCall {
 
 export interface AgentGateDeps {
   readonly view: PlanView
-  /** The name of the AI agent `principal` is, or undefined when it is not one: the registry's record, never a message of the page. */
-  readonly agentNamed: (principal: Principal) => string | undefined
+  /** The name and site of the AI agent `principal` is, or undefined when it is not one: the registry's record, never a message of the page. */
+  readonly agentNamed: (principal: Principal) => Asker | undefined
   /** The questions, read each time because the shell seats them after the standards; none seated, nothing is asked and nothing goes through. */
   readonly asks: () => AgentAsks | undefined
   readonly now: () => number
@@ -75,6 +76,9 @@ interface Held {
   declaring: boolean
   stopped: AbortController
 }
+
+/** The agent as the card and the sheet name it. */
+const cardAgent = ({ name, site }: Asker): { readonly agent: string, readonly site?: string } => ({ agent: name, ...(site === undefined ? {} : { site }) })
 
 const denied = (): Error => fail('denied', 'this call is not allowed')
 const closed = (): Error => fail('closed', 'the call is no longer wanted')
@@ -197,7 +201,7 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
       try {
         await inTurn(state, callerSignal, async (signal) => {
           ended(signal)
-          const card: PlanCard = { agent, steps: views.flatMap((entry) => entry.call === null ? [] : [cardStep(mode, entry.call, entry.step)]), changed: false, ...(mode === 'manual' ? {} : { mode }) }
+          const card: PlanCard = { ...cardAgent(agent), steps: views.flatMap((entry) => entry.call === null ? [] : [cardStep(mode, entry.call, entry.step)]), changed: false, ...(mode === 'manual' ? {} : { mode }) }
           const answer = await ask(signal, async (asks) => await asks.planCard(card, signal))
           if ((answer === 'go' || answer === 'go-edits') && !signal.aborted) {
             if (mode === 'plan' && !leavePlanning(principal, answer)) {
@@ -234,7 +238,7 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
         if (step === undefined && mode !== 'auto') {
           const accepted = plans.accepted(call.principal)
           const added: PlanStep = { code: view.moduleCode, fn: view.fn, why: '' }
-          const card: PlanCard = { agent, steps: [...cardSteps(mode, accepted), cardStep(mode, view, added, true)], changed: true, ...(mode === 'manual' ? {} : { mode }) }
+          const card: PlanCard = { ...cardAgent(agent), steps: [...cardSteps(mode, accepted), cardStep(mode, view, added, true)], changed: true, ...(mode === 'manual' ? {} : { mode }) }
           const answer = await ask(signal, async (asks) => await asks.planCard(card, signal))
           if ((answer !== 'go' && answer !== 'go-edits') || signal.aborted) {
             note('plan', outcomeOf(answer, signal), [view.section])
@@ -246,7 +250,7 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
         }
         // The Account's or the payment's own sheet is the confirmation of these, for every caller. No plan stands for the confirmation of any other call.
         if (view.floor === 'own-sheet') return
-        const spec = agentConfirmSpec({ agent, call: view, args: call.args, why: step?.why ?? '', decode: deps.decode })
+        const spec = agentConfirmSpec({ ...cardAgent(agent), call: view, args: call.args, why: step?.why ?? '', decode: deps.decode })
         const answer = await ask(signal, async (asks) => await asks.confirm(spec, signal))
         if (answer !== 'confirm' || signal.aborted) {
           note('confirm', outcomeOf(answer, signal), [view.section])

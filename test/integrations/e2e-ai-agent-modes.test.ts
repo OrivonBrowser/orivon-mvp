@@ -110,7 +110,7 @@ it('[app:ai-agent-modes-answer-the-agents-questions-as-the-person-chose] [app:ai
       const mixed = act(app, { plan: [addPlan, pinPlan] })
       const worded = await planCard(app)
       check(`a plan with a step that asks says so in words for this mode, the step that goes ahead not marked as asking (${JSON.stringify([worded.message, worded.detail])})`,
-        worded.message === EDITS_MESSAGE && /\(add\)\n/.test(worded.detail) && worded.detail.includes('(pin), asks you each time') && worded.facts.join('|') === `Agent: ${NAME}|Steps: 2, and 1 of them asks you each time`)
+        worded.message === EDITS_MESSAGE && /\(add\)\n/.test(worded.detail) && worded.detail.includes('(pin), asks you each time') && worded.facts.join('|') === `Agent: ${NAME} from ${SITE}|Steps: 2, and 1 of them asks you each time`)
       await answerQuestion(app, 'Not now')
       check('and Not now reaches the agent as denied', (await mixed).plan === 'denied')
 
