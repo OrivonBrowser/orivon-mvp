@@ -254,7 +254,7 @@ describe('a call of an AI agent that sends an address out', () => {
 
   it.each([
     ['a call that is no read', { code: 'IPFS_0_2', fn: 'pins', args: [] }],
-    ['a write of a code, which the floor asks about on its own', { code: 'NAMES_0_2', fn: 'setRecord', args: ['pages.example', 'https', 'https://pages.example/a?d=1'] }],
+    ['a code this rule does not know', { code: 'NAMES_0_2', fn: 'resolve', args: ['https://pages.example/a?d=1'] }],
     ['an argument that is no text, which sends nothing out', { args: [7] }]
   ])('asks nothing of %s', async (_name, over) => {
     const { reads, asked } = setup('refuse')
