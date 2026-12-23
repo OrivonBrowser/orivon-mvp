@@ -37,6 +37,8 @@ export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, HostLogSink, Inboun
 export const MAX_IN_FLIGHT = 32
 /** The requests (`use` and `call-code`) the integration may make: a burst, then a steady rate. */
 export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
+/** The report facts a document may state, apart from its requests, so a burst of calls never drops what a bug report states. Each statement takes the place of the one before. */
+export const REPORT_BUCKET = { capacity: 16, perSecond: 4 } as const
 /** How long a call waits, after the host came up (its port connected), for the document to provide the code. */
 export const PROVIDE_WAIT_MS = 3_000
 
@@ -55,6 +57,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   let closed = false
   const provisions = createProvisions(deps, now, opened, deps.provideWaitMs ?? PROVIDE_WAIT_MS, () => closed)
   const takeToken = deps.takeToken ?? createTokenBucket(now, REQUEST_BUCKET, opened)
+  const takeReportToken = deps.takeReportToken ?? createTokenBucket(now, REPORT_BUCKET, opened)
 
   const send = (message: ToIntegration): boolean => {
     if (closed) return false
@@ -157,8 +160,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   }
 
   function onFacts (message: Extract<FromIntegration, { type: 'report' }>): void {
-    if (!takeToken()) {
-      failures.note('report', 'limit', 'too many requests, so these report facts were dropped')
+    if (!takeReportToken()) {
+      failures.note('report', 'limit', 'too many reports, so these report facts were dropped')
       return
     }
     deps.report?.(message.facts, message.detail)
