@@ -22,14 +22,14 @@ import { abandonTransfer, adoptPlace, advanceTransfer, SEEN_STEP_MS, watchTransf
 import { signedOut } from './chain-port.js'
 import type { SendSigned } from './chain-port.js'
 import type { TransferDeps } from './chain-transfer.js'
-import { checkCancelled, costOf, moneyOf, signInLine, signOverCoins } from './move-signer.js'
+import { checkCancelled, costOf, moneyOf, signInLine, signOverCoins, FEE_RISEN_WORDS } from './move-signer.js'
 import type { Line, MoveOrder, MoveSignerDeps, SignedTransaction, SignOperation, SourceFor, Turn } from './move-signer.js'
 import type { Move } from '../../wallet/crypto-money.js'
 import type { PayingSource } from '../../wallet/paying-source.js'
 import { transferNames } from '../leg-names.js'
 import type { PaymentPorts } from './ports.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
-import { createGraces, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, reportSent, sendRecorded, undelivered } from './executor.js'
+import { createGraces, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, reportSent, sendRecorded, undelivered, FeeOutOfBounds } from './executor.js'
 import { callOf, isFeeRefusal, LATER_STEP_TRIES, plannedSteps } from './planned-steps.js'
 import type { PlannedStep } from './planned-steps.js'
 import { expectedOf, payableAddress } from './expected-payout.js'
@@ -124,7 +124,7 @@ function checkTime (run: Pick<Run, 'deps' | 'leg' | 'signal'>): void {
  * it cannot be signed at, and a read that goes unanswered before the Account is asked, are waited out, `LATER_STEP_TRIES` times and while the quote lasts, before the leg ends for it. A
  * signature that was asked for is never asked for again.
  */
-async function signStep (run: Run, turn: Turn, step: PlannedStep): Promise<SignedTransaction & { readonly place: number }> {
+async function signStep (run: Run, turn: Turn, step: PlannedStep, follows: boolean): Promise<SignedTransaction & { readonly place: number }> {
   const inTime = (): void => { if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made') }
   let asked = false
   const signer: MoveSignerDeps = { ...run.signer, sign: async (...given) => { asked = true; return await run.signer.sign(...given) } }
@@ -133,7 +133,7 @@ async function signStep (run: Run, turn: Turn, step: PlannedStep): Promise<Signe
       return await signInLine(signer, { ...step, code: run.leg.from.code, source: run.source, payer: run.payer, inTime }, run.line, turn, run.signal)
     } catch (error) {
       const unread = !asked && error instanceof LegError && error.kind === 'unavailable'
-      if (step.most === undefined || !(isFeeRefusal(error) || unread) || tries === LATER_STEP_TRIES) throw error
+      if (!follows || !(isFeeRefusal(error) || unread) || tries === LATER_STEP_TRIES) throw error
       await (run.deps.sleep ?? wait)(POLL_MS * 2 ** tries, run.signal)
       if (run.signal.aborted || run.deps.now() >= run.leg.expiresAt - MIN_LEFT_MS) throw error
     }
@@ -145,9 +145,9 @@ async function signStep (run: Run, turn: Turn, step: PlannedStep): Promise<Signe
  * goes on holding it when the quote ends before a block has it: the leg ends, its record keeps the transaction, and a payment from the address waits until the chain
  * shows it gone.
  */
-async function sendAndWait (run: Run, turn: Turn, step: PlannedStep): Promise<void> {
+async function sendAndWait (run: Run, turn: Turn, step: PlannedStep, follows: boolean): Promise<void> {
   checkTime(run)
-  const signed = await signStep(run, turn, step)
+  const signed = await signStep(run, turn, step, follows)
   const pending: PendingStep = { chainId: run.line.chainId, from: run.source.address, nonce: signed.place, txid: signed.txid, sentAt: run.deps.now(), signedHex: bytesToHex(signed.raw) }
   const unsent = (why: string, kind: 'unavailable' | 'refused' = 'unavailable'): never => {
     unholdStep(run.nonces, pending)
@@ -327,21 +327,28 @@ async function begin (deps: ChannelExecutorDeps, port: CryptoPort, signer: MoveS
   // Every step is signed at up to its cap, and the last cannot be simulated before the ones ahead of it are mined: the Ether must cover all of them before the first is sent.
   const moves = read.steps.map((step, at) => callOf(step, caps[at] as bigint))
   const money = moneyOf(deps.money, code, payer, signal)
-  const { reserve: feeCap } = await costOf(money, moves, source)
-  const steps = plannedSteps(moves, caps, feeCap)
-  const last = steps[steps.length - 1] as PlannedStep
+  const reserved = async (): Promise<bigint> => {
+    const { reserve } = await costOf(money, moves, source)
+    // All the calls together are held to what the person confirmed: a later leg whose cost rose past it is asked again at the new price.
+    if (input.most !== undefined && reserve > input.most) throw new FeeOutOfBounds('too-high', FEE_RISEN_WORDS)
+    return reserve
+  }
+  await reserved()
   // The steps are one turn of the ledger: a payment held unsent cannot be put between them. The quote's time and the balance a payment that went before may
   // have spent are read at the turn, after any wait for an earlier payment from the address.
   const signed = await nonces.exclusive(line.key, async (floor) => {
     checkTime(run)
+    // Read again at the turn: the fee may have risen while an earlier payment was waited for, and no call is sent that the address could not follow.
+    const feeCap = await reserved()
+    const steps = plannedSteps(moves, caps, feeCap, input.most)
     const [coin, held] = await Promise.all([unitsAt(money, [source], NATIVE_SYMBOL, signal), asset.kind === 'token' ? unitsAt(money, [source], leg.from.asset, signal) : 0n])
     if (coin === undefined || held === undefined) throw new LegError('unavailable', 'what the paying address holds could not be read')
     if (asset.kind === 'token' && held < leg.input) return refuseFee('input')
     if (asset.kind === 'token' ? coin < feeCap : coin < moved + feeCap) return refuseFee()
     const turn: Turn = { floor }
-    for (const step of steps.slice(0, -1)) await sendAndWait(run, turn, step)
+    for (const [at, step] of steps.slice(0, -1).entries()) await sendAndWait(run, turn, step, at > 0)
     checkTime(run)
-    const final = await signStep(run, turn, last)
+    const final = await signStep(run, turn, steps[steps.length - 1] as PlannedStep, steps.length > 1)
     // Held from the signature to a block, still inside the turn: no payment is let in between.
     holdLeg(nonces, { chainId: asset.chainId, from, nonce: final.place, signedAt: deps.now(), txid: final.txid }, deps.now())
     return final
