@@ -14,7 +14,7 @@ import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.j
 import { isTunnelKind } from './route-state.js'
 import type { TunnelEntry, TunnelKind } from './route-state.js'
 import { allProfiles, profileOf } from './site-partition.js'
-import { NO_TUNNEL, tunnelsBeside } from './tunnels-beside.js'
+import { sharedTunnelBeside } from './tunnels-beside.js'
 import { SHARED_INSTALLED_KEY, SOCKS5_KEY, defaultTunnelOfBuild, followRecordedTunnels, keepTunnelKey } from './tunnel-keys.js'
 import type { Profile } from './site-partition.js'
 
@@ -38,7 +38,7 @@ export interface ParsedRoutes {
   readonly moveAttempts: number
   /** The websites whose storage in the tunnel profile is the proxy's (a move that could not be made), so its tunnel is never handed those cookies: moving one there clears it first. */
   readonly foreign: ReadonlySet<string>
-  /** Which integration each earlier key stands for: empty when there was none to record, undefined for a file written before this was decided. */
+  /** Which integration each earlier key stands for (`NO_TUNNEL` for a key no tunnel answers to); a key that is not listed is refused too. Undefined for a file written before this was decided. */
   readonly tunnels?: Readonly<Record<string, string>>
 }
 
@@ -377,11 +377,10 @@ export class RouteStore {
     let routes = this.#routes
     if (routes === undefined || this.#path === null || this.#unreadable) return
     if (routes.tunnels === undefined) {
-      const beside = tunnelsBeside(this.#path)
-      if (beside === undefined) return
-      // Tunnels listed with none active are all on from this start: what was kept under the shared key must not pass to whichever of them comes first.
-      const holder = beside.active ?? (beside.any ? NO_TUNNEL : null)
-      routes = { ...routes, tunnels: holder === null ? {} : { [SHARED_INSTALLED_KEY]: holder } }
+      const holder = sharedTunnelBeside(this.#path)
+      if (holder === undefined) return
+      // Recorded when there is none too: what was kept under the shared key must not pass to whichever tunnel is added next.
+      routes = { ...routes, tunnels: { [SHARED_INSTALLED_KEY]: holder } }
       this.#routes = routes
       try {
         this.#save(routes)
@@ -390,25 +389,6 @@ export class RouteStore {
       }
     }
     for (const [key, principal] of Object.entries(routes.tunnels ?? {})) keepTunnelKey(principal, key)
-  }
-
-  /**
-   * Records that `principal` is the integration the shared key stands for, where nothing said so yet and something is kept under that key:
-   * what picked it then goes by that integration at every later start, never by another.
-   */
-  recordShared (principal: string): void {
-    const routes = this.#loaded()
-    if (routes.tunnels?.[SHARED_INSTALLED_KEY] !== undefined) return
-    if (![...routes.entries.values()].includes(SHARED_INSTALLED_KEY) && apartOf(routes, SHARED_INSTALLED_KEY).size === 0) return
-    const next = { ...routes, tunnels: { ...routes.tunnels, [SHARED_INSTALLED_KEY]: principal } }
-    this.#routes = next
-    keepTunnelKey(principal, SHARED_INSTALLED_KEY)
-    if (this.#path === null || this.#unreadable) return
-    try {
-      this.#save(next)
-    } catch {
-      // Kept for this run, and written with the next change; `#save` has said why.
-    }
   }
 
   /** The keys the file names, from what is loaded and never by loading it. */

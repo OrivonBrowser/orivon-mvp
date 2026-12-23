@@ -5,7 +5,7 @@ import { ownRequestsWords as settingsWords } from '../../../renderer/pages/share
 import { HELD_LINE } from '../../../renderer/pages/settings/sections/tunnels.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { SOCKS5_ID, defaultTunnelRow, shownTunnelState } from '../builtins/tunnels.js'
-import { tunnelKeyOf } from '../../route/tunnel-keys.js'
+import { keepTunnelKey, tunnelKeyOf } from '../../route/tunnel-keys.js'
 import { createDefaultTunnel, HELD_WORDS, ownRequestsWords, useTunnelQuestion } from '../default-tunnel.js'
 import type { DefaultTunnelKind } from '../default-tunnel.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -109,7 +109,12 @@ describe('the row the page shows as the default tunnel', () => {
   })()
   const shown = (kind: string): string[] => rows.filter((row) => row.type === 'tunnel').map((row) => `${row.id}:${shownTunnelState(row, defaultTunnelRow(rows, kind)?.id)}`)
 
-  it('is the one the setting names: an installed tunnel while one is switched on, else a built-in', () => {
+  it('is no row while the setting names an earlier build\'s installed tunnel and nothing says which one that was: another one that is on does not stand in for it', () => {
+    expect(defaultTunnelRow(rows, 'integration')).toBeUndefined()
+  })
+
+  it('is the one the setting names: an installed tunnel while it is switched on, else a built-in', () => {
+    keepTunnelKey('integration:https://site.example#tor', 'integration')
     expect(defaultTunnelRow(rows, 'integration')?.id).toBe(INSTALLED.id)
     expect(defaultTunnelRow(rows, 'socks5')?.id).toBe(SOCKS5_ID)
     expect(defaultTunnelRow(rows, 'nym')).toBeUndefined()

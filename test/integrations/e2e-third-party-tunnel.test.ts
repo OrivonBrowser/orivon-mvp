@@ -162,7 +162,7 @@ beforeAll(async () => {
       // The browser is on no tunnel as a whole; the two sites that picked the third-party tunnel say so in the routes file, as a person's picks are saved.
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'web3.scoreProvider': rig.providerAddress } }))
       const picked = [urlOf(WEB, decoyWeb.port).replace(/\/$/, ''), `https://${ETH_SITE}`]
-      writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: picked, via: Object.fromEntries(picked.map((origin) => [origin, 'integration'])), off: [], apart: [], apartProxy: [], apartDirect: [], apartIntegration: [] }))
+      writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, tunnels: { integration: RELAY }, origins: picked, via: Object.fromEntries(picked.map((origin) => [origin, 'integration'])), off: [], apart: [], apartProxy: [], apartDirect: [], apartIntegration: [] }))
     }
   })
   app = launched.app

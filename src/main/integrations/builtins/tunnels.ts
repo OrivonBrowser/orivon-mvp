@@ -4,7 +4,7 @@
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, entriesOf, findEntry } from '../../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../../integrations/registry-model.js'
-import { SHARED_INSTALLED_KEY, SOCKS5_KEY, isBuildTunnel, principalOfKey, tunnelKeyOf } from '../../route/tunnel-keys.js'
+import { SOCKS5_KEY, tunnelKeyOf } from '../../route/tunnel-keys.js'
 import { ORIVON_MARK } from './marks.js'
 
 export const SOCKS5_ID = 'builtin:socks5'
@@ -24,10 +24,7 @@ export function installedTunnelsOn (entries: readonly IntegrationEntry[]): reado
 /** The row of the default tunnel. Undefined while the setting names a tunnel that is not there or not on: nothing stands in for it. */
 export function defaultTunnelRow (entries: readonly IntegrationEntry[], kind: unknown): IntegrationEntry | undefined {
   if (kind === SOCKS5_KEY) return findEntry(entries, { id: SOCKS5_ID, key: BROWSER_SCOPE })
-  const on = installedTunnelsOn(entries)
-  // While no tunnel is known by the shared key, the first one on that the person added answers to it, as the routes read it.
-  if (kind === SHARED_INSTALLED_KEY && principalOfKey(SHARED_INSTALLED_KEY) === undefined) return on.find((row) => row.principal !== undefined && !isBuildTunnel(row.principal))
-  return on.find((row) => row.principal !== undefined && tunnelKeyOf(row.principal) === kind)
+  return installedTunnelsOn(entries).find((row) => row.principal !== undefined && tunnelKeyOf(row.principal) === kind)
 }
 
 /** The state the Integrations page shows a row of the whole browser's tunnels, so its Default stands on the row the setting names: that row reads on, every other one that is not off reads idle. */
