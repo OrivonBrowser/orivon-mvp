@@ -134,7 +134,6 @@ const SEND_ENDED_LINE = 'wallet: a send the person confirmed had ended before it
 export const READING_AGAIN = 'Reading the name again...'
 
 const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that is not one of its payload type or does not match its key, so nothing was signed'
-const UNJUDGED_LINE = 'wallet: an answer was not judged because the request could not be, so it was refused, nothing was signed and no Account was counted against'
 const BAD_ANSWER_STRIKE = 'answered a signature that does not match its key'
 const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an Account\'s answer, so nothing was signed'
 const UNCHECKED_LINE = 'wallet: the wallet has no check for the payload type of a request, so its answer was refused and nothing was signed'
@@ -144,8 +143,7 @@ const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => de
 /**
  * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check judged and refused is the Account's lie, so it
  * is a strike on the Account that answered, whichever it is, and a `bad-signature` refusal, which `confirmed` shows, logs and notes as it does the one an installed Account's proxy gives to an
- * answer that is no signature of the shape the standard allows. A request the check could not judge says nothing of the answer, so it shows the generic words, leaves a note and a line naming the
- * check's reason, and strikes nothing. A Crypto that says the answer is not the Account's is named with what it says, and a note names it and the Account: nobody is counted. A Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing, and neither does an answer to a payload type the wallet has no check
+ * answer that is no signature of the shape the standard allows. A Crypto that says the answer is not the Account's is named with what it says, and a note names it and the Account: nobody is counted. A Crypto's own refusal of an answer is the Crypto's, and strikes nothing, and neither does an answer to a payload type the wallet has no check
  * for, which is refused whoever gave it.
  */
 export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | Failed {
@@ -153,11 +151,6 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: P
   if (judged.fault === 'unchecked') {
     saying(deps)(UNCHECKED_LINE)
     noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'unchecked-payload-type', detail: 'the wallet has no check for the payload type of a request' })
-    return { ok: false, reason: 'failed' }
-  }
-  if (judged.fault === 'request') {
-    saying(deps)(`${UNJUDGED_LINE} (${judged.reason})`)
-    noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'request-not-judged', detail: `the wallet could not judge the request an answer was for, so it refused the answer and counted it against nobody: ${judged.reason}` })
     return { ok: false, reason: 'failed' }
   }
   if (judged.fault === 'said') {
