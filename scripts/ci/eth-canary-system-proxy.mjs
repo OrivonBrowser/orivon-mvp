@@ -18,7 +18,8 @@ export function systemProxyCommands (platform) {
   if (platform === 'win32') {
     return {
       set: [reg('ProxyServer', 'REG_SZ', `127.0.0.1:${PORT}`), reg('ProxyEnable', 'REG_DWORD', '1')],
-      restore: [reg('ProxyEnable', 'REG_DWORD', '0'), ['reg', ['delete', KEY, '/v', 'ProxyServer', '/f']]]
+      // Switched off and no more: with `ProxyServer` gone as well, Orivon reads the copy Windows keeps of the old setting.
+      restore: [reg('ProxyEnable', 'REG_DWORD', '0')]
     }
   }
   if (platform === 'darwin') {

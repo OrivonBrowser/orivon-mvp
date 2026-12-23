@@ -50,12 +50,13 @@ export const SETTINGS = [
   { id: 'locale-tr-TR', language: { tag: 'tr-TR' } },
   { id: 'profile-non-ascii', profile: 'non-ascii' },
   { id: 'profile-long', profile: 'long' },
-  // The system's own manual proxy, a program on this computer, on an open network.
-  { id: 'system-proxy', proxy: true, known: 'the local nodes do not start while the system has a proxy, so the page offers public gateways instead' },
   // The rows that jump the clock by hours come last: what such a jump starts must not run into another row.
   { id: 'clock-1h-behind', clockSeconds: -3600 },
   { id: 'clock-2d-ahead', clockSeconds: 2 * 86_400 },
-  { id: 'clock-2d-behind', clockSeconds: -2 * 86_400 }
+  { id: 'clock-2d-behind', clockSeconds: -2 * 86_400 },
+  // The system's own manual proxy, a program on this computer, on an open network. Last: a runner's settings are not
+  // quite as they were once it has been set.
+  { id: 'system-proxy', proxy: true, known: 'the local nodes do not start while the system has a proxy, so the page offers public gateways instead' }
 ]
 
 export const UTC = { iana: 'Etc/UTC', windows: 'UTC' }
