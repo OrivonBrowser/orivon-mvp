@@ -17,6 +17,10 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost) and on a weak computer, each in a network namespace of its own, and writes the table (section The eth canary); `eth-canary-probe.mjs` shows from inside that a row's blocks took, `eth-canary-ipv6.mjs` makes the network with only IPv6, `eth-canary-weak.mjs` the weak computer |
 | `eth-canary-network-table.mjs` | The words of that table |
 | `eth-canary-sleep.mjs` | The bad-network rows where the computer sleeps and wakes |
+| `eth-canary-proxy.mjs` | The rows of a system with a proxy; `eth-canary-proxy-server.mjs` is that proxy |
+| `eth-canary-system-proxy.mjs` | The setting where Windows' or macOS's own proxy is a program on the computer |
+| `eth-canary-network-rules.mjs` | What a network row does to the network, and whether it took |
+| `eth-canary-ports.mjs` | The rows of a network that lets out only DNS and the web's two ports |
 | `eth-canary-inspect.mjs` | A program that inspects HTTPS with a root of its own, for the network rows; `eth-canary-probe.mjs` checks from inside a row's namespace that the network is as asked |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
@@ -183,7 +187,11 @@ Windows the row after such a jump (into `clock-2d-ahead`, or back from a clock h
 processors have been under 15% busy for 10 s, at the earliest after 20 s and at the latest after 8 minutes, and its
 note says how long it waited. Those rows are the last ones, so nothing else starts into that work.
 
-The clock, time zone and language rows change the computer, so they run only on a GitHub runner. Anywhere else the
+The `system-proxy` setting (`eth-canary-system-proxy.mjs`) sets Windows' or macOS's manual proxy to a program on the
+computer, the network left open; it fails if that proxy is asked for a `.eth` name, or for none of
+the servers Orivon asks.
+
+The clock, time zone, language and proxy rows change the computer, so they run only on a GitHub runner. Anywhere else the
 script runs the rest and says which it left out:
 
 ```bash
@@ -203,6 +211,15 @@ what opening means), how much of the page's files had arrived, and how old the b
 A row on a slowed line waits 300 s for the whole page. A `known` mark is removed only once its row opens repeatedly.
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
+
+A `proxy-` row (`eth-canary-proxy.mjs`) sets a proxy as the system's own, in GNOME's settings in a folder of the
+row's (or in `http_proxy` and `https_proxy`), and runs it outside the namespace (`eth-canary-proxy-server.mjs`: HTTP
+with CONNECT, SOCKS5, and a proxy script). Every other connection out is recorded in `direct.json`, and refused unless
+the row is `-open`; `proxy.jsonl` is each host and port the proxy was asked for. A row fails, known or not, if the proxy
+was asked for a `.eth` name (security-model T90); on the open network it also fails if anything went round the proxy.
+
+An `only-web-ports` row (`eth-canary-ports.mjs`) lets out DNS and TCP 80 and 443 alone, as a hotel or office
+firewall does: everything else is dropped, UDP to 443 too, and in the `-reject` row TCP is answered with a reset.
 
 An `ipv6` row's namespace has no IPv4 route; one dummy adapter holds 172.17.0.1, as a container bridge does. Its DNS server (unbound) answers every name with an address
 inside `64:ff9b::/96`, and a translator outside (tayga) carries the connections on. A runner has no IPv6 of its own, so
