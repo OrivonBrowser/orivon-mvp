@@ -2,6 +2,7 @@
 // health, whether a row of "Load sites from" reads through it and its host's process. Pure: every source comes in, so a spec drives it with fixture rows.
 
 import type { Principal } from '../../broker/policy/principal.js'
+import type { WayWord } from '../../broker/system-proxy/way.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { RevocationOf } from '../../integrations/claimed-schemes.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -19,6 +20,8 @@ export interface NodeRowInputs {
   readonly iconOf: (id: string) => string | undefined
   /** The process of the node's host, while one runs. */
   readonly processOf: (principal: Principal) => ProcessInfo | undefined
+  /** How the node's connections fare at the proxy the system sets, once one went that way. */
+  readonly atProxyOf?: (principal: Principal) => WayWord | undefined
   /** Whether the build carries the site that offers `origin`: a report names its nodes. */
   readonly carried: (origin: string | undefined) => boolean
 }
@@ -37,6 +40,7 @@ export function nodeRowsOf (inputs: NodeRowInputs): NodeRow[] {
     const summary = inputs.summaryOf(node.origin)
     const iconUrl = inputs.iconOf(node.id)
     const processInfo = node.principal === undefined ? undefined : inputs.processOf(node.principal)
+    const atProxy = node.principal === undefined ? undefined : inputs.atProxyOf?.(node.principal)
     return {
       id: node.id,
       name: node.name,
@@ -46,6 +50,7 @@ export function nodeRowsOf (inputs: NodeRowInputs): NodeRow[] {
       on: nodeSwitchIsOn(entries, inputs.revocationOf, node),
       read: rowsReadingThrough(entries, inputs.revocationOf, node).length > 0,
       ...(processInfo === undefined ? {} : { processInfo }),
+      ...(atProxy === undefined ? {} : { atProxy }),
       ...(inputs.carried(node.origin) ? { shipped: true as const } : {})
     }
   })

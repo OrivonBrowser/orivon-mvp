@@ -128,9 +128,9 @@ context the same way.
 
 An integration is one more holder of a grant. Every capability (`fs`, `id`, `secrets`, `web`, `embed`, `trust`, `fetch`, `net`) takes the broker's `canonical`
 key, which answers an integration's principal as it answers a site's origin, and reads `ledger.currentGrant(key, kind)`: with no
-grant a principal gets the same `denied` and words a site gets, and no capability branches on the holder's kind but one: in a private session, `secrets` opens what an integration's principal sealed in the profile, with the seed the profile lent (`lentSeed`), and seals nothing for anyone; a site never gets the lent seed.
+grant a principal gets the words a site gets. Two branch on the holder's kind: `net`, behind a proxy (below), and, in a private session, `secrets` opens what an integration's principal sealed in the profile, with the seed the profile lent (`lentSeed`), and seals nothing for anyone; a site never gets the lent seed.
 
-So `connect`, `connectSecure`, `lookup`, `listen`, `listenSecure` and `udpBind` check an integration's calls against its granted patterns in the code a site's calls take: the system-proxy probe first (T20), then one resolution
+So `connect`, `connectSecure`, `lookup`, `listen`, `listenSecure` and `udpBind` check an integration's calls against its granted patterns in the code a site's calls take, but T20: it leaves as the system sends it ([`../system-proxy/`](../system-proxy/README.md)). One resolution,
 whose answers must all pass the patterns, a dial of the checked addresses only, then a second check of the address the socket ended up connected to. A caller on a route sends names unresolved to the
 route, so no lookup leaves this machine outside the tunnel. A private or loopback address is reached only when a pattern names it (T12).
 

@@ -13,9 +13,11 @@ import { movedWallClock } from '../../../protocols/local-node/wall-clock.js'
 import type { WallClock } from '../../../protocols/local-node/wall-clock.js'
 import { failure } from '../../../protocols/local-node/protocol.js'
 import type { FromNode, LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
-import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY, PROGRAM_NAME, nodeArguments } from './config.js'
+import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY, PROGRAM_NAME, nodeArguments, storelessArguments } from './config.js'
 import { PackedMismatch } from './packed.js'
 import { writeExtraRoots } from './extra-roots.js'
+import { dropSetAside, runOverStore, setStoreAside } from './store-recovery.js'
+import type { StoreUse } from './store-recovery.js'
 
 export interface PageNodeDeps {
   readonly fs: WasiFs
@@ -29,6 +31,14 @@ export interface PageNodeDeps {
   readonly clockLead?: () => number
   /** The computer's trusted roots that the node's own list lacks, as PEM; written to the file it reads. Empty or absent for none. */
   readonly extraRoots?: string
+  /** Closes every file a run that ended left open: a file held open can be neither moved nor opened again. */
+  readonly closeOpen?: () => Promise<void>
+  /** What each run is over: the store there was, one made in place of a damaged one, or none (`store-recovery.ts`). Told as the run begins. */
+  readonly onStore?: (use: StoreUse) => void
+  /** Written to the browser's log: what became of a store that could not be used. */
+  readonly warn?: (line: string) => void
+  /** The wait between runs of a node whose store could not be used; a test replaces it. */
+  readonly wait?: (ms: number) => Promise<void>
 }
 
 export interface RunningPageNode {
@@ -91,35 +101,59 @@ export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | '
     if (tail.length > LOG_TAIL) tail.shift()
     deps.onLog?.(line)
   }
-  let imports: Record<string, unknown>
-  try {
-    imports = componentImports({
-      fs: deps.fs,
-      sockets: deps.net,
-      preopens: { [GUEST_DATA_DIR]: APP_ROOT },
-      args: nodeArguments(config),
-      env: {},
-      stdin: new InputStream(async () => new Uint8Array(0)),
-      stdout: lineSink(onLine),
-      stderr: lineSink(onLine)
-    })
-    if (deps.clockLead !== undefined) imports['wasi:clocks/wall-clock'] = movedWallClock(imports['wasi:clocks/wall-clock'] as WallClock, deps.clockLead)
-  } catch (error) {
-    post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
-    throw error
+  /** The component with its own files, network and streams: one for each run. */
+  const load = async (use: StoreUse): ReturnType<typeof loadComponentFrom> => {
+    let imports: Record<string, unknown>
+    try {
+      imports = componentImports({
+        fs: deps.fs,
+        sockets: deps.net,
+        preopens: { [GUEST_DATA_DIR]: APP_ROOT },
+        args: use === 'none' ? storelessArguments(config) : nodeArguments(config),
+        env: {},
+        stdin: new InputStream(async () => new Uint8Array(0)),
+        stdout: lineSink(onLine),
+        stderr: lineSink(onLine)
+      })
+      if (deps.clockLead !== undefined) imports['wasi:clocks/wall-clock'] = movedWallClock(imports['wasi:clocks/wall-clock'] as WallClock, deps.clockLead)
+    } catch (error) {
+      post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
+      throw error
+    }
+    try {
+      return await loadComponentFrom(deps.read, COMPONENT_NAME, imports, deps.loader)
+    } catch (error) {
+      post({ type: 'failed', stage: error instanceof PackedMismatch ? 'artifact' : 'compile', message: describe(error) })
+      throw error
+    }
   }
-  let loaded
-  try {
-    loaded = await loadComponentFrom(deps.read, COMPONENT_NAME, imports, deps.loader)
-  } catch (error) {
-    post({ type: 'failed', stage: error instanceof PackedMismatch ? 'artifact' : 'compile', message: describe(error) })
-    throw error
-  }
-  deps.onLog?.(`compiled the component in ${String(Math.round(loaded.compileMs))} ms`)
+  let first: Awaited<ReturnType<typeof load>> | undefined = await load('kept')
+  const { compileMs } = first
+  deps.onLog?.(`compiled the component in ${String(Math.round(compileMs))} ms`)
   let stopped = false
-  const finished = loaded.run().then(
-    (code) => {
-      if (!stopped) post(failure('run', `the node stopped with exit code ${String(code)}${tail.length > 0 ? `: ${tail.slice(-3).join(' | ')}` : ''}`))
+  const finished = runOverStore({
+    run: async (use) => {
+      const loaded = first ?? await load(use)
+      first = undefined
+      tail.length = 0
+      deps.onStore?.(use)
+      return { code: await loaded.run(), lines: [...tail] }
+    },
+    setAside: async () => {
+      await deps.closeOpen?.()
+      await setStoreAside(deps.fs)
+    },
+    dropSetAside: async () => await dropSetAside(deps.fs),
+    prepare: async () => {
+      await deps.closeOpen?.()
+      await takeAwayLocks(deps.fs)
+    },
+    stopped: () => stopped,
+    wait: deps.wait ?? (async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) }),
+    log: (line) => { deps.warn?.(scrub(line)) }
+  }).then(
+    ({ code, lines }) => {
+      if (!stopped) post(failure('run', `the node stopped with exit code ${String(code)}${lines.length > 0 ? `: ${lines.slice(-3).join(' | ')}` : ''}`))
       return code
     },
     (error: unknown) => {
@@ -127,5 +161,5 @@ export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | '
       return 1
     }
   )
-  return { finished, compileMs: loaded.compileMs, stop: () => { stopped = true } }
+  return { finished, compileMs, stop: () => { stopped = true } }
 }

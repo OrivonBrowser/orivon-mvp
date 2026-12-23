@@ -1,12 +1,14 @@
-// Which way the system sends each connection of a local node, and whether it has a proxy at all. The answer for a connection
-// is Chromium's own, from the session that only follows the system (`system-proxy.ts`), read as the name relay reads it. A
-// host the verifier serves and an onion host are refused before anything is asked: neither the proxy nor the system's script
-// ever hears one. The mirror's passes say when the system's proxy came, went or moved. Pure over the calls it is handed.
+// Which way the system sends each connection of an integration, and whether it has a proxy at all. The answer for a connection
+// is Chromium's own, from the session that only follows the system, or the proxy the start names (`system-proxy.ts`), read as the
+// name relay reads it. A name on the integration path, a name under a domain found for a carrier, and any name before the router
+// holds a table are refused before anything is asked: neither the proxy nor the system's script ever hears one. The mirror's
+// passes say when the system's proxy came, went or moved. Pure over the calls it is handed.
 
 import { isIP } from 'node:net'
-import { isOnionHost } from '../../broker/route/onion.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import type { SystemWay } from '../../protocols/local-node/protocol.js'
+import type { SystemWay } from '../../broker/system-proxy/way.js'
+import { isIntegrationHost } from '../../protocols/integration-path-host.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import { isFoundName } from './found-names.js'
 import { connectUrls } from './front.js'
 import { answerForConnection, onAnonymityPort } from './name-relay/proxy-answer.js'
 import { BASE_CANARIES } from './proxy-mirror/canaries.js'
@@ -17,9 +19,9 @@ import { settingsMayRunCode } from './system-code.js'
 import { systemProxyFor } from './system-proxy.js'
 import { within } from './within.js'
 
-/** How long the system may take to name the way of one connection: a script may be slow, and the node gives up a little later. */
+/** How long the system may take to name the way of one connection: a script may be slow. */
 export const WAY_ASK_MS = 12_000
-/** How long a node's start waits to hear whether there is a proxy; not hearing counts as one, and each connection is then asked about. */
+/** How long a datagram socket or a listener waits to hear whether there is a proxy; not hearing counts as one. */
 export const PROXY_ASK_MS = 2_000
 
 const HOST = /^[A-Za-z0-9._-]{1,253}$/
@@ -27,10 +29,13 @@ const REFUSED: SystemWay = { kind: 'refused' }
 
 type Ask = (url: string) => Promise<string>
 
+/** Whether `host` is a name that is never put to the system: Orivon answers it, a proxy or a tunnel was found to be the one that does, or nobody has said yet which names those are. */
+const isNeverPut = (host: string): boolean => isIP(host) === 0 && (!NAME_ROUTER.hasTable() || isIntegrationHost(host) || isFoundName(host))
+
 /** The way the system sends a connection to `host` and `port`. Never rejects: whatever cannot be told is `refused`. */
 export async function systemWayTo (host: string, port: number, ask: Ask = systemProxyFor): Promise<SystemWay> {
   if (isIP(host) === 0 && !HOST.test(host)) return REFUSED
-  if (isOnionHost(host) || BUILTIN_ADDRESSES.namesServedHost(host)) return REFUSED
+  if (isNeverPut(host)) return REFUSED
   const urls = connectUrls(host, port)
   if (urls === undefined) return REFUSED
   try {
@@ -72,7 +77,7 @@ function mayHideScript (status: MirrorStatus): boolean {
   return !BY_ADDRESS.has(status.mode) && status.mode !== 'detect' && settingsMayRunCode(status, process.env)
 }
 
-/** Whether the system may send a connection through a proxy. What cannot be told, or not in time, counts as one: each connection is then asked about. */
+/** Whether the system may send a connection through a proxy. What cannot be told, or not in time, counts as one. */
 export async function systemUsesProxy (ask: Ask = systemProxyFor): Promise<boolean> {
   if (mayHideScript(mirrorStatus())) return true
   try {

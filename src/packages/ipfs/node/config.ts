@@ -118,6 +118,15 @@ function keyArguments (secret: LocalNodeConfig['secret']): string[] {
   return secret?.kept === true && KEY_SECRET.test(secret.value) ? ['--key-secret', secret.value] : ['--keys-in-memory']
 }
 
+/**
+ * The arguments of a node that keeps nothing: no database, and nothing that needs one (its keys, publishing, what a site pins). What it fetches is held in memory for the run, inside the node's own bound.
+ */
+export function storelessArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'routed'>): string[] {
+  const args = nodeArguments({ apiPort: config.apiPort, ...(config.routed === undefined ? {} : { routed: config.routed }), options: { ...config.options, [KEEP_ANNOUNCED_OPTION]: '0', [FEATURES_OPTION]: '' } })
+  const at = args.indexOf('--db')
+  return [...args.slice(0, at), ...args.slice(at + 2)]
+}
+
 /** `argv[0]` is the program name. The node listens on loopback only, and on the one port `publishListenPort` names while it publishes (none while it punches); the lookup services are named only when the person allows them. A build that keeps its keys sealed is given the key argument on every start, publishing or not (`keyedStartOf`). The secret is an argument of this start alone: it is in no option and no file. */
 export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'routed' | 'secret'>): string[] {
   if (!Number.isInteger(config.apiPort) || config.apiPort < 1 || config.apiPort > 65_535) throw new RangeError('the API port is not a port')

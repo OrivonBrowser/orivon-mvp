@@ -230,18 +230,18 @@ describe('moving a card\'s switch', () => {
     expect(card()?.disabled).toBe(false)
   })
 
-  it('tells a node\'s card that the system\'s proxy carries it, once the system is known to have one', () => {
+  it('tells a node\'s card that the system\'s proxy carries it, once one of its connections went that way, and nothing of it while a tunnel carries the node', () => {
     const r = rig()
-    r.ipfsState = { state: 'ready', peers: 0 }
-    let proxy = false
-    let path: 'direct' | 'proxy' = 'proxy'
-    const source = createNetworksSource({ ...r.env, ipfs: { ...r.env.ipfs, path: () => path }, systemProxy: () => proxy })
-    // A node asks about each connection, too, while the system has not said whether it has a proxy.
-    expect(source.view().cards[1]?.note).toBeUndefined()
-    proxy = true
-    expect(source.view().cards[1]?.note).toBe('Connected through your system\'s proxy, as your pages are.')
-    path = 'direct'
-    expect(source.view().cards[1]?.note).toBeUndefined()
+    r.run()
+    const source = createNetworksSource(r.env)
+    expect(source.view().cards[0]?.note).toBeUndefined()
+    r.nodes = r.nodes.map((node) => node.id === A ? { ...node, atProxy: 'through' } : node)
+    expect(source.view().cards[0]?.note).toBe('Connected through your system\'s proxy, as your pages are.')
+    expect(source.states()[0], 'a bug report says it too').toMatchObject({ id: A, atProxy: 'through' })
+    expect(source.states()[1]).not.toHaveProperty('atProxy')
+    r.values['network.tunnel.everywhere'] = true
+    r.values['network.tunnel.nodes'] = true
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)
   })
 
   it('tells the nodes\' cards which tunnel carries them while the whole browser and the nodes are on it, and redraws when that setting moves', () => {

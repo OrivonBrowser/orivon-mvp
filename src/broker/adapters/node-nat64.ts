@@ -7,10 +7,11 @@ import type { Bind, BoundUdpSocket, Dial } from '../broker-contracts.js'
 import type { Datagram } from '../../contracts/index.js'
 
 export function throughNat64 (dial: Dial, prefixNow: () => Promise<string | undefined> = createNat64()): Dial {
-  return async (addresses, port, signal) => {
+  return async (addresses, port, signal, localPort) => {
+    const from = localPort === undefined ? [] as const : [localPort] as const
     const prefix = await prefixNow()
-    if (prefix === undefined) return await dial(addresses, port, signal)
-    const dialed = await dial(addresses.map((address) => translated(address, prefix)), port, signal)
+    if (prefix === undefined) return await dial(addresses, port, signal, ...from)
+    const dialed = await dial(addresses.map((address) => translated(address, prefix)), port, signal, ...from)
     const asked = untranslated(dialed.remoteAddress, prefix)
     return asked === dialed.remoteAddress ? dialed : { ...dialed, remoteAddress: asked, localAddress: '0.0.0.0' }
   }

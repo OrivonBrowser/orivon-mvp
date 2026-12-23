@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import { setMirrorStatusSource } from '../proxy-mirror/mirror-status.js'
 import type { MirrorPass } from '../proxy-mirror/proxy-mirror.js'
@@ -9,10 +11,17 @@ const pass = (mode: MirrorStatus['mode'], answers: readonly string[], revision =
 const DIRECT = ['DIRECT', 'DIRECT']
 const PROXY = ['PROXY proxy.test:3128', 'PROXY proxy.test:3128']
 
-beforeEach(() => { setMirrorStatusSource(() => status('none')) })
+const found = vi.hoisted(() => ({ name: 'found.carried' }))
+vi.mock('../found-names.js', () => ({ isFoundName: (host: string) => host.toLowerCase() === found.name }))
+
+beforeEach(() => {
+  setMirrorStatusSource(() => status('none'))
+  routeDomains('.eth', '.shop')
+})
 afterEach(() => {
   forgetSystemProxy()
   setMirrorStatusSource(undefined)
+  routeNothing()
 })
 
 /** A system that answers `answers` by URL, `otherwise` for the rest, and remembers what it was asked. */
@@ -41,15 +50,25 @@ describe('which way the system sends one connection', () => {
     expect(await systemWayTo('8.8.8.8', 443, ask)).toEqual({ kind: 'proxies', proxies: [{ scheme: 'http', host: 'one.test', port: 80 }, { scheme: 'https', host: 'two.test', port: 443 }] })
   })
 
-  it('has the node sign in with a name of its own at a Tor on this computer', async () => {
+  it('has an integration sign in with a name of its own at a Tor on this computer', async () => {
     const { ask } = system({}, 'SOCKS5 127.0.0.1:9050')
     expect(await systemWayTo('8.8.8.8', 443, ask)).toMatchObject({ kind: 'proxies', isolate: true })
   })
 
-  it.each(['vitalik.eth', 'VITALIK.ETH', 'vitalik.eth.', 'a.b.eth', 'example.onion', 'not a host', 'a'.repeat(254), '1.2.3.4/x', ''])('refuses %j without asking the system about it', async (host) => {
+  it.each(['vitalik.eth', 'VITALIK.ETH', 'vitalik.eth.', 'a.b.eth', 'a.shop', 'found.carried', 'not a host', 'a'.repeat(254), '1.2.3.4/x', ''])('refuses %j without asking the system about it', async (host) => {
     const { ask, asked } = system({})
     expect(await systemWayTo(host, 443, ask)).toEqual({ kind: 'refused' })
     expect(asked).toEqual([])
+  })
+
+  it('is refused for every name, and for no address, while nobody has said which names Orivon serves', async () => {
+    const { ask, asked } = system({})
+    const table = vi.spyOn(NAME_ROUTER, 'hasTable').mockReturnValue(false)
+    expect(await systemWayTo('ordinary.test', 443, ask)).toEqual({ kind: 'refused' })
+    expect(asked).toEqual([])
+    expect(await systemWayTo('8.8.8.8', 443, ask)).toEqual({ kind: 'direct' })
+    table.mockRestore()
+    expect(await systemWayTo('ordinary.test', 443, ask)).toEqual({ kind: 'direct' })
   })
 
   it('is refused when the system gives no answer, or one that cannot be followed', async () => {
@@ -92,7 +111,7 @@ describe('whether the system has a proxy', () => {
     expect(systemProxyKnown()).toBe(false)
   })
 
-  it('has the settings read again before a node that runs without one goes on, and is told when that finds a script', async () => {
+  it('has the settings read again before what runs without one goes on, and is told when that finds a script', async () => {
     let moves = 0
     const stop = onSystemProxyMoved(() => { moves += 1 })
     setSystemRefresh(async () => { noteSystemPass(pass('script', DIRECT)) })
@@ -130,7 +149,7 @@ describe('a proxy that comes, goes or moves', () => {
     expect(moves.count()).toBe(3)
   })
 
-  it('is heard when a node\'s own question is the first to find it', async () => {
+  it('is heard when an integration\'s own question is the first to find it', async () => {
     const moves = heard()
     noteSystemPass(pass('none', DIRECT))
     await systemUsesProxy(system({}, 'PROXY proxy.test:3128').ask)

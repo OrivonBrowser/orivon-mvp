@@ -4,7 +4,7 @@
 
 import { app, BaseWindow, session } from 'electron'
 import type { WebContents } from 'electron'
-import type { SignInAnswer, SignInAsk } from '../../protocols/local-node/protocol.js'
+import type { SignInAnswer, SignInAsk } from '../../broker/system-proxy/way.js'
 import { systemProxyFor } from '../route/system-proxy.js'
 import { namesVerifierHost } from '../route/verifier-name-guard.js'
 import type { ShellWindow } from '../shell/window-registry.js'

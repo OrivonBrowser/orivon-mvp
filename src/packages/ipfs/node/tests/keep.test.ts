@@ -26,7 +26,7 @@ afterEach(async () => { for (const node of nodes.splice(0)) await node.close() }
 type Intercept = (url: URL, init: RequestInit) => Promise<Response | undefined>
 type Node = Awaited<ReturnType<typeof startFixtureGateway>>
 
-async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => Promise<boolean> } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
+async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => Promise<boolean>, storeless?: () => boolean } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const hung: AbortSignal[] = []
@@ -43,7 +43,7 @@ async function started (options: { features?: string, intercept?: Intercept, out
     return await fetch(url, init)
   }
   const readBack = createNodeReader(async (url, init) => await send(url, { headers: init.headers, signal: init.signal }), node.url, FAST)
-  return { keeps: createKeeps({ endpoint: node.url, send, readBack, ...(options.kept === undefined ? {} : { kept: options.kept }) }), node, hung }
+  return { keeps: createKeeps({ endpoint: node.url, send, readBack, ...(options.kept === undefined ? {} : { kept: options.kept }), ...(options.storeless === undefined ? {} : { storeless: options.storeless }) }), node, hung }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -57,6 +57,19 @@ async function added (keeps: Keeps, text = 'some bytes a page keeps', space = SP
   if (!reply.ok) throw new Error(reply.reason)
   return reply.cid
 }
+
+describe('a node that runs with no store', () => {
+  it('is asked to keep nothing and to let go of nothing, as a fault of this computer, until it has one again', async () => {
+    const KEPT = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'
+    let storeless = true
+    const { keeps, node } = await started({ features: 'add,pin', storeless: () => storeless })
+    const refusals = [await keeps.add(SPACE, bytes('kept by nobody')), await keeps.pin(SPACE, KEPT, false), await keeps.pin(SPACE, KEPT, true), await keeps.pins(SPACE)]
+    for (const reply of refusals) expect(failure(reply)).toMatchObject({ failure: 'unavailable', reason: NODE_FAULT_WORDS, unsent: true })
+    expect(node.requests.filter((request) => request.includes('/orivon/'))).toEqual([])
+    storeless = false
+    expect(await added(keeps)).toMatch(/^bafkrei/)
+  })
+})
 
 describe('adding bytes to the node', () => {
   it('answers the CID of the bytes once they were read back through the checked path, in the space it was given', async () => {
