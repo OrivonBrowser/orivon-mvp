@@ -23,9 +23,15 @@ proxy uses the answer**: pages in every session, the verifier host (light client
 - **Over which tab.** The one whose own page met the proxy, else one that waits for a page of the verifier's: loading, or left at the
   page that says it could not be checked now. The one the person looks at first, and the sheet follows them to another that waits for the
   same answer. With no tab waiting nobody is asked and the request fails: updates, telemetry and a node's own upkeep raise no sheet.
-- **How often.** One question a proxy, which every request that meets it waits for. A refused answer is forgotten everywhere at once and
-  asked for again; a node has one connection try a new answer before the rest use it, since a wrong password sent sixty times locks an
-  account. A sheet the person cancels is not raised again until they open or reload a page, which one that loads itself again is not; the `.eth` page says that the proxy asks for a
+- **How often.** One question a proxy, which every request that meets it waits for. **An answer is tried by one request before anybody
+  is given it**, since a wrong password sent by all that wait locks an account. The request is main's own
+  ([`proxy-trial.ts`](../../src/main/auth/proxy-trial.ts)): a `HEAD` of the server whose address met the proxy, with no path, in a session nothing else
+  uses. When the proxy takes the answer, everybody who waits has it; when it refuses it, the sheet asks again and nobody else ever sent it. A
+  proxy that says nothing for ten seconds is waited for no longer, since a page waits too: refusals come within two or three seconds, a
+  sign-in service's usual delay. The same holds where no trial can be made: its connection fails, or the proxy is named by a switch of
+  Chromium's (`--proxy-server`), which a session on the system's settings does not see. The answer then goes to those who wait, as in any browser, and a node still tries it one connection at a
+  time, each until the proxy's word or for the fifteen seconds it gives any connection. An answer refused later is forgotten everywhere at
+  once and asked for again. A sheet the person cancels is not raised again until they open or reload a page, which one that loads itself again is not; the `.eth` page says that the proxy asks for a
   sign-in, with a button to be asked again. Once answered, the light client, the checkpoint and the nodes try again and the page loads.
 - **Who holds the password.** Main and Chromium's network process. The verifier host is forked with
   `respondToAuthRequestsFromMainProcess`, so its challenge reaches main and it never sees the answer. A node opens its own sockets, so
@@ -53,6 +59,9 @@ so its light client was refused by every server and the page spoke of an old che
   opens a listener on this computer alone, and a person's company password opens more.
 - **Carry the nodes through a listener in main that signs in for them.** The answer would never leave main, at the cost ADR-0126
   refused: every byte of the peers' traffic on the interface's thread, and one more port to defend.
+- **Let one of the requests that wait try the answer.** Chromium gives a sign-in handed to one request to every other of the same session
+  at once, so the rest of that session sends it too; and those who waited have mostly given up while the person typed, so the one chosen may
+  never send it. Cost of main's own: one more request to a server that was about to be asked.
 - **Ask as soon as any request is refused.** A sheet over a page that needs nothing, for a request the person never made, trains people
   to type a company password into whatever asks.
 
@@ -61,7 +70,7 @@ so its light client was refused by every server and the page spoke of an old che
 - A page that waits is what makes a question legitimate, so what counts as waiting (`waiting-pages.ts`) is part of the boundary.
 - The verifier host's client-certificate requests reach main's handler too, which answers one with no tab with no certificate.
 - The name relay (ADR-0112's switch) still does not sign in: its page says so.
-- *Provisional*: five tries a connection, three sheets a page load, a sheet out of sight for two minutes ends. Reports of people asked
+- *Provisional*: five tries a connection, three sheets a page load, ten seconds for the proxy's word, a sheet out of sight for two minutes ends. Reports of people asked
   too often, or not at all, would settle them.
 
 ## Reversibility

@@ -29,7 +29,7 @@ An app, a site and an extension are not here: behind a proxy their sockets are r
 
 **The password** never leaves this folder but in the `CONNECT` to the proxy it was given for. An integration's page is told `unreachable`,
 in the words of any refused connection; what is logged and shown is one of the three words of `WayWord`. One record serves every integration,
-so a new answer is tried by one connection and not by each. Basic and Digest are answered; a proxy that also offers Negotiate or NTLM is
+so an answer the proxy has not taken is tried by one connection at a time (one to port 443 first) and not by each, until the proxy says its word; the browser says of one it has seen taken that it needs no trial. Basic and Digest are answered; a proxy that also offers Negotiate or NTLM is
 given Basic only if the browser itself was signed in there with it
 ([`ADR-0128`](../../../docs/decisions/ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md)).
 

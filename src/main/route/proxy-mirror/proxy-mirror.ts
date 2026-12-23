@@ -13,16 +13,18 @@
 import type { SystemProxyConfig } from '../system-follow.js'
 import { withinAwake } from '../within.js'
 import { bridgeCarries, createBridgeConfigs } from './bridge-mode.js'
-import { BASE_CANARIES, baseCanaries, exceptionCanaries } from './canaries.js'
+import { BASE_CANARIES, baseCanaries, createOrdinaryAnswers, exceptionCanaries, otherWay } from './canaries.js'
 import { createDiscoveredScript } from './discovered-script.js'
-import { CALL_MS, createMirrorChecker } from './mirror-check.js'
-import { mirroredConfig, mirroredScriptConfig } from './mirrored-config.js'
+import { createListeners } from './listeners.js'
+import { createMirrorChecker } from './mirror-check.js'
+import { mirroredConfig } from './mirrored-config.js'
 import { STAY_REASON, statusWords } from './mirror-status.js'
 import type { MirrorCheck, MirrorConfigKind, MirrorProbe, MirrorStatus } from './mirror-status.js'
-import type { ConfigFacts, Decision, ProxyMirror, ProxyMirrorDeps } from './mirror-types.js'
+import type { ConfigFacts, Decision, MirrorPass, ProxyMirror, ProxyMirrorDeps } from './mirror-types.js'
 import { leftToComputer } from './name-routing.js'
 import type { NameRouting } from './name-routing.js'
-import { createMirrorWaits, createPassListeners, createProbe } from './mirror-waits.js'
+import { createMirrorWaits, createProbe } from './mirror-waits.js'
+import { createNamedScript } from './named-script.js'
 import { createNameComposer } from './name-script.js'
 import type { ScriptBase } from './name-script.js'
 import { environmentSetsProxy } from './read-environment.js'
@@ -32,6 +34,7 @@ import { createSignInBlocks } from './sign-in-blocks.js'
 
 export type { MirrorPass, ProxyMirror, ProxyMirrorDeps } from './mirror-types.js'
 export { FAILS_FOR_GOOD, RETRY_AFTER_MS } from './mirror-waits.js'
+export { SCRIPT_EVERY_MS, SCRIPT_RECHECK_MS } from './named-script.js'
 
 /** How often Chromium's own answer is asked, in process. Provisional: a proxy turned on is followed after about this long. */
 export const ANSWER_EVERY_MS = 2_000
@@ -43,13 +46,6 @@ export const ANSWERS_QUIET_MS = 2 * READ_EVERY_MS
 export const PROBE_FRESH_MS = 5 * ANSWER_EVERY_MS
 /** How long the first read and check may hold the start of the browser. */
 export const START_BOUND_MS = 6_000
-/** How long a fetched script is used before it is fetched again: Chromium notices an edit of a script at the same address very late, if ever. */
-export const SCRIPT_EVERY_MS = 30 * 60_000
-/** The least time between two fetches that a change in Chromium's answers, or a failed fetch, starts. */
-export const SCRIPT_RECHECK_MS = 20_000
-/** How long a fetch of the script may hold a pass. */
-const SCRIPT_CALL_MS = 35_000
-
 const SYSTEM_FACTS: ConfigFacts = { config: 'system' }
 const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 
@@ -88,22 +84,25 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   let readGeneration = 0
   /** What the guard reads from the moment a read finds settings that may run code until the pass that checks them ends: the pass takes as long as a script's fetch, and the sessions are put on the system's config only at its end. */
   let interim: MirrorStatus | undefined
-  /** The script the settings name, as last fetched. A failed fetch keeps the text for the same address. */
-  let script: { readonly url: string, readonly text: string, readonly fetchedAt: number, readonly tried: number } | undefined
-  /** Moves whenever the text of the script changes, so that the pass sees a new script as a new input. */
-  let scriptVersion = 0
-  /** The config made for the script as of `scriptVersion`: wrapping and encoding a megabyte takes about 160 ms of the main thread, and each attempt of each pass that is not settled asks for it. */
-  let built: { readonly version: number, readonly config: SystemProxyConfig } | undefined
+  /** The script the settings name, as last fetched. */
+  const script = createNamedScript(deps, () => stopped)
+  /** Chromium's answers for the ordinary addresses as last seen, by a pass or between two. */
+  const ordinary = createOrdinaryAnswers()
+  /** Chromium's answers moved since the read of the pass now running began, so what it finds may be the settings of before. */
+  let overtaken = false
+  /** The answers a move was last told for between two passes or during one, so that the pass after it does not tell the same move again. */
+  let heardAnswers = ''
+  /** The pass now running was made because the one before it was overtaken. */
+  let reread = false
   /** Until then a change in Chromium's answers alone starts no read: a script that answers by the clock or at random changes them at every question, and each read of the settings spawns a process. */
   let answersQuietUntil = 0
-  /** What the pass now running did with the script, so that it fetches and reloads once and not again for the same difference. */
-  let passFetched = false
-  let passReloaded = false
-  const passes = createPassListeners()
+  const passes = createListeners<[pass: MirrorPass]>()
   let running: Promise<void> | undefined
   let queued = false
   let stopped = false
   let timers: Array<ReturnType<typeof setInterval>> = []
+  /** What the guard reads while nothing can be told of the settings. */
+  const untold: MirrorStatus = { source: deps.source, mode: 'unknown', state: 'system', reason: 'starting' }
 
   /** Judges a candidate config against Chromium's own answer, and says in the log each check that found a difference. */
   const checker = createMirrorChecker({ source: deps.source, systemAnswer: deps.systemAnswer, check: deps.check, stopped: () => stopped, log })
@@ -124,7 +123,10 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       case 'none': return (deps.source === 'gnome' || deps.source === 'kde') && environmentSetsProxy(deps.environment ?? {}) ? undefined : DIRECT_BASE
       case 'detect': return probe.now() === 'direct' ? DIRECT_BASE : discovery.base()
       case 'manual': return { kind: 'manual', proxyRules: settings.proxyRules, exceptions: settings.exceptions }
-      case 'script': return script?.url === settings.url ? { kind: 'script', text: script.text } : undefined
+      case 'script': {
+        const text = script.text(settings.url)
+        return text === undefined ? undefined : { kind: 'script', text }
+      }
       default: return undefined
     }
   }
@@ -165,10 +167,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
       // A difference that stays means Chromium's session may hold another text than the fetch did: it is made to read the script again.
-      if (current.kind === 'script' && attempt === 1) {
-        if (!passFetched && !passReloaded) await updateScript(current.url, true)
-        if (!passReloaded) await reloadSystem()
-      }
+      if (current.kind === 'script' && attempt === 1) await script.recheck(current.url)
       const own = composed(current)
       if (own === undefined && (current.kind === 'manual' || current.kind === 'script') && composerRefuses(current)) return { config: SYSTEM, reason: 'unsupported', mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
       if (own !== undefined) {
@@ -184,7 +183,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         }
       }
       if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
-      const config = current.kind === 'manual' ? mirroredConfig(current) : scriptConfig(current.url)
+      const config = current.kind === 'manual' ? mirroredConfig(current) : script.config(current.url)
       if (config === undefined) {
         if (current.kind === 'script') return { config: SYSTEM, reason: 'unfetched', mode: 'script', facts: { ...SYSTEM_FACTS, check: checked } }
         continue
@@ -195,57 +194,6 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
     return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', facts: { ...SYSTEM_FACTS, check: checked }, codeFree: codeFree(settings) && codeFree(current) }
-  }
-
-  /** The config for the script fetched from `url`, or undefined when none was fetched. */
-  function scriptConfig (url: string): SystemProxyConfig | undefined {
-    if (script?.url !== url) return undefined
-    if (built?.version !== scriptVersion) built = { version: scriptVersion, config: mirroredScriptConfig(script.text) }
-    return built.config
-  }
-
-  /**
-   * Fetches the script at `url` when it is due: for a new address, once its text is older than half an hour, when Chromium's answers
-   * moved (an edit it noticed), when a fetch failed, or when `force` says so. A fetch that fails keeps the text for the same address.
-   * When the text changed, Chromium's own session is made to read its script again, since it would not notice the edit for a long
-   * time and the check would find the copy different. Resolves with whether it did.
-   */
-  async function updateScript (url: string, force: boolean, answersMoved = false): Promise<boolean> {
-    const fetchScript = deps.fetchScript
-    const held = script?.url === url ? script : undefined
-    const now = Date.now()
-    if (fetchScript === undefined) return false
-    const due = held === undefined || force || now - held.fetchedAt >= SCRIPT_EVERY_MS || ((answersMoved || held.tried > held.fetchedAt) && now - held.tried >= SCRIPT_RECHECK_MS)
-    if (!due) return false
-    let text: string | undefined
-    passFetched = true
-    try {
-      text = await withinAwake(fetchScript(url), SCRIPT_CALL_MS, 'the proxy script took too long')
-    } catch {
-      text = undefined
-    }
-    if (stopped) return false
-    if (text === undefined) {
-      script = held === undefined ? undefined : { ...held, tried: now }
-      return false
-    }
-    script = { url, text, fetchedAt: now, tried: now }
-    if (text === held?.text) return false
-    scriptVersion += 1
-    return held !== undefined && await reloadSystem()
-  }
-
-  /** Makes Chromium's own session read its script again. Resolves with whether it did. */
-  async function reloadSystem (): Promise<boolean> {
-    const reload = deps.reloadSystem
-    if (reload === undefined || stopped) return false
-    passReloaded = true
-    try {
-      await withinAwake(reload(), CALL_MS, 'Chromium did not read its script again')
-      return true
-    } catch {
-      return false
-    }
   }
 
   /** Has every session set to `applied`; false when one did not, or the call itself failed. */
@@ -323,14 +271,15 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   async function pass (): Promise<string | undefined> {
     const read = deps.read
     if (read === undefined || stopped) return undefined
-    passFetched = false
-    passReloaded = false
+    script.begin()
+    reread = overtaken
+    overtaken = false
     try {
       await recompose()
       let settings = await read()
       if (settings.kind === 'unreadable' && !stopped) {
         // One failed or late read is not a finding. A session on the system's config is asked nothing about a name until the second has ended.
-        if (applied === SYSTEM && status.reason !== 'unreadable') interim = { source: deps.source, mode: 'unknown', state: 'system', reason: 'starting' }
+        if (applied === SYSTEM && status.reason !== 'unreadable') interim = untold
         settings = await read(true)
       }
       readGeneration += 1
@@ -339,13 +288,13 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       doubt(settings)
       return await settle(read, settings)
     } finally {
-      interim = undefined
+      interim = overtaken && applied === SYSTEM ? untold : undefined
     }
   }
 
   /** The sessions that follow the system are put on its config only at the end of a pass, which may wait on a script's fetch: until then the guard reads what a read found, where that may run code and the status said it did not. */
   function interimFor (settings: SystemSettings): void {
-    if (applied === SYSTEM) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+    if (applied === SYSTEM && !overtaken) interim = { ...untold, mode: settings.kind }
   }
 
   /** Takes back at once that nothing of the system's can run, when a read finds otherwise. */
@@ -356,16 +305,20 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   async function settle (read: (patient?: boolean) => Promise<SystemSettings>, settings: SystemSettings): Promise<string | undefined> {
     let answers = await probe.sample()
     if (settings.kind === 'script') {
-      if (await updateScript(settings.url, false, answers !== lastAnswers)) answers = await probe.sample()
+      if (await script.update(settings.url, false, answers !== lastAnswers)) answers = await probe.sample()
     } else if (settings.kind !== 'unreadable') {
-      script = undefined
-      built = undefined
+      script.drop()
     }
-    if (await discovery.follow(settings.kind, probe.now(), answers !== lastAnswers || status.reason === 'disagrees', deps.routing?.())) scriptVersion += 1
+    if (await discovery.follow(settings.kind, probe.now(), answers !== lastAnswers || status.reason === 'disagrees', deps.routing?.())) script.bump()
     const routing = routingKey()
     // A search for a script composes only while Chromium's answers say it finds none, so that answer is an input too.
-    const inputs = JSON.stringify([settings, scriptVersion, routing, settings.kind === 'detect' ? probe.now() : '', blocks.lapsed()])
-    const found = JSON.stringify([settings, scriptVersion])
+    const inputs = JSON.stringify([settings, script.version(), routing, settings.kind === 'detect' ? probe.now() : '', blocks.lapsed()])
+    const found = JSON.stringify([settings, script.version()])
+    const turned = ordinary.moved(answers) && found === revised && (settings.kind === 'none' || settings.kind === 'detect')
+    // A first read has nothing before it to have moved from: it found no proxy, and Chromium names one.
+    const missed = lastInputs === '' && settings.kind === 'none' && ordinary.namesProxy()
+    // What was read may be the settings of before Chromium's answers moved.
+    if ((turned || missed) && Date.now() >= answersQuietUntil) overtake()
     if (settings.kind !== 'unreadable' && found !== revised) {
       revised = found
       revision += 1
@@ -377,7 +330,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     }
     const decision = await decide(settings, read, applied !== SYSTEM && answers === lastAnswers)
     checker.report()
-    const outcome = viaBridge(decision, JSON.stringify([settings, scriptVersion]))
+    const outcome = viaBridge(decision, JSON.stringify([settings, script.version()]))
     if (stopped) return undefined
     if (outcome === 'kept') {
       // Nothing was decided, and a router that moved has been followed: a pass that is kept must not start again at once for it.
@@ -387,7 +340,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     }
     const inputsMoved = inputs !== lastInputs
     const answersMoved = answers !== lastAnswers
-    answersQuietUntil = !inputsMoved && answersMoved ? Date.now() + ANSWERS_QUIET_MS : 0
+    // Answers that moved during the read are the next read's to explain, so they are no sign yet of a script that answers otherwise each time.
+    answersQuietUntil = !inputsMoved && otherWay(lastAnswers.split('\n'), answers.split('\n')) && (!overtaken || reread) ? Date.now() + ANSWERS_QUIET_MS : 0
     lastInputs = inputs
     lastAnswers = answers
     lastRouting = routing
@@ -401,7 +355,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (script !== undefined && script !== lastScriptSaid) log(script)
       lastScriptSaid = script
       status = next
-      interim = undefined
+      interim = overtaken && next.state === 'system' ? untold : undefined
     }
     // Sessions are put on the system's config one by one: one that already is must be judged by what the settings now are, not by the copy it left.
     if (next.state === 'system') publish()
@@ -413,7 +367,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       taken = await applyOnce()
       // A sign-in moved the sessions meanwhile and said so.
       if (applied !== outcome.config) return answers
-    } else if (inputsMoved || answersMoved) {
+    } else if (inputsMoved || (answersMoved && answers !== heardAnswers)) {
       // What Chromium answers moved even where nothing the pass reads did (a script whose answer follows the network, a change it read late): it is told once each time the answer moves, as `lastAnswers` takes the one it has now above.
       deps.changed?.()
     }
@@ -421,9 +375,23 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     return answers
   }
 
+  /** Tells the listeners what was seen; `unread`: Chromium's answers moved and no read has said since what the settings are. The probe joins the answers with a newline, which no answer holds. */
+  function announce (answers: string, unread: boolean): void {
+    const now = published()
+    // Settings that name no proxy, or only a search, say nothing of one that Chromium names now, whatever the sessions are set to.
+    const told = unread && (now.mode === 'none' || now.mode === 'detect') ? { ...status, mode: untold.mode, reason: untold.reason } : now
+    passes.tell({ status: told, answers: answers.split('\n'), revision })
+  }
+
   async function nextFinding (): Promise<void> {
     if (stopped || deps.read === undefined || deps.held === true) return
-    if (running !== undefined) return await running
+    if (running !== undefined) {
+      // The pass that can tell may have another behind it, as slow as itself.
+      let remove: () => void = () => {}
+      const told = new Promise<void>((resolve) => { remove = waits.onTold(resolve) })
+      await Promise.race([running, told]).finally(remove)
+      return
+    }
     // The settings are read: only Chromium's answer is missing or old.
     if (status.mode === 'detect') {
       await probe.sample()
@@ -446,8 +414,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         try {
           const answers = await pass()
           if (answers !== undefined && !stopped) {
-            // `probe.sample` joins the answers with a newline, which no answer holds.
-            passes.announce({ status: published(), answers: answers.split('\n'), revision })
+            announce(answers, overtaken)
             waits.tell()
           }
         } catch (error) {
@@ -459,12 +426,29 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     return running
   }
 
+  /** The pass now running may be of the settings before: another goes after it, and nothing is told until that one's read. */
+  function overtake (): void {
+    overtaken = true
+    queued = true
+    if (applied === SYSTEM) interim = untold
+  }
+
   async function tick (): Promise<void> {
-    if (running !== undefined || stopped) return
+    if (stopped) return
     const answers = await probe.sample()
+    if (stopped) return
+    // Not looked at while quiet, so that what moved meanwhile is heard afterwards.
+    const heard = Date.now() >= answersQuietUntil && ordinary.moved(answers)
+    if (heard) {
+      // The read that says what the settings are now may take a minute: whoever acts on a move hears of this one before it.
+      if (running !== undefined) overtake()
+      else if (applied === SYSTEM) interim = untold
+      announce(answers, true)
+      heardAnswers = answers
+      deps.changed?.()
+    }
     waits.tell()
-    const moved = routingKey() !== lastRouting
-    if ((moved || (answers !== lastAnswers && Date.now() >= answersQuietUntil)) && running === undefined && !stopped) await refresh()
+    if (running === undefined && (heard || routingKey() !== lastRouting || (answers !== lastAnswers && Date.now() >= answersQuietUntil))) await refresh()
   }
 
   return {
@@ -476,7 +460,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     isBridge: bridges.made,
     signIn,
     status: published,
-    onPass: passes.onPass,
+    onPass: passes.add,
     start: async () => {
       if (deps.read === undefined || deps.held === true) return
       await withinAwake(refresh(), START_BOUND_MS, 'the first read of the system proxy took too long').catch(() => {})

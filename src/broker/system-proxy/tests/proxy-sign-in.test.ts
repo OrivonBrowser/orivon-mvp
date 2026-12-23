@@ -5,12 +5,14 @@ import { createServer } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { dialTcp } from '../../adapters/node-adapters.js'
 import type { Dial } from '../../broker-contracts.js'
-import type { ProxyEntry } from '../../route/proxy-upstream.js'
+import { connectThroughProxy } from '../../route/proxy-upstream.js'
+import type { ProxyEntry, ProxySignIn, ProxySignInHeader } from '../../route/proxy-upstream.js'
 import { basicProxy, closeAll, digestProxy, listening, startConnectProxy, startEcho } from '../../route/tests/proxy-upstream-fixtures.test-helpers.js'
 import type { ConnectProxy, ConnectProxyOptions } from '../../route/tests/proxy-upstream-fixtures.test-helpers.js'
 import { okSocket } from '../../tests/index.test-helpers.js'
 import { REFUSALS_BEFORE_REST } from '../proxy-route.js'
-import { MAX_REALMS } from '../proxy-sign-in.js'
+import { MAX_REALMS, createSharedSignIn } from '../proxy-sign-in.js'
+import type { SharedSignIn } from '../proxy-sign-in.js'
 import type { SignInAnswer, SignInAsk, SystemWay, WayWord } from '../way.js'
 import { NODE, OTHER, PEER, http, world } from './integration-ways.test-helpers.js'
 
@@ -100,19 +102,6 @@ describe('an integration whose proxy asks for a sign-in', () => {
     expect(sent(corp).filter((header) => header === wrong)).toHaveLength(1)
     expect(n.asks.map(({ tried }) => tried)).toEqual([undefined, 1])
   })
-
-  it('lets the others go on when the one that tries is held up, since a proxy refuses a wrong password at once', async () => {
-    const good = basicProxy('ann', 'right')
-    const silent = new Set<string>()
-    const corp = await proxy({ wants: (authorization, authority) => { if (authorization !== undefined && silent.size === 0) { silent.add(authority); return 'silence' } return good(authorization, authority) } })
-    const n = await node(() => [http(corp.port)], [login('right', 1)])
-    const held = refused(n.connect(4001))
-    await vi.waitFor(() => { expect(silent.size).toBe(1) })
-    await n.connect(4002)
-    expect(corp.seen.find(({ requestLine }) => requestLine.includes(':4002 '))?.headers['proxy-authorization'], 'one nobody has judged yet is not sent ahead').toBeUndefined()
-    n.moved()
-    await held
-  }, 10_000)
 
   it('asks for its answer again once the browser says the person\'s changed', async () => {
     let password = 'old'
@@ -330,5 +319,104 @@ describe('what an integration is told of a sign-in', () => {
     const n = await node(() => [http(corp.port)], [login('wrong', 1)])
     for (let times = 0; times < REFUSALS_BEFORE_REST + 1; times += 1) await refused(n.connect(4001))
     expect(JSON.stringify([n.told, n.lines])).not.toMatch(/ann|wrong|the-realm|127\.0\.0\.1|Basic/)
+  })
+})
+
+describe('a proxy that takes its time to refuse a wrong password, as one behind PAM or LDAP does', () => {
+  it('is sent it by one connection, and not by all that wait, though it has said nothing for seconds', async () => {
+    const good = basicProxy('ann', 'right')
+    const wrong = `Basic ${Buffer.from('ann:wrong').toString('base64')}`
+    // The fixture's `silence` stands in for the wait before the refusal.
+    const corp = await proxy({ wants: (authorization, authority) => authorization === wrong ? 'silence' : good(authorization, authority) }, Array.from({ length: 20 }, (_, at) => 4001 + at))
+    const n = await node(() => [http(corp.port)], [login('wrong', 1)])
+    const opening = Array.from({ length: 20 }, async (_, at) => await refused(n.connect(4001 + at)))
+    await new Promise((resolve) => { setTimeout(resolve, 3_000) })
+    const times = sent(corp).filter((header) => header === wrong).length
+    n.moved()
+    await Promise.all(opening)
+    expect(times).toBe(1)
+  }, 15_000)
+})
+
+describe('an answer the proxy has not judged yet', () => {
+  const PROXY = http(3128)
+  const BASIC = ['Basic realm="corp"']
+  const later = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 5) }) }
+
+  /** The one record where the browser gives `answers`, as one integration uses it, and connections that have met the proxy's question. */
+  function signingIn (...answers: SignInAnswer[]): { shared: SharedSignIn, signIn: ProxySignIn, asks: SignInAsk[], opens: (port: number, sent?: ProxySignInHeader) => { got: ProxySignInHeader | 'refused' | undefined } } {
+    const asks: SignInAsk[] = []
+    const shared = createSharedSignIn(async (ask) => { asks.push(ask); return answers.shift() ?? { none: 'unanswered' } })
+    const signIn = shared.telling(() => {})
+    const opens = (port: number, sent?: ProxySignInHeader): { got: ProxySignInHeader | 'refused' | undefined } => {
+      const one: { got: ProxySignInHeader | 'refused' | undefined } = { got: undefined }
+      void signIn.asked(PROXY, `${PEER}:${String(port)}`, BASIC, sent, new AbortController().signal).then((got) => { one.got = got })
+      return one
+    }
+    return { shared, signIn, asks, opens }
+  }
+  const headers = (all: ReadonlyArray<{ got: unknown }>): number => all.filter(({ got }) => got !== undefined).length
+
+  it('is tried by the next connection when the one before it is over without a word, one after another, and by all once it is taken', async () => {
+    const { signIn, opens } = signingIn(login('right', 1))
+    const all = [4001, 4002, 4003, 4004].map((port) => opens(port))
+    await later()
+    expect(all.map(({ got }) => got !== undefined)).toEqual([true, false, false, false])
+    signIn.over(all[0]?.got as ProxySignInHeader)
+    await later()
+    expect(all.map(({ got }) => got !== undefined)).toEqual([true, true, false, false])
+    expect(signIn.ahead(PROXY, `${PEER}:4005`), 'nobody sends it ahead yet').toBeUndefined()
+    signIn.taken(PROXY, all[1]?.got as ProxySignInHeader)
+    await later()
+    expect(headers(all)).toBe(4)
+    expect(signIn.ahead(PROXY, `${PEER}:4005`)).toBeDefined()
+  })
+
+  it('is tried first by a connection to the web\'s port, whose server answers, where a peer may be gone', async () => {
+    const { opens } = signingIn(login('right', 1))
+    const all = [4001, 4002, 443].map((port) => opens(port))
+    await later()
+    expect(all.map(({ got }) => got !== undefined)).toEqual([false, false, true])
+  })
+
+  it('needs no trial when the browser says the proxy took it', async () => {
+    const { opens } = signingIn({ ...login('right', 1), taken: true } as SignInAnswer)
+    const all = [4001, 4002, 4003].map((port) => opens(port))
+    await later()
+    expect(headers(all)).toBe(3)
+  })
+
+  it('is not asked for again, and so tried twice at once, when the browser\'s answers change during the trial', async () => {
+    const { shared, signIn, asks, opens } = signingIn(login('wrong', 1), login('right', 2))
+    const first = opens(4001)
+    await later()
+    shared.renew()
+    const second = opens(4002)
+    await later()
+    expect([asks.length, second.got]).toEqual([1, undefined])
+    // The one that tried it ends without a word: the answer is old by now.
+    signIn.over(first.got as ProxySignInHeader)
+    await later()
+    expect(asks).toHaveLength(2)
+    expect(second.got).toMatchObject({ value: `Basic ${Buffer.from('ann:right').toString('base64')}` })
+  })
+
+  it('is tried by one connection of all integrations, which share the record, and not by one of each', async () => {
+    const shared = createSharedSignIn(async () => login('right', 1))
+    const got: unknown[] = []
+    for (const port of [4001, 4002, 4003]) void shared.telling(() => {}).asked(PROXY, `${PEER}:${String(port)}`, BASIC, undefined, new AbortController().signal).then((header) => { got.push(header) })
+    await later()
+    expect(got).toHaveLength(1)
+  })
+
+  it('lets the next one try when the connection that was to carry it never reached the proxy', async () => {
+    const corp = await proxy({ wants: basicProxy('ann', 'right') })
+    const own = createSharedSignIn(async () => login('right', 1)).telling(() => {})
+    const signal = new AbortController()
+    // Given up on between the answer and the connection that carries it.
+    const failing: ProxySignIn = { ...own, asked: async (...args) => { const next = await own.asked(...args); signal.abort(); return next } }
+    await expect(connectThroughProxy(http(corp.port), PEER, 4001, signal.signal, { signIn: failing })).rejects.toThrow()
+    const socket = await connectThroughProxy(http(corp.port), PEER, 4002, new AbortController().signal, { signIn: own })
+    socket.destroy()
   })
 })

@@ -10,6 +10,7 @@
 // asked by `systemProxyForEngineName`, whose name is Chromium's own. An app's own call is asked about a placeholder address in place of
 // such a name, or of a name under a domain found for a proxy, so that it cannot tell which top-level domains the person's integrations take, or a proxy resolves, from a name nobody has.
 
+import type { Session } from 'electron'
 import { isIntegrationHost } from '../../protocols/integration-path-host.js'
 import { isFoundName } from './found-names.js'
 import { urlAboutAddress } from './front-addresses.js'
@@ -17,6 +18,7 @@ import { urlAboutAddress } from './front-addresses.js'
 type SystemProxyProbe = (url: string) => Promise<string>
 
 let probe: SystemProxyProbe | undefined
+let only: (() => Session) | undefined
 
 /** The last answer to "does a proxy of the system's own apply?" for an ordinary host (`systemProxyAppliesNow`). */
 interface Snapshot { readonly applies: boolean, readonly at: number }
@@ -70,9 +72,15 @@ export function onSystemProxyAppliesChanged (listener: () => void, decides?: () 
   return () => { moved.delete(listener) }
 }
 
-/** Called once at start by whoever owns the routes: `next` answers for ordinary hosts. */
-export function setSystemProxyProbe (next: SystemProxyProbe | undefined): void {
+/** The session that only ever follows the system, for a request of Orivon's own that must share its sign-in with no other. Undefined for a host on the integration path and one under a found domain, whose names are never put to it. */
+export function systemOnlySession (url: string): Session | undefined {
+  return namesIntegrationHost(url) || namesFoundHost(url) ? undefined : only?.()
+}
+
+/** Called once at start by whoever owns the routes: `next` answers for ordinary hosts, from the session `from` gives. */
+export function setSystemProxyProbe (next: SystemProxyProbe | undefined, from?: () => Session): void {
   probe = next
+  only = from
   unanswered = false
   clearTimeout(recheck)
   recheck = undefined

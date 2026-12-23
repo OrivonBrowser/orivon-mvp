@@ -11,6 +11,28 @@ export const BASE_CANARIES: readonly string[] = ['https://example.com/', 'http:/
 /** The same two as an address in a block set aside for documentation, for where Orivon's script would answer for any ordinary name. */
 export const ADDRESS_CANARIES: readonly string[] = ['https://192.0.2.1/', 'http://192.0.2.1/']
 
+/** What stands for the answer of an address Chromium did not answer for. */
+export const UNANSWERED = 'unanswered'
+
+/** Whether an address goes another way in `now` than in `before`; one with no answer in either tells nothing. */
+export function otherWay (before: readonly string[], now: readonly string[]): boolean {
+  return before.some((answer, at) => answer !== UNANSWERED && now[at] !== undefined && now[at] !== UNANSWERED && answer !== now[at])
+}
+
+/** Chromium's answers for the ordinary addresses as last seen, whoever asked; one that did not come leaves the one before it. */
+export function createOrdinaryAnswers (): { readonly moved: (answers: string) => boolean, readonly namesProxy: () => boolean } {
+  let looked: readonly string[] = []
+  return {
+    /** Whether `answers`, joined by a newline, name another way than the ones last looked at, which they replace. */
+    moved: (answers) => {
+      const before = looked
+      looked = answers.split('\n').map((answer, at) => answer === UNANSWERED ? before[at] ?? answer : answer)
+      return otherWay(before, looked)
+    },
+    namesProxy: () => looked.some((answer) => answer !== 'DIRECT' && answer !== UNANSWERED)
+  }
+}
+
 /** Whether Orivon's composed script leaves `host` to the computer's own answer; every host when the check is of the system's copy alone. */
 export type LeftToComputer = (host: string) => boolean
 

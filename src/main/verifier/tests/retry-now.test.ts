@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 const state = vi.hoisted(() => ({
-  moved: [] as Array<() => void>,
   asks: [] as Array<(asks: boolean) => void>,
   given: [] as Array<() => void>,
   signIns: { pageLoading: vi.fn((_byPerson: boolean) => false), proxyMoved: vi.fn() },
@@ -16,13 +15,13 @@ vi.mock('../../auth/proxy-sign-in-state.js', () => ({
   onProxySignedIn: (listener: () => void) => { state.given.push(listener) },
   proxySignIns: state.signIns
 }))
-vi.mock('../../route/system-ways.js', () => ({ onSystemProxyMoved: (listener: () => void) => { state.moved.push(listener) } }))
 vi.mock('electron', () => ({ webContents: { fromId: (id: number) => id === 7 ? state.tab : undefined } }))
 vi.mock('../../auth/person-opened.js', () => ({ openedByPerson: () => state.byPerson }))
 
 const { pageAsked, retryWhenPossible } = await import('../retry-now.js')
 const { waitingPages } = await import('../waiting-pages.js')
 const { proxySignInsGiven } = await import('../../integration-host/pages-asked.js')
+const { noteSystemPass } = await import('../../route/system-ways.js')
 
 const host = { send: vi.fn() }
 retryWhenPossible({ host })
@@ -63,9 +62,13 @@ describe('trying again at once', () => {
 })
 
 describe('what is passed on', () => {
-  it('tells the sign-ins when the system\'s proxy moved', () => {
-    state.moved[0]?.()
-    expect(state.signIns.proxyMoved).toHaveBeenCalledOnce()
+  it('ends the questions of a proxy the system left, and not those of one whose settings were only read', () => {
+    noteSystemPass({ status: { source: 'windows', mode: 'unknown', state: 'system', reason: 'starting' }, answers: ['PROXY a.test:1', 'PROXY a.test:1'], revision: 1 })
+    expect(state.signIns.proxyMoved).toHaveBeenCalledTimes(1)
+    noteSystemPass({ status: { source: 'windows', mode: 'manual', state: 'mirrored', reason: 'copied' }, answers: ['PROXY a.test:1', 'PROXY a.test:1'], revision: 2 })
+    expect(state.signIns.proxyMoved).toHaveBeenCalledTimes(1)
+    noteSystemPass({ status: { source: 'windows', mode: 'none', state: 'system', reason: 'no-proxy' }, answers: ['DIRECT', 'DIRECT'], revision: 3 })
+    expect(state.signIns.proxyMoved).toHaveBeenCalledTimes(2)
     set()
   })
 
