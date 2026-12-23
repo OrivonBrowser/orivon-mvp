@@ -40,6 +40,9 @@ provider's own and answers `unavailable` for a model the provider does not offer
 named in a connection's own id is not a model the site was offered, so it is `unavailable` too. The wrapper hides `billing` from the router and applies the same `paymentWalk` itself, because the router would count a plan that
 does not offer the model as a plan that missed and then refuse every connection paid per request; only a plan that failed a call it could have answered is a miss.
 
+**A provider that does not say in time which models it offers ends the call.** It may offer the model and be paid by a plan, and an installed provider does not say how it is paid, so a site's call that names a model ends with `limit`
+at a provider whose list has not come after `SOURCE_WAIT_MS`, and is not moved to a provider that may bill for it. One whose list fails is passed over: a provider with nothing connected fails so every time. The list a site is offered leaves both out.
+
 **Integrations the person installed and the built-in agent keep the providers' own ids.** They are the person's: an integration picks a connection by the id of its row and asks it for the models it lists, and the agent asks the first
 connection for its default. A site is neither, so only a caller that is not an integration and not the browser itself is given the face.
 
