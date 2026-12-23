@@ -77,7 +77,7 @@ describe('repartitionForTarget onto a page the person opened through their proxy
   const live = (partition: string): void => {
     setLeavingRoutes({
       world: { isRouted: () => true, isInstalledApp: () => false, routedOriginOf: () => undefined, servedOrigin: () => undefined },
-      temporary: { open: async () => partition, owns: () => true, isLive: (name) => name === partition },
+      temporary: { open: async () => partition, owns: () => true, isLive: (name) => name === partition, kindOf: () => 'socks5' },
       routeSwitch: { blockedFor: () => undefined, choose: async () => {} }, kindOf: () => undefined, defaultKind: () => 'nym'
     })
   }

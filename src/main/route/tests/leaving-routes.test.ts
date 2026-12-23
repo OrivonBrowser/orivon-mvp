@@ -9,7 +9,7 @@ function running (blocked: 'no-proxy' | 'not-cached' | undefined = undefined) {
   const session = {}
   setLeavingRoutes({
     world: { isRouted: (origin) => origin === 'https://routed.example', isInstalledApp: (origin) => origin.endsWith('.example'), routedOriginOf: (partition) => partition === 'persist:app-routed' ? 'https://routed.example' : undefined, servedOrigin: () => undefined },
-    temporary: { open, owns: (one) => one === session, isLive: (partition) => partition === 'orivon-route-tab-1' },
+    temporary: { open, owns: (one) => one === session, isLive: (partition) => partition === 'orivon-route-tab-1', kindOf: () => 'socks5' },
     routeSwitch: { blockedFor: () => blocked, choose },
     kindOf: (origin) => origin === 'https://routed.example' ? 'socks5' : undefined,
     defaultKind: () => 'nym'
