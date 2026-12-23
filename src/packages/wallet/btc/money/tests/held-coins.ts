@@ -6,8 +6,8 @@ import { createCryptoMoney } from '../../../../../main/wallet/crypto-money.js'
 import type { CryptoMoney } from '../../../../../main/wallet/crypto-money.js'
 import { BITCOIN_ASSET } from '../../../../../payments/assets.js'
 import type { Holding, NetworkCost, Reach } from '../../../../../payments/types.js'
-import { BTC_REQUIRES } from '../../../../../wallet/btc/btc-code.js'
-import { BIP84, BIP86, ownAddress } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { BTC_REQUIRES } from '../../../../coin-lib/btc/btc-code.js'
+import { BIP84, BIP86, ownAddress } from '../../../../coin-lib/btc/tests/psbt-fixtures.js'
 import { createBtcMoney } from '../index.js'
 
 const ADDRESS = { p2wpkh: ownAddress(BIP84(0), 'p2wpkh'), p2tr: ownAddress(BIP86(0), 'p2tr') }

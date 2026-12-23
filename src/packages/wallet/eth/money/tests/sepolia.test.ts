@@ -1,7 +1,7 @@
 // A payment of a test asset is priced, built, placed and followed through the Sepolia nodes while the person's Ethereum nodes are on mainnet, and through the Ethereum nodes when they are on Sepolia
 // themselves. A payment of mainnet never leaves the Ethereum nodes, and a site's own transaction is held to the chain its reads answer on.
 import { describe, expect, it } from 'vitest'
-import { readSignedTransaction } from '../../../../../wallet/eth/eth-signed.js'
+import { readSignedTransaction } from '../../../../coin-lib/eth/eth-signed.js'
 import { decodePlain, encodePlain } from '../../../../../wallet/plain-wire.js'
 import { privateKeyToAccount } from 'viem/accounts'
 import { chain, FROM, hex, moneyOver, PAYEE, PAYER } from './support.js'

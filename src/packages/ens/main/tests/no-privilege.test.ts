@@ -8,7 +8,7 @@ import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
 /**
  * The `.eth` row is an added copy of a package any person may remove: what decides, routes, answers and judges for every name resolver never knows it by name, nor by its origin. No file of core names it: the build's list of packets is in `src/packages/`.
  */
-const FOLDERS = ['src/main/standards', 'src/main/integrations', 'src/main/preinstalled', 'src/protocols', 'src/main/route', 'src/main/launch', 'src/broker', 'src/main/wallet', 'src/wallet']
+const FOLDERS = ['src/main/standards', 'src/main/integrations', 'src/main/preinstalled', 'src/protocols', 'src/main/route', 'src/main/launch', 'src/broker', 'src/main/wallet', 'src/wallet', 'src/packages/coin-lib']
 
 /** A name change asks as any integration's declared call does, so no internal caller of its own: its principal is no name either. */
 const NAMES_THE_ROW = /builtin:ens|builtin-ens|packages\/ens|ens\.orivon\.eth|NAMES_PRINCIPAL|internal:names/

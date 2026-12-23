@@ -1,11 +1,11 @@
-// The facts the Bitcoin Crypto says of a request: the browser's reading of the payload's bytes (the decoder of `src/wallet/btc/`, the same one the browser rates a request with), written as
+// The facts the Bitcoin Crypto says of a request: the browser's reading of the payload's bytes (the decoder of `src/packages/coin-lib/btc/`, the same one the browser rates a request with), written as
 // the headline, rows and cautions `CRYPTO_RULES_0_2` answers. Which outputs are the person's own is read from the keys the wallet pinned for the request, which the wallet hands the Crypto
 // with the request, and never from the transaction's own claims; with no key given every output is shown as a payment. Every text keeps the bound the standard puts on it: a caution past 64
 // characters is cut to a chip with its whole text kept as a `Warning` row, so no word of the reading is lost to a bound. Pure.
 import { hex } from '@scure/base'
 import type { AnsweredKey, CryptoFacts } from '../../../wallet/crypto.js'
-import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
-import { createBtcDecoder } from '../../../wallet/btc/btc-decoder.js'
+import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
+import { createBtcDecoder } from '../../coin-lib/btc/btc-decoder.js'
 import { TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { ownedScripts } from './own.js'
 

@@ -1,7 +1,7 @@
 // The facts of a call a declaration words: the name reading's headline, rows and cautions in place of the unknown call's, with every caution the first reading added and the two rows
 // the Crypto writes beside them. Pure.
 import type { CryptoFacts } from '../../../../wallet/crypto.js'
-import type { EthReading } from '../../../../wallet/eth/eth-facts.js'
+import type { EthReading } from '../../../coin-lib/eth/eth-facts.js'
 import { withAdded } from './facts-fit.js'
 import type { Chip, Row } from './facts-fit.js'
 

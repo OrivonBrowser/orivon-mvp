@@ -2,7 +2,7 @@
 // decline and the confirmation sheet are the ones `orivon.use` has for the page's site. It holds no key, no account and no grant of its own, and asks for each group at the first call that
 // needs it. `orivon.id.requestIdentity` asks for the same code, so the two doors share their rows and one switch ends both.
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { NOSTR_CODE } from '../../../../wallet/nostr/nostr-code.js'
+import { NOSTR_CODE } from '../../../coin-lib/nostr/nostr-code.js'
 import { PageFailure, isStepFailed, runPage } from '../../integration/page-steps.js'
 import type { Ending, PageError, PageRequest, PageStep, Program, Row, Steps } from '../../integration/page-steps.js'
 import { NostrRequestError, declined, errorOfOrivon, keyOfAnswer, moduleEventOf, planNostrRequest, signedEventOf } from './nip07.js'

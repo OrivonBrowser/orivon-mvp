@@ -2,7 +2,7 @@
 // instance per page of the Crypto, so `landed` finds what `read` kept of the request.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import type { AnsweredKey, CryptoFacts } from '../../../../wallet/crypto.js'
-import { ETH_CODE } from '../../../../wallet/eth/eth-code.js'
+import { ETH_CODE } from '../../../coin-lib/eth/eth-code.js'
 import type { ToldJob } from '../provider.js'
 import { codeId, createToldReader } from './index.js'
 

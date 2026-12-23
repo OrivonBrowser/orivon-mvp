@@ -1,4 +1,4 @@
-// test:changed reads src/main/ src/broker/ src/integrations/ src/protocols/ src/renderer/ src/trust/ src/wallet/
+// test:changed reads src/main/ src/broker/ src/integrations/ src/protocols/ src/renderer/ src/trust/ src/wallet/ src/packages/coin-lib/
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
  * this build pre-installs, nor name them: the nodes are rows added from a site's files, and reach the router as any installed node does, through their rows and
  * declarations. No file of core names the package: the list of the packets the build pre-installs is in `src/packages/`.
  */
-const FOLDERS = ['src/main', 'src/broker', 'src/integrations', 'src/protocols', 'src/renderer', 'src/trust', 'src/wallet']
+const FOLDERS = ['src/main', 'src/broker', 'src/integrations', 'src/protocols', 'src/renderer', 'src/trust', 'src/wallet', 'src/packages/coin-lib']
 const LISTS_THE_PACKETS = 'src/packages/preinstalled.ts'
 
 const NAMES_THE_ROWS = /builtin:esplora|builtin:chainlink-prices|builtin-esplora|builtin-chainlink-prices|nodes\.orivon\.(?:invalid|eth)|packages\/nodes|\b(?:BITCOIN|PRICES)_(?:ROW_ID|DECLARATION\w*)\b|\bNODES_(?:ORIGIN|SHIPPED|DECLARATIONS|PACKET|ADDRESS)\b|embeddedNodes/

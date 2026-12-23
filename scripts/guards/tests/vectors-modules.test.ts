@@ -97,7 +97,7 @@ describe('what a module may import', () => {
   const imports: ReadonlyArray<readonly [string, string]> = [
     ['a package', 'import { secp256k1 } from \'@noble/curves/secp256k1\''],
     ['a bare builtin', 'import { createHash } from \'crypto\''],
-    ['the code under test', 'import { derivePublicKey } from \'../../src/wallet/keys/hd.ts\''],
+    ['the code under test', 'import { derivePublicKey } from \'../../src/packages/coin-lib/keys/hd.ts\''],
     ['a parent folder', 'import { x } from \'../vectors.mjs\''],
     ['a side-effect import', 'import \'@noble/curves/secp256k1\''],
     ['a re-export', 'export { secp256k1 } from \'@noble/curves/secp256k1\''],

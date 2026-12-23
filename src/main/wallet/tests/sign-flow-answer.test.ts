@@ -9,8 +9,8 @@ import { FakeChain } from '../../../packages/ethfs/integration/library/tests/cha
 import { planWrite, signable } from '../../../packages/ethfs/integration/library/write.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { encodePlain } from '../../../wallet/plain-wire.js'
-import { ethDigest } from '../../../wallet/sign-payloads/eth.js'
-import { signEthPayload } from '../../../wallet/sign-payloads/eth-sign.js'
+import { ethDigest } from '../../../packages/coin-lib/sign-payloads/eth.js'
+import { signEthPayload } from '../../../packages/coin-lib/sign-payloads/eth-sign.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 

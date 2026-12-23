@@ -1,5 +1,5 @@
 // What a provider-explained call reads as on the confirmation sheet: its values in the style of the request's own rows. Pure.
-import { shortAddress, shortened, visible } from '../../../../wallet/eth/eth-facts.js'
+import { shortAddress, shortened, visible } from '../../../coin-lib/eth/eth-facts.js'
 import type { ExplainedCall, ExplainedValue } from './explained-call.js'
 
 /** Parameters the sheet lists: `explainCall` returns up to 16, which is more than a person reads before a signature. */

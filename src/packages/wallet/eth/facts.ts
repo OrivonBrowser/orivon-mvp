@@ -1,8 +1,8 @@
-// The facts the Ethereum Crypto says of a request: the browser's reading of the payload's bytes (the readers of `src/wallet/eth/`, the same ones the browser rates a request with),
+// The facts the Ethereum Crypto says of a request: the browser's reading of the payload's bytes (the readers of `src/packages/coin-lib/eth/`, the same ones the browser rates a request with),
 // written as the headline, rows and cautions `CRYPTO_RULES_0_2` answers. Every text keeps the bound the standard puts on it: a label past 40 characters is cut, and a caution past 64
 // characters is cut to a chip with its whole text kept as a `Warning` row (a fifth caution is that row alone), so no word of the reading is lost to a bound. Pure.
 import type { CryptoFacts } from '../../../wallet/crypto.js'
-import { createEthDecoder } from '../../../wallet/eth/eth-decoder.js'
+import { createEthDecoder } from '../../coin-lib/eth/eth-decoder.js'
 
 const SEPARATOR = ' | '
 const WARNING = 'Warning: '

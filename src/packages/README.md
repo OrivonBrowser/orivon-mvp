@@ -18,6 +18,7 @@ and its names under `orivon.` are the browser's alone. Core organises integratio
 | `ethfs/` | The eth:// package: the integration's page and its packet, the `orivon.ethfs` package the browser adds at the first start |
 | `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
 | `wallet/` | The wallet package, a packet: the Account that keeps recovery phrases in its own storage and signs in its own page, the Cryptos of Ethereum, Bitcoin and Nostr, the address lists and the `bitcoin:` link row |
+| `coin-lib/` | No package: the codecs of Bitcoin, Ethereum and Nostr, the key derivation and the payload signers, which several packages import. Core never does |
 | `nym/` | The start of the Nym package: the mixnet client run in the hidden page of a `tunnel` integration. No packet lists it yet |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |

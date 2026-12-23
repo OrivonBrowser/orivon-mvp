@@ -1,7 +1,7 @@
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { hex } from '@scure/base'
-import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
+import { encodeAddress } from '../../../coin-lib/btc/btc-address.js'
 import type { SubmarineSwap } from '../client.js'
 import { writeKeep } from '../keep.js'
 import { claimLeafScript, refundLeafScript, swapOutput } from '../lock-tree.js'

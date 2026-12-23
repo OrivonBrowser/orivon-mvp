@@ -3,20 +3,20 @@ import { join, resolve } from 'node:path'
 import { parseAbiItem, toFunctionSelector } from 'viem'
 import type { AbiFunction } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { selectorOf } from '../../../../../wallet/eth/abi-read.js'
+import { selectorOf } from '../../../../coin-lib/eth/abi-read.js'
 import { CLAIMED_SELECTORS, CLAIMED_SIGNATURES, PINNED_CONTRACTS, isClaimedSelector, isPinnedContract } from '../claimed-selectors.js'
-import { ETHFS_CREATE_SIGNATURES, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../../../../../wallet/eth/decoders/ethfs.js'
-import { DEPOSIT_SIGNATURES, THORCHAIN_ROUTERS } from '../../../../../wallet/eth/decoders/thorchain-router.js'
-import { EXECUTE, EXECUTE_WITH_DEADLINE } from '../../../../../wallet/eth/decoders/universal-router-parse.js'
-import { KNOWN_CALL_SIGNATURES } from '../../../../../wallet/eth/eth-calldata.js'
-import { PERMIT2 } from '../../../../../wallet/eth/eth-known.js'
-import { MULTICALL3 } from '../../../../../wallet/eth/eth-token-calls.js'
-import { PINNED_TOKENS } from '../../../../../wallet/eth/tokens.js'
+import { ETHFS_CREATE_SIGNATURES, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../../../../coin-lib/eth/decoders/ethfs.js'
+import { DEPOSIT_SIGNATURES, THORCHAIN_ROUTERS } from '../../../../coin-lib/eth/decoders/thorchain-router.js'
+import { EXECUTE, EXECUTE_WITH_DEADLINE } from '../../../../coin-lib/eth/decoders/universal-router-parse.js'
+import { KNOWN_CALL_SIGNATURES } from '../../../../coin-lib/eth/eth-calldata.js'
+import { PERMIT2 } from '../../../../coin-lib/eth/eth-known.js'
+import { MULTICALL3 } from '../../../../coin-lib/eth/eth-token-calls.js'
+import { PINNED_TOKENS } from '../../../../coin-lib/eth/tokens.js'
 import { BTC_USD_FEED, ETH_USD_FEED } from '../../../../../packages/nodes/integration/chainlink.js'
-import { UNISWAP_DEPLOYMENTS } from '../../../../../wallet/eth/uniswap-contracts.js'
+import { UNISWAP_DEPLOYMENTS } from '../../../../coin-lib/eth/uniswap-contracts.js'
 
 // The address scan reads all of src/, and the whole suite runs it there; test:changed brings it for the trees that hold a pinned address today.
-// test:changed reads src/wallet/ src/packages/ethfs/integration/library/ src/packages/swarm/node-protocol/ src/main/payments/dev-fake-executor.ts
+// test:changed reads src/wallet/ src/packages/ethfs/integration/library/ src/packages/swarm/node-protocol/ src/main/payments/dev-fake-executor.ts src/packages/coin-lib/
 
 const SRC = resolve(import.meta.dirname, '../../../../..')
 
@@ -112,7 +112,7 @@ const SELECTOR_LITERAL = /'(0x[0-9a-fA-F]{8})'/g
 /** Every function a file of the wallet writes down: a canonical signature, a human-readable ABI line or a bare selector. */
 function writtenSelectors (): Map<string, string> {
   const found = new Map<string, string>()
-  for (const file of walletSources(join(SRC, 'wallet'))) {
+  for (const file of [...walletSources(join(SRC, 'wallet')), ...walletSources(join(SRC, 'packages', 'coin-lib'))]) {
     const text = readFileSync(file, 'utf8')
     const where = file.slice(SRC.length + 1)
     for (const [, signature] of text.matchAll(SIGNATURE_LITERAL)) found.set(selectorOf(signature as string), `${where}: ${signature}`)
@@ -188,6 +188,6 @@ describe('the contracts the browser pins', () => {
       }
     }
     expect(literals).toBeGreaterThan(20)
-    expect(missing, 'an address the source pins is not in PINNED_CONTRACTS (src/wallet/eth/claimed-selectors.ts), so a declaration could claim it').toEqual([])
+    expect(missing, 'an address the source pins is not in PINNED_CONTRACTS (src/packages/coin-lib/eth/claimed-selectors.ts), so a declaration could claim it').toEqual([])
   }, SCAN_MS)
 })

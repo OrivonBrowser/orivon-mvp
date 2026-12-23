@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { NameCallContract, NameCallFunction, NameCallRead } from '../../../../../contracts/index.js'
-import { selectorOf } from '../../../../../wallet/eth/abi-read.js'
+import { selectorOf } from '../../../../coin-lib/eth/abi-read.js'
 import { ERC1967_BEACON_SLOT, ERC1967_IMPLEMENTATION_SLOT, checkCode, dispatches, hasDelegation } from '../code-walk.js'
 import type { ChainReads } from '../code-walk.js'
 

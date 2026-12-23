@@ -2,9 +2,9 @@
 // batched call. An asset of another chain, or one whose read failed, is left out, never answered as zero. `proven` says the node that answered checked every answer
 // of the sum; a dollar price of one ether is asked only on mainnet, once the Ether is read.
 import type { OrivonUse } from '../../../../contracts/index.js'
-import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../../../wallet/eth/eth-token-calls.js'
-import { MAINNET_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
-import { parseAddress, toChecksumAddress } from '../../../../wallet/sign-payloads/eth-address.js'
+import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../../coin-lib/eth/eth-token-calls.js'
+import { MAINNET_CHAIN_ID } from '../../../coin-lib/eth/tokens.js'
+import { parseAddress, toChecksumAddress } from '../../../coin-lib/sign-payloads/eth-address.js'
 import type { ChainNodes, ChainPicker } from '../chains.js'
 import { chainOf } from '../crypto.js'
 import { ethAsset } from './assets.js'

@@ -1,6 +1,6 @@
 import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { MAX_CALLDATA_BYTES } from '../../../../../wallet/eth/abi-read.js'
+import { MAX_CALLDATA_BYTES } from '../../../../coin-lib/eth/abi-read.js'
 import { checkFunction, explainCall } from '../explained-call.js'
 import type { ExplainableFunction } from '../explained-call.js'
 

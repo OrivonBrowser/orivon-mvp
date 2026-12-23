@@ -71,7 +71,7 @@ These are core's in this build. The guard lists six folders, each one thing that
 | Still in core | Where | Moves with |
 |---|---|---|
 | The direct transfer: its row `builtin:direct-transfer`, its facilitator, and the executors that sign and send its legs and an installed facilitator's | `src/payments/facilitators/`, `src/main/payments/executors/` | The switch to the Crypto integrations, which hold the chains. The wallet package already declares the same transfer (`src/packages/wallet/transfer/`) and its manifest does not list it |
-| The chains' payload codecs, decoders, checks and screens of the Wallet System, and the pages' wallet providers | `src/wallet/btc/`, `src/wallet/eth/`, `src/wallet/nostr/`, `src/main/wallet/`, `src/preload/` | The same switch |
+| The chains' payload codecs, decoders, checks and screens of the Wallet System, and the pages' wallet providers | `src/packages/coin-lib/btc/`, `src/packages/coin-lib/eth/`, `src/packages/coin-lib/nostr/`, `src/main/wallet/`, `src/preload/` | The same switch |
 | The AI agent's row: the agent's code is the package `src/packages/agent/`, and the browser carries it as a built-in row and starts it, not as a packet of the list | `src/main/builtin-agent/` | A packet listing for the agent |
 
 Outside those folders the guard counts the service names of every other core file, and a file may not name one more often

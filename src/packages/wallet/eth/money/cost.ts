@@ -3,7 +3,7 @@
 // a transfer, since a contract can need more gas than an account.
 import { ETHER_TRANSFER_GAS, gasLimitOf, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from './fees.js'
 import type { MoneyRefusal } from '../../../../wallet/crypto.js'
-import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../../coin-lib/eth/eth-code.js'
 import type { ChainNodes } from '../chains.js'
 import { chainOf } from '../crypto.js'
 import { moveOf } from './moves.js'

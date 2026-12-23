@@ -6,9 +6,9 @@
 // the count of the address was checked and has passed the nonce.
 import { recoverTransactionAddress } from 'viem'
 import type { OrivonUse, StandardCode } from '../../../../contracts/index.js'
-import { isTransferTo } from '../../../../wallet/eth/eth-token-calls.js'
-import type { TransferLog } from '../../../../wallet/eth/eth-token-calls.js'
-import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
+import { isTransferTo } from '../../../coin-lib/eth/eth-token-calls.js'
+import type { TransferLog } from '../../../coin-lib/eth/eth-token-calls.js'
+import { readSignedTransaction } from '../../../coin-lib/eth/eth-signed.js'
 import type { ChainPicker } from '../chains.js'
 import { chainOf, Refusal } from '../crypto.js'
 import { moveOf } from './moves.js'

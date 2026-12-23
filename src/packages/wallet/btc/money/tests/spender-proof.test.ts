@@ -3,8 +3,8 @@
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { p2tr, p2wpkh, SigHash, TaprootControlBlock, Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
-import { funding } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
-import { concat, hash160 } from '../../../../../wallet/btc/btc-address.js'
+import { funding } from '../../../../coin-lib/btc/tests/psbt-fixtures.js'
+import { concat, hash160 } from '../../../../coin-lib/btc/btc-address.js'
 import { MAX_PROOF_INPUTS, spenderSigns } from '../spender-proof.js'
 
 const KEY = Uint8Array.from({ length: 32 }, (_, at) => at + 3)

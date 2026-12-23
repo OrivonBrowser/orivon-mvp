@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
-import { PINNED_TOKENS } from '../../../../wallet/eth/tokens.js'
+import { PINNED_TOKENS } from '../../../coin-lib/eth/tokens.js'
 import { fromThorUnits, quantized, shortNotationOf, thorAssetOf, thorPairOf, thorQuantum, toThorUnits, toThorUnitsCeil } from '../thorchain-assets.js'
 import type { ThorAsset } from '../thorchain-assets.js'
 import { expectedFor, limitOf, MAX_OP_RETURN_BYTES, memoMismatch, SLIPPAGE_BPS, swapMemo } from '../thorchain-memo.js'

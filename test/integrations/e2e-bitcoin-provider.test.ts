@@ -10,7 +10,7 @@
 import { base64, hex } from '@scure/base'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript, PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript, PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
 import type { EsploraNames } from '../support/esplora-fixture.js'

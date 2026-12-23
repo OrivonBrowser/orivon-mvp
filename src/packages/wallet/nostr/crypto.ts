@@ -1,10 +1,10 @@
 // The signed event of NOSTR_0_1. It holds no key: it names the keys it needs, writes a signing request the Account can sign, and assembles the signed event; an answer that is not the signature of
 // the event by the address's key is `bad-signature`. The private-message calls are `ask.ts`'s and `finish.ts`'s: the Account works them.
 import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
-import { nostrAnswerHolds } from '../../../wallet/nostr/nostr-code.js'
-import { NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer } from '../../../wallet/nostr/nostr-code.js'
-import { bytesOfHex, hexOf, publicKeyOfNpub } from '../../../wallet/nostr/npub.js'
-import { encodeNostrEvent, NOSTR_EVENT, nostrEventId, parseNostrEvent, type NostrEventFields } from '../../../wallet/sign-payloads/nostr.js'
+import { nostrAnswerHolds } from '../../coin-lib/nostr/nostr-code.js'
+import { NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer } from '../../coin-lib/nostr/nostr-code.js'
+import { bytesOfHex, hexOf, publicKeyOfNpub } from '../../coin-lib/nostr/npub.js'
+import { encodeNostrEvent, NOSTR_EVENT, nostrEventId, parseNostrEvent, type NostrEventFields } from '../../coin-lib/sign-payloads/nostr.js'
 
 const refused = (reason: CryptoRefusal): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
 

@@ -21,7 +21,7 @@ import { signDigestPayload } from '../sign-payloads/digest.js'
 import { cipher } from '../nostr/nip44.js'
 export const digestSignature = (payloadType, payload, key) => signDigestPayload({ payloadType, payload, scheme: 'secp256k1-ecdsa', path: "m/9'/0'/0'" }, { fingerprint: 0, privateKeyAt: () => key.slice() }).signature
 export const nip44Seal = (key, peerPublicKey, payload) => cipher(key, { direction: 'encrypt', peerPublicKey, payload })`,
-    resolveDir: `${here}../../src/wallet/eth`,
+    resolveDir: `${here}../../src/packages/coin-lib/eth`,
     loader: 'ts'
   },
   bundle: true, platform: 'node', format: 'esm', outfile: bundle, logLevel: 'warning'

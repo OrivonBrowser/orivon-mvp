@@ -2,9 +2,9 @@
 // few inputs, the payment, its memo and the change; what a payment really pays is what its inputs leave over, which `build` answers. The most is over the very coins, by the selection `build` makes
 // of them (`btc-build.ts`), at the rate rounded up: whatever is under it can be built, and at a whole rate nothing over it can.
 import type { MoneyRefusal } from '../../../../wallet/crypto.js'
-import { decodeAddress, networkAccepts, outputVBytes, scriptKind } from '../../../../wallet/btc/btc-address.js'
-import type { DecodedAddress } from '../../../../wallet/btc/btc-address.js'
-import { dataScriptOf, MAX_DATA_BYTES, mostSpend } from '../../../../wallet/btc/btc-build.js'
+import { decodeAddress, networkAccepts, outputVBytes, scriptKind } from '../../../coin-lib/btc/btc-address.js'
+import type { DecodedAddress } from '../../../coin-lib/btc/btc-address.js'
+import { dataScriptOf, MAX_DATA_BYTES, mostSpend } from '../../../coin-lib/btc/btc-build.js'
 import { spendable, utxosOf } from './coins.js'
 import { boundsReason, boundsWords, btcFeeOf, btcRateInBounds, DEPOSIT_RATE_TOO_HIGH_WORDS } from './fees.js'
 import { btcMove } from './move.js'

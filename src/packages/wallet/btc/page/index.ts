@@ -1,7 +1,7 @@
 // `page` of the Bitcoin Crypto: the doors it declares, `OrivonProviders.BitcoinProvider` (`./bitcoin.ts`) and `webln` (`./webln.ts`), each a program over the steps of
 // `../../integration/page-steps.ts`. Neither has events a page is owed, so `tick` and `watch` end with none.
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { BTC_CODE } from '../../../../wallet/btc/btc-code.js'
+import { BTC_CODE } from '../../../coin-lib/btc/btc-code.js'
 import { runPage } from '../../integration/page-steps.js'
 import type { Ending, PageStep, Program } from '../../integration/page-steps.js'
 import { BITCOIN_DOOR_NAME, BITCOIN_INTERNAL, bitcoinRefusal, bitcoinRequest } from './bitcoin.js'

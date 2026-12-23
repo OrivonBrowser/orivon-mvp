@@ -1,6 +1,6 @@
 // The Account's book of accounts, shared by its host and its panel: which accounts it keeps, a new one made or imported and sealed, a phrase opened to be shown for a back-up, and an
 // account marked as backed up. It never holds a seed and never signs (`provider.ts` does that, in the host alone); a phrase passes through here only as the text being sealed or opened.
-import { canonicalPhrase, newPhrase } from '../../../wallet/keys/mnemonic.js'
+import { canonicalPhrase, newPhrase } from '../../coin-lib/keys/mnemonic.js'
 import { openPhrase, sealPhrase } from './envelope.js'
 import type { OpenOutcome, Sealing } from './envelope.js'
 import type { AccountStore, StoredAccount } from './store.js'

@@ -2,7 +2,7 @@
 // codes it was handed, keeps nothing between calls, and answers an argument it cannot read with a refusal.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import type { AnsweredKey } from '../../../../wallet/crypto.js'
-import { BTC_CODE } from '../../../../wallet/btc/btc-code.js'
+import { BTC_CODE } from '../../../coin-lib/btc/btc-code.js'
 import { btcBuild } from './build.js'
 import { btcCost } from './cost.js'
 import type { Later } from './cost.js'

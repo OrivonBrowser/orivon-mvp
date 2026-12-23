@@ -1,8 +1,8 @@
 // What the text typed as the recipient of an asset is to Ethereum: an account (written the one way, with the id a score is looked up under), a refusal with the
 // sentence the person reads, or neither. Nothing is repaired. Text that is none of this coin's (a name, say) is answered with no words, for the browser to read. Pure.
-import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
-import { pinnedToken } from '../../../../wallet/eth/tokens.js'
-import { parseAddress, toChecksumAddress } from '../../../../wallet/sign-payloads/eth-address.js'
+import { decodeAddress } from '../../../coin-lib/btc/btc-address.js'
+import { pinnedToken } from '../../../coin-lib/eth/tokens.js'
+import { parseAddress, toChecksumAddress } from '../../../coin-lib/sign-payloads/eth-address.js'
 import type { EthAsset } from './assets.js'
 
 export interface RecipientAnswer {

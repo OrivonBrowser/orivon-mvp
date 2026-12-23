@@ -1,12 +1,12 @@
 // How loudly a signature of ETH_0_1 is asked for, and which contract or spender a score is looked up for, read from the bytes an Account will sign and from the site that asks
 // and from nothing else. The facts the person reads of the same bytes come from `facts.ts`, with the same readers, so the colour of the question and the words under it describe one
 // request. Pure.
-import type { EthReading } from '../../../wallet/eth/eth-facts.js'
-import { readEthPayload } from '../../../wallet/eth/eth-decoder.js'
-import { knownToken, PERMIT2 } from '../../../wallet/eth/eth-known.js'
-import { parseSignIn, signInUriIsOnDomain } from '../../../wallet/eth/eth-siwe.js'
-import type { SignIn } from '../../../wallet/eth/eth-siwe.js'
-import { ethBody, isEthPayloadType } from '../../../wallet/sign-payloads/eth.js'
+import type { EthReading } from '../../coin-lib/eth/eth-facts.js'
+import { readEthPayload } from '../../coin-lib/eth/eth-decoder.js'
+import { knownToken, PERMIT2 } from '../../coin-lib/eth/eth-known.js'
+import { parseSignIn, signInUriIsOnDomain } from '../../coin-lib/eth/eth-siwe.js'
+import type { SignIn } from '../../coin-lib/eth/eth-siwe.js'
+import { ethBody, isEthPayloadType } from '../../coin-lib/sign-payloads/eth.js'
 
 export type Risk = 'low' | 'medium' | 'high' | 'severe'
 

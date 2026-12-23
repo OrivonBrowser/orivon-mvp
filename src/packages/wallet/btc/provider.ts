@@ -3,8 +3,8 @@
 // but what `prepare` hands back to `finish`. A refusal is one of the fixed words of the standard.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
 import type { AnsweredKey, CryptoOperation, CryptoRefusal, PlainValue } from '../../../wallet/crypto.js'
-import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
-import { BTC_CODE } from '../../../wallet/btc/btc-code.js'
+import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
+import { BTC_CODE } from '../../coin-lib/btc/btc-code.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { createBtcAsk } from './ask.js'
 import type { BtcAbout } from './ask.js'

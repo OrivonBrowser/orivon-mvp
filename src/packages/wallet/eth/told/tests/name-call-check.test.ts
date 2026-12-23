@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { NameCallArg, NameCallContract, NameCallFunction, NameCallRead, NameCallShape } from '../../../../../contracts/index.js'
-import { PINNED_TOKENS } from '../../../../../wallet/eth/tokens.js'
+import { PINNED_TOKENS } from '../../../../coin-lib/eth/tokens.js'
 import { CLAIMED_SIGNATURES } from '../claimed-selectors.js'
 import { NAME_CALL_LIMITS, checkNameCallContract, checkNameCallContracts } from '../name-call-check.js'
 import type { ClaimedContract } from '../name-call-check.js'
-import { PERMIT2 } from '../../../../../wallet/eth/eth-known.js'
-import { MULTICALL3 } from '../../../../../wallet/eth/eth-token-calls.js'
+import { PERMIT2 } from '../../../../coin-lib/eth/eth-known.js'
+import { MULTICALL3 } from '../../../../coin-lib/eth/eth-token-calls.js'
 
 const SERVED = ['.demo', '.other']
 const CHAINS = [1, 11155111]

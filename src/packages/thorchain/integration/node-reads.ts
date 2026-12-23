@@ -4,7 +4,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Transaction } from '@scure/btc-signer'
 import type { IntegrationCallContext, OrivonIntegrationHost } from '../../../contracts/index.js'
-import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
+import { readSignedBitcoinTransaction } from '../../coin-lib/btc/btc-signed.js'
 import { BTC_READ_CODE, ETH_READ_CODE, THORNODE_CODE } from './declaration.js'
 import type { DepositStatus, OutTx, SwapQuote, SwapQuoteRequest } from './thornode.js'
 import type { AgreedVault } from './thornode-quorum.js'

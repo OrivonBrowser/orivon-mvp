@@ -2,9 +2,9 @@
 // move's asset here, so no symbol or contract a page supplied ever becomes one. An asset of a test network is its symbol, `@` and the network. The title is the
 // network's name, which a list draws beside the symbol. Pure data.
 import type { CoinAsset } from '../../../../contracts/index.js'
-import { ETH_CODE } from '../../../../wallet/eth/eth-code.js'
-import { HOODI_CHAIN_ID, MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
-import type { PinnedToken } from '../../../../wallet/eth/tokens.js'
+import { ETH_CODE } from '../../../coin-lib/eth/eth-code.js'
+import { HOODI_CHAIN_ID, MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../../coin-lib/eth/tokens.js'
+import type { PinnedToken } from '../../../coin-lib/eth/tokens.js'
 
 const NATIVE_SYMBOL = 'ETH'
 const NATIVE_DECIMALS = 18

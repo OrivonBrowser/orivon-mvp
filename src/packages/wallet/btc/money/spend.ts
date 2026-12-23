@@ -1,12 +1,12 @@
 // A payment that must spend given coins: the coins of every send that may still be mined, so that at most one of this payment and each of them can be. Every such coin is spent; other coins are
 // added only when those do not pay, the most valuable first. With no coin to spend the build is the one every other payment has (`buildTransaction`).
 import { Transaction } from '@scure/btc-signer'
-import { dustLimit, inputVBytes, outputVBytes, scriptKind, decodeAddress, xOnlyOf } from '../../../../wallet/btc/btc-address.js'
-import { MAX_PROOF_READS, paymentVBytes } from '../../../../wallet/btc/btc-build.js'
-import { feeFor } from '../../../../wallet/btc/coin-select.js'
-import { btcPath, KIND_OF_PURPOSE } from '../../../../wallet/btc/btc-paths.js'
-import type { BtcPath } from '../../../../wallet/btc/btc-paths.js'
-import { attachProof, MAX_PSBT_INPUTS, pathSegments } from '../../../../wallet/btc/psbt-inspect.js'
+import { dustLimit, inputVBytes, outputVBytes, scriptKind, decodeAddress, xOnlyOf } from '../../../coin-lib/btc/btc-address.js'
+import { MAX_PROOF_READS, paymentVBytes } from '../../../coin-lib/btc/btc-build.js'
+import { feeFor } from '../../../coin-lib/btc/coin-select.js'
+import { btcPath, KIND_OF_PURPOSE } from '../../../coin-lib/btc/btc-paths.js'
+import type { BtcPath } from '../../../coin-lib/btc/btc-paths.js'
+import { attachProof, MAX_PSBT_INPUTS, pathSegments } from '../../../coin-lib/btc/psbt-inspect.js'
 import type { OwnCoin } from './coins.js'
 
 /** The person's key behind the address of a coin. */

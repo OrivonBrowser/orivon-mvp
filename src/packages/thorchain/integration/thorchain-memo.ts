@@ -2,7 +2,7 @@
 // a node that names another destination, a refund address, an affiliate or another asset is a node the swap is not made through.
 
 import { parseMemo } from './router.js'
-import { toChecksumAddress, parseAddress } from '../../../wallet/sign-payloads/eth-address.js'
+import { toChecksumAddress, parseAddress } from '../../coin-lib/sign-payloads/eth-address.js'
 import type { ThorAsset } from './thorchain-assets.js'
 
 /** How far the price may move against the person between the quote and the swap, in basis points. The limit of the memo is the quote's output less this much. *Provisional*. */

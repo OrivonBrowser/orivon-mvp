@@ -4,7 +4,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { shortName } from '../../../../trust/mix-words.js'
 import type { CryptoFacts } from '../../../../wallet/crypto.js'
-import { shortAddress } from '../../../../wallet/eth/eth-facts.js'
+import { shortAddress } from '../../../coin-lib/eth/eth-facts.js'
 import { riskOfCall } from './call-risk.js'
 import type { CallReading, CallRisk, ProviderAnswer } from './call-risk.js'
 import { explainCall } from './explained-call.js'

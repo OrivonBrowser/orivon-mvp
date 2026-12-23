@@ -2,7 +2,7 @@
 // the leg's key, which the facilitator's page writes and the person signs. Each call does one thing and hands the state back, and the
 // runner writes it to disk before the next call: the person's own address the step pays, then the signed bytes, then the send, which
 // goes on until a block has them. Signed bytes are never made twice. The page is needed to write the step, never to send it. The
-// wallet signs only a spend that pays an address it proves is the person's (`wallet/btc/swap-refund-call.ts`).
+// wallet signs only a spend that pays an address it proves is the person's (`packages/coin-lib/btc/swap-refund-call.ts`).
 
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { BITCOIN_CODE } from '../../../payments/assets.js'

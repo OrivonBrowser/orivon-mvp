@@ -29,7 +29,7 @@ import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRIN
 import { addSwapSite, askToPay, holdingTokens, nextSignature, payBy } from './swap-pay-support.js'
 import { EVERY_LEG } from '../apps/integrations/swap-facilitator/site.mjs'
 import { startEsploraNames } from '../support/esplora-fixture.js'
-import { BIP84, funding, ownScript } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, funding, ownScript } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import type { SwapRun } from './swap-facilitator-support.js'
 import { WALLET_ACCOUNT_LABEL } from './wallet-package-support.js'
 

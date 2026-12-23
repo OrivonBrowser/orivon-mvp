@@ -9,7 +9,7 @@ import { FAKE_SECRETS } from '../../../main/publish-scan/tests/fixtures.test-hel
 import { writeContenthash } from '../../../standards/record-writing.js'
 import { carOfDag } from '../../ipfs/library/tests/car.test-helpers.js'
 import { buildDag } from '../../ipfs/library/tests/dag.test-helpers.js'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { createFixtureNetwork, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { scriptedModelBundle } from '../../../../test/apps/integrations/scripted-model/site.mjs'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'

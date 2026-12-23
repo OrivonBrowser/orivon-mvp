@@ -2,9 +2,9 @@
 // and independent of the provider client's types: the structural input is what a parsed `functions` entry holds. Noble only (through
 // abi-read.ts): the sheet that shows these rows may be loaded by the main process.
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { decodeArguments, parseSignature, selectorOf, typeText } from '../../../../wallet/eth/abi-read.js'
-import type { AbiType, AbiValue, DecodeRefusal, SignatureRefusal } from '../../../../wallet/eth/abi-read.js'
-import { readDnsName } from '../../../../wallet/eth/dns-name.js'
+import { decodeArguments, parseSignature, selectorOf, typeText } from '../../../coin-lib/eth/abi-read.js'
+import type { AbiType, AbiValue, DecodeRefusal, SignatureRefusal } from '../../../coin-lib/eth/abi-read.js'
+import { readDnsName } from '../../../coin-lib/eth/dns-name.js'
 
 export const MAX_DOES_CHARS = 100
 export const MAX_NOTE_CHARS = 300

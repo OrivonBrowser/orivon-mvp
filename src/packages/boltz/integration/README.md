@@ -23,7 +23,7 @@ Anything it cannot read leaves the leg waiting, never ended.
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; `boltz-host.ts` and `swap-host.ts` are the only ones that touch `window`. Durable: nothing here would change with the engine.
 
-**What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declarations, the Bitcoin library of `../../../wallet/btc/`, and the invoice decoder and bounded read of
+**What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declarations, the Bitcoin library of `../../../packages/coin-lib/btc/`, and the invoice decoder and bounded read of
 `../../../payments/` named in [`../README.md`](../README.md).
 
 **What it must never import.** `electron`, anything under `../main/` or core's `../../../main/`, or a module that reaches a network by itself. The node's script names one `globalThis.fetch`, the payment's none, and a unit test

@@ -1,14 +1,14 @@
-// test:changed reads src/packages/wallet/ src/wallet/ scripts/build/bundles/page-script.ts
+// test:changed reads src/packages/wallet/ src/wallet/ scripts/build/bundles/page-script.ts src/packages/coin-lib/
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { ethAddressFromKey } from '../../../wallet/eth/eth-code.js'
-import { conformanceKey } from '../../../wallet/eth/conformance.js'
+import { ethAddressFromKey } from '../../coin-lib/eth/eth-code.js'
+import { conformanceKey } from '../../coin-lib/eth/conformance.js'
 import table from '../../../standards/coins/nostr-0-1.vectors.json'
 import { BUILD_TIMEOUT_MS, runWorkerScript } from '../../tests/worker-realm.js'
 import { packet } from '../packet.js'
 import { BTC_HOST_SCRIPT_PATH, ETH_HOST_SCRIPT_PATH, LINKS_SCRIPT_PATH, NOSTR_HOST_SCRIPT_PATH } from '../integration/declaration.js'
-import { BIP84, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, publicKeyAt } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 
 const run = async (path: string) => await runWorkerScript(packet.scripts[path] as string)
 

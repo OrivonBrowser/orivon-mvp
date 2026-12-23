@@ -78,7 +78,7 @@ temporary folder itself, which the rules before it refuse.
 
 **[`derive-p256.ts`](derive-p256.ts): why secp256k1 is not served here.** WebCrypto has no
 secp256k1, and hand-rolling variable-time scalar multiplication over the secret behind every
-identity is unacceptable. A pure-JS curve library breaks no rule, but it belongs in `src/wallet/nostr/`,
+identity is unacceptable. A pure-JS curve library breaks no rule, but it belongs in `src/packages/coin-lib/nostr/`,
 which needs one anyway
 ([`ADR-0010`](../../../docs/decisions/ADR-0010-key-derivation-frozen-at-v1.md) section Reversibility).
 The scalar, frozen by golden vectors, pins the identity either way.

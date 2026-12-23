@@ -73,7 +73,7 @@ nothing, and knows nothing of how a name is resolved or read from an address.
 `functions` follows the reasoning of `parseNames`: a form a provider adds later must not hide the level from an older client, so a function this
 reader cannot read leaves that function unexplained and every other function and the level as they were, and a list that is not a list, or holds more
 than 64, is ignored whole. Each skip is returned as a fixed word, which the client logs with the provider's name and nothing the provider sent. This folder
-imports no hashing, so whether a selector is the hash of its signature is checked where a call is decoded (`../wallet/eth/`); what is checked here
+imports no hashing, so whether a selector is the hash of its signature is checked where a call is decoded (`../packages/coin-lib/eth/`); what is checked here
 is the shape, which is also why the signature grammar is read here in full: the sentence's placeholders and the one name for each top-level type depend on it.
 Two entries that list one selector are both skipped, whether or not the other can be read, because a provider that lists a form this reader cannot read may mean
 the same function twice. An entry with a key the reader does not know is kept and marked (`unknownKey`) rather than skipped: it still explains, but the

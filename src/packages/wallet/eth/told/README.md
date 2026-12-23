@@ -8,7 +8,7 @@ is safe to say of a call (`call-risk.ts`, `explained-*.ts`, `name-*.ts`, `code-*
 declaration's name appears in the `Described by` row; neither is ever worded as the browser's. A declaration is read only when it passes the checks an install makes of it and its own hash is
 the one a provider confirms.
 
-**What it depends on.** The codecs of `src/wallet/eth/` and `src/wallet/sign-payloads/`, the pure parsers of `src/trust/`, `src/standards/canonical-json.ts`, `src/contracts/` and noble.
+**What it depends on.** The codecs of `src/packages/coin-lib/eth/` and `src/packages/coin-lib/sign-payloads/`, the pure parsers of `src/trust/`, `src/standards/canonical-json.ts`, `src/contracts/` and noble.
 It reads a chain only through the `use` of the call it answers. **What it must never import:** `electron`, `src/main/`, another package.
 
 **Tied to Electron?** No: plain TypeScript for a Chromium page.

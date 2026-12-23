@@ -1,8 +1,8 @@
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { addressOfPublicKey } from '../../../wallet/sign-payloads/eth-address.js'
-import { ethPayload, personalMessageDigest } from '../../../wallet/sign-payloads/eth.js'
+import { addressOfPublicKey } from '../../coin-lib/sign-payloads/eth-address.js'
+import { ethPayload, personalMessageDigest } from '../../coin-lib/sign-payloads/eth.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
 import { ABANDON, HARDHAT, fakeSecrets, rig } from './harness.js'
 

@@ -4,8 +4,8 @@
 // what the real router writes; the swap itself (which coins the network pays out for the deposit) is the spec's to decide.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex as viemHex, encodeFunctionData, parseAbi } from 'viem'
-import { TRANSFER_OUT_TOPIC } from '../../../wallet/eth/thorchain-calls.js'
-import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
+import { TRANSFER_OUT_TOPIC } from '../../coin-lib/eth/thorchain-calls.js'
+import { MAINNET_CHAIN_ID } from '../../coin-lib/eth/tokens.js'
 import { BTC_VAULT as MOCK_BTC_VAULT, ETH_ROUTER as MOCK_ROUTER } from '../../../../test/support/devnets/thorchain-mock.js'
 import type { Rpc } from '../../../../test/support/pay-route-support.js'
 import { pinnedRouter } from '../integration/router.js'

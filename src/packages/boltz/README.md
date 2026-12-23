@@ -16,7 +16,7 @@ height, the amounts and the address. The page follows the lock on the person's o
 | `packet.ts` | The files the build writes: the pages, their scripts and the manifest, with the icon | No: plain TypeScript, read by the build |
 | `main/` | The listing the browser carries and the carry of an earlier version's swaps ([`README.md`](main/README.md)) | No: plain values and functions |
 
-**What it may import.** Core's generic machinery, the Bitcoin library of `src/wallet/btc/`, and among its own folders only what points the same way: `main/` and `packet.ts` take `integration/`, and `integration/` takes neither
+**What it may import.** Core's generic machinery, the Bitcoin library of `src/packages/coin-lib/btc/`, and among its own folders only what points the same way: `main/` and `packet.ts` take `integration/`, and `integration/` takes neither
 `main/` nor `electron`. Of `src/payments/` it takes the invoice decoder and the bounded read; `../tests/boundary.test.ts` names exactly these files. The build bundles `integration/` into the pages' scripts. **What it must never
 import.** Another package. **What core must never import** of it: anything but `main/index.ts`, and only the packet list names it.
 

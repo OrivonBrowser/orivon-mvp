@@ -7,7 +7,7 @@
 import { recoverTransactionAddress } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
 import { hashOfRaw, startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'

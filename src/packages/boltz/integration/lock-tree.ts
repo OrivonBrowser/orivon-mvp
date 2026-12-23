@@ -12,8 +12,8 @@ import { keyAggExport, keyAggregate } from '@scure/btc-signer/musig2.js'
 import { TAP_LEAF_VERSION, tapLeafHash } from '@scure/btc-signer/payment.js'
 import { compareBytes, tagSchnorr, taprootTweakPubkey } from '@scure/btc-signer/utils.js'
 import type { SubmarineSwap } from './client.js'
-import { encodeAddress } from '../../../wallet/btc/btc-address.js'
-import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
+import { encodeAddress } from '../../coin-lib/btc/btc-address.js'
+import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
 
 export type SwapRefusal = 'claim-key' | 'refund-key' | 'claim-leaf' | 'refund-leaf' | 'address' | 'link'
 

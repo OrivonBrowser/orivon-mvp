@@ -7,7 +7,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ethfs/e2e/e2e-use-ethfs.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { MAINNET_FILES } from '../integration/library/tests/vectors.test-helpers.js'
 import { FILE_STORE_ADDRESS, SINGLETON_FACTORY } from '../integration/library/file-store.js'
 import { confirmGone } from '../../../../test/support/confirm-support.js'

@@ -2,11 +2,11 @@
 // not answered. The builder of this file builds at another rate than it is asked, or leaves the change out.
 import { Transaction } from '@scure/btc-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type * as Build from '../../../../../wallet/btc/btc-build.js'
+import type * as Build from '../../../../coin-lib/btc/btc-build.js'
 import { coin, FROM, money, PAIR, PAYEE, world } from './rig.js'
 
 const builder = vi.hoisted(() => ({ times: 1, change: true }))
-vi.mock('../../../../../wallet/btc/btc-build.js', async (original) => {
+vi.mock('../../../../coin-lib/btc/btc-build.js', async (original) => {
   const real = await original<typeof Build>()
   const buildTransaction: typeof real.buildTransaction = async (request, ...rest) => {
     const built = await real.buildTransaction({ ...request, feeRate: request.feeRate * builder.times }, ...rest)

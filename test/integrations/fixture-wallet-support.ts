@@ -5,7 +5,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { getAddress } from 'viem'
 import { expect } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { launchShell } from '../support/qa-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'

@@ -8,8 +8,8 @@ moment after Pay, and the optional `checkDestination`, which answers for a payee
 what a transfer is to the browser (`facilitators/transfer.ts`: the fee, the network charge and the payees it refuses), and the BOLT 11 invoice reader (`bolt11.ts`, checked by the vectors of `bolt11-vectors.json`). A swap service's facilitator and client are its package's (`src/packages/`). The part of a third party's facilitator that is pure lives here too: the routes a payment integration declares (`declared-legs.ts`: `swap:ETH>USDC` and the test of a quote against them), the shapes `FACILITATOR_0_2` carries over the integration channel (`facilitator-wire.ts`: a quote request and a quote, read as untrusted values), and the bounds a plan's steps must stay within before anything is signed (`facilitator-steps.ts`: the chain, the contracts the quote named, the value, the approvals of the token that goes in and the waits; every approval of the token is for at most the input, by the token's `approve` or Permit2's, one spender each, and on a leg a token goes in every request but the last is such an approval, *provisional* until a facilitator that needs another earlier call is shown not to move the token) and the contracts a quote may not name as its own (`namesKnownContract`); `readDeposit` reads a Bitcoin deposit. The design is in
 [`ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists`](../../docs/decisions/ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists.md).
 
-**What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/wallet/eth/tokens.ts`, the only source of
-a token and its decimals) and the encoders it needs from `src/wallet/eth`, the one place that may use `viem`; the Bitcoin address encoder and the coin selection of `src/wallet/btc` (`selectSpend`, the one a payment is built with, so the planner and the wallet agree on what fits); and the
+**What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/packages/coin-lib/eth/tokens.ts`, the only source of
+a token and its decimals) and the encoders it needs from `src/packages/coin-lib/eth`, the one place that may use `viem`; the Bitcoin address encoder and the coin selection of `src/packages/coin-lib/btc` (`selectSpend`, the one a payment is built with, so the planner and the wallet agree on what fits); and the
 `@scure` and `@noble` libraries that read a bech32 invoice and recover the key that signed it. Nothing else.
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/loader/`, or anything that performs I/O. A
@@ -74,6 +74,6 @@ worst value, and ties end on the route id, so the same routes in any input order
 
 **The direct transfer names an asset by its symbol, and a token only by the pinned table.** `assets.ts` spells mainnet's `ETH` and `USDC` as themselves and
 a test network's as `USDC@sepolia`, so the same symbol on two networks is two assets. `readDirectAsset` finds a token by symbol and chain in
-`src/wallet/eth/tokens.ts` and takes the contract and the decimals from there: a contract address, a lower-case symbol or an unpinned token is no asset, and
+`src/packages/coin-lib/eth/tokens.ts` and takes the contract and the decimals from there: a contract address, a lower-case symbol or an unpinned token is no asset, and
 no `symbol()` or `decimals()` is ever read from a chain. The bound above which no payment is made is
 the Crypto's of each coin, so a node that answers an absurd rate is a node with no route and never a payment at that rate.

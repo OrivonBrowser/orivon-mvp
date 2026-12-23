@@ -4,7 +4,7 @@
 import type { IntegrationCallContext, OrivonUse } from '../../../../contracts/index.js'
 import { NOT_YET_WORDS, pageInvalidWords, pageLimitWords } from '../../../../main/standards/page-words.js'
 import type { PlainValue } from '../../../../wallet/crypto.js'
-import { ETH_CODE } from '../../../../wallet/eth/eth-code.js'
+import { ETH_CODE } from '../../../coin-lib/eth/eth-code.js'
 import { PageFailure, isStepFailed, runPage } from '../../integration/page-steps.js'
 import type { Ending, PageError, PageRequest, PageStart, PageStep, Row, Steps } from '../../integration/page-steps.js'
 import { createChain } from './chain.js'

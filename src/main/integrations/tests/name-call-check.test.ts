@@ -4,7 +4,7 @@ import { MULTICALL3, PERMIT2, TOKEN_CONTRACTS } from '../../../trust/payment-pin
 import { NAME_CALL_LIMITS, checkNameCallContract, checkNameCallContracts } from '../name-call-check.js'
 import type { ClaimedContract } from '../name-call-check.js'
 
-/** A spread of what no declaration may claim; `src/wallet/eth/tests/core-tables.test.ts` holds the whole list. */
+/** A spread of what no declaration may claim; `src/packages/coin-lib/eth/tests/core-tables.test.ts` holds the whole list. */
 const CLAIMED = [
   'transfer(address,uint256)', 'approve(address,uint256)', 'transferFrom(address,address,uint256)', 'setApprovalForAll(address,bool)',
   'multicall(bytes[])', 'transferOwnership(address)', 'balanceOf(address)', 'approveHash(bytes32)', 'deposit()'

@@ -2,7 +2,7 @@
 // route the browser cannot carry out, one that asks for the person's keys), a launch that has the test phrase in the built-in Account and a
 // fixture Ethereum chain, the install of one of them, and the reads of what the facilitator's host was sent.
 import type { ElectronApplication, Page } from 'playwright'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'

@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// test:changed reads src/wallet/ src/contracts/
+// test:changed reads src/wallet/ src/contracts/ src/packages/coin-lib/
 
 const ROOT = resolve(import.meta.dirname, '../../../..')
 const ENTRIES = ['src/packages/wallet/account/host.ts', 'src/packages/wallet/account/panel.ts'].map((path) => join(ROOT, path))
@@ -86,7 +86,7 @@ describe('the wallet\'s pages have no way to a network', () => {
   const names = files.map((file) => file.slice(ROOT.length + 1))
 
   it('walks a graph that holds the code that signs and the code that seals', () => {
-    for (const file of ['src/packages/wallet/account/signer.ts', 'src/packages/wallet/account/envelope.ts', 'src/packages/wallet/account/panel.ts', 'src/packages/wallet/account/handlers.ts', 'src/wallet/sign-payloads/eth.ts', 'src/wallet/nostr/nip44.ts', 'src/wallet/sign-payloads/btc.ts']) expect(names, file).toContain(file)
+    for (const file of ['src/packages/wallet/account/signer.ts', 'src/packages/wallet/account/envelope.ts', 'src/packages/wallet/account/panel.ts', 'src/packages/wallet/account/handlers.ts', 'src/packages/coin-lib/sign-payloads/eth.ts', 'src/packages/coin-lib/nostr/nip44.ts', 'src/packages/coin-lib/sign-payloads/btc.ts']) expect(names, file).toContain(file)
     for (const specifier of ['@scure/btc-signer', '@scure/bip39', '@noble/ciphers/chacha', '@noble/curves/secp256k1']) expect(externals, specifier).toContain(specifier)
   })
 
@@ -100,7 +100,7 @@ describe('the wallet\'s pages have no way to a network', () => {
 
   it('loads a source file only from the folders that may be there, and never the browser\'s main process', () => {
     // The coin files and the type of a standard's code are data the payload handlers read (`sign-payloads/index.ts` lists the payload types by coin): `src/standards/coins/` imports only the grammar of a standard code, and the checks above show no file imports a module of a network.
-    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|wallet|contracts|standards\/coins)\//.test(file) && file !== 'src/broker/policy/standard-code.ts')
+    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|packages\/coin-lib|wallet|contracts|standards\/coins)\//.test(file) && file !== 'src/broker/policy/standard-code.ts')
     expect(outside).toEqual([])
     expect(names.filter((file) => file.includes('/main/') && file !== 'src/packages/wallet/main/index.ts')).toEqual([])
   })

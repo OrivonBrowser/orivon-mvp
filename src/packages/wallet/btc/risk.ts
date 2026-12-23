@@ -3,11 +3,11 @@
 // person's, or a message, are Medium. A payload whose type and bytes disagree is one the signer refuses, so it is rated as nothing. Pure.
 import { hex } from '@scure/base'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
-import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
-import { btcPayloadRiskWith } from '../../../wallet/btc/btc-decoder.js'
-import type { BtcRisk } from '../../../wallet/btc/btc-decoder.js'
-import { hasPsbtMagic } from '../../../wallet/btc/psbt-inspect.js'
-import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../../../wallet/btc/payload-types.js'
+import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
+import { btcPayloadRiskWith } from '../../coin-lib/btc/btc-decoder.js'
+import type { BtcRisk } from '../../coin-lib/btc/btc-decoder.js'
+import { hasPsbtMagic } from '../../coin-lib/btc/psbt-inspect.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../../coin-lib/btc/payload-types.js'
 import { ownedScripts } from './own.js'
 
 const RISK: Readonly<Record<BtcRisk, number>> = { low: 3, medium: 5, high: 8, severe: 10 }

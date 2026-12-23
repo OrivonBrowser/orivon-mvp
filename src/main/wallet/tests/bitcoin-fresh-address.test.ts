@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { AccountProvider, CallScope } from '../../../wallet/account.js'
-import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, ownAddress } from '../../../packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnusedIndex } from '../../../wallet/address-groups.js'
 import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'

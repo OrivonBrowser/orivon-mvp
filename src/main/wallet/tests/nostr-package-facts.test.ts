@@ -2,9 +2,9 @@
 // decoder's line, so the same words reach the person, now quoted as an installed Crypto's. Each event here is read both ways and the two must agree word for word.
 import { describe, expect, it } from 'vitest'
 import { nostrFacts } from '../../../packages/wallet/nostr/facts.js'
-import { decodeNostr } from '../../../wallet/nostr/nostr-decoder.js'
-import { encodeNostrEvent, NOSTR_EVENT } from '../../../wallet/sign-payloads/nostr.js'
-import type { NostrEventFields } from '../../../wallet/sign-payloads/nostr.js'
+import { decodeNostr } from '../../../packages/coin-lib/nostr/nostr-decoder.js'
+import { encodeNostrEvent, NOSTR_EVENT } from '../../../packages/coin-lib/sign-payloads/nostr.js'
+import type { NostrEventFields } from '../../../packages/coin-lib/sign-payloads/nostr.js'
 import { factsFromLine } from '../confirm-facts.js'
 import { nostrPackageCrypto } from './nostr-package-support.js'
 

@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest'
 import type { NameCallArg, NameCallContract, NameCallFunction } from '../../../../../contracts/integrations.js'
 import { factsFromLine } from '../../../../../main/wallet/confirm-facts.js'
 import { writeContenthash } from '../../../../../standards/record-writing.js'
-import { ethPayload } from '../../../../../wallet/sign-payloads/eth.js'
+import { ethPayload } from '../../../../coin-lib/sign-payloads/eth.js'
 import { createEthDecoder } from './decoder.js'
-import type { EthDecoderContext } from '../../../../../wallet/eth/eth-decoder.js'
-import { MAX_FACTS_LINE, MAX_NAME_CALL_LINE } from '../../../../../wallet/eth/eth-facts.js'
+import type { EthDecoderContext } from '../../../../coin-lib/eth/eth-decoder.js'
+import { MAX_FACTS_LINE, MAX_NAME_CALL_LINE } from '../../../../coin-lib/eth/eth-facts.js'
 import type { NameCallAnswer, NameCallContext } from '../name-calls.js'
 
 // A name given to a declared function only as its hash: shown as a name only when a candidate the chain carries hashes to it.

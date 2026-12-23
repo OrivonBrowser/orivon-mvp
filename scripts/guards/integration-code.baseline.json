@@ -1,10 +1,7 @@
 {
   "folders": [
     "src/main/payments/executors",
-    "src/payments/facilitators",
-    "src/wallet/btc",
-    "src/wallet/eth",
-    "src/wallet/nostr"
+    "src/payments/facilitators"
   ],
   "files": {
     "src/broker/broker-contracts.ts": 1,
@@ -254,13 +251,6 @@
     "src/trust/score-provider.ts": 6,
     "src/trust/website-level.ts": 12,
     "src/wallet/account.ts": 1,
-    "src/wallet/crypto.ts": 2,
-    "src/wallet/sign-payloads/btc.ts": 2,
-    "src/wallet/sign-payloads/digest.ts": 4,
-    "src/wallet/sign-payloads/eth-address.ts": 2,
-    "src/wallet/sign-payloads/eth-sign.ts": 1,
-    "src/wallet/sign-payloads/eth-transaction.ts": 1,
-    "src/wallet/sign-payloads/eth.ts": 2,
-    "src/wallet/sign-payloads/nostr.ts": 21
+    "src/wallet/crypto.ts": 2
   }
 }

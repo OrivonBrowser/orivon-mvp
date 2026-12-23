@@ -1,10 +1,10 @@
-// The facts the Nostr Crypto says of a request: the browser's reading of the event's bytes (the decoder of `src/wallet/nostr/`, the same one the browser rates a request with), written as the headline
+// The facts the Nostr Crypto says of a request: the browser's reading of the event's bytes (the decoder of `src/packages/coin-lib/nostr/`, the same one the browser rates a request with), written as the headline
 // and rows `CRYPTO_RULES_0_2` answers. The decoder writes sentences: the first is the headline, and every later word goes into rows of `Details`, cut where the standard's bounds fall (a headline of 160
 // characters, a row of 200, twelve rows) and never inside a spelled character, so no word of the reading is lost to a bound. With `cautions`, what a login lets its holder do and a delegation are
 // cautions too: one past 64 characters is cut to a chip with its whole text kept as a `Warning` row. Pure.
 import { TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import type { CryptoFacts } from '../../../wallet/crypto.js'
-import { decodeNostr, nostrReadingWarnings } from '../../../wallet/nostr/nostr-decoder.js'
+import { decodeNostr, nostrReadingWarnings } from '../../coin-lib/nostr/nostr-decoder.js'
 
 const MAX_HEADLINE = 160
 const MAX_ROW = 200

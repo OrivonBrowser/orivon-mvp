@@ -3,7 +3,7 @@ import type { AccountSummary, CipherRequest, CipherResult, KeyRequest, SignReque
 import { allocateGroup, emptyTriageState, ensureIndex, setSiteChoice } from '../address-groups.js'
 import type { AddressListInfo, AddressRange } from '../address-list.js'
 import type { CryptoOperation, CryptoRequires, FinishResult, PlainValue, PrepareResult, PreparedOperation, SigningSource } from '../crypto.js'
-import { PAYLOAD_TYPES, isPayloadType } from '../sign-payloads/index.js'
+import { PAYLOAD_TYPES, isPayloadType } from '../../packages/coin-lib/sign-payloads/index.js'
 import type { SigningLogEntry } from '../signing-log-entry.js'
 import { accountVerdicts, listVerdicts, siteAddressFor } from '../triage.js'
 import { BIP84, ETH, ETH_REQUIRES, LEDGER, MNEMONIC, VAULT, freshSources, summary } from './fixtures.js'

@@ -3,8 +3,8 @@
 // look-alike contract a node names can never become the asset of a leg.
 
 import type { AssetRef } from '../../../payments/types.js'
-import { MAINNET_CHAIN_ID, PINNED_TOKENS, pinnedTokenBySymbol } from '../../../wallet/eth/tokens.js'
-import type { PinnedToken } from '../../../wallet/eth/tokens.js'
+import { MAINNET_CHAIN_ID, PINNED_TOKENS, pinnedTokenBySymbol } from '../../coin-lib/eth/tokens.js'
+import type { PinnedToken } from '../../coin-lib/eth/tokens.js'
 import { THORCHAIN_DECIMALS } from './router.js'
 
 const BITCOIN_DECIMALS = 8

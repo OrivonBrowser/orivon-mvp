@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeFunctionData, encodeFunctionResult, parseAbi } from 'viem'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { MULTICALL3 } from '../../../../../wallet/eth/eth-token-calls.js'
+import { MULTICALL3 } from '../../../../coin-lib/eth/eth-token-calls.js'
 import { chain, hex, moneyOver, PAYEE, PAYER, USDC, USDC_SEPOLIA, word } from './support.js'
 import type { Answer, Chain } from './support.js'
 

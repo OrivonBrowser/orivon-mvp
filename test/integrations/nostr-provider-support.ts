@@ -3,7 +3,7 @@
 // use the wallet answers it, and the identity handle a page keeps.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, visit } from '../support/qa-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'

@@ -1,8 +1,8 @@
 // A fake Bitcoin node behind `context.use`, and the calls of the money functions over it. The coins are funded by real transactions, so a build proves its inputs, and the keys are the test phrase's.
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { hex } from '@scure/base'
-import { ECDSA_SCHEME } from '../../../../../wallet/btc/btc-paths.js'
-import { BIP84, funding, ownAddress, ownScript, publicKeyAt } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { ECDSA_SCHEME } from '../../../../coin-lib/btc/btc-paths.js'
+import { BIP84, funding, ownAddress, ownScript, publicKeyAt } from '../../../../coin-lib/btc/tests/psbt-fixtures.js'
 import { createBtcMoney } from '../index.js'
 
 export const FROM = { path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }

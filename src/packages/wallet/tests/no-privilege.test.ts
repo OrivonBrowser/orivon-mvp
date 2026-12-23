@@ -9,7 +9,7 @@ import { ROOT, sourcesUnder } from '../../tests/privilege-scan.js'
  * in it. The one file that names it is the list of packets, which sits with the packages and imports the package's listing from its door. The package name `orivon.wallet` is not in the pattern.
  */
 const NAMES_THE_PACKAGE = /packages\/wallet\b|\bWALLET_PACKET\b|wallet\.orivon\.eth|integration:https:\/\/wallet\.orivon/i
-const CORE = ['src/main', 'src/broker', 'src/preload', 'src/renderer', 'src/integrations', 'src/loader', 'src/trust', 'src/standards', 'src/wallet', 'src/shared', 'src/protocols', 'src/payments']
+const CORE = ['src/main', 'src/broker', 'src/preload', 'src/renderer', 'src/integrations', 'src/loader', 'src/trust', 'src/standards', 'src/wallet', 'src/packages/coin-lib', 'src/shared', 'src/protocols', 'src/payments']
 /** The list a build names its packets in: it lives with the packages, so the scan of core never reads it, and its one line for the package is the only place the package is named outside its folder. */
 const LIST_OF_PACKETS = 'src/packages/preinstalled.ts'
 

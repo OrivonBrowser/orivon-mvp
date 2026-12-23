@@ -83,7 +83,7 @@ can check over all groups at once.
   need a gap limit above 20.
 - A third-party Account must list `nip44-v2` to be offered a cipher call, and every cipher call is confirmed like a
   signature.
-- Every package that adds a payload type adds a word to `src/wallet/sign-payloads/index.ts`; a request naming one that is
+- Every package that adds a payload type adds a word to `src/packages/coin-lib/sign-payloads/index.ts`; a request naming one that is
   not there is refused.
 - Removing a Crypto or a list from the registry never frees an index.
 

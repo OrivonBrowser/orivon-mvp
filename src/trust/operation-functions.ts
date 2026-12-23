@@ -1,6 +1,6 @@
 // The `functions` and the `nameCalls` an operation evaluation lists, read by shape as docs/architecture/web3-score-provider.md
 // sections Functions and Name calls define them. Pure, and with no hashing: whether a selector is the hash of its signature is
-// checked where a call is decoded (src/wallet/eth/). See README.md's Design notes for why a function is skipped and never the evaluation.
+// checked where a call is decoded (src/packages/coin-lib/eth/). See README.md's Design notes for why a function is skipped and never the evaluation.
 import { plainText } from './mark-values.js'
 
 export const MAX_FUNCTIONS = 64

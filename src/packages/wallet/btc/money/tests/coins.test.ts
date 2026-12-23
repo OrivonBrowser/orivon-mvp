@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_OWN_INDEXES } from '../../../../../wallet/address-groups.js'
-import { MAX_PROOF_READS } from '../../../../../wallet/btc/btc-build.js'
+import { MAX_PROOF_READS } from '../../../../coin-lib/btc/btc-build.js'
 import { READ_WIDTH, spendable, utxosOf } from '../coins.js'
 import type { OwnCoin } from '../coins.js'
 import type { Utxo } from '../node.js'

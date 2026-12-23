@@ -40,7 +40,7 @@ import { choiceInUse, choiceRadio, linkChoiceOf, showScheme } from './link-schem
 import { writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
 import { bech32Of } from '../../src/packages/wallet/tests/links/encode.js'
-import { BIP84, PHRASE, funding, ownScript } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, PHRASE, funding, ownScript } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 
 const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
