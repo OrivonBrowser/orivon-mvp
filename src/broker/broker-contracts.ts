@@ -262,6 +262,8 @@ export interface Broker extends BrokerPresenceGrants {
     listenSecure(origin: string, opts: SecureListenOptions): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
     lookup(origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]>
+    /** `orivon.net.localAddresses` -- needs `udp.bind.network`, and no route or proxy in force. */
+    localAddresses(origin: string): Promise<readonly LookupAddress[]>
   }
   /** `BrokerFsMethods` -- ./fs-contracts.js, alongside the types it is built from. */
   readonly fs: BrokerFsMethods

@@ -93,7 +93,8 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
         data: message.data,
         address: message.address,
         port: message.port,
-        family: message.address.includes(':') ? 'IPv6' : 'IPv4'
+        family: message.address.includes(':') ? 'IPv6' : 'IPv4',
+        ...(message.ttl === undefined ? {} : { ttl: message.ttl })
       }
       sendDatagram(datagram).then(
         (outcome) => {

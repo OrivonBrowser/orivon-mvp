@@ -135,6 +135,7 @@ async function dispatch (
     case 'net.setNoDelay':
     case 'net.setKeepAlive':
     case 'net.lookup':
+    case 'net.localAddresses':
     case 'net.cancel':
       return await dispatchNet(broker, origin, method, payload, event, transport, cancelled)
     case 'fetch.open':

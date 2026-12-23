@@ -26,7 +26,7 @@ export type ControlMethod =
   | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
-  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel'
+  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.localAddresses' | 'net.cancel'
   | 'fetch.open'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
@@ -64,7 +64,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
-    method === 'net.lookup' || method === 'net.cancel' ||
+    method === 'net.lookup' || method === 'net.localAddresses' || method === 'net.cancel' ||
     method === 'fetch.open' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||

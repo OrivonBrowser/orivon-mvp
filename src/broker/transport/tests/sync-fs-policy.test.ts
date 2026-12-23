@@ -41,6 +41,7 @@ async function realBroker (): Promise<{ broker: Broker, userData: string }> {
     listenSecure: notUsed,
     resolve: notUsed,
     resolveLookup: notUsed,
+    localAddresses: () => [],
     proxyConfigured: async () => false,
     now: () => Date.now(),
     fs: nodeFs(userData),

@@ -423,6 +423,7 @@ interface Datagram {
   address: string
   port: number
   family: 'IPv4' | 'IPv6'
+  ttl?: number
 }
 
 interface UdpSocket extends Handle {
@@ -465,6 +466,12 @@ interface UdpSocket extends Handle {
   list routinely names addresses outside a grant, so the first excluded peer would kill a working
   swarm. Counting keeps `denied` uniform as well: the app learns *that* a send was dropped, never
   which pattern excluded it (section Errors). Not yet confirmed; `open-questions.md` A87.
+- **`ttl` bounds one outbound datagram.** A whole number from 1 to 255; left out, the system's
+  default. Another datagram of the same socket never leaves with it: the broker sets the socket's
+  time to live and hands the datagram to the system with no other send between, and restores the
+  default before a datagram that names none. A value outside the range is refused as `invalid`,
+  counted like any other unsent datagram. A datagram that leaves through a tunnel or proxy carries
+  the route's own time to live.
 - No multicast support (`addMembership`/`dropMembership` are not part of this
   contract), matching the recorded limitation that local peer discovery is unavailable.
 
