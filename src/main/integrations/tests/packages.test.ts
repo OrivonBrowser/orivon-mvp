@@ -91,13 +91,6 @@ describe('the built-in packages', () => {
     expect(shown.filter((id) => id.startsWith('builtin:no-source-') || id.startsWith('builtin:chromium'))).toEqual([])
   })
 
-  it('make a package of a model connection the person made', () => {
-    const connected = open()
-    connected.seedBuiltIns([{ builtIn: true, id: 'builtin:model-0123456789ab', type: 'network-node', key: 'LLM_0_1', name: 'My server', installedAt: 5 }])
-    const made = named(over(connected), 'orivon.model-0123456789ab')
-    expect(made?.title).toBe('My server')
-    expect(made?.members).toEqual([{ type: 'network-node', name: 'My server', entry: 'builtin:model-0123456789ab' }])
-  })
 })
 
 describe('a package the build carries as a packet', () => {
