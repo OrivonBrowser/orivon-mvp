@@ -87,6 +87,20 @@ describe('firstBeaconReach', () => {
     expect(r.it.allCut()).toBe(false)
   })
 
+  it('takes a server that sent nothing beside one that was cut for cut too, only once a short answer came through', () => {
+    const r = reach()
+    r.it.note(B, SILENT)
+    expect(r.it.mayBeCut()).toBe(false)
+    r.it.note(A, CUT_SHORT)
+    expect([r.it.mayBeCut(), r.it.allCut()]).toEqual([true, false])
+    r.it.cutConfirmed()
+    expect([r.it.mayBeCut(), r.it.allCut()]).toEqual([false, true])
+    const other = reach()
+    other.it.note(A, CUT_SHORT)
+    other.it.note(B, 'could not be reached')
+    expect(other.it.mayBeCut()).toBe(false)
+  })
+
   it('does not take one server alone, cut short, for the network', () => {
     const r = reach(false, [A])
     r.it.note(A, CUT_SHORT)

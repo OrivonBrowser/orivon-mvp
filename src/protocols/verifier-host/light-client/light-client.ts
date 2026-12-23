@@ -7,7 +7,7 @@
 import { ResolutionError } from '../../resolution/records.js'
 import { withTimeout } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
-import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
+import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, readClocks, setHeliosClockLead } from './clock.js'
 import type { ClockLead } from './clock.js'
 import { UNTRUSTED_REASON, certificateDates, wrongDateReason } from './cert-dates.js'
 import { checkMainnet, wrongChainText } from './chain-check.js'
@@ -175,11 +175,25 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
   const reach = firstBeaconReach(beacons, config, report)
+  let confirming = false
+  /** The execution servers' answers to a question about the time are short: one that comes says the network is there, so what it stops is what is long. */
+  const confirmCut = (): void => {
+    if (confirming) return
+    confirming = true
+    // orivon:floating-ok -- `readClocks` never rejects
+    void readClocks(config.executionRpcs, fetch).then(({ readings }) => {
+      confirming = false
+      if (readings.length === 0 || !reach.mayBeCut()) return
+      reach.cutConfirmed()
+      settle()
+    })
+  }
   const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, (server, problem) => {
     noteBeacon(server, problem)
     reach.note(server, problem)
     // Nothing the client waits for can arrive: a load that waits for it says why now.
     if (reach.allCut()) settle()
+    else if (reach.mayBeCut()) confirmCut()
   }, {
     hedgeAfterMs: pace.beaconHedgeMs,
     heldBack: reach.heldBack,

@@ -34,4 +34,19 @@ describe('startHeliosLightClient -- a network that stops every long answer part 
     expect(said).toMatchObject({ failure: 'not-synced', message: CUT_SHORT_REASON, retryInMs: 60_000 })
     expect(client.cutShort?.()).toBe(true)
   })
+
+  it('says so too when one server stops part way and the other sends nothing, but only while a short answer comes through', async () => {
+    for (const online of [true, false]) {
+      const helios = { request: async () => { throw new Error('never synced') }, destroy: async () => {}, waitSynced: async () => { await globalThis.fetch(`https://direct-consensus.orivon.invalid/eth/v1/beacon/light_client/bootstrap/${CHECKPOINT}`).catch(() => {}); await new Promise(() => {}) } }
+      vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+      const network = (async (url: string) => {
+        if (url.startsWith('https://beacon.example/')) return new Response(new ReadableStream({ start: (controller) => { controller.enqueue(new TextEncoder().encode('{"da')) } }))
+        if (url.startsWith('https://rpc.example') && online) return new Response(null, { headers: { date: new Date().toUTCString() } })
+        return await new Promise(() => {})
+      }) as never
+      const client = startHeliosLightClient({ ...CONFIG, consensusFallbackRpcs: ['https://other.example'] }, network, () => {})
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(client.cutShort?.()).toBe(online)
+    }
+  })
 })

@@ -312,6 +312,21 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
     expect(await fetchAgreedCheckpoint(servers(both(SLOT), world), [A, B], A, NOW, { bootstrapFallbacks: [B] })).toMatchObject({ ok: false, problem: 'cut-short', silent: [{ server: A, problem: 'cut-short' }, { server: B, problem: 'cut-short' }] })
   })
 
+  it('says so when one server stops part way and the other sends nothing of it, only while a short answer still comes', async () => {
+    const ROOTS = 'https://roots.example'
+    for (const online of [true, false]) {
+      let there = true
+      const small = servers({ [A]: header(), [B]: header(), [ROOTS]: undefined })
+      const get: BeaconGet = async (url) => {
+        const long = url.includes('/light_client/bootstrap/')
+        there &&= !long || online
+        if (long || !there) throw url.startsWith(A) ? new CutShort('stopped') : new Error('timed out')
+        return await small(url)
+      }
+      expect(await fetchAgreedCheckpoint(get, [A, B], A, NOW, { rootOnly: [ROOTS], bootstrapFallbacks: [B] })).toMatchObject({ ok: false, problem: online ? 'cut-short' : 'unreachable' })
+    }
+  })
+
   it('refuses a bootstrap without a slot, and a root that is not one', async () => {
     const get = servers(both(SLOT))
     const noSlot = async (url: string): Promise<unknown> => url.includes('/bootstrap/') ? { data: {} } : await get(url)

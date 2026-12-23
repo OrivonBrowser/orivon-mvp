@@ -256,7 +256,12 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
     const { served, cut } = await servesBootstrap(ask, bootstraps, root, slot)
     for (const server of cut) silent.set(server.server, server)
     if (served === 'none') continue
-    if (served !== 'served') { silent.set(served.server, served); return failed(served.problem) }
+    if (served !== 'served') {
+      silent.set(served.server, served)
+      // A server that sends its answer in large pieces sends nothing at all where another stops part way. It is the network that cuts them when a short answer still comes through.
+      const cutShort = cut.length > 0 && (cut.length === bootstraps.length || await carriesShort(ask, rootOnly, slot))
+      return failed(cutShort ? 'cut-short' : served.problem)
+    }
     const timestamp = slotTimestamp(slot)
     if (nowSeconds - timestamp > MAX_CHECKPOINT_AGE_SECONDS) return refusedByDate('too-old')
     const servers = asked.filter((server) => roots.has(server))
@@ -310,6 +315,11 @@ async function servesBootstrap (ask: (server: string, path: string, arriving?: (
     return { served: 'served', cut: [...cut.values()] }
   }
   return { served: refused || last === undefined ? 'none' : last, cut: [...cut.values()] }
+}
+
+/** Whether one of the servers that answer a block root and nothing else still does. */
+async function carriesShort (ask: (server: string, path: string) => Promise<unknown>, servers: readonly string[], slot: number): Promise<boolean> {
+  return await Promise.any(servers.map(async (server) => await ask(server, blockRootPath(slot)))).then(() => true, () => false)
 }
 
 /** Whether `ask` says yes of one of `servers`, asked in order: the next when the one before says no, or has said nothing for `hedgeMs`. `ask` never rejects. */

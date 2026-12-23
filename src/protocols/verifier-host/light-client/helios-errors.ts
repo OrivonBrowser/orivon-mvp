@@ -52,7 +52,7 @@ export function noBlockGiven (error: unknown): boolean {
 }
 
 /** What Settings and a .eth error page say when every beacon server's longer answers stopped part way. */
-export const CUT_SHORT_REASON = 'every beacon server began the answer the light client starts from, and each stopped part way: this network cuts connections short'
+export const CUT_SHORT_REASON = 'no beacon server\'s longer answers arrive whole on this network, though short ones do, so the light client has nothing to start from: it cuts connections short'
 
 /** What Settings and a .eth error page say when the light client was given no block. */
 export const NO_BLOCK_REASON = 'no beacon server gave a block of the chain, so the light client has none to start from'
