@@ -10,7 +10,7 @@ import { isUnresolvedSend, NOT_SENT_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_M
 import { forPayment } from '../payment-scope.js'
 import { PortError } from '../ports.js'
 import { ARRIVED_REFUSAL, createUnresolvedSends, NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
-import { ask, BTC_ADDRESS, BTC_PAYEE, coinOf, fundedCoin, NOW, pickAll, pickLargestFirst, rig, spenderOf } from './rig.js'
+import { ask, BTC_ADDRESS, BTC_PAYEE, coinOf, fundedCoin, NOW, rig, spenderOf } from './rig.js'
 
 const AMOUNT = 250_000n
 
@@ -107,8 +107,10 @@ describe('a payment begun when the coin of a send that may still arrive is not i
     const spender = spenderOf(r.btc.world, fundedCoin(1))
     r.btc.world.outspends.set(COIN, { spent: true, txid: spender.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     expect(spentBy(await pay(r, executor))).toEqual([key(fundedCoin(2))])
-    r.btc.world.coins = [fundedCoin(2), fundedCoin(1)]
-    expect(spentBy(await pay(r, executor))).toEqual([key(fundedCoin(2))])
+    // A larger coin beside the old one: with the send let go, nothing binds the payment to that coin.
+    const free = coinOf(r.btc.world, 7, 2_000_000)
+    r.btc.world.coins = [free, fundedCoin(1)]
+    expect(spentBy(await pay(r, executor))).toEqual([key(free)])
     expect(state.txid).not.toBe(spender.txid)
   })
 
@@ -219,7 +221,6 @@ describe('a payment built while sends are unresolved', () => {
     const { r, executor, state, little } = await small()
     const big = coinOf(r.btc.world, 20, 1_000_000)
     r.btc.world.coins = [big, little]
-    r.btc.world.pick = pickAll
     const again = await pay(r, executor, 300_000n)
     expect(spentBy(again).sort()).toEqual([key(big), key(little)].sort())
     expect(spentBy(state)).toEqual([key(little)])
@@ -229,27 +230,9 @@ describe('a payment built while sends are unresolved', () => {
     const { r, executor, state, little } = await small()
     const big = coinOf(r.btc.world, 20, 1_000_000)
     r.btc.world.coins = [big, little]
-    r.btc.world.pick = pickAll
     expect(spentBy(await pay(r, executor, BigInt(little.sats))).sort()).toEqual([key(big), key(little)].sort())
     expect(spentBy(await pay(r, executor, BigInt(little.sats) - 5_000n))).toEqual([key(little)])
     expect(spentBy(state)).toEqual([key(little)])
-  })
-
-  it('is built again without the coins the wallet picked besides the coin of the send, when it picked without it', async () => {
-    const { r, executor, little } = await small()
-    const big = coinOf(r.btc.world, 20, 1_000_000)
-    const bigger = coinOf(r.btc.world, 30, 900_000)
-    r.btc.world.coins = [big, bigger, little]
-    r.btc.world.pick = pickLargestFirst(r.btc.world)
-    // The wallet would pay 300 000 from the largest coin alone; the coin of the send stays out of it, so the payment is refused with the reason.
-    const error = await refusal(r, executor, 300_000n)
-    expect([NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL]).toContain(error?.message)
-    // The refusal is the kind the runner keeps a record of, with the reason, so the person can see why and dismiss the earlier payment.
-    expect(error).toBeInstanceOf(UnresolvedSendError)
-    expect(error?.arrived).toBe(false)
-    expect(r.btc.world.signs).toBe(1)
-    // A payment the coin of the send can pay itself is built from it.
-    expect(spentBy(await pay(r, executor, 60_000n))).toEqual([key(little)])
   })
 
   it('does not refuse a payment that spends a coin of each of two sends', async () => {
@@ -267,10 +250,9 @@ describe('a payment built while sends are unresolved', () => {
       r.btc.world.sendError = null
     }
     r.btc.world.coins = [one, two]
-    r.btc.world.pick = pickAll
     expect(spentBy(await pay(r, restarted, 600_000n)).sort()).toEqual([key(one), key(two)].sort())
-    // A wallet that funds the payment from one of them leaves the other free to be mined beside it.
-    r.btc.world.pick = (coins) => coins.slice(0, 1)
+    // A signature that spends the coin of one of them alone leaves the other free to be mined beside the payment.
+    r.btc.world.signInputs = (outpoints) => outpoints.map((outpoint) => outpoint === key(two) ? `${'12'.repeat(32)}:0` : outpoint)
     const refused = await refusal(r, restarted, 100_000n)
     expect(refused?.message).toBe(NOT_REPLACING_REFUSAL)
     expect(refused).toBeInstanceOf(UnresolvedSendError)
