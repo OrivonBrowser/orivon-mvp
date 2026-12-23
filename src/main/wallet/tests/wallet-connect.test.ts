@@ -231,7 +231,7 @@ describe('what the question also names when a door\'s ask step noted it', () => 
     const lines = async (principal: string, code: string) => (await connect.offer(principal, 'shop.example', [{ code, group: 'addresses' }], { unlock: false, autoConnectOn: true }))?.lines
     const end = also.note(SITE, 'BTC_0_1', 'Bitcoin', [{ label: 'Ordinals address', address: 'bc1pexampleordinalsaddress' }])
     expect(await lines(SITE, 'BTC_0_1')).toHaveLength(2)
-    expect((await lines(SITE, 'BTC_0_1'))?.[1]).toMatch(/^Bitcoin \(as it names itself\) adds Ordinals address: bc1p/)
+    expect((await lines(SITE, 'BTC_0_1'))?.[1]).toMatch(/^Bitcoin adds Ordinals address: bc1p/)
     expect(await lines(SITE, 'ETH_0_1')).toHaveLength(1)
     expect(await lines('https://third.example', 'BTC_0_1')).toHaveLength(1)
     end()

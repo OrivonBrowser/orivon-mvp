@@ -40,7 +40,7 @@ const lightning: Facilitator = {
 /** The offer and the ask of the order the Bitcoin Crypto's `webln` door hands the `pay` step. */
 async function askOf (): Promise<{ offer: PayOffer, ask: PaymentSheetInput['ask'] }> {
   const value = '0.00002100'
-  const order = orderOf({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: value, to: INVOICE, lightning: INVOICE }], deadlineAt: NOW + 3_600_000 } as unknown as PlainValue)
+  const order = orderOf({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: value, to: INVOICE, lightning: INVOICE }], deadlineAt: NOW + 3_600_000 } as unknown as PlainValue, [BITCOIN_ASSET.code])
   if (order === undefined) throw new Error('the order was refused')
   return order
 }
