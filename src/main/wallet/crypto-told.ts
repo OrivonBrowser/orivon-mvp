@@ -42,7 +42,7 @@ export function createDeclarations (deps: DeclarationDeps): (subjects: readonly 
         if (id === undefined || !contracts.has(id)) return []
         const answers = row.key === contract.namespace && row.state === 'on' && row.principal !== undefined && !deps.revoked(row) && deps.answerer(contract.namespace, caller) === row.principal
         const siblings = all.filter((one) => one !== contract && one.chainId === contract.chainId).map((one) => one.address).slice(0, MAX_SIBLINGS)
-        return [{ by: integrationSourceName(row.name), answers, hash: hashOf(contract), contract: JSON.stringify(contract), siblings }]
+        return [{ by: integrationSourceName(row.name), id: declaration.id, answers, hash: hashOf(contract), contract: JSON.stringify(contract), siblings }]
       })
     }).slice(0, MAX_ENTRIES)
   }

@@ -8,7 +8,7 @@ import { readFunctions } from '../../../trust/operation-functions.js'
 import { createDeclarations, toldOf } from '../crypto-told.js'
 
 const contract = describing(held)
-const row = { builtIn: false, declaration: { type: 'name-resolution', contracts: [contract] }, key: contract.namespace, state: 'on', principal: 'integration:x', name: 'Demo' } as unknown as IntegrationEntry
+const row = { builtIn: false, declaration: { type: 'name-resolution', id: 'demo', contracts: [contract] }, key: contract.namespace, state: 'on', principal: 'integration:x', name: 'Demo' } as unknown as IntegrationEntry
 const subject = { role: 'contract' as const, id: caip10For({ chainId: contract.chainId, address: contract.address }) ?? '' }
 const FN = { selector: '0x4e71d92d', signature: 'claim()', params: [], does: 'Claims', note: 'Once', movesValue: false, grantsPower: false, extra: 1 }
 
@@ -18,7 +18,7 @@ describe('what core hands the Crypto', () => {
     const listed = readFunctions([FN]).functions
     const told = toldOf({ providers: [{ name: 'Attila', says: { level: 3 } }], functions: [{ by: 'Attila', functions: listed }] } as unknown as Parameters<typeof toldOf>[0], declared, undefined)
     const read = readToldInput(told)
-    expect(read.declared).toMatchObject([{ answers: true, hash: declared[0]?.hash, entry: contract }])
+    expect(read.declared).toMatchObject([{ id: 'demo', answers: true, hash: declared[0]?.hash, entry: contract }])
     expect(read.providers[0]?.functions).toEqual(listed)
   })
 })

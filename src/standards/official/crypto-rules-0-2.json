@@ -663,6 +663,10 @@
                         "kind": "string",
                         "maxLength": 128
                       },
+                      "id": {
+                        "kind": "string",
+                        "maxLength": 128
+                      },
                       "answers": {
                         "kind": "boolean"
                       },
@@ -682,7 +686,10 @@
                         },
                         "maxItems": 64
                       }
-                    }
+                    },
+                    "optional": [
+                      "id"
+                    ]
                   },
                   "maxItems": 16
                 },

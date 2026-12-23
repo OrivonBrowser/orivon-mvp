@@ -72,7 +72,7 @@ export interface ReadNetwork {
 /** What another party said of the request, handed to the second `read`; every string is data and none of it is Orivon's. */
 export interface Told {
   readonly providers: readonly { readonly by: string, readonly says: 'judged' | 'not-judged' | 'no-answer' | 'asking', readonly level?: number, readonly functions?: string, readonly confirms?: readonly string[] }[]
-  readonly declared: readonly { readonly by: string, readonly answers: boolean, readonly hash: string, readonly contract: string, readonly siblings: readonly string[] }[]
+  readonly declared: readonly { readonly by: string, readonly id: string, readonly answers: boolean, readonly hash: string, readonly contract: string, readonly siblings: readonly string[] }[]
   readonly published?: readonly string[]
 }
 

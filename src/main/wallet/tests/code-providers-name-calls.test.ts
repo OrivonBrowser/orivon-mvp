@@ -31,7 +31,7 @@ describe('the sheet of a call to a contract a name system declared', () => {
     expect(rowOf(spec, 'Described by')).toEqual({ label: 'Described by', value: `Demo names, checked by ${FIRST}`, payload: true })
     expect(spec.facts.rows.some((row) => row.shell === true && row.label === 'Described by')).toBe(false)
     expect(spec.facts.chips).toEqual([{ kind: 'caution', text: 'This name already belongs to another address', quoted: true }])
-    expect(nameCallLines(fixture)).toEqual([`[sheet-words] ${FIXTURE_CRYPTO_NAME}: name call claim-name read, code proven`])
+    expect(nameCallLines(fixture)).toEqual([`[sheet-words] ${FIXTURE_CRYPTO_NAME}: name call claim-name read, code proven, by demo`])
   })
 
   it('keeps the risk, the operation score and the presses it has with no integration installed', async () => {

@@ -27,7 +27,7 @@ describe('the second reading among the Ethereum rules', () => {
     expect(first.facts.headline).toMatch(UNKNOWN)
 
     const second = await eth.read(context, 'ETH_0_1', requestOf(payload), KEYS, { names: [] }, toldOf().told)
-    expect(second).toMatchObject({ ok: true, names: ['alice.demo'], note: '[wallet] name call claim-name read, code proven' })
+    expect(second).toMatchObject({ ok: true, names: ['alice.demo'], note: '[wallet] name call claim-name read, code proven, by demo.names' })
     expect(second.facts.headline).toBe('Register alice.demo')
     expect(second.more).toBeUndefined()
     expect(second.subjects).toEqual(first.subjects)
