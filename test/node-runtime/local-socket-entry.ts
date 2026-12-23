@@ -1,6 +1,6 @@
 // Bundled against the shim by ./e2e-node-async-local-servers.test.ts into the fixture app's page script: local socket paths
 // between the parts of one app. A server the page listens on by path serves a `worker_threads` Worker that connects to it, and a
-// server the Worker listens on serves the page; a megabyte goes each way whole; a taken path and a path nothing listens on
+// server the Worker listens on serves the page; a megabyte goes each way whole; a connect made in the turn that listens is served; a taken path and a path nothing listens on
 // are refused with Node's codes. Node 24 gives the same answers to the same file, but for the one marked Orivon's in the spec.
 import { existsSync, statSync } from 'fs'
 import { connect, createServer } from 'net'
@@ -16,6 +16,7 @@ export interface LocalSocketSetup { readonly pageServerPath: string, readonly th
 export interface LocalSocketResults {
   readonly pageServes?: unknown
   readonly threadServes?: unknown
+  readonly sameTurn?: unknown
   readonly error?: string
 }
 
@@ -83,9 +84,30 @@ async function threadServes (setup: LocalSocketSetup): Promise<unknown> {
   return { listening, seenByPage, reply: { length: reply.length, head: reply.slice(0, 24), tail: reply.slice(-4) }, served, after: await dial(path) }
 }
 
+/** `connect` in the same turn as `listen`, before `listening` has fired. */
+async function sameTurn (path: string): Promise<unknown> {
+  const server = createServer((accepted) => { accepted.end('served') })
+  server.listen(path)
+  const client = connect(path)
+  const got = await within('a connect made with the listen', new Promise<string>((resolve) => {
+    let text = ''
+    client.setEncoding('utf8')
+    client.on('data', (chunk) => { text += String(chunk) })
+    client.on('end', () => { resolve(text) })
+    client.on('error', (error: NodeJS.ErrnoException) => { resolve(String(error.code)) })
+  }))
+  client.destroy()
+  await within('close', new Promise<void>((resolve) => { server.close(() => { resolve() }) }))
+  return got
+}
+
 async function run (setup: LocalSocketSetup): Promise<LocalSocketResults> {
   const step = async (body: () => Promise<unknown>): Promise<unknown> => await body().catch((error: unknown) => ({ error: String(error) }))
-  return { pageServes: await step(async () => await pageServes(setup)), threadServes: await step(async () => await threadServes(setup)) }
+  return {
+    pageServes: await step(async () => await pageServes(setup)),
+    threadServes: await step(async () => await threadServes(setup)),
+    sameTurn: await step(async () => await sameTurn(`${setup.pageServerPath}.turn`))
+  }
 }
 
 ;(globalThis as unknown as { localSocketE2e: unknown }).localSocketE2e = { run }
