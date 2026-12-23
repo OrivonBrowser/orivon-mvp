@@ -19,6 +19,8 @@ const FEE_SATS = 1_000n
 export interface RegtestWallet {
   readonly address: string
   readonly script: Uint8Array
+  /** The key of the address, which a payment is built with. */
+  readonly publicKey: Uint8Array
   readonly esplora: EsploraClient
   readonly btc: BtcPort
   /** The functions of the Bitcoin read code, as the person's own node answers them. */
@@ -89,6 +91,7 @@ export function regtestWallet (api: string, first = 7): RegtestWallet {
   return {
     address,
     script,
+    publicKey: secp256k1.getPublicKey(key, true),
     esplora,
     btc,
     reads: {
