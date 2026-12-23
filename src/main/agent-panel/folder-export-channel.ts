@@ -7,6 +7,7 @@ import { AGENT_PANEL_CHANNEL } from '../channels.js'
 import type { PanelContents } from '../integration-host/panel-channel.js'
 import { planExport, saveToFolder } from './folder-export.js'
 import type { FolderFs } from './folder-export.js'
+import { hiddenFiles } from './folder-rules.js'
 
 /** How one save ended, as the panel is told. */
 export type ExportResult = Awaited<ReturnType<OrivonAgentPanel['saveFolder']>>
@@ -16,6 +17,8 @@ export type ExportOutcome = ExportResult['outcome']
 export type ExportCounts = Readonly<Record<ExportOutcome, number>>
 
 export interface FolderExportDeps {
+  /** Asks the person, in the browser's own words, whether a save with these hidden files goes on to the picker. */
+  readonly confirmHidden: (paths: readonly string[]) => Promise<boolean>
   /** Asks the person for a folder through the browser's own picker; undefined when they cancel. */
   readonly pick: () => Promise<string | undefined>
   /** Why the folder may not be written into (Orivon's own data, a system folder, the home folder), or null. */
@@ -39,6 +42,8 @@ export async function exportFiles (request: SaveRequest, deps: FolderExportDeps)
   if (!request.pressed) return end({ outcome: 'refused', words: NOT_PRESSED })
   const plan = planExport(request.files)
   if (!plan.ok) return end({ outcome: 'refused', words: plan.words })
+  const hidden = hiddenFiles(plan.files.map((file) => file.path))
+  if (hidden.length > 0 && !await deps.confirmHidden(hidden).catch(() => false)) return end({ outcome: 'cancelled' })
   let folder: string | undefined
   try {
     folder = await deps.pick()
